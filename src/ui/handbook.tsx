@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { SPECIES, SPECIES_LIST, STYLES, type SpeciesId } from '../sim/species.ts';
+import { SHORT } from './pages.tsx';
 
 const TECH: [string, string, string][] = [
   ['Pruning', 'Cut to choose', 'Remove branches that cross, grow straight up or down, or leave the trunk at the same height as another. The tree answers by waking buds just below the cut. Conifers need green left on every branch you want to keep.'],
@@ -11,11 +12,14 @@ const TECH: [string, string, string][] = [
   ['Free growth', 'Let it run', 'A trunk thickens in proportion to the leaves above it. Leave a long sacrifice branch for several years, then remove it. Every cut makes the tree finer and slows the trunk.'],
 ];
 const EYE: [string, string][] = [['Trunk', 'Height about six to eight times the width of the base, with steady taper.'], ['First branch', 'About a third of the way up, and the heaviest on the tree.'], ['Rhythm', 'Branches get thinner and closer together toward the top. None sits directly above another.'], ['Space', 'Gaps between the pads let the eye through. A bird should be able to fly between them.'], ['Pot', 'About two thirds of the height in length, about as deep as the trunk is thick. Unglazed for conifers, a quiet glaze for broadleaf trees.']];
+const PARTS = [['species', 'Species'], ['styles', 'Styles'], ['tech', 'Techniques'], ['eye', 'What the eye looks for']] as const;
 export function Handbook() {
-  const [id, set] = useState<SpeciesId>('juniper'), s = SPECIES[id];
-  return <main class="page book"><div class="page-head"><h1>Handbook</h1><p>What growers know, and how it works here</p></div>
-    <section><h2>Techniques</h2><div class="tech">{TECH.map(([n, k, t]) => <article><h3>{n}<span>{k}</span></h3><p>{t}</p></article>)}</div></section>
-    <section><h2>What the eye looks for</h2><dl>{EYE.map(([a, b]) => <><dt>{a}</dt><dd>{b}</dd></>)}</dl><p class="fine">These are habits of the eye and not laws. Many famous trees break them.</p></section>
-    <section><h2>Species</h2><div class="tabs">{SPECIES_LIST.map((x) => <button type="button" class={x.id === id ? 'on' : ''} aria-pressed={x.id === id} onClick={() => set(x.id)}>{x.name}</button>)}</div><div class="sp"><div><h3>{s.name} <i lang="ja">{s.native}</i></h3><p class="latin">{s.latin}</p><p>{s.blurb}</p></div><dl>{([['Pruning', s.tips.prune], ['Pinching', s.tips.pinch], ['Wiring', s.tips.wire], ['Repotting', s.tips.repot], ['Worth knowing', s.tips.special]] as const).map(([a, b]) => <><dt>{a}</dt><dd>{b}</dd></>)}</dl></div></section>
-    <section><h2>Styles</h2><dl>{STYLES.map((x) => <><dt>{x.name}<small>{x.native}</small></dt><dd>{x.desc}.</dd></>)}</dl></section></main>;
+  const [part, setPart] = useState<(typeof PARTS)[number][0]>('species'), [id, set] = useState<SpeciesId>('juniper'), s = SPECIES[id];
+  return <main class="page book"><div class="page-head"><h1>Handbook</h1></div>
+    <div class="tabs" role="tablist">{PARTS.map(([k, n]) => <button type="button" role="tab" aria-selected={part === k} class={part === k ? 'on' : ''} onClick={() => setPart(k)}>{n}</button>)}</div>
+    {part === 'species' && <section><fieldset class="species"><legend>Species</legend>{SPECIES_LIST.map((x) => <label class={x.id === id ? 'on' : ''}><input type="radio" name="species" aria-label={x.name} checked={x.id === id} onChange={() => set(x.id)} /><img src={`/choices/sp-${x.id}.webp`} alt="" />{SHORT[x.id]}</label>)}</fieldset>
+      <div class="sp"><div><h2>{s.name}</h2><p class="latin"><i>{s.latin}</i> <span lang="ja">{s.native}</span></p><p>{s.blurb}</p></div><dl>{([['Pruning', s.tips.prune], ['Pinching', s.tips.pinch], ['Wiring', s.tips.wire], ['Repotting', s.tips.repot], ['Worth knowing', s.tips.special]] as const).map(([a, b]) => <><dt>{a}</dt><dd>{b}</dd></>)}</dl></div></section>}
+    {part === 'styles' && <section class="forms">{STYLES.map((x) => <article><img src={`/choices/st-${x.id}.webp`} alt="" /><h2>{x.name}</h2><small>{x.native}</small><p>{x.desc}.</p></article>)}</section>}
+    {part === 'tech' && <section class="tech">{TECH.map(([n, k, t]) => <article><h2>{n}</h2><small>{k}</small><p>{t}</p></article>)}</section>}
+    {part === 'eye' && <section><dl>{EYE.map(([a, b]) => <><dt>{a}</dt><dd>{b}</dd></>)}</dl><p class="fine">These are habits of the eye and not laws. Many famous trees break them.</p></section>}</main>;
 }

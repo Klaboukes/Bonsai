@@ -17,20 +17,20 @@ const potFor = (s: SpeciesId, st: StyleId): Pot => st === 'cascade' ? { shape: '
 
 const HEROES: [SpeciesId, StyleId, number, number, string][] = [['maple', 'informal', 42, 22.62, 'morning'], ['juniper', 'informal', 42, 23.3, 'morning'], ['cherry', 'informal', 42, 23.08, 'day'], ['pine', 'slanting', 11, 23.3, 'golden']];
 export function Landing() {
-  const has = G.garden.value.length > 0;
+  const has = G.garden.value.length > 0, dock = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const [species, style, seed, t, light] = HEROES[new Date().getDate() % HEROES.length], s = new Sim(); let on = true;
-    void (async () => { await s.ask({ k: 'create', o: { species, style, seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: potFor(species, style) } }); const q = await s.ask({ k: 'advance', t, mesh: true }); if (!on || !viewer) return; viewer.scenery = 'garden'; viewer.light = light as 'morning'; G.show(q.snap!, 'jump'); viewer.autoOrbit = 0.35; viewer.start(); s.close(); })();
-    void G.loadTrees(); return () => { on = false; s.close(); if (viewer) viewer.autoOrbit = 0; };
+    void (async () => { await s.ask({ k: 'create', o: { species, style, seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: potFor(species, style) } }); const q = await s.ask({ k: 'advance', t, mesh: true }); if (!on || !viewer) return; viewer.scenery = 'garden'; viewer.light = light as 'morning'; viewer.inset = { top: 64, bottom: (dock.current?.offsetHeight ?? 90) + 28 }; G.show(q.snap!, 'jump'); viewer.autoOrbit = 0.35; viewer.start(); s.close(); })();
+    void G.loadTrees(); return () => { on = false; s.close(); if (viewer) { viewer.autoOrbit = 0; viewer.inset = { top: 0, bottom: 0 }; } };
   }, []);
-  return <div class="landing"><div class="hero"><h1>Bonsai</h1><p>Plant a seed. Shape it over an hour, or over a year. Time does the rest, whether you are watching or not.</p>
-    <div class="row">{has ? <><Link class="btn main" to="/garden"><span>Enter your garden</span></Link><Link class="btn plain" to="/plant"><span>Plant another</span></Link></> : <Link class="btn main" to="/plant"><span>Plant your first tree</span></Link>}<Link class="btn quiet" to="/showcase"><span>Visit the showcase</span></Link></div></div></div>;
+  return <div class="deck"><div class="dock hero" ref={dock}><div><h1>Plant a seed. Time does the rest.</h1><p>Shape your tree over an hour, or over a year.</p></div>
+    <div class="row">{has ? <><Link class="btn quiet" to="/plant"><span>Plant another</span></Link><Link class="btn main" to="/garden"><span>Enter your garden</span></Link></> : <Link class="btn main" to="/plant"><span>Plant your first tree</span></Link>}</div></div></div>;
 }
 
 /* ---------- planting ---------- */
 
 const H = 36e5, D = 24 * H, STOPS: [number, string][] = [[H, '1 hour'], [3 * H, '3 hours'], [8 * H, '8 hours'], [D, '1 day'], [3 * D, '3 days'], [7 * D, '1 week'], [14 * D, '2 weeks'], [30 * D, '1 month'], [91 * D, '3 months'], [182 * D, '6 months'], [365 * D, '1 year']];
-const SHORT: Record<SpeciesId, string> = { juniper: 'Juniper', pine: 'Black pine', maple: 'Maple', elm: 'Elm', ficus: 'Ficus', azalea: 'Azalea', cherry: 'Cherry', larch: 'Larch' };
+export const SHORT: Record<SpeciesId, string> = { juniper: 'Juniper', pine: 'Black pine', maple: 'Maple', elm: 'Elm', ficus: 'Ficus', azalea: 'Azalea', cherry: 'Cherry', larch: 'Larch' };
 const NAMES = ['Quiet Hill', 'First Rain', 'Old Friend', 'Lantern', 'Long Shadow', 'Stillwater', 'Kestrel', 'North Wind', 'Ember', 'Slow Tide', 'Paper Moon', 'Moss Gate', 'Far Bell', 'Winter Sun', 'Little Mountain'];
 type Open = null | 'tree' | 'style' | 'time' | 'more';
 export function PlantPage() {
@@ -81,7 +81,7 @@ export function PlantPage() {
 export function GardenPage() {
   const list = G.garden.value, [drop, setDrop] = useState<string | null>(null), [, tick] = useState(0); const d = list.find((t) => t.id === drop);
   useEffect(() => { void G.refreshPortraits(); const i = setInterval(() => tick((n) => n + 1), 5000); return () => { clearInterval(i); G.stopPortraits(); }; }, [G.user.value, list.length]);
-  return <main class="page"><div class="page-head"><h1>Your garden</h1><p>{list.length ? `${list.length} of ${MAX_TREES} places taken` : ''}</p></div>
+  return <main class="page"><div class="page-head"><h1>Your garden</h1><p>{list.length ? `${list.length} of ${MAX_TREES} places` : ''}</p></div>
     {G.treesReady.value && !list.length ? <div class="empty"><Rings years={3.4} phase={0.35} size={120} /><h2>The benches are empty</h2><p>Start with a sapling to work on it right away, or with a seed to see everything from the beginning.</p><Link class="btn main" to="/plant"><span>Plant a tree</span></Link></div>
       : <ul class="benches">{list.map((t) => <Card key={t.id} t={t} drop={() => setDrop(t.id)} />)}{list.length < MAX_TREES && G.treesReady.value && <li class="free"><Link to="/plant"><Icon n="plus" s={30} /><span>Plant a tree</span></Link></li>}</ul>}
     {d && <Dialog title={`Release ${d.name}?`} close={() => setDrop(null)}><p>The tree leaves your garden for good, along with its whole history. Entries in the showcase stay.</p><div class="row"><Button kind="danger" onClick={() => { void G.release(d.id); setDrop(null); }}>Release the tree</Button><Button kind="quiet" onClick={() => setDrop(null)}>Keep it</Button></div></Dialog>}</main>;
@@ -89,6 +89,6 @@ export function GardenPage() {
 function Card({ t, drop }: { t: (typeof G.garden.value)[number]; drop: () => void }) {
   const url = useMemo(() => (t.thumb ? URL.createObjectURL(t.thumb) : ''), [t.thumb]); useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
   const now = G.simNow(t), ph = (now + 0.17) % 1, q = G.portraits.value[t.id], v = q?.v, need = v && (v.water < 0.2 ? 'Needs water' : v.wires.some((w) => w.bite > 0) ? 'Wire is biting' : v.rootbound > 0.98 ? 'Ready to repot' : v.wires.some((w) => w.set >= 1) ? 'Wire can come off' : '');
-  return <li class="bench"><Link to={'/tree/' + t.id} aria-label={`Open ${t.name}`}>{url ? <img src={url} alt="" /> : <div class="blank"><Rings years={now} phase={ph} size={90} seed={t.saved.d.seed % 50} /></div>}{need && <em>{need}</em>}</Link>
-    <div class="cap"><Rings years={now} phase={ph} size={44} seed={t.saved.d.seed % 50} /><div><h2>{t.name}</h2><p>{SPECIES[t.origin.species].name}</p><p>{G.seasonName(ph)}, year {Math.floor(now) + 1}. {t.paused ? 'Resting' : now >= LIFE_YEARS ? 'Mature' : `${G.span(G.remaining(t))} left`}</p></div><IconButton icon="trash" label="Release" onClick={drop} /></div></li>;
+  return <li class="bench"><Link to={'/tree/' + t.id} aria-label={`Open ${t.name}, ${SPECIES[t.origin.species].name}`}>{url ? <img src={url} alt="" /> : <div class="blank"><Rings years={now} phase={ph} size={90} seed={t.saved.d.seed % 50} /></div>}{need && <em>{need}</em>}</Link>
+    <IconButton icon="trash" label={`Release ${t.name}`} onClick={drop} /><h2>{t.name}</h2><p>{G.seasonName(ph)}, year {Math.floor(now) + 1}<span>{t.paused ? 'Resting' : now >= LIFE_YEARS ? 'Mature' : `${G.span(G.remaining(t))} left`}</span></p></li>;
 }

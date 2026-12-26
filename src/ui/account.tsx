@@ -20,7 +20,7 @@ export function SettingsPanel({ close }: { close: () => void }) {
   const s = G.settings.value;
   return <Dialog title="Settings" close={close}><div class="stack">
     <Choice label="Picture quality" options={[{ id: 'low', name: 'Light' }, { id: 'medium', name: 'Balanced' }, { id: 'high', name: 'Finest' }]} value={s.quality} set={(quality) => G.setSettings({ quality })} />
-    <div><Choice label="Controls" options={[{ id: 'auto', name: 'Like this device' }, { id: 'dark', name: 'Dark' }, { id: 'light', name: 'Light' }]} value={s.theme} set={(theme) => G.setSettings({ theme })} /><p class="fine">For planting and tending. The other pages stay dark.</p></div>
+    <Choice label="Appearance" options={[{ id: 'auto', name: 'Like this device' }, { id: 'dark', name: 'Dark' }, { id: 'light', name: 'Light' }]} value={s.theme} set={(theme) => G.setSettings({ theme })} />
     <Toggle label="Sound" note="Garden air, birds and tools" value={s.sound} set={(sound) => G.setSettings({ sound })} />
     <Toggle label="Breeze" note="Leaves move in the garden" value={s.wind} set={(wind) => G.setSettings({ wind })} />
     <Toggle label="First steps" note="Short hints beside the tree" value={s.hints} set={(hints) => G.setSettings({ hints })} />

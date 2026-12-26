@@ -46,7 +46,7 @@ export function setSettings(p: Partial<Settings>) {
 
 const lightScreen = matchMedia('(prefers-color-scheme: light)'), deviceDay = signal(lightScreen.matches);
 lightScreen.addEventListener('change', (e) => { deviceDay.value = e.matches; });
-/** Light controls: the player's own choice, or whatever the device uses. */
+/** Light pages and controls: the player's own choice, or whatever the device uses. */
 export const day = computed(() => (settings.value.theme === 'auto' ? deviceDay.value : settings.value.theme === 'light'));
 
 /* ---------- stage ---------- */

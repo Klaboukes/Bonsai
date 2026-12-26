@@ -12,8 +12,8 @@ const garden = async () => {
 };
 const show = async () => {
   const p = await open(b); await p.goto(BASE + '/showcase'); await p.waitForSelector('.wall li'); ok('examples on show', (await p.locator('.wall li').count()) === 10); await p.waitForTimeout(800); await shot(p, 'p-showcase');
-  await p.click('.wall li a >> nth=0'); await p.waitForFunction(() => document.querySelector('.post') && !document.querySelector('.center-note'), null, { timeout: 20000 }); await p.waitForTimeout(1200); await shot(p, 'p-post'); ok('example cannot be voted on', (await p.locator('.ribbons').count()) === 0);
+  await p.click('.wall li a >> nth=0'); await p.waitForFunction(() => document.querySelector('.about') && !document.querySelector('.center-note'), null, { timeout: 20000 }); await p.waitForTimeout(1200); await shot(p, 'p-post'); ok('example cannot be voted on', (await p.locator('.ribbons').count()) === 0);
   await p.goto(BASE + '/showcase'); await p.selectOption('select >> nth=1', 'maple'); await p.waitForTimeout(600); ok('species filter', (await p.locator('.wall li').count()) === 2);
-  await p.goto(BASE + '/handbook'); await p.click('.tabs button:has-text("Pine")'); ok('handbook', await p.locator('.sp h3').innerText().then((x) => x.includes('Pine'))); if (out) await p.screenshot({ path: `${out}/p-handbook.png`, fullPage: true }); ok('no errors in the showcase', !p.errs.length, p.errs.join('\n'));
+  await p.goto(BASE + '/handbook'); await p.click('.species label:nth-of-type(2)'); ok('handbook', await p.locator('.sp h2').innerText().then((x) => x.includes('Pine'))); if (out) await p.screenshot({ path: `${out}/p-handbook.png`, fullPage: true }); ok('no errors in the showcase', !p.errs.length, p.errs.join('\n'));
 };
 await Promise.all([garden, show].map((f) => f().catch((e) => ok(f.name, false, e.message.slice(0, 400))))); await b.close(); process.exit(bad ? 1 : 0);
