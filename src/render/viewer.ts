@@ -1,0 +1,394 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { BlendFunction, BloomEffect, Effect, EffectComposer, EffectPass, RenderPass } from 'postprocessing';
+import { N8AOPostPass } from 'n8ao';
+import type { TreeMesh } from '../mesh/build.ts';
+import { SPECIES, type SpeciesId } from '../sim/species.ts';
+import type { Ground, Pot } from '../sim/tree.ts';
+import { hash, smooth } from '../sim/math.ts';
+import { barkMaterial, leafMaterial, makeTreeUniforms, wireMaterial, type TreeUniforms } from './materials.ts';
+import { flowerKit, foliageKit } from './foliage.ts';
+import { Table, standHeight, bakeBackdrop, buildPot, mood, potHeight, soilY, type LightId, type Mood, type PotGroup, type SceneId } from './stage.ts';
+
+/** Film response (AgX with a little punch), vignette and dither. Shared by live view and photographs. */
+const GRADE = /* glsl */ `
+uniform float uExp;
+vec3 agx(vec3 c){ const mat3 A=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104);
+  const mat3 B=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116);
+  c=A*max(c,vec3(0.)); c=clamp((log2(max(c,1e-10))+12.47393)/(4.026069+12.47393),0.,1.); vec3 x2=c*c,x4=x2*x2; c=15.5*x4*x2-40.14*x4*c+31.96*x4-6.868*x2*c+.4298*x2+.1191*c-.00232;
+  float l=dot(c,vec3(.2126,.7152,.0722)); c=pow(max(c,0.),vec3(1.42)); l=dot(c,vec3(.2126,.7152,.0722)); c=l+1.18*(c-l); c=B*c; return pow(max(c,0.),vec3(2.2)); }
+vec3 grade(vec3 c,vec2 uv){ c*=uExp*1.75; vec2 q=uv-.5; c*=1.-dot(q,q)*.75; c=agx(c); return clamp(c,0.,1.); }`;
+
+class GradeEffect extends Effect {
+  constructor() { super('Grade', `${GRADE}\nvoid mainImage(const in vec4 i,const in vec2 uv,out vec4 o){ o=vec4(grade(i.rgb,uv)+(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)*.0035,i.a); }`, { blendFunction: BlendFunction.NORMAL, uniforms: new Map([['uExp', new THREE.Uniform(1)]]) }); }
+}
+
+export type Quality = 'low' | 'medium' | 'high';
+export interface TreeLook { species: SpeciesId; pot: Pot; ground: Ground; seed: number; flower: number; water: number; phase: number; spin: number; trunkR: number }
+export interface Hit { index: number; id: number; point: THREE.Vector3; t: number; dist: number }
+
+export class Viewer {
+  renderer: THREE.WebGLRenderer;
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(30, 1, 0.05, 80);
+  controls: OrbitControls;
+  u: TreeUniforms = makeTreeUniforms();
+  mesh: TreeMesh | null = null;
+  look: TreeLook | null = null;
+  tree = new THREE.Group();
+  quality: Quality;
+  onFrame: ((dt: number) => void) | null = null;
+  private composer!: EffectComposer;
+  private grade = new GradeEffect();
+  private ao!: InstanceType<typeof N8AOPostPass>;
+  private bloom!: BloomEffect;
+  private sun = new THREE.DirectionalLight(0xffffff, 4);
+  private skyLight = new THREE.DirectionalLight(0xffffff, 0);
+  private table: Table;
+  private pot: PotGroup | null = null;
+  private potKey = '';
+  private pmrem: THREE.PMREMGenerator;
+  private env: THREE.WebGLRenderTarget | null = null;
+  private back: THREE.Texture | null = null;
+  private backKey = '';
+  private speciesKey = '';
+  private bark: THREE.Mesh | null = null;
+  private wire: THREE.Mesh | null = null;
+  private leaves: THREE.InstancedMesh | null = null;
+  private flowers: THREE.InstancedMesh | null = null;
+  private litter: THREE.InstancedMesh | null = null;
+  private litterKey = '';
+  private marks: Uint8Array = new Uint8Array(0);
+  private clock = new THREE.Timer();
+  private running = false;
+  private slow = 0;
+  private dpr = 1;
+  private fly: { p: THREE.Vector3; t: THREE.Vector3; p0: THREE.Vector3; t0: THREE.Vector3; k: number; dur: number } | null = null;
+  scenery: SceneId = 'garden';
+  light: LightId = 'morning';
+  windOn = true;
+  autoOrbit = 0;
+  /** Pixels at the top and bottom covered by controls, which framing keeps clear of the tree. */
+  inset = { top: 0, bottom: 0 };
+  drops: THREE.InstancedMesh | null = null;
+  private dropT = -1;
+  private photo: Photo | null = null;
+  private developing = 0;
+  private box = new THREE.Box3();
+
+  constructor(public canvas: HTMLCanvasElement, quality: Quality) {
+    this.quality = quality;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.NoToneMapping;
+    this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.controls = new OrbitControls(this.camera, canvas);
+    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.07, minDistance: 0.35, maxDistance: 13, maxPolarAngle: 1.72, zoomToCursor: true, rotateSpeed: 0.7, zoomSpeed: 0.8, panSpeed: 0.6 });
+    this.controls.addEventListener('start', () => { this.fly = null; });
+    this.table = new Table(this.renderer);
+    this.scene.add(this.table.group, this.tree, this.sun, this.sun.target, this.skyLight, this.skyLight.target);
+    for (const [l, size] of [[this.sun, quality === 'low' ? 2048 : 4096], [this.skyLight, 1024]] as const) {
+      l.castShadow = l === this.sun; l.shadow.mapSize.set(size, size);
+      const c = l.shadow.camera; c.left = c.bottom = -4; c.right = c.top = 4; c.near = 1; c.far = 22; l.shadow.normalBias = 0.012; l.shadow.bias = -0.0004; l.shadow.radius = 2.2;
+    }
+    this.camera.position.set(0, 1.9, 9.4); this.controls.target.set(0, 1.35, 0);
+    this.compose();
+  }
+
+  private compose() {
+    this.composer?.dispose();
+    const q = this.quality;
+    this.dpr = Math.min(window.devicePixelRatio, q === 'high' ? 2 : q === 'medium' ? 1.5 : 1);
+    this.renderer.setPixelRatio(this.dpr);
+    this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: q === 'low' ? 0 : 4 });
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.ao = new N8AOPostPass(this.scene, this.camera, 2, 2);
+    Object.assign(this.ao.configuration, { aoRadius: 0.42, distanceFalloff: 0.6, intensity: 3.1, halfRes: q !== 'high', depthAwareUpsampling: true });
+    this.ao.setQualityMode(q === 'high' ? 'Medium' : q === 'medium' ? 'Low' : 'Performance');
+    this.composer.addPass(this.ao);
+    this.bloom = new BloomEffect({ intensity: 0.32, luminanceThreshold: 1.1, luminanceSmoothing: 0.6, mipmapBlur: true, radius: 0.72 });
+    this.composer.addPass(new EffectPass(this.camera, this.bloom, this.grade));
+    this.resize(true);
+  }
+  setQuality(q: Quality) { if (q === this.quality) return; this.quality = q; this.potKey = this.speciesKey = ''; const s = q === 'low' ? 2048 : 4096; this.sun.shadow.mapSize.set(s, s); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.compose(); if (this.look && this.mesh) this.setTree(this.mesh, this.look); }
+
+  private lastW = 0; private lastH = 0;
+  resize(force = false) {
+    const p = this.canvas.parentElement!; const w = Math.max(2, p.clientWidth), h = Math.max(2, p.clientHeight);
+    if (!force && w === this.lastW && h === this.lastH) return;
+    this.lastW = w; this.lastH = h;
+    this.camera.aspect = w / h; this.camera.fov = w / h < 0.8 ? 40 : 30; this.camera.updateProjectionMatrix();
+    this.composer.setSize(w, h); this.photo?.restart();
+  }
+
+  /* ---- content ---- */
+
+  setScenery(s: SceneId, l: LightId) { this.scenery = s; this.light = l; this.surround(); this.photo?.restart(); }
+  private surround() {
+    const ph = this.look?.phase ?? 0.35, garden = this.scenery === 'garden';
+    const band = !garden ? 0 : ph < 0.2 || ph > 0.9 ? 3 : ph < 0.34 ? 0 : ph < 0.7 ? 1 : 2;
+    const key = this.scenery + this.light + band;
+    const m = mood(this.scenery, this.light);
+    if (key !== this.backKey) {
+      this.backKey = key;
+      const fol = [new THREE.Color(0.42, 0.55, 0.2), new THREE.Color(0.22, 0.36, 0.13), new THREE.Color(0.6, 0.27, 0.08), new THREE.Color(0.2, 0.2, 0.16)][band];
+      this.back?.dispose(); this.back = bakeBackdrop(this.renderer, this.scenery, this.light, fol, band === 3 ? 0.8 : 0);
+      this.env?.dispose(); this.env = this.pmrem.fromEquirectangular(this.back);
+      this.scene.background = this.back; this.scene.environment = this.env.texture;
+      this.scene.backgroundBlurriness = garden ? 0.02 : 0.05;
+    }
+    this.scene.environmentIntensity = m.env; this.scene.backgroundIntensity = m.bg;
+    this.sun.color.copy(m.sunColor); this.sun.intensity = m.sunPower;
+    this.placeLight(this.sun, m.sun);
+    (this.grade.uniforms.get('uExp') as THREE.Uniform<number>).value = m.exposure;
+    this.table.mood(m, this.scenery === 'garden' ? 0.72 : this.scenery === 'tokonoma' ? 0.3 : 0.38);
+    const snow = garden ? smooth(0.95, 1, ph) + smooth(0.11, 0.05, ph) : 0;
+    this.u.uSnow.value = snow; this.table.snow.value = snow; if (this.pot) this.pot.snow.value = snow;
+  }
+  private placeLight(l: THREE.DirectionalLight, dir: THREE.Vector3) { l.target.position.set(0, 1.1, 0); l.position.copy(l.target.position).addScaledVector(dir, 11); l.target.updateMatrixWorld(); l.updateMatrixWorld(); }
+
+  setTree(mesh: TreeMesh, look: TreeLook) {
+    const sp = SPECIES[look.species], lod = this.quality === 'low' ? 1 : 0;
+    const fresh = this.speciesKey !== sp.id + look.flower + lod;
+    this.mesh = mesh; this.look = look;
+    if (fresh) {
+      for (const o of [this.bark, this.wire, this.leaves, this.flowers]) if (o) { this.tree.remove(o); (o.material as THREE.Material).dispose(); if (o === this.bark || o === this.wire) o.geometry.dispose(); }
+      this.speciesKey = sp.id + look.flower + lod;
+      this.bark = new THREE.Mesh(new THREE.BufferGeometry(), barkMaterial(this.renderer, sp, this.u));
+      this.wire = new THREE.Mesh(new THREE.BufferGeometry(), wireMaterial(this.u));
+      this.bark.castShadow = this.bark.receiveShadow = this.wire.castShadow = this.wire.receiveShadow = true;
+      this.bark.frustumCulled = this.wire.frustumCulled = false;
+      this.tree.add(this.bark, this.wire); this.leaves = null; this.flowers = null; this.litterKey = '';
+    }
+    const B = this.bark!.geometry; this.bark!.geometry = new THREE.BufferGeometry(); B.dispose();
+    const g = this.bark!.geometry, a = (n: string, d: Float32Array, k: number, to = g) => to.setAttribute(n, new THREE.BufferAttribute(d, k));
+    a('position', mesh.bark.pos, 3); a('normal', mesh.bark.nor, 3); a('uv', mesh.bark.uv, 2); a('aData', mesh.bark.data, 4); a('aNode', mesh.bark.node, 1); g.setIndex(new THREE.BufferAttribute(mesh.bark.index, 1));
+    const W = this.wire!.geometry; this.wire!.geometry = new THREE.BufferGeometry(); W.dispose();
+    const wg = this.wire!.geometry; a('position', mesh.wire.pos, 3, wg); a('normal', mesh.wire.nor, 3, wg); a('aNode', mesh.wire.node, 1, wg); wg.setIndex(new THREE.BufferAttribute(mesh.wire.index, 1)); this.wire!.visible = mesh.wire.index.length > 0;
+    const kit = foliageKit(sp.id, lod);
+    this.leaves = this.instances(this.leaves, mesh.leaves, kit.geo, () => leafMaterial(sp, this.u, { kind: kit.kind, tex: kit.tex }));
+    if (sp.flower) { const fk = flowerKit(sp.id === 'cherry' ? 'cherry' : 'azalea'); this.flowers = this.instances(this.flowers, mesh.flowers, fk.geo, () => leafMaterial(sp, this.u, { kind: 'petal', tex: fk.tex, colors: this.petals(look) })); }
+    // Pot and soil
+    const key = JSON.stringify([look.pot, look.ground, lod, look.trunkR > 0.1]);
+    if (key !== this.potKey) { this.potKey = key; if (this.pot) { this.scene.remove(this.pot.group); this.pot.dispose(); } this.pot = buildPot(look.pot, look.ground, look.seed % 97, look.trunkR, lod); this.scene.add(this.pot.group); this.table.fit(look.pot); this.litterKey = ''; }
+    this.table.group.position.y = -potHeight(look.pot) - standHeight(look.pot);
+    const reach = standHeight(look.pot) > 0.5 ? 5.8 : 4, sc = this.sun.shadow.camera; if (sc.right !== reach) { sc.left = sc.bottom = -reach; sc.right = sc.top = reach; sc.updateProjectionMatrix(); }
+    this.pot!.wet.value = look.water;
+    this.tree.rotation.y = look.spin;
+    this.surround(); this.fallen(look, kit.kind === 'blade' || sp.id === 'larch');
+    if (this.marks.length) this.mark(null);
+    this.photo?.restart();
+  }
+  private petals(l: TreeLook): THREE.Color[] {
+    const c = SPECIES[l.species].flower!.colors.map((x) => new THREE.Color(...x));
+    if (l.species === 'cherry') return [c[l.flower % 3], c[l.flower % 3].clone().lerp(new THREE.Color(0.85, 0.8, 0.82), 0.35), new THREE.Color(0.55, 0.06, 0.2)];
+    const main = [new THREE.Color(0.62, 0.045, 0.2), new THREE.Color(0.74, 0.2, 0.36), new THREE.Color(0.74, 0.6, 0.64)][l.flower % 3];
+    return [main, main.clone().lerp(new THREE.Color(1, 1, 1), 0.22), new THREE.Color(0.62, 0.05, 0.25)];
+  }
+  private instances(old: THREE.InstancedMesh | null, d: { m: Float32Array; data: Float32Array; count: number }, geo: THREE.BufferGeometry, mk: () => { mat: THREE.Material; depth: THREE.Material }, parent: THREE.Object3D = this.tree): THREE.InstancedMesh {
+    let o = old;
+    const cap = o ? o.instanceMatrix.count : 0;
+    if (!o || d.count > cap) {
+      const mats = o ? { mat: o.material as THREE.Material, depth: o.customDepthMaterial! } : mk();
+      if (o) { parent.remove(o); o.dispose(); }
+      const n = Math.ceil(d.count * 1.4) + 32, g = new THREE.BufferGeometry();
+      for (const k of Object.keys(geo.attributes)) g.setAttribute(k, geo.attributes[k]);
+      g.setIndex(geo.index); g.setAttribute('aData', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
+      if (!g.attributes.aTint) g.setAttribute('aTint', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(1), 3));
+      o = new THREE.InstancedMesh(g, mats.mat, n); o.customDepthMaterial = mats.depth; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; parent.add(o);
+    }
+    (o.instanceMatrix.array as Float32Array).set(d.m); o.instanceMatrix.needsUpdate = true;
+    const q = o.geometry.attributes.aData as THREE.InstancedBufferAttribute; (q.array as Float32Array).set(d.data); q.needsUpdate = true;
+    o.count = d.count; o.visible = d.count > 0;
+    return o;
+  }
+
+  /** Leaves and petals that have come to rest around the pot. */
+  private fallen(l: TreeLook, able: boolean) {
+    const sp = SPECIES[l.species], ph = l.phase;
+    const petals = l.species === 'cherry' ? smooth(0.26, 0.3, ph) * smooth(0.44, 0.36, ph) : l.species === 'azalea' ? 0.35 * smooth(0.46, 0.51, ph) * smooth(0.62, 0.56, ph) : 0;
+    const dead = able && !sp.evergreen ? smooth(0.82, 0.9, ph) + smooth(0.14, 0.02, ph) * 0.5 : 0;
+    const full = Math.min(1, (this.mesh!.ids.length) / 900);
+    const amount = Math.max(petals, Math.min(1, dead)), count = Math.floor(amount * full * (petals ? 260 : 150));
+    const key = `${petals > 0}${Math.floor(count / 6)}${this.potKey}`;
+    if (key === this.litterKey) return; this.litterKey = key;
+    if (this.litter) { this.scene.remove(this.litter); this.litter.dispose(); (this.litter.material as THREE.Material).dispose(); this.litter = null; }
+    if (!count) return;
+    const m: number[] = [], d: number[] = [], o = new THREE.Object3D(), top = -potHeight(l.pot);
+    for (let i = 0; i < count; i++) {
+      const r = 2.7 * Math.sqrt(hash(i, 1)), a = hash(i, 2) * 6.283, x = Math.cos(a) * r * 1.15, z = Math.sin(a) * r * 0.95;
+      const inside = Math.hypot(x / 1.05, z / 0.72) < l.pot.size * 0.95, rim = !inside && Math.hypot(x / 1.3, z / 0.95) < l.pot.size * 1.08; if (rim) continue;
+      const bd = !inside && Math.abs(x) < l.pot.size * 1.6 && Math.abs(z) < l.pot.size * 1.15;
+      const s = petals ? 0.075 : sp.leafSize * (0.7 + 0.3 * hash(i, 3));
+      o.position.set(x, inside ? soilY(l.pot, x, z) + 0.045 : bd ? top + 0.014 : top - standHeight(l.pot) + 0.014, z); o.rotation.set((hash(i, 4) - 0.5) * 0.5, hash(i, 5) * 6.283, (hash(i, 6) - 0.5) * 0.5 + (hash(i, 8) < 0.4 ? Math.PI : 0)); o.scale.setScalar(s); o.updateMatrix();
+      m.push(...o.matrix.elements); d.push(hash(i, 7), 2, 8191, petals ? 0 : 0.15 + 0.4 * hash(i, 9));
+    }
+    const data = { m: new Float32Array(m), data: new Float32Array(d), count: d.length / 4 };
+    const kit = foliageKit(sp.id, 1);
+    if (petals) { const g = new THREE.PlaneGeometry(1, 1, 2, 2); g.rotateX(-Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, 0.35 * (p.getX(i) ** 2 + p.getZ(i) ** 2)); const fk = flowerKit(l.species === 'cherry' ? 'cherry' : 'azalea'); this.litter = this.instances(null, data, g, () => leafMaterial(sp, this.u, { kind: 'petal', tex: fk.tex, colors: this.petals(l) }), this.scene); }
+    else this.litter = this.instances(null, data, kit.geo, () => leafMaterial(sp, this.u, { kind: kit.kind, tex: kit.tex }), this.scene);
+  }
+
+  /* ---- marking and picking ---- */
+
+  /** Tint nodes: a map of node index to mark, or null to clear. */
+  mark(m: Uint8Array | null) {
+    const t = this.u.uState.value, a = t.image.data as Uint8Array; a.fill(0);
+    if (m) for (let i = 0; i < m.length && i < 8192; i++) a[i * 4] = m[i];
+    this.marks = m ?? new Uint8Array(0); t.needsUpdate = true;
+  }
+  ray(x: number, y: number): THREE.Ray {
+    const r = this.canvas.getBoundingClientRect(), c = new THREE.Raycaster();
+    c.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), this.camera);
+    this.tree.updateMatrixWorld(); return c.ray.clone().applyMatrix4(this.tree.matrixWorld.clone().invert());
+  }
+  /** Nearest wood to a screen point, forgiving for thin twigs. */
+  pick(x: number, y: number, slack = 9, filter?: (i: number) => boolean): Hit | null {
+    if (!this.mesh) return null;
+    const ray = this.ray(x, y), s = this.mesh.seg, n = this.mesh.ids.length, o = ray.origin, d = ray.direction;
+    const px = (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / this.canvas.clientHeight;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Vector3(), w = new THREE.Vector3(); let best: Hit | null = null, score = Infinity;
+    for (let i = 0; i < n; i++) {
+      const k = i * 8; if (!s[k + 6] || (filter && !filter(i))) continue;
+      a.set(s[k], s[k + 1], s[k + 2]); b.set(s[k + 3], s[k + 4], s[k + 5]);
+      const d2 = ray.distanceSqToSegment(a, b, q, w), dist = q.distanceTo(o), miss = Math.max(0, Math.sqrt(d2) - s[k + 6]);
+      const tol = slack * px * dist; if (miss > tol) continue;
+      // Prefer what lies right under the pointer, then sturdier wood over stray twigs.
+      const sc = dist + (miss / tol) * 1.1 - Math.min(0.4, s[k + 6] * 7); if (sc < score) { score = sc; const L = b.distanceTo(a) || 1; best = { index: i, id: this.mesh.ids[i], point: w.clone(), t: w.distanceTo(a) / L, dist }; }
+    }
+    void d; return best;
+  }
+  /** Node ids near a screen point, for brush tools. */
+  brush(x: number, y: number, radius: number, test: (flags: number) => boolean): number[] {
+    if (!this.mesh) return []; const r = this.canvas.getBoundingClientRect(), s = this.mesh.seg, v = new THREE.Vector3(), out: number[] = [];
+    const cand: [number, number][] = [];
+    for (let i = 0; i < this.mesh.ids.length; i++) { const k = i * 8; if (!s[k + 6] || !test(s[k + 7])) continue; v.set(s[k + 3], s[k + 4], s[k + 5]).applyMatrix4(this.tree.matrixWorld); const depth = v.distanceTo(this.camera.position); v.project(this.camera); const sx = r.left + (v.x + 1) * r.width / 2, sy = r.top + (1 - v.y) * r.height / 2; if ((sx - x) ** 2 + (sy - y) ** 2 < radius * radius) cand.push([i, depth]); }
+    const near = Math.min(...cand.map((c) => c[1])); for (const [i, z] of cand) if (z < near + 0.75) out.push(i);
+    return out;
+  }
+
+  /* ---- camera ---- */
+
+  /** Fit the tree between the controls. With `keep` the camera stays on the side it is on. */
+  frame(animate = true, close = 1, keep = false) {
+    if (!this.mesh || !this.look) return;
+    const b = this.mesh.box, ph = potHeight(this.look.pot), low = Math.min(b[1], -ph - (standHeight(this.look.pot) > 0.5 ? 0.5 : 0)), high = Math.max(b[4] + 0.2, 0.7), h = high - low, wide = Math.max(b[3] - b[0], 2.6 * this.look.pot.size, 1.6) + 0.5;
+    const f = Math.tan((this.camera.fov * Math.PI) / 360), H = this.canvas.clientHeight || 1, free = Math.max(0.4, (H - this.inset.top - this.inset.bottom) / H), dist = Math.max(h / 2 / f / free, wide / 2 / f / this.camera.aspect) * (free < 1 ? 1.08 : 1.2) * close + 0.7;
+    const t = new THREE.Vector3(((b[0] + b[3]) / 2) * (standHeight(this.look.pot) > 0.5 ? 0.9 : 0.5), (low + high) / 2 - ((this.inset.bottom - this.inset.top) / H) * f * dist, 0), side = keep ? this.camera.position.clone().sub(this.controls.target).setY(0).normalize().setY(0.13) : new THREE.Vector3(0.04, 0.13, 1), p = t.clone().add(side.normalize().multiplyScalar(dist));
+    this.controls.maxDistance = Math.max(13, dist + 0.5);
+    if (animate) this.flyTo(p, t); else { this.fly = null; this.camera.position.copy(p); this.controls.target.copy(t); this.controls.update(); }
+  }
+  flyTo(p: THREE.Vector3, t: THREE.Vector3, dur = 1.3) { this.fly = { p, t, p0: this.camera.position.clone(), t0: this.controls.target.clone(), k: 0, dur }; }
+  focus(point: THREE.Vector3) { const w = point.clone().applyMatrix4(this.tree.matrixWorld), d = this.camera.position.clone().sub(this.controls.target).normalize(); this.flyTo(w.clone().addScaledVector(d, Math.min(1.7, this.camera.position.distanceTo(this.controls.target) * 0.5)), w, 0.9); }
+
+  /* ---- loop ---- */
+
+  start() { if (this.running) return; this.running = true; this.clock.reset(); const tick = (t: number) => { if (!this.running) return; requestAnimationFrame(tick); this.clock.update(t); this.step(Math.min(0.1, this.clock.getDelta())); }; requestAnimationFrame(tick); }
+  stop() { this.running = false; }
+  private step(dt: number) {
+    if (!this.canvas.isConnected || this.developing) return;
+    this.resize();
+    this.onFrame?.(dt);
+    if (this.fly) { const f = this.fly; f.k = Math.min(1, f.k + dt / f.dur); const e = f.k < 0.5 ? 4 * f.k ** 3 : 1 - (-2 * f.k + 2) ** 3 / 2; this.camera.position.lerpVectors(f.p0, f.p, e); this.controls.target.lerpVectors(f.t0, f.t, e); if (f.k >= 1) this.fly = null; }
+    this.controls.autoRotate = this.autoOrbit !== 0 && !this.photo; this.controls.autoRotateSpeed = this.autoOrbit;
+    this.controls.update(dt); this.bounds();
+    if (this.photo) { this.photo.step(); return; }
+    this.u.uTime.value += dt; this.u.uPulse.value = 0.5 + 0.5 * Math.sin(this.u.uTime.value * 3.4);
+    const gust = 0.4 + 0.4 * Math.sin(this.u.uTime.value * 0.37) * Math.sin(this.u.uTime.value * 0.23 + 1); this.u.uWind.value = this.windOn && this.scenery === 'garden' ? gust : 0.08;
+    this.rain(dt); this.composer.render(dt); this.adapt(dt);
+  }
+  private bounds() {
+    const t = this.controls.target, d = this.camera.position.distanceTo(t); this.box.set(new THREE.Vector3(-2.6, -2.2, -2.6), new THREE.Vector3(2.6, 4.2, 2.6)); this.box.clampPoint(t, t);
+    this.camera.near = Math.max(0.02, d * 0.03); this.camera.far = 60; this.camera.updateProjectionMatrix();
+    const floor = this.table.group.position.y + 0.12; if (this.camera.position.y < floor) this.camera.position.y = floor;
+  }
+  /** Drop resolution before dropping frames. */
+  private adapt(dt: number) { if (document.hidden) return; this.slow = this.slow * 0.96 + (dt > 0.034 ? 1 : dt < 0.02 ? -0.5 : 0) * 0.04; if (this.slow > 0.75 && this.dpr > 0.75) { this.dpr = Math.max(0.75, this.dpr * 0.85); this.renderer.setPixelRatio(this.dpr); this.composer.setSize(this.lastW, this.lastH); this.slow = 0; } }
+
+  water() {
+    if (!this.drops) { const g = new THREE.SphereGeometry(0.012, 6, 5); g.scale(0.7, 3.4, 0.7); this.drops = new THREE.InstancedMesh(g, new THREE.MeshPhysicalMaterial({ color: 0xdfeef5, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.5, envMapIntensity: 2.5 }), 420); this.drops.frustumCulled = false; this.scene.add(this.drops); }
+    this.dropT = 0; this.drops.visible = true;
+  }
+  private rain(dt: number) {
+    if (this.dropT < 0 || !this.drops || !this.look) return; this.dropT += dt; const o = new THREE.Object3D(), s = this.look.pot.size;
+    for (let i = 0; i < 420; i++) { const t0 = hash(i, 1) * 1.7, t = this.dropT - t0, x = (hash(i, 2) - 0.5) * 1.9 * s, z = (hash(i, 3) - 0.5) * 1.3 * s, y = 2.7 - 5.2 * t * t - 1.2 * t; o.position.set(x, y, z); o.scale.setScalar(t > 0 && y > 0 ? 0.7 + 0.6 * hash(i, 4) : 0); o.updateMatrix(); this.drops.setMatrixAt(i, o.matrix); }
+    this.drops.instanceMatrix.needsUpdate = true; if (this.pot) this.pot.wet.value = Math.max(this.pot.wet.value, Math.min(1, this.dropT / 1.6)); if (this.dropT > 2.9) { this.dropT = -1; this.drops.visible = false; }
+  }
+
+  /* ---- photographs ---- */
+
+  /** Progressive render: hundreds of frames, each lit from a different point of the sun and sky. */
+  beginPhoto(o: { aperture: number; focus: THREE.Vector3 | null; samples?: number }) { this.endPhoto(); this.photo = new Photo(this, this.renderer, this.scene, this.camera, this.sun, this.skyLight, this.u, o); }
+  endPhoto() { if (!this.photo) return; this.photo.dispose(); this.photo = null; this.surround(); this.skyLight.castShadow = false; this.skyLight.intensity = 0; }
+  get photoProgress() { return this.photo ? this.photo.n / this.photo.max : 0; }
+  setLens(aperture: number, focus: THREE.Vector3 | null) { if (this.photo) { this.photo.o.aperture = aperture; this.photo.o.focus = focus; this.photo.restart(); } }
+  get exposure() { return mood(this.scenery, this.light).exposure; }
+  get moodNow(): Mood { return mood(this.scenery, this.light); }
+
+  /** Render a finished still off screen. */
+  async still(w: number, h: number, samples: number, type = 'image/jpeg', progress?: (k: number) => void): Promise<Blob> {
+    const had = this.photo?.o; this.endPhoto(); this.developing++;
+    const cam = this.camera, asp = cam.aspect; cam.aspect = w / h; cam.updateProjectionMatrix();
+    const p = new Photo(this, this.renderer, this.scene, cam, this.sun, this.skyLight, this.u, { aperture: had?.aperture ?? 0.012, focus: had?.focus ?? null, samples }, [w, h]);
+    for (let i = 0; i < samples; i++) { p.sample(); if (i % 4 === 3) { progress?.(i / samples); await breathe(); } }
+    const blob = await p.toBlob(type); p.dispose(); cam.aspect = asp; cam.updateProjectionMatrix(); this.surround(); this.skyLight.castShadow = false; this.skyLight.intensity = 0;
+    this.developing--; if (had) this.beginPhoto(had); return blob;
+  }
+  dispose() { this.stop(); this.endPhoto(); this.composer.dispose(); this.controls.dispose(); this.renderer.dispose(); }
+}
+
+/** Hand control back to the page for a moment. Timers would be throttled in a background tab. */
+const breathe = () => new Promise<void>((ok) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ok(); }; c.port2.postMessage(0); });
+const halton = (i: number, b: number) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+const FSQ = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), OC = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+class Photo {
+  n = 0; max: number;
+  private a!: THREE.WebGLRenderTarget; private sum!: THREE.WebGLRenderTarget; private sum2!: THREE.WebGLRenderTarget;
+  private addM: THREE.ShaderMaterial; private out: THREE.ShaderMaterial; private w = 0; private h = 0;
+  private p0 = new THREE.Vector3(); private q0 = new THREE.Quaternion(); private pj = new THREE.Matrix4(); private m: Mood;
+  constructor(private v: Viewer, private r: THREE.WebGLRenderer, private scene: THREE.Scene, private cam: THREE.PerspectiveCamera, private sun: THREE.DirectionalLight, private sky: THREE.DirectionalLight, private u: TreeUniforms, public o: { aperture: number; focus: THREE.Vector3 | null; samples?: number }, private fixed?: [number, number]) {
+    this.max = o.samples ?? 360; this.m = v.moodNow;
+    const vs = 'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
+    this.addM = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: 'varying vec2 vUv; uniform sampler2D a,b; void main(){ vec3 c=texture2D(b,vUv).rgb; gl_FragColor=vec4(texture2D(a,vUv).rgb+min(c,vec3(14.)),1.); }', uniforms: { a: { value: null }, b: { value: null } }, depthTest: false, depthWrite: false });
+    this.out = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: `varying vec2 vUv; uniform sampler2D a; uniform float n; ${GRADE} void main(){ vec3 c=grade(texture2D(a,vUv).rgb/n,vUv); c=mix(1.055*pow(c,vec3(1./2.4))-.055,c*12.92,step(c,vec3(.0031308))); gl_FragColor=vec4(c+(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.,1.); }`, uniforms: { a: { value: null }, n: { value: 1 }, uExp: { value: v.exposure } }, depthTest: false, depthWrite: false, toneMapped: false });
+    this.size();
+  }
+  private size() {
+    const s = this.r.getDrawingBufferSize(new THREE.Vector2()); const w = this.fixed?.[0] ?? s.x, h = this.fixed?.[1] ?? s.y; if (w === this.w && h === this.h) return;
+    for (const t of [this.a, this.sum, this.sum2]) t?.dispose(); this.w = w; this.h = h;
+    this.a = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }); const f = { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }; this.sum = new THREE.WebGLRenderTarget(w, h, f); this.sum2 = new THREE.WebGLRenderTarget(w, h, f);
+  }
+  restart() { this.n = 0; }
+  sample() {
+    const { r, cam, m } = this; this.size(); const i = this.n + 1;
+    if (this.n === 0) { r.setRenderTarget(this.sum); r.setClearColor(0, 1); r.clear(); }
+    this.p0.copy(cam.position); this.q0.copy(cam.quaternion); this.pj.copy(cam.projectionMatrix);
+    // Soft sun
+    const t = new THREE.Vector3(0, 1, 0).cross(m.sun).normalize(), b = m.sun.clone().cross(t), ra = Math.sqrt(halton(i, 2)) * 0.035 * (this.v.scenery === 'garden' ? 1 : 3.2), an = halton(i, 3) * 6.2832;
+    this.place(this.sun, m.sun.clone().addScaledVector(t, Math.cos(an) * ra).addScaledVector(b, Math.sin(an) * ra).normalize());
+    // One cosine-weighted direction of sky per sample
+    const u1 = halton(i, 5), u2 = halton(i, 7) * 6.2832, sr = Math.sqrt(u1) * 0.97, d = new THREE.Vector3(Math.cos(u2) * sr, Math.sqrt(1 - sr * sr), Math.sin(u2) * sr);
+    this.sky.castShadow = true; this.place(this.sky, d); const k = 0.55 + 0.45 * Math.max(0, d.dot(m.sun)); this.sky.color.copy(m.sky).lerp(m.sunColor, 0.3 * k); this.sky.intensity = 3.0 * m.env * k * (this.v.scenery === 'garden' ? 1 : 0.62);
+    const env = this.scene.environmentIntensity; this.scene.environmentIntensity = m.env * 0.42;
+    // Lens
+    const foc = this.o.focus ?? this.v.controls.target, dist = Math.max(0.2, foc.clone().sub(cam.position).dot(cam.getWorldDirection(new THREE.Vector3())));
+    const lr = Math.sqrt(halton(i, 11)) * this.o.aperture * Math.min(1.5, dist * 0.3), la = halton(i, 13) * 6.2832, lx = Math.cos(la) * lr, ly = Math.sin(la) * lr;
+    cam.position.add(new THREE.Vector3(lx, ly, 0).applyQuaternion(cam.quaternion)); cam.updateMatrixWorld();
+    const e = cam.projectionMatrix.elements; e[8] += -(lx / dist) * e[0] + ((halton(i, 17) - 0.5) * 2) / this.w; e[9] += -(ly / dist) * e[5] + ((halton(i, 19) - 0.5) * 2) / this.h; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    this.u.uWind.value = 0; this.u.uPulse.value = 0;
+    r.setRenderTarget(this.a); r.clear(); r.render(this.scene, cam);
+    cam.position.copy(this.p0); cam.quaternion.copy(this.q0); cam.projectionMatrix.copy(this.pj); cam.projectionMatrixInverse.copy(this.pj).invert(); cam.updateMatrixWorld(); this.scene.environmentIntensity = env;
+    this.addM.uniforms.a.value = this.sum.texture; this.addM.uniforms.b.value = this.a.texture; FSQ.material = this.addM; r.setRenderTarget(this.sum2); r.render(FSQ, OC); [this.sum, this.sum2] = [this.sum2, this.sum];
+    this.n++; r.setRenderTarget(null);
+  }
+  private place(l: THREE.DirectionalLight, d: THREE.Vector3) { l.position.copy(l.target.position).addScaledVector(d, 11); l.updateMatrixWorld(); }
+  step() { const t = performance.now(); if (this.n < this.max) do this.sample(); while (this.n < this.max && performance.now() - t < 14); this.present(null); }
+  private present(to: THREE.WebGLRenderTarget | null) { this.out.uniforms.a.value = this.sum.texture; this.out.uniforms.n.value = Math.max(1, this.n); FSQ.material = this.out; this.r.setRenderTarget(to); this.r.render(FSQ, OC); this.r.setRenderTarget(null); }
+  async toBlob(type: string): Promise<Blob> {
+    const t = new THREE.WebGLRenderTarget(this.w, this.h, { depthBuffer: false }); this.present(t); const d = new Uint8Array(this.w * this.h * 4); await this.r.readRenderTargetPixelsAsync(t, 0, 0, this.w, this.h, d); t.dispose();
+    const c = document.createElement('canvas'); c.width = this.w; c.height = this.h; const x = c.getContext('2d')!, im = x.createImageData(this.w, this.h); for (let y = 0; y < this.h; y++) im.data.set(d.subarray((this.h - 1 - y) * this.w * 4, (this.h - y) * this.w * 4), y * this.w * 4); for (let i = 3; i < im.data.length; i += 4) im.data[i] = 255; x.putImageData(im, 0, 0);
+    return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('No image'))), type, 0.9));
+  }
+  dispose() { for (const t of [this.a, this.sum, this.sum2]) t.dispose(); this.addM.dispose(); this.out.dispose(); }
+}

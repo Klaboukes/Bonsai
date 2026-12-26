@@ -1,0 +1,52 @@
+[
+  {
+    "id": "juniper",
+    "name": "Storm Survivor",
+    "caption": "Stripped on the weather side in its fourteenth year. Living bark still carries sap behind the white."
+  },
+  {
+    "id": "maple",
+    "name": "Last Warm Day",
+    "caption": "Pinched in most springs since its tenth year, then left alone to colour."
+  },
+  {
+    "id": "pine",
+    "name": "Harbour Wall",
+    "caption": "Decandled in most summers. Slanting, as if the wind never stopped."
+  },
+  {
+    "id": "cherry",
+    "name": "Four Days in April",
+    "caption": "It is only like this for a moment each year."
+  },
+  {
+    "id": "cascade",
+    "name": "Below the Cliff",
+    "caption": "A cascade in a tall pot, kept light so the trunk can be read."
+  },
+  {
+    "id": "elm",
+    "name": "Village Green",
+    "caption": "Clipped lightly, so the crown could close."
+  },
+  {
+    "id": "azalea",
+    "name": "Early Summer Rain",
+    "caption": "Satsuki flower after the leaves, when the rains begin."
+  },
+  {
+    "id": "larch",
+    "name": "High Valley",
+    "caption": "The needles turn gold for two weeks before they fall."
+  },
+  {
+    "id": "ficus",
+    "name": "Temple Step",
+    "caption": "Heavy trunk, glossy crown. It never rests."
+  },
+  {
+    "id": "winter",
+    "name": "What the Leaves Hid",
+    "caption": "The same species as Last Warm Day, seen in January."
+  }
+]

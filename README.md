@@ -1,0 +1,51 @@
+# Bonsai
+
+Grow a bonsai from a seed or a young sapling, over an hour or over a year. The tree keeps growing while you are away.
+
+## Run it
+
+Needs Node 26 or newer.
+
+    npm install
+    npm run build
+    npm start
+
+Then open http://localhost:8787.
+
+For development, `npm run dev` starts the server and a live-reloading page on http://localhost:5173. `npm test` runs the simulation and server tests, `npm run typecheck` checks the types.
+
+## Put it online
+
+The showcase and the voting are public as soon as other people can reach your server. Everything runs from one Node process and one SQLite file.
+
+    docker build -t bonsai .
+    docker run -p 8787:8787 -v bonsai-data:/data bonsai
+
+Put a proxy with HTTPS in front of it. Sign-in cookies are only sent over HTTPS when `NODE_ENV=production`, which the image sets.
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `PORT` | Port to listen on | `8787` |
+| `BONSAI_DB` | Database file. Back this file up | `data/bonsai.db` |
+| `NODE_ENV` | `production` turns on secure cookies | |
+| `TRUST_PROXY` | `1` reads visitor addresses from `X-Forwarded-For`. Only behind your own proxy | |
+
+Accounts have a name and a password, and no email address, so a lost password cannot be recovered. An entry reported by four people is hidden until you look at it (`posts.hidden` in the database). There is no moderation screen.
+
+## How it is built
+
+| Part | Where |
+| --- | --- |
+| Growth, techniques, seasons, the teacher's review | `src/sim` |
+| Tree to geometry | `src/mesh` |
+| Three.js renderer, procedural materials, scenes, photo mode | `src/render` |
+| Simulation worker | `src/worker` |
+| Game state and tools | `src/game.ts` |
+| Interface (Preact) | `src/ui` |
+| Accounts, garden sync, showcase, voting (Hono, SQLite) | `server` |
+
+A tree is a graph of stem segments. Twice or more a year its buds share the available vigour according to the light each one receives, following Palubicki et al., *Self-organizing tree models for image synthesis* (SIGGRAPH 2009). Wood thickens with the foliage it feeds. A life has 24 simulated years; the time you choose sets how fast they pass. The same seed and the same actions always give the same tree, which is how the time-lapse can replay a whole life from its diary.
+
+Nothing is downloaded or modelled by hand: bark, leaves, pots, scenery and sound are all generated.
+
+`scripts/examples.mjs` regrows the nursery examples in `server/examples`. It needs `npm run dev` and an installed Chrome.

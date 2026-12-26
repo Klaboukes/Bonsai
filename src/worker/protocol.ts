@@ -1,0 +1,24 @@
+import type { Action, Result, SavedTree, TreeData } from '../sim/tree.ts';
+import type { TreeMesh } from '../mesh/build.ts';
+import type { Review } from '../sim/evaluate.ts';
+import type { V3 } from '../sim/math.ts';
+
+export interface CreateOpts { species: TreeData['species']; style: TreeData['style']; seed: number; start: 'seed' | 'sapling'; durationMs: number; relaxed: boolean; pot: TreeData['pot'] }
+export interface Vitals {
+  t: number; phase: number; year: number; progress: number; water: number; food: number; health: number; rootbound: number; rootAge: number;
+  tips: number; nodes: number; trunkR: number; height: number; wires: { id: number; set: number; bite: number; root: number }[]; wounds: number; canUndo: boolean;
+}
+export interface Snapshot { mesh: TreeMesh; vitals: Vitals; data: TreeData }
+
+export type Req =
+  | { k: 'create'; o: CreateOpts }
+  | { k: 'load'; s: SavedTree }
+  | { k: 'advance'; t: number; mesh: boolean }
+  | { k: 'act'; a: Action }
+  | { k: 'undo' }
+  | { k: 'preview'; n: number; m: number; axis: V3; a: number }
+  | { k: 'save' }
+  | { k: 'review' }
+  | { k: 'lapseOpen'; o: CreateOpts; log: SavedTree['log']; end: number }
+  | { k: 'lapse'; t: number };
+export interface Res { snap?: Snapshot; result?: Result; saved?: SavedTree; review?: Review }

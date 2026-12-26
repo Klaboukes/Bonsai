@@ -1,0 +1,25 @@
+import type { JSX } from 'preact';
+const P: Record<string, JSX.Element> = {
+  look: <><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z" /><circle cx="12" cy="12" r="2.800" /></>,
+  water: <><path d="M4 11h9v8.500H4z" /><path d="M13 13.500l6-5M17.500 6.500l3.500 3.500M4 13.500H2.800a.8.800 0 0 0-.8.800v2.400c0 .4.400.8.800.8H4M6 11V8.500h5V11" /></>,
+  feed: <><path d="M12 21v-9" /><path d="M12 13c0-4 2.500-6.500 7-7 0 4.500-2.500 7-7 7zM12 16c0-3-2-5-6-5.500 0 3.500 2 5.500 6 5.500z" /><path d="M6 21h12" /></>,
+  prune: <><circle cx="6.500" cy="18" r="2.700" /><circle cx="17.500" cy="18" r="2.700" /><path d="M8 15.700L15.500 3.500M16 15.700L8.500 3.500" /></>,
+  pinch: <><path d="M12 21V11" /><path d="M12 11c-3 0-5-2-5-5 3 0 5 2 5 5zM12 11c3 0 5-2 5-5-3 0-5 2-5 5z" /><path d="M4 11.500l3.500 1M20 11.500l-3.500 1" /></>,
+  defoliate: <><path d="M5 19C4 10 9 4.500 19.500 4.500 19.500 15 14 20 5 19z" /><path d="M5 19l8.500-8.500" /><path d="M15 21l6-6" /></>,
+  wire: <><path d="M3 20C9 19 15 13 20 4" /><path d="M5.500 16.500c2.500-.5 4 1 3.500 4M9 13.500c2.500-.5 4.500 1 4 4M12.500 10c2.500-.3 4.500 1 4 4M15.300 6.300c2.300 0 4 1.200 3.700 3.700" /></>,
+  jin: <><path d="M4 20c5-1 7-4 8-8 .6-2.500 2-6 7.500-8-2 3.500-2.500 6-3 8.500" /><path d="M12 12c-2-1-4.500-1-6.500-2.500M16 14.500c-.5 3-2 5-4.500 6" /></>,
+  shari: <><path d="M8 21c1.500-6-1.500-11 1-18M16 21c-1.500-6 2-11-.5-18" /><path d="M12 20c-1-5 1.300-10 0-16" /><path d="M10.500 9l1.500 1M13.500 14l-1.500 1" /></>,
+  seal: <><path d="M6 21c0-7 1-12 6-12s6 5 6 12" /><ellipse cx="12" cy="8.500" rx="5" ry="3" /><path d="M9.500 8.500c1.500 1 3.500 1 5 0" /></>,
+  repot: <><path d="M4 10h16M5.500 10l1.500 8h10l1.500-8M8 18v2.500M16 18v2.500" /><path d="M12 10V3.500M9 6l3-2.500L15 6" /></>,
+  tidy: <><path d="M4 20l9-9M13 11l2.500-6.500L19.500 8.500 13 11z" /><path d="M5 5.500h3M6.500 4v3M18 15.500h3M19.500 14v3" /></>,
+  review: <><path d="M5 3.500h14v17H5z" /><path d="M8.500 8h7M8.500 12h7M8.500 16h4" /></>,
+  lapse: <><circle cx="12" cy="12" r="8.500" /><path d="M12 7v5l3.500 2" /></>,
+  camera: <><path d="M3 7.500h4L8.500 5h7L17 7.500h4v11.500H3z" /><circle cx="12" cy="13" r="3.700" /></>,
+  scene: <><path d="M3 18.500h18M5 18.500l5-8 3.500 5 2-3 4 6" /><circle cx="17" cy="6.500" r="2" /></>,
+  settings: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>,
+  more: <g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.700" /><circle cx="12" cy="12" r="1.700" /><circle cx="19" cy="12" r="1.700" /></g>, mode: <><circle cx="12" cy="12" r="8.200" /><path d="M12 3.800a8.200 8.200 0 0 1 0 16.400z" fill="currentColor" /></>,
+  back: <path d="M14.500 5l-7 7 7 7" />, close: <path d="M6 6l12 12M18 6L6 18" />, plus: <path d="M12 5v14M5 12h14" />, pause: <path d="M8.500 5.500v13M15.500 5.500v13" />, play: <path d="M8 5l11 7-11 7z" />, undo: <><path d="M8 5L4 9l4 4" /><path d="M4 9h10a5.500 5.500 0 0 1 0 11h-3" /></>,
+  user: <><circle cx="12" cy="8" r="3.700" /><path d="M4.500 20c.8-4 3.800-6 7.500-6s6.700 2 7.500 6" /></>, book: <><path d="M12 6.500C10 5 7 4.500 3.500 5v13.500c3.500-.5 6.500 0 8.500 1.500 2-1.500 5-2 8.500-1.500V5C17 4.500 14 5 12 6.500zM12 6.500V20" /></>,
+  ribbon: <><circle cx="12" cy="9" r="5.500" /><path d="M8.500 13.500L7 21l5-2.500L17 21l-1.500-7.500" /></>, frame: <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />, check: <path d="M5 12.500l4.500 4.500L19 7.500" />, flag: <path d="M6 21V4h11l-2 4 2 4H6" />, trash: <path d="M5 7h14M9.500 7V4.500h5V7M7 7l1 13h8l1-13" />, down: <path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14" />, sound: <path d="M4 9.500h3.500L12 6v12l-4.500-3.500H4zM15.500 9c1.500 1.500 1.500 4.500 0 6M18 6.500c3 3 3 8 0 11" />,
+};
+export const Icon = ({ n, s = 22 }: { n: string; s?: number }) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{P[n]}</svg>;

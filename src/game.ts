@@ -1,0 +1,345 @@
+import { computed, signal } from '@preact/signals';
+import * as THREE from 'three';
+import { Viewer } from './render/viewer.ts';
+import type { LightId, SceneId } from './render/stage.ts';
+import { Sim } from './worker/client.ts';
+import type { CreateOpts, Snapshot, Vitals } from './worker/protocol.ts';
+import { LIFE_YEARS, SAPLING_YEARS, type Action, type SavedTree, type TreeData } from './sim/tree.ts';
+import { pack, unpack } from './sim/codec.ts';
+import type { Review } from './sim/evaluate.ts';
+import { allTrees, dropTree, loadSettings, putTree, saveSettings, type Settings, type TreeRecord } from './store/local.ts';
+import { api, ApiError } from './store/api.ts';
+import { sound } from './audio/sound.ts';
+import { MAX_TREES } from './shared.ts';
+
+/* ---------- shared state ---------- */
+
+export type ToolId = 'look' | 'prune' | 'pinch' | 'defoliate' | 'wire' | 'jin' | 'shari' | 'seal';
+export const settings = signal<Settings>(loadSettings());
+export const user = signal<string | null>(null);
+export const online = signal(true);
+export const trees = signal<TreeRecord[]>([]);
+export const treesReady = signal(false);
+export const active = signal<TreeRecord | null>(null);
+export const vitals = signal<Vitals | null>(null);
+export const data = signal<TreeData | null>(null);
+export const tool = signal<ToolId>('look');
+export const busy = signal(false);
+export const wireMenu = signal<{ id: number; x: number; y: number } | null>(null);
+export const confirmCut = signal<{ x: number; y: number; go: () => void } | null>(null);
+export const brushAt = signal<{ x: number; y: number } | null>(null);
+export const BRUSH = 46;
+/** While the player frames a photograph or tries on a pot, the picture must not refresh underneath. */
+export const hold = signal(false);
+export interface Toast { id: number; text: string; warn: boolean; undo?: boolean }
+export const toasts = signal<Toast[]>([]);
+let toastId = 0;
+export function toast(text: string, o: { warn?: boolean; undo?: boolean; ms?: number } = {}) {
+  const t = { id: ++toastId, text, warn: !!o.warn, undo: o.undo };
+  toasts.value = [...toasts.value.filter((x) => !(o.undo && x.undo)), t].slice(-3);
+  setTimeout(() => { toasts.value = toasts.value.filter((x) => x.id !== t.id); }, o.ms ?? (o.undo ? 9000 : 5000));
+}
+export function setSettings(p: Partial<Settings>) {
+  settings.value = { ...settings.value, ...p }; saveSettings(settings.value);
+  if (p.quality) viewer?.setQuality(p.quality); if (p.wind !== undefined && viewer) viewer.windOn = p.wind; if (p.sound !== undefined) { sound.set(p.sound); if (p.sound && viewer) sound.ambient(viewer.scenery === 'garden' ? 'garden' : 'quiet'); }
+}
+
+const lightScreen = matchMedia('(prefers-color-scheme: light)'), deviceDay = signal(lightScreen.matches);
+lightScreen.addEventListener('change', (e) => { deviceDay.value = e.matches; });
+/** Light controls: the player's own choice, or whatever the device uses. */
+export const day = computed(() => (settings.value.theme === 'auto' ? deviceDay.value : settings.value.theme === 'light'));
+
+/* ---------- stage ---------- */
+
+export let viewer: Viewer | null = null;
+export const glFailed = signal(false);
+export function mountViewer(canvas: HTMLCanvasElement) {
+  if (viewer) return;
+  try { viewer = new Viewer(canvas, settings.value.quality); } catch (e) { console.error(e); glFailed.value = true; return; }
+  viewer.windOn = settings.value.wind; attachTools(viewer);
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); toast('The graphics card reset. Reload the page to continue.', { warn: true, ms: 60000 }); });
+}
+export function show(s: Snapshot, frame: boolean | 'jump' = false) {
+  if (!viewer) return;
+  const d = s.data;
+  viewer.setTree(s.mesh, { species: d.species, pot: d.pot, ground: d.ground, seed: d.seed, flower: d.flower, water: d.water, phase: s.vitals.phase, spin: d.spin, trunkR: s.vitals.trunkR });
+  if (frame) viewer.frame(frame !== 'jump');
+}
+export function setScene(s: SceneId, l: LightId) {
+  viewer?.setScenery(s, l); sound.ambient(s === 'garden' ? 'garden' : 'quiet');
+  const a = active.value; if (a) { active.value = { ...a, scenery: s, light: l }; replace(active.value); void putTree(active.value); }
+}
+
+/* ---------- time ---------- */
+
+export const DAY = 864e5;
+const rateOf = (r: TreeRecord) => (LIFE_YEARS - r.saved.d.start) / r.origin.durationMs;
+/** After maturity a tree left alone rests: at most this many further years pass unseen. */
+const REST = 3;
+export function simNow(r: TreeRecord, now = Date.now()): number {
+  if (r.paused) return r.anchor.sim;
+  const raw = r.anchor.sim + Math.max(0, now - r.anchor.real) * rateOf(r);
+  return Math.min(raw, Math.max(LIFE_YEARS, r.saved.d.step / 48) + REST);
+}
+export const remaining = (r: TreeRecord) => Math.max(0, (LIFE_YEARS - simNow(r)) / rateOf(r));
+export function span(ms: number): string {
+  const u: [number, string][] = [[365 * DAY, 'year'], [30.4 * DAY, 'month'], [7 * DAY, 'week'], [DAY, 'day'], [36e5, 'hour'], [6e4, 'minute']];
+  for (const [m, n] of u) if (ms >= m * 0.995) { const v = ms / m, r = v < 3 && n !== 'minute' ? Math.round(v * 2) / 2 : Math.round(v); return `${r === Math.floor(r) ? r : Math.floor(r) + '½'} ${n}${r === 1 ? '' : 's'}`; }
+  return `${Math.max(1, Math.round(ms / 1000))} seconds`;
+}
+export function seasonName(p: number): string {
+  const s: [number, string][] = [[0.06, 'Midwinter'], [0.17, 'Late winter'], [0.25, 'Early spring'], [0.36, 'Spring'], [0.44, 'Early summer'], [0.56, 'High summer'], [0.67, 'Late summer'], [0.75, 'Early autumn'], [0.84, 'Autumn'], [0.92, 'Late autumn'], [1.1, 'Early winter']];
+  return s.find(([m]) => p < m)![1];
+}
+
+/* ---------- the tree on the bench ---------- */
+
+let sim: Sim | null = null, last: Snapshot | null = null, timer = 0, lastSave = 0, lastSync = 0, opened = 0;
+const replace = (r: TreeRecord) => { trees.value = trees.value.map((t) => (t.id === r.id ? r : t)); };
+function accept(s: Snapshot, frame: boolean | 'jump' = false) { last = s; vitals.value = s.vitals; data.value = s.data; show(s, frame); reaim(); }
+let reaim = () => {};
+
+export async function openTree(id: string): Promise<boolean> {
+  await loadTrees(); const r = trees.value.find((t) => t.id === id); if (!r) return false;
+  await closeTree(); const me = ++opened; busy.value = true; active.value = r; tool.value = 'look';
+  sim = new Sim(); const s = sim;
+  try {
+    await s.ask({ k: 'load', s: r.saved }); const t = simNow(r);
+    if (!r.paused && t < r.anchor.sim + (Date.now() - r.anchor.real) * rateOf(r) - 0.02) { r.anchor = { real: Date.now(), sim: t }; }
+    const a = await s.ask({ k: 'advance', t, mesh: true }); if (me !== opened) return true;
+    if (viewer) { viewer.scenery = r.scenery as SceneId; viewer.light = r.light as LightId; viewer.autoOrbit = 0; }
+    accept(a.snap!, 'jump'); viewer?.start(); sound.ambient(r.scenery === 'garden' ? 'garden' : 'quiet');
+  } catch (e) { console.error(e); toast('This tree could not be opened.', { warn: true }); busy.value = false; active.value = null; return false; }
+  busy.value = false; pace(); return true;
+}
+/** Redraw as often as growth is visible: every 2 seconds for an hour-long tree, once a minute for a year-long one. */
+function pace() {
+  clearTimeout(timer); const r = active.value; if (!r || !sim) return;
+  const step = 1 / 48 / rateOf(r), wait = THREE.MathUtils.clamp(step * 0.7, 2000, 60000);
+  timer = window.setTimeout(async () => {
+    const a = active.value; if (!a || !sim) return;
+    if (!a.paused && !sim.busy && !dragging && !document.hidden && !hold.value) {
+      try { const q = await sim.ask({ k: 'advance', t: simNow(a), mesh: true }); if (active.value?.id === a.id && !dragging) { accept(q.snap!); milestone(a); } } catch (e) { console.error(e); }
+      if (Date.now() - lastSave > 25000) void saveActive();
+    }
+    pace();
+  }, wait);
+}
+function milestone(r: TreeRecord) {
+  if (vitals.value && vitals.value.progress >= 1 && !r.finishedSeen) { r.finishedSeen = true; sound.chime(); toast(`${r.name} has reached maturity. It will live on for as long as you care for it.`, { ms: 12000 }); void saveActive(); }
+}
+export async function saveActive(cloud = false): Promise<void> {
+  const r = active.value, s = sim; if (!r || !s) return; lastSave = Date.now();
+  const q = await s.ask({ k: 'save' }); const v = vitals.value!, cur = active.value?.id === r.id ? active.value! : r;
+  const n: TreeRecord = { ...cur, saved: q.saved!, savedAt: Date.now(), dirty: true, anchor: { real: Date.now(), sim: cur.paused ? cur.anchor.sim : Math.max(v.t, simNow(cur)) } };
+  if (active.value?.id === r.id) active.value = n; replace(n); await putTree(n);
+  if (user.value && (cloud || Date.now() - lastSync > 60000)) { lastSync = Date.now(); void push(n.id); }
+}
+export async function closeTree() {
+  clearTimeout(timer); opened++; if (active.value && sim) { try { await saveActive(true); } catch (e) { console.error(e); } }
+  sim?.close(); sim = null; active.value = null; vitals.value = null; data.value = null; last = null; wireMenu.value = null; confirmCut.value = null; tool.value = 'look'; viewer?.endPhoto(); viewer?.mark(null);
+}
+export function pauseActive(p: boolean) { const r = active.value; if (!r) return; const n = { ...r, anchor: { real: Date.now(), sim: simNow(r) }, paused: p }; active.value = n; replace(n); void saveActive(); }
+export function renameActive(name: string) { const r = active.value; if (!r) return; const n = { ...r, name: name.trim().slice(0, 40) || r.name }; active.value = n; replace(n); void saveActive(); }
+
+const SOUND: Partial<Record<Action['k'], () => void>> = { water: sound.water, feed: sound.soil, prune: sound.snip, pinch: sound.pinch, defoliate: sound.pinch, wire: sound.wire, unwire: sound.wire, jin: sound.strip, shari: sound.strip, repot: sound.soil, tidy: sound.snip };
+const UNDO: Partial<Record<Action['k'], string>> = { prune: 'Branch removed.', pinch: 'Shoots shortened.', defoliate: 'Leaves removed.', jin: '', shari: 'Bark stripped.', bend: 'Bend set. Let the wire hold it.', wire: 'Wired. Now drag the branch to bend it.', repot: '', tidy: '' };
+export async function act(a: Action): Promise<boolean> {
+  const s = sim; if (!s || !active.value) return false;
+  const q = await s.ask({ k: 'act', a }); if (sim !== s) return false; accept(q.snap!); const r = q.result!;
+  if (!r.ok) { if (r.msg) toast(r.msg, { warn: true }); return false; }
+  SOUND[a.k]?.(); if (a.k === 'bend' && r.warn) sound.crack(); if (a.k === 'water') viewer?.water();
+  const u = UNDO[a.k]; const text = r.msg ?? u; if (text) toast(text, { warn: r.warn, undo: u !== undefined });
+  void saveActive(); return true;
+}
+export async function undo() { if (!sim) return; const q = await sim.ask({ k: 'undo' }); accept(q.snap!); toasts.value = toasts.value.filter((t) => !t.undo); void saveActive(); }
+export async function askReview(): Promise<Review | null> { return sim ? (await sim.ask({ k: 'review' })).review! : null; }
+
+/* ---------- planting and the collection ---------- */
+
+let loading: Promise<void> | null = null;
+export function loadTrees(): Promise<void> {
+  return loading ??= (async () => {
+    try { trees.value = (await allTrees()).sort((a, b) => a.created - b.created); } catch (e) { console.error(e); toast('This browser blocks storage, so trees cannot be kept here.', { warn: true, ms: 12000 }); }
+    treesReady.value = true;
+  })();
+}
+/** Trees of whoever is signed in, plus trees planted before signing in. */
+export const garden = computed(() => trees.value.filter((t) => t.owner === null || t.owner === user.value));
+export async function plant(name: string, o: CreateOpts): Promise<string | null> {
+  if (garden.value.length >= MAX_TREES) { toast(`Your garden holds ${MAX_TREES} trees. Release one to plant another.`, { warn: true }); return null; }
+  const s = new Sim(); const q = await s.ask({ k: 'create', o }); s.close();
+  const now = Date.now(), r: TreeRecord = {
+    id: crypto.randomUUID(), name, owner: user.value, created: now, anchor: { real: now, sim: o.start === 'sapling' ? SAPLING_YEARS : 0 }, paused: false, origin: o, saved: q.saved!, savedAt: now,
+    thumb: null, thumbAt: 0, front: 0, rev: 0, dirty: true, scenery: 'garden', light: 'morning',
+  };
+  trees.value = [...trees.value, r]; await putTree(r); if (user.value) void push(r.id); return r.id;
+}
+export async function release(id: string) {
+  if (active.value?.id === id) await closeTree(); const r = trees.value.find((t) => t.id === id);
+  trees.value = trees.value.filter((t) => t.id !== id); await dropTree(id); if (user.value && r?.rev) await api.dropTree(id).catch(() => {});
+}
+
+/** Bring every tree in the garden up to date and photograph it. */
+export const portraits = signal<Record<string, { v: Vitals; d: TreeData }>>({});
+let shooting = 0;
+export async function refreshPortraits() {
+  const run = ++shooting; await loadTrees(); if (!viewer) return; const s = new Sim(); viewer.stop();
+  try {
+    for (const r of garden.value) {
+      if (run !== shooting || active.value) break;
+      await s.ask({ k: 'load', s: r.saved }); const q = await s.ask({ k: 'advance', t: simNow(r), mesh: true }); if (run !== shooting || active.value) break;
+      portraits.value = { ...portraits.value, [r.id]: { v: q.snap!.vitals, d: q.snap!.data } };
+      if (r.thumb && Date.now() - r.thumbAt < 60000) continue;
+      viewer.scenery = r.scenery as SceneId; viewer.light = r.light as LightId; const cam = viewer.camera, asp = cam.aspect; cam.aspect = 0.8; show(q.snap!); viewer.frame(false, 0.92); cam.updateMatrixWorld();
+      const thumb = await viewer.still(480, 600, 14); cam.aspect = asp; cam.updateProjectionMatrix();
+      const cur = trees.value.find((t) => t.id === r.id); if (!cur) continue; const n = { ...cur, thumb, thumbAt: Date.now() }; replace(n); await putTree(n);
+    }
+  } catch (e) { console.error(e); } finally { s.close(); }
+}
+export const stopPortraits = () => { shooting++; };
+
+/* ---------- account ---------- */
+
+const metaOf = (r: TreeRecord) => ({ name: r.name, species: r.origin.species, created: r.created, anchor: r.anchor, paused: r.paused, origin: r.origin, scenery: r.scenery, light: r.light, savedAt: r.savedAt });
+const pushing = new Set<string>();
+async function push(id: string): Promise<void> {
+  if (pushing.has(id)) return; pushing.add(id);
+  try {
+    const r = trees.value.find((t) => t.id === id); if (!r || !user.value) return;
+    let rev = r.rev;
+    try { rev = (await api.putTree(id, metaOf(r), await pack(r.saved), rev)).rev; }
+    catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 409) throw e;
+      const g = (await api.garden()).trees.find((t) => t.id === id); if (!g) { toast(e.message, { warn: true }); return; }
+      // Saved elsewhere too: the copy that was tended last wins.
+      if (Number(g.savedAt) > r.savedAt) { await pull(g); if (active.value?.id === id) { toast('A newer copy of this tree was tended on another device. It has been opened here.', { ms: 9000 }); const k = active.value.id; sim?.close(); sim = null; active.value = null; await openTree(k); } return; }
+      rev = (await api.putTree(id, metaOf(r), await pack(r.saved), g.rev)).rev;
+    }
+    const cur = trees.value.find((t) => t.id === id); if (cur) { const n = { ...cur, rev, owner: user.value, dirty: cur.savedAt > r.savedAt }; replace(n); if (active.value?.id === id) active.value = { ...active.value, rev, owner: user.value }; await putTree(n); }
+    online.value = true;
+  } catch (e) { if (e instanceof ApiError && e.status === 0) online.value = false; else console.error(e); } finally { pushing.delete(id); }
+}
+async function pull(g: Record<string, unknown> & { id: string; rev: number }) {
+  const saved: SavedTree = await unpack(await api.gardenTree(g.id)); const m = g as unknown as ReturnType<typeof metaOf>;
+  const r: TreeRecord = { ...m, id: g.id, rev: g.rev, owner: user.value, saved, dirty: false, thumb: null, thumbAt: 0, front: 0, created: Number(m.created) || Date.now(), savedAt: Number(m.savedAt) || Date.now() };
+  trees.value = [...trees.value.filter((t) => t.id !== g.id), r].sort((a, b) => a.created - b.created); await putTree(r);
+}
+export async function sync() {
+  if (!user.value) return; await loadTrees();
+  try {
+    const g = (await api.garden()).trees, seen = new Set(g.map((t) => t.id));
+    for (const t of g) { const mine = trees.value.find((x) => x.id === t.id); if (!mine || (t.rev > mine.rev && Number(t.savedAt) > mine.savedAt)) { if (active.value?.id !== t.id) await pull(t); } }
+    // Removed on another device.
+    for (const t of trees.value) if (t.owner === user.value && t.rev > 0 && !seen.has(t.id) && active.value?.id !== t.id) { trees.value = trees.value.filter((x) => x.id !== t.id); await dropTree(t.id); }
+    for (const t of garden.value) if (t.dirty || !t.rev) await push(t.id);
+    online.value = true;
+  } catch (e) { if (e instanceof ApiError && e.status === 0) online.value = false; else console.error(e); }
+}
+export async function whoami() { try { user.value = (await api.me()).user; online.value = true; if (user.value) void sync(); } catch { online.value = false; } }
+export async function enter(kind: 'login' | 'signup', name: string, pw: string) { user.value = (await api[kind](name, pw)).user; toast(kind === 'signup' ? `Welcome, ${user.value}.` : `Welcome back, ${user.value}.`); void sync(); }
+export async function leave() { await closeTree(); if (user.value) for (const t of garden.value) if (t.dirty) await push(t.id); await api.logout().catch(() => {}); user.value = null; }
+
+export async function packActive(): Promise<Uint8Array<ArrayBuffer>> { await saveActive(); return pack(active.value!.saved); }
+
+document.addEventListener('visibilitychange', () => { if (document.hidden) void saveActive(true); else if (active.value) pace(); });
+window.addEventListener('pagehide', () => { void saveActive(); });
+
+/* ---------- time-lapse ---------- */
+
+export const lapse = signal<{ t: number; playing: boolean; end: number; data: TreeData | null } | null>(null);
+let lapseSim: Sim | null = null, lapseRun = 0;
+export async function playLapse(seconds = 26, record = false): Promise<Blob | null> {
+  const r = active.value; if (!r || !viewer) return null; await saveActive(); const saved = active.value!.saved, run = ++lapseRun; clearTimeout(timer);
+  lapseSim?.close(); const s = lapseSim = new Sim(); const end = vitals.value!.t, from = saved.d.start === 0 ? 0.08 : saved.d.start;
+  lapse.value = { t: from, playing: true, end, data: null }; tool.value = 'look';
+  await s.ask({ k: 'lapseOpen', o: r.origin, log: saved.log, end });
+  viewer.frame(true, 1.02); let rec: MediaRecorder | null = null; const chunks: Blob[] = [];
+  if (record && 'captureStream' in viewer.canvas) { const type = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)); rec = new MediaRecorder(viewer.canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 12e6 }); rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); }; rec.start(500); }
+  const t0 = performance.now();
+  while (run === lapseRun) {
+    const k = Math.min(1, (performance.now() - t0) / 1000 / seconds), t = from + (end - from) * k;
+    const q = await s.ask({ k: 'lapse', t }); if (run !== lapseRun) break;
+    show(q.snap!); lapse.value = { t, playing: k < 1, end, data: q.snap!.data }; if (k >= 1) break; await new Promise((f) => requestAnimationFrame(f));
+  }
+  let blob: Blob | null = null; if (rec) { await new Promise((f) => setTimeout(f, 900)); blob = await new Promise<Blob>((ok) => { rec!.onstop = () => ok(new Blob(chunks, { type: rec!.mimeType })); rec!.stop(); }); }
+  return run === lapseRun ? blob : null;
+}
+export function closeLapse() { lapseRun++; lapseSim?.close(); lapseSim = null; lapse.value = null; if (last) show(last, true); pace(); }
+
+/* ---------- hands on the tree ---------- */
+
+let dragging = false;
+function attachTools(v: Viewer) {
+  const c = v.canvas, V = THREE.Vector3; let down: { x: number; y: number; moved: boolean } | null = null, brushSet: Set<number> | null = null, bend: { n: number; m: number; plane: THREE.Plane; pivot: THREE.Vector3; grab: THREE.Vector3; axis: THREE.Vector3; a: number; sent: boolean } | null = null, touchPick: number | null = null, touch = false;
+  const mesh = () => v.mesh!, flag = (i: number) => mesh().seg[i * 8 + 7], editable = () => !!active.value && !!sim && !lapse.value && !busy.value && location.pathname.startsWith('/tree/');
+  const above = (i: number, m: number) => { const p = mesh().parent, o = new Uint8Array(p.length); o[i] = m; for (let j = i + 1; j < p.length; j++) if (p[j] >= 0 && o[p[j]]) o[j] = m; return o; };
+  const along = (i: number, m: number) => { const p = mesh().parent, o = new Uint8Array(p.length); o[i] = m; for (let j = i + 1; j < p.length; j++) if (p[j] >= 0 && o[p[j]] && flag(j) & 32) o[j] = m; return o; };
+  const wireOf = (id: number) => data.value?.wires.find((w) => w.nodes.includes(id));
+  const wood = { prune: (i: number) => mesh().parent[i] >= 0, wire: (i: number) => !(flag(i) & 4), jin: (i: number) => mesh().parent[i] >= 0 && !(flag(i) & 4), shari: (i: number) => mesh().seg[i * 8 + 6] > 0.045, seal: (i: number) => !!(flag(i) & 16) } as Record<string, ((i: number) => boolean) | undefined>;
+  /** What the tool is pointing at. A click acts on exactly this, even if the tree has grown since. */
+  let aim: { id: number; x: number; y: number } | null = null, at: { x: number; y: number } | null = null;
+  const paint = (t: ToolId, i: number, id: number) => {
+    if (t === 'prune') v.mark(above(i, 2)); else if (t === 'jin') v.mark(above(i, 1));
+    else if (t === 'wire') { const w = wireOf(id); if (w) { const m = new Uint8Array(mesh().ids.length), s = new Set(w.nodes); mesh().ids.forEach((q, k) => { if (s.has(q)) m[k] = 1; }); v.mark(m); c.style.cursor = 'grab'; } else v.mark(along(i, 1)); }
+    else { const m = new Uint8Array(mesh().ids.length); m[i] = 1; const p = mesh().parent[i]; if (t === 'shari' && p >= 0) m[p] = 1; v.mark(m); }
+  };
+  reaim = () => {
+    if (tool.value === 'look' || down || !v.mesh || !editable()) return; const i = aim ? mesh().ids.indexOf(aim.id) : -1;
+    if (aim && i >= 0) paint(tool.value, i, aim.id); else if (at && !touch) hover(at.x, at.y);
+  };
+  const hover = (x: number, y: number) => {
+    aim = null; at = { x, y };
+    const t = tool.value; if (t === 'look' || !editable()) { v.mark(null); c.style.cursor = ''; return null; }
+    if (t === 'pinch' || t === 'defoliate') { const ids = v.brush(x, y, BRUSH, (f) => (t === 'pinch' ? !!(f & 1) : !!(f & 64))); const m = new Uint8Array(mesh().ids.length); ids.forEach((i) => { m[i] = 3; }); brushSet?.forEach((i) => { m[i] = 3; }); v.mark(m); c.style.cursor = 'none'; return null; }
+    let h = v.pick(x, y, touch ? 20 : t === 'seal' ? 16 : 9, wood[t]);
+    if (t === 'wire') { const w = v.pick(x, y, touch ? 20 : 12, (i) => !!(flag(i) & 8)); if (w && (!h || w.dist < h.dist + 0.35)) h = w; }
+    c.style.cursor = h ? 'pointer' : '';
+    if (!h) { v.mark(null); return null; }
+    aim = { id: h.id, x, y }; paint(t, h.index, h.id);
+    return h;
+  };
+  const use = (x: number, y: number) => {
+    const t = tool.value, held = aim && Math.hypot(aim.x - x, aim.y - y) < 6 ? mesh().ids.indexOf(aim.id) : -1;
+    const h = held >= 0 ? v.pick(x, y, 14, (i) => i === held) ?? { index: held, id: aim!.id, t: 0.5 } : hover(x, y); if (!h) return; aim = null;
+    if (t === 'prune') void act({ k: 'prune', n: h.id }); else if (t === 'jin') void act({ k: 'jin', n: h.id }); else if (t === 'seal') void act({ k: 'seal', n: h.id });
+    else if (t === 'shari') { const s = mesh().seg, k = h.index * 8, L = h.t, ax = s[k] + (s[k + 3] - s[k]) * L, az = s[k + 2] + (s[k + 5] - s[k + 2]) * L; const cam = v.camera.position.clone().applyMatrix4(v.tree.matrixWorld.clone().invert()); void act({ k: 'shari', n: h.id, az: Math.atan2(cam.z - az, cam.x - ax) }); }
+    else if (t === 'wire') { const w = wireOf(h.id); if (w) wireMenu.value = { id: w.id, x, y }; else void act({ k: 'wire', n: h.id }); }
+    v.mark(null);
+  };
+  c.addEventListener('pointerdown', (e) => {
+    touch = e.pointerType === 'touch'; down = { x: e.clientX, y: e.clientY, moved: false }; wireMenu.value = null; if (e.button !== 0 || !editable()) return; const t = tool.value;
+    if (t === 'pinch' || t === 'defoliate') { v.controls.enabled = false; brushSet = new Set(); dragging = true; brushAt.value = { x: e.clientX, y: e.clientY }; v.brush(e.clientX, e.clientY, BRUSH, (f) => (t === 'pinch' ? !!(f & 1) : !!(f & 64))).forEach((i) => brushSet!.add(i)); hover(e.clientX, e.clientY); c.setPointerCapture(e.pointerId); }
+    else if (t === 'wire') {
+      const h = v.pick(e.clientX, e.clientY, touch ? 20 : 12, (i) => !!(flag(i) & 8)), front = v.pick(e.clientX, e.clientY, touch ? 20 : 9), w = h && wireOf(h.id); if (!h || !w || (front && front.dist < h.dist - 0.35)) return;
+      const s = mesh().seg, r = mesh().ids.indexOf(w.root), k = r * 8; const pivot = new V(s[k], s[k + 1], s[k + 2]), n = v.camera.getWorldDirection(new V()).transformDirection(v.tree.matrixWorld.clone().invert());
+      bend = { n: w.root, m: h.id, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(n, h.point), pivot, grab: h.point.clone(), axis: new V(0, 0, 1), a: 0, sent: false }; v.controls.enabled = false; dragging = true; c.setPointerCapture(e.pointerId); c.style.cursor = 'grabbing';
+    }
+  });
+  c.addEventListener('pointermove', (e) => {
+    touch = e.pointerType === 'touch'; if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true;
+    if (tool.value === 'pinch' || tool.value === 'defoliate') brushAt.value = { x: e.clientX, y: e.clientY }; else if (brushAt.value) brushAt.value = null;
+    if (brushSet) { v.brush(e.clientX, e.clientY, BRUSH, (f) => (tool.value === 'pinch' ? !!(f & 1) : !!(f & 64))).forEach((i) => brushSet!.add(i)); hover(e.clientX, e.clientY); return; }
+    if (bend && down?.moved) {
+      const q = v.ray(e.clientX, e.clientY).intersectPlane(bend.plane, new V()); if (!q) return; const a = bend.grab.clone().sub(bend.pivot), b = q.sub(bend.pivot); if (a.lengthSq() < 1e-5) return;
+      const ax = a.clone().cross(b); if (ax.lengthSq() < 1e-9) return; bend.axis = ax.normalize(); bend.a = Math.min(2.6, a.angleTo(b) * 1.7);
+      if (!bend.sent && sim) { const B = bend; B.sent = true; void sim.ask({ k: 'preview', n: B.n, m: B.m, axis: B.axis.toArray(), a: B.a }).then((s) => { B.sent = false; if (bend === B) { const keep = last; show(s.snap!); last = keep; } }).catch(console.error); }
+      return;
+    }
+    if (!down && !touch) hover(e.clientX, e.clientY);
+  });
+  const up = (e: PointerEvent) => {
+    const d = down; down = null; v.controls.enabled = true;
+    if (brushSet) { const ids = [...brushSet].map((i) => mesh().ids[i]), t = tool.value; brushSet = null; dragging = false; v.mark(null); if (touch) brushAt.value = null; if (ids.length) void act({ k: t === 'defoliate' ? 'defoliate' : 'pinch', ns: ids }); return; }
+    if (bend) { const B = bend; bend = null; dragging = false; c.style.cursor = ''; if (d?.moved && B.a > 0.02) void act({ k: 'bend', n: B.n, m: B.m, axis: B.axis.toArray(), a: B.a }); else use(e.clientX, e.clientY); return; }
+    if (!d || d.moved || e.button !== 0 || !editable() || tool.value === 'look') return;
+    // Fingers hide the branch, so a tap first shows the cut and a second step confirms it.
+    if (touch && (tool.value === 'prune' || tool.value === 'jin')) { const h = hover(e.clientX, e.clientY); touchPick = h?.id ?? null; confirmCut.value = h ? { x: e.clientX, y: e.clientY, go: () => { const n = touchPick; confirmCut.value = null; v.mark(null); if (n !== null) void act({ k: tool.value === 'jin' ? 'jin' : 'prune', n }); } } : null; return; }
+    use(e.clientX, e.clientY);
+  };
+  c.addEventListener('pointerup', up);
+  c.addEventListener('pointercancel', () => { down = null; brushSet = null; if (bend) { bend = null; if (last) show(last); } dragging = false; v.controls.enabled = true; v.mark(null); });
+  c.addEventListener('pointerleave', () => { if (!down) { at = null; brushAt.value = null; if (!confirmCut.value) v.mark(null); } });
+  c.addEventListener('dblclick', (e) => { if (tool.value !== 'look') return; const h = v.pick(e.clientX, e.clientY, 14); if (h) v.focus(h.point); });
+  tool.subscribe(() => { v.mark(null); brushAt.value = null; confirmCut.value = null; wireMenu.value = null; c.style.cursor = ''; });
+}
