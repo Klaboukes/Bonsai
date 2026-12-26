@@ -196,6 +196,7 @@ export class Viewer {
       for (const k of Object.keys(geo.attributes)) g.setAttribute(k, geo.attributes[k]);
       g.setIndex(geo.index); g.setAttribute('aData', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
       if (!g.attributes.aTint) g.setAttribute('aTint', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(1), 3));
+      if (this.quality === 'low') mats.mat.alphaToCoverage = false; // Needs multisampling. Without it the edges turn white.
       o = new THREE.InstancedMesh(g, mats.mat, n); o.customDepthMaterial = mats.depth; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; parent.add(o);
     }
     (o.instanceMatrix.array as Float32Array).set(d.m); o.instanceMatrix.needsUpdate = true;
