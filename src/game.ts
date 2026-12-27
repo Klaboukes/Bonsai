@@ -59,10 +59,11 @@ export function mountViewer(canvas: HTMLCanvasElement) {
   viewer.windOn = settings.value.wind; attachTools(viewer);
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); toast('The graphics card reset. Reload the page to continue.', { warn: true, ms: 60000 }); });
 }
-export function show(s: Snapshot, frame: boolean | 'jump' = false) {
+/** Show a tree. With growMs it grows out of the last one shown over that time, when the snapshot knows how. */
+export function show(s: Snapshot, frame: boolean | 'jump' = false, growMs = 0) {
   if (!viewer) return;
   const d = s.data;
-  viewer.setTree(s.mesh, { species: d.species, pot: d.pot, ground: d.ground, seed: d.seed, flower: d.flower, water: d.water, phase: s.vitals.phase, spin: d.spin, trunkR: s.vitals.trunkR });
+  viewer.setTree(s.mesh, { species: d.species, pot: d.pot, ground: d.ground, seed: d.seed, flower: d.flower, water: d.water, phase: s.vitals.phase, spin: d.spin, trunkR: s.vitals.trunkR }, growMs);
   if (frame) viewer.frame(frame !== 'jump');
 }
 export function setScene(s: SceneId, l: LightId) {
@@ -94,9 +95,10 @@ export function seasonName(p: number): string {
 
 /* ---------- the tree on the bench ---------- */
 
-let sim: Sim | null = null, last: Snapshot | null = null, timer = 0, lastSave = 0, lastSync = 0, opened = 0;
+let sim: Sim | null = null, last: Snapshot | null = null, timer = 0, lastSave = 0, lastSync = 0, opened = 0, paceRun = 0, drawn = 0, buildMs = 300;
+const sleep = (ms: number) => new Promise<void>((f) => setTimeout(f, ms));
 const replace = (r: TreeRecord) => { trees.value = trees.value.map((t) => (t.id === r.id ? r : t)); };
-function accept(s: Snapshot, frame: boolean | 'jump' = false) { last = s; vitals.value = s.vitals; data.value = s.data; show(s, frame); reaim(); }
+function accept(s: Snapshot, frame: boolean | 'jump' = false, growMs = 0) { drawn++; last = s; vitals.value = s.vitals; data.value = s.data; show(s, frame, growMs); reaim(); }
 let reaim = () => {};
 
 export async function openTree(id: string): Promise<boolean> {
@@ -112,18 +114,24 @@ export async function openTree(id: string): Promise<boolean> {
   } catch (e) { console.error(e); toast('This tree could not be opened.', { warn: true }); busy.value = false; active.value = null; return false; }
   busy.value = false; pace(); return true;
 }
-/** Redraw as often as growth is visible: every 2 seconds for an hour-long tree, once a minute for a year-long one. */
+/** Growth never jumps: each new drawing of the tree grows out of the last one, over the time until the next is due
+ *  (2 seconds for an hour-long tree, a minute for a year-long one). The next is asked for early enough to be ready by then. */
 function pace() {
-  clearTimeout(timer); const r = active.value; if (!r || !sim) return;
-  const step = 1 / 48 / rateOf(r), wait = THREE.MathUtils.clamp(step * 0.7, 2000, 60000);
+  clearTimeout(timer); const run = ++paceRun, r = active.value; if (!r || !sim) return;
+  const step = 1 / 48 / rateOf(r), wait = THREE.MathUtils.clamp(step * 0.7, 2000, 60000), left = viewer?.growing ?? 0;
   timer = window.setTimeout(async () => {
-    const a = active.value; if (!a || !sim) return;
-    if (!a.paused && !sim.busy && !dragging && !document.hidden && !hold.value) {
-      try { const q = await sim.ask({ k: 'advance', t: simNow(a), mesh: true }); if (active.value?.id === a.id && !dragging) { accept(q.snap!); milestone(a); } } catch (e) { console.error(e); }
+    const a = active.value, s = sim; if (!a || !s || run !== paceRun) return;
+    if (!a.paused && !s.busy && !dragging && !document.hidden && !hold.value) {
+      try {
+        const t0 = performance.now(), seen = drawn, q = await s.ask({ k: 'advance', t: simNow(a), mesh: true, grow: true }); buildMs += (performance.now() - t0 - buildMs) * 0.5;
+        const rest = viewer?.growing ?? 0; if (rest > 0) await sleep(rest);
+        // Anything drawn in the meantime (a cut, an undo) is newer than this.
+        if (run === paceRun && sim === s && active.value?.id === a.id && !dragging && !hold.value && seen === drawn) { accept(q.snap!, false, wait); milestone(a); }
+      } catch (e) { console.error(e); }
       if (Date.now() - lastSave > 25000) void saveActive();
     }
-    pace();
-  }, wait);
+    if (run === paceRun) pace();
+  }, left > 0 ? Math.max(0, left - buildMs * 1.3 - 60) : wait);
 }
 function milestone(r: TreeRecord) {
   if (vitals.value && vitals.value.progress >= 1 && !r.finishedSeen) { r.finishedSeen = true; sound.chime(); toast(`${r.name} has reached maturity. It will live on for as long as you care for it.`, { ms: 12000 }); void saveActive(); }
@@ -256,12 +264,17 @@ export async function playLapse(seconds = 26, record = false): Promise<Blob | nu
   await s.ask({ k: 'lapseOpen', o: r.origin, log: saved.log, end });
   viewer.frame(true, 1.02); let rec: MediaRecorder | null = null; const chunks: Blob[] = [];
   if (record && 'captureStream' in viewer.canvas) { const type = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)); rec = new MediaRecorder(viewer.canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 12e6 }); rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); }; rec.start(500); }
-  const t0 = performance.now();
+  // The tree is drawn a few times a second and grows from each drawing into the next, so every frame in between shows growth.
+  let k = 0, ms = 0;
   while (run === lapseRun) {
-    const k = Math.min(1, (performance.now() - t0) / 1000 / seconds), t = from + (end - from) * k;
+    const t = from + (end - from) * k, t0 = performance.now();
     const q = await s.ask({ k: 'lapse', t }); if (run !== lapseRun) break;
-    show(q.snap!); lapse.value = { t, playing: k < 1, end, data: q.snap!.data }; if (k >= 1) break; await new Promise((f) => requestAnimationFrame(f));
+    const built = performance.now() - t0, rest = viewer.growing; if (rest > 0) await sleep(rest); if (run !== lapseRun) break;
+    // Each drawing is shown for as long as the next one takes to make.
+    show(q.snap!, false, ms); lapse.value = { t, playing: k < 1, end, data: q.snap!.data }; if (k >= 1) break;
+    ms = THREE.MathUtils.clamp(built * 1.15 + 25, 140, 1500); k = Math.min(1, k + ms / 1000 / seconds);
   }
+  if (run === lapseRun && viewer.growing > 0) await sleep(viewer.growing);
   let blob: Blob | null = null; if (rec) { await new Promise((f) => setTimeout(f, 900)); blob = await new Promise<Blob>((ok) => { rec!.onstop = () => ok(new Blob(chunks, { type: rec!.mimeType })); rec!.stop(); }); }
   return run === lapseRun ? blob : null;
 }

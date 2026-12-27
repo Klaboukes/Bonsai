@@ -13,7 +13,7 @@ export interface Snapshot { mesh: TreeMesh; vitals: Vitals; data: TreeData }
 export type Req =
   | { k: 'create'; o: CreateOpts }
   | { k: 'load'; s: SavedTree }
-  | { k: 'advance'; t: number; mesh: boolean }
+  | { k: 'advance'; t: number; mesh: boolean; /** also say where everything was at the last drawing, so the picture can grow into this one */ grow?: boolean }
   | { k: 'act'; a: Action }
   | { k: 'undo' }
   | { k: 'preview'; n: number; m: number; axis: V3; a: number }

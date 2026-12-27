@@ -1,27 +1,18 @@
 import * as THREE from 'three';
 import { hash } from '../sim/math.ts';
 import type { SpeciesId } from '../sim/species.ts';
+import type { LeafDetail } from './materials.ts';
+import { Shape } from './leaves/shape.ts';
+import { sprayFar, sprayLevels } from './leaves/juniper.ts';
+import { needleLevels, needleSpec } from './leaves/needles.ts';
+import { flowerLevels } from './leaves/flower.ts';
+import { bladeLevels } from './leaves/blade.ts';
 
 /**
  * Leaf shapes. Blades lie in the xz plane with the stalk at the origin, the tip along +z and the face along +y.
  * Texture channels: r = shade, g = veins, b = special (stamens), a = outline.
+ * These are the plain shapes seen from afar; the finer ones the camera gets to see up close are in ./leaves.
  */
-class Shape {
-  p: number[] = []; n: number[] = []; uv: number[] = []; t: number[] = []; i: number[] = [];
-  v(x: number, y: number, z: number, nx: number, ny: number, nz: number, u = 0, v = 0, c: [number, number, number] = [1, 1, 1]) {
-    this.p.push(x, y, z); this.n.push(nx, ny, nz); this.uv.push(u, v); this.t.push(...c); return this.p.length / 3 - 1;
-  }
-  geo(): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('aTint', new THREE.Float32BufferAttribute(this.t, 3));
-    g.setIndex(this.i);
-    return g;
-  }
-}
-
 function card(w: number, l: number, o: { fold: number; curl: number; stalk: number; nx?: number; nz?: number }): THREE.BufferGeometry {
   const s = new Shape(), nx = o.nx ?? 4, nz = o.nz ?? 5;
   const h = (x: number, z: number) => o.stalk * 0.18 + Math.abs(x) * o.fold - o.curl * z * z + Math.sin(z * 7 + x * 5) * 0.012;
@@ -36,47 +27,6 @@ function card(w: number, l: number, o: { fold: number; curl: number; stalk: numb
     const b = s.p.length / 3;
     for (let k = 0; k <= 2; k++) for (const x of [-0.008, 0.008]) s.v(x, o.stalk * 0.18 * (k / 2), (o.stalk + 0.04) * (k / 2), 0, 1, 0, 0.5, 0.02 + 0.05 * (k / 2), [1.2, 0.75, 0.6]);
     for (let k = 0; k < 2; k++) { const a = b + k * 2; s.i.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-  }
-  return s.geo();
-}
-
-/** Cords of overlapping scales, as on shimpaku. */
-function juniperSpray(lod: number): THREE.BufferGeometry {
-  const s = new Shape();
-  const cord = (x: number, y: number, z: number, dx: number, dy: number, dz: number, L: number, r: number, seed: number, sides: number, segs: number, tip: number) => {
-    let d = new THREE.Vector3(dx, dy, dz).normalize(); const p = new THREE.Vector3(x, y, z);
-    const pts: [THREE.Vector3, THREE.Vector3][] = [];
-    const base = s.p.length / 3;
-    for (let k = 0; k <= segs; k++) {
-      const u = k / segs;
-      const e1 = new THREE.Vector3(0, 1, 0).addScaledVector(d, -d.y).normalize(), e2 = new THREE.Vector3().crossVectors(d, e1);
-      const bead = 1 + 0.26 * (k % 2 ? 1 : -1);
-      const rr = r * bead * (1 - 0.72 * u ** 2.2);
-      const lum = 0.62 + 0.55 * u * tip;
-      const c: [number, number, number] = [lum * (0.95 + 0.25 * u * tip), lum * (1 + 0.12 * u * tip), lum * 0.9];
-      for (let j = 0; j < sides; j++) {
-        const a = (j / sides) * 6.283 + (k % 2 ? Math.PI / sides : 0);
-        const n = e1.clone().multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a));
-        s.v(p.x + n.x * rr, p.y + n.y * rr, p.z + n.z * rr, n.x, n.y, n.z, 0, 0, c);
-      }
-      pts.push([p.clone(), d.clone()]);
-      p.addScaledVector(d, L / segs);
-      d = d.clone().add(new THREE.Vector3((hash(seed, k) - 0.5) * 0.22, (hash(seed, k + 40) - 0.32) * 0.2, (hash(seed, k + 80) - 0.5) * 0.12)).normalize();
-    }
-    for (let k = 0; k < segs; k++) for (let j = 0; j < sides; j++) { const a = base + k * sides + j, b = base + k * sides + ((j + 1) % sides); s.i.push(a, b, a + sides, b, b + sides, a + sides); }
-    return pts;
-  };
-  const main = cord(0, 0, 0, 0, 0.12, 1, 0.92, 0.036, 1, 4, 10, 0.8);
-  const n = lod ? 9 : 13;
-  for (let k = 0; k < n; k++) {
-    const at = main[Math.min(9, 1 + Math.floor((k / n) * 9))];
-    const sd = k % 2 ? 1 : -1, u = k / n;
-    const L = (0.52 - 0.3 * u) * (0.8 + 0.4 * hash(k, 3)), a = 0.62 + 0.25 * hash(k, 4), lift = (hash(k, 5) - 0.35) * 0.75;
-    const side = cord(at[0].x, at[0].y, at[0].z, sd * Math.sin(a), lift, Math.cos(a), L, 0.03, k + 10, 3, 6, 1);
-    if (!lod || k < 5) for (let q = 0; q < (lod ? 1 : 3); q++) {
-      const b = side[2 + q], s2 = (q + k) % 2 ? 1 : -1;
-      cord(b[0].x, b[0].y, b[0].z, b[1].x * 0.75 + s2 * 0.55 * b[1].z, b[1].y + 0.15 + (hash(k, q + 20) - 0.5) * 0.6, b[1].z * 0.8 - s2 * 0.55 * b[1].x, L * (0.5 - q * 0.08), 0.026, k * 5 + q + 60, 3, 4, 1);
-    }
   }
   return s.geo();
 }
@@ -190,30 +140,33 @@ function simpleLeaf(o: { width: number; widest: number; teeth: number; tip: numb
   });
 }
 
-export interface FoliageKit { geo: THREE.BufferGeometry; tex?: THREE.Texture; kind: 'blade' | 'spray' | 'tuft' }
+/** A closer level of detail: used once a unit of the leaf covers `px` pixels, for at most `budget` triangles in view. */
+export interface FineLevel { geo: THREE.BufferGeometry; px: number; budget: number; detail: LeafDetail }
+/** The plain shape seen from afar, and the finer ones that take over as the camera comes closer. */
+export interface FoliageKit { geo: THREE.BufferGeometry; tex?: THREE.Texture; kind: 'blade' | 'spray' | 'tuft' | 'petal'; fine: FineLevel[] }
 const kits = new Map<string, FoliageKit>();
 export function foliageKit(id: SpeciesId, lod: number): FoliageKit {
   const key = id + lod; const got = kits.get(key); if (got) return got;
   let k: FoliageKit;
-  if (id === 'juniper') k = { kind: 'spray', geo: juniperSpray(lod) };
-  else if (id === 'pine') k = { kind: 'tuft', geo: needles({ n: lod ? 30 : 46, len: 1, width: 0.0125, cone: 0.32, spread: 0.85, along: 0.3, curve: 0.06, pair: true, core: true }) };
-  else if (id === 'larch') k = { kind: 'tuft', geo: needles({ n: lod ? 22 : 34, len: 1, width: 0.026, cone: 0.35, spread: 0.95, along: 0.06, curve: 0.12, pair: false }) };
-  else if (id === 'maple') k = { kind: 'blade', geo: card(1.16, 1, { fold: 0.1, curl: 0.2, stalk: 0.36 }), tex: leafTexture((c, vein) => {
+  if (id === 'juniper') k = { kind: 'spray', geo: sprayFar(lod), fine: sprayLevels(lod) };
+  else if (id === 'pine') k = { fine: needleLevels('pine', lod), kind: 'tuft', geo: needles(needleSpec('pine', lod)) };
+  else if (id === 'larch') k = { fine: needleLevels('larch', lod), kind: 'tuft', geo: needles(needleSpec('larch', lod)) };
+  else if (id === 'maple') k = { fine: bladeLevels('maple', lod), kind: 'blade', geo: card(1.16, 1, { fold: 0.1, curl: 0.2, stalk: 0.36 }), tex: leafTexture((c, vein) => {
     const L = [0.7, 0.66, 0.52, 0.3];
     for (let i = 3; i >= 0; i--) for (const s of i ? [1, -1] : [1]) lobe(c, vein, 0.26, s * [0, 0.68, 1.36, 2.12][i], L[i], [0.13, 0.12, 0.095, 0.06][i], 13 - i * 2, 1.72);
     c.beginPath(); c.ellipse(0, 0.28, 0.2, 0.1, 0, 0, 7); c.fill();
   }) };
-  else if (id === 'elm') k = { kind: 'blade', geo: card(0.62, 1, { fold: 0.22, curl: 0.18, stalk: 0.08, nx: 2, nz: 4 }), tex: simpleLeaf({ width: 0.86, widest: 0.42, teeth: 18, tip: 0.75, veins: 12 }) };
-  else if (id === 'ficus') k = { kind: 'blade', geo: card(0.56, 1, { fold: 0.2, curl: 0.24, stalk: 0.16 }), tex: simpleLeaf({ width: 0.88, widest: 0.52, teeth: 0, tip: 0.66, veins: 10 }) };
-  else if (id === 'azalea') k = { kind: 'blade', geo: card(0.42, 1, { fold: 0.25, curl: 0.2, stalk: 0.05, nx: 2, nz: 4 }), tex: simpleLeaf({ width: 0.86, widest: 0.55, teeth: 0, tip: 0.7, veins: 8 }) };
-  else k = { kind: 'blade', geo: card(0.56, 1, { fold: 0.18, curl: 0.32, stalk: 0.2 }), tex: simpleLeaf({ width: 0.88, widest: 0.5, teeth: 26, tip: 0.95, veins: 11 }) };
+  else if (id === 'elm') k = { fine: bladeLevels('elm', lod), kind: 'blade', geo: card(0.62, 1, { fold: 0.22, curl: 0.18, stalk: 0.08, nx: 2, nz: 4 }), tex: simpleLeaf({ width: 0.86, widest: 0.42, teeth: 18, tip: 0.75, veins: 12 }) };
+  else if (id === 'ficus') k = { fine: bladeLevels('ficus', lod), kind: 'blade', geo: card(0.56, 1, { fold: 0.2, curl: 0.24, stalk: 0.16 }), tex: simpleLeaf({ width: 0.88, widest: 0.52, teeth: 0, tip: 0.66, veins: 10 }) };
+  else if (id === 'azalea') k = { fine: bladeLevels('azalea', lod), kind: 'blade', geo: card(0.42, 1, { fold: 0.25, curl: 0.2, stalk: 0.05, nx: 2, nz: 4 }), tex: simpleLeaf({ width: 0.86, widest: 0.55, teeth: 0, tip: 0.7, veins: 8 }) };
+  else k = { fine: bladeLevels('cherry', lod), kind: 'blade', geo: card(0.56, 1, { fold: 0.18, curl: 0.32, stalk: 0.2 }), tex: simpleLeaf({ width: 0.88, widest: 0.5, teeth: 26, tip: 0.95, veins: 11 }) };
   kits.set(key, k);
   return k;
 }
 
-const fl = new Map<string, { geo: THREE.BufferGeometry; tex: THREE.Texture }>();
-export function flowerKit(kind: 'cherry' | 'azalea') {
-  const got = fl.get(kind); if (got) return got;
+const fl = new Map<string, FoliageKit & { tex: THREE.Texture }>();
+export function flowerKit(kind: 'cherry' | 'azalea', lod: number): FoliageKit & { tex: THREE.Texture } {
+  const got = fl.get(kind + lod); if (got) return got;
   const n = 128, d = new Uint8Array(n * n * 4);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const u = (x / n - 0.5) * 2, v = y / n, o = (y * n + x) * 4;
@@ -225,5 +178,5 @@ export function flowerKit(kind: 'cherry' | 'azalea') {
     d[o + 2] = stam ? 255 : 0; d[o + 3] = inside || stam ? 255 : 0;
   }
   const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
-  const k = { geo: flowerGeo(kind), tex: t }; fl.set(kind, k); return k;
+  const k = { kind: 'petal' as const, geo: flowerGeo(kind), tex: t, fine: flowerLevels(kind, lod) }; fl.set(kind + lod, k); return k;
 }

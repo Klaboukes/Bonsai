@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LIFE_YEARS, Tree, type SavedTree } from '../src/sim/tree.ts';
 import { SPECIES_LIST, type SpeciesId, type StyleId } from '../src/sim/species.ts';
 import { pack, unpack } from '../src/sim/codec.ts';
-import { buildMesh } from '../src/mesh/build.ts';
+import { buildMesh, type Was } from '../src/mesh/build.ts';
 import { review } from '../src/sim/evaluate.ts';
 
 const POT = { shape: 'oval', glaze: 'tokoname', size: 1 } as const;
@@ -22,6 +22,22 @@ describe('growth', () => {
   it('does not depend on how often the player looks in', () => { const a = grow('maple', 8), b = grow('maple', 5.3); for (let t = 5.35; t < 8; t += 0.013) b.advanceTo(t); b.advanceTo(8); same(a.save(), b.save()); });
   it('continues exactly after a save and load, also through the packed format', async () => { const a = grow('pine', 7); const b = Tree.load(await unpack(await pack(a.save()))); a.advanceTo(10); b.advanceTo(10); same(a.save(), b.save()); });
   it('keeps cascades within reach of their pot', () => { for (const id of ['larch', 'pine', 'maple'] as const) { const t = grow(id, LIFE_YEARS, 77, 'cascade'); const len = t.nodes.filter((n) => n.order === 0).reduce((s, n) => s + n.len, 0); expect(len).toBeLessThan(4.6); expect(buildMesh(t, LIFE_YEARS, 1).box[1]).toBeLessThan(0); } });
+  it('says where every point was at the last drawing, so the picture can grow instead of jump', () => {
+    const t = grow('maple', 6.2); let was: Was | undefined, top = 0;
+    for (let y = 6.2; y < 6.62; y += 0.07) {
+      t.advanceTo(y); const m = buildMesh(t, y, 1, was), plain = buildMesh(t, y, 1);
+      expect(Array.from(m.bark.pos)).toEqual(Array.from(plain.bark.pos)); // the shape itself does not depend on the past
+      if (was) {
+        expect(m.from).toBe(was.t); expect(m.bark.pos0!.length).toBe(m.bark.pos.length); expect(m.bark.was!.length).toBe(m.bark.pos.length / 3 * 4);
+        expect(m.leaves.m0!.length).toBe(m.leaves.m.length); expect(m.leaves.count).toBeGreaterThanOrEqual(plain.leaves.count);
+        for (const a of [m.bark.pos0!, m.bark.was!, m.leaves.m0!, m.leaves.data0!]) expect(a.every(Number.isFinite)).toBe(true);
+        // Where it was is where the last drawing had it: the highest point of the wood then is the highest point of "was" now.
+        let h = 0; for (let i = 1; i < m.bark.pos0!.length; i += 3) h = Math.max(h, m.bark.pos0![i]); expect(Math.abs(h - top)).toBeLessThan(0.02);
+      } else expect(m.bark.pos0).toBeUndefined();
+      top = 0; for (let i = 1; i < m.bark.pos.length; i += 3) top = Math.max(top, m.bark.pos[i]);
+      was = { t: y, nodes: t.nodes.map((n) => ({ ...n, d: [n.d[0], n.d[1], n.d[2]] })), d: structuredClone(t.d) };
+    }
+  });
   it('never kills a neglected tree, but weakens it', () => { const t = grow('azalea', 12, 5, 'informal', false); expect(t.d.health).toBeGreaterThanOrEqual(0.2); expect(t.d.health).toBeLessThan(grow('azalea', 12).d.health); expect(t.d.water).toBeLessThan(0.1); });
 });
 
