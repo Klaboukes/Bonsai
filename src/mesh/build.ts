@@ -3,7 +3,8 @@ import { POT_SHAPES } from '../sim/species.ts';
 import { JIN, ALIVE, phaseOf, type Tree } from '../sim/tree.ts';
 
 export interface TreeMesh {
-  bark: { pos: Float32Array; nor: Float32Array; uv: Float32Array; data: Float32Array; node: Float32Array; index: Uint32Array };
+  /** join: where a branch leaves its parent, the parent's bark coordinates (xy) and how much of the parent's bark shows (z). */
+  bark: { pos: Float32Array; nor: Float32Array; uv: Float32Array; data: Float32Array; node: Float32Array; join: Float32Array; index: Uint32Array };
   wire: { pos: Float32Array; nor: Float32Array; node: Float32Array; index: Uint32Array };
   leaves: { m: Float32Array; data: Float32Array; count: number };
   flowers: { m: Float32Array; data: Float32Array; count: number };
@@ -23,15 +24,19 @@ class Buf {
 }
 
 interface Ring { c: V3; r: number; s: number; node: number; age: number; young: number; dead: number; shari: number; shariAz: number; bite: number; h: number }
-interface Bump { c: V3; d: V3; r: number }
+/** A finished skin, kept so that side branches can find its surface. */
+interface Chain { rings: Ring[]; E1: Float32Array; T: Float32Array; V: Float32Array; segs: number; reps: number; seed: number; base: boolean; plain: boolean; up?: Chain; upHint: number }
+/** The collar of a side branch: rows of points that rise out of the parent's bark and close onto the branch's first ring. */
+interface Skirt { J: number; pos: Float32Array; nor: Float32Array; uv2: Float32Array; data: Float32Array; len: Float32Array }
 
 const cat = (a: number, b: number, c: number, d: number, t: number) =>
   0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+const segsFor = (R: number, quality: number) => Math.max(5, Math.round((R > 0.13 ? 72 : R > 0.07 ? 44 : R > 0.035 ? 26 : R > 0.018 ? 15 : R > 0.01 ? 9 : R > 0.0055 ? 7 : 5) * (R > 0.018 ? quality : 1)));
 
 export function buildMesh(tree: Tree, t: number, quality = 1): TreeMesh {
   const nodes = tree.nodes, N = nodes.length, sp = tree.sp, d = tree.d;
   const P = tree.computePos(t);
-  const pos = new Buf(), nor = new Buf(), uv = new Buf(), data = new Buf(), nodeB = new Buf();
+  const pos = new Buf(), nor = new Buf(), uv = new Buf(), data = new Buf(), nodeB = new Buf(), join = new Buf();
   const index: number[] = [];
   const mainOf = new Int32Array(N).fill(-1);
   const rad = new Float32Array(N);
@@ -43,108 +48,193 @@ export function buildMesh(tree: Tree, t: number, quality = 1): TreeMesh {
     rad[i] = Math.sqrt(n.area / Math.PI) * (0.55 + 0.45 * e);
     if (live[i] && n.main && n.p >= 0) mainOf[n.p] = i;
   }
+  // The wood runs on through the thickest shoot: where a side shoot has outgrown the leader, the leader is the side shoot.
+  {
+    const side = new Int32Array(N).fill(-1);
+    for (let i = 0; i < N; i++) { const n = nodes[i]; if (live[i] && !n.main && n.p >= 0 && (side[n.p] < 0 || rad[i] > rad[side[n.p]])) side[n.p] = i; }
+    for (let p = 0; p < N; p++) { const m = mainOf[p], c = side[p]; if (c >= 0 && (m < 0 ? rad[c] > rad[p] * 0.8 : rad[c] > rad[m] * 1.4)) mainOf[p] = c; }
+  }
   const at = (i: number): V3 => (i < 0 ? [0, 0, 0] : [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]);
-  const laterals: number[][] = [];
-  for (let i = 1; i < N; i++) if (live[i] && !nodes[i].main) (laterals[nodes[i].p] ??= []).push(i);
   const r0 = N ? rad[0] : 0.01;
   const plated = sp.id === 'pine' || sp.id === 'larch' ? 1 : sp.id === 'elm' ? 0.45 : 0;
+  const chainOf: (Chain | undefined)[] = new Array(N), ringOf = new Int32Array(N);
 
-  /** Sweep one skin along rings, displaced by flutes, plates, collars and deadwood. */
-  const sweep = (rings: Ring[], o: { base: boolean; end: 'bud' | 'cut' | 'point'; cutAge: number; sealed: boolean; bumps: Bump[]; seed: number; thick: number }) => {
-    if (rings.length < 2) return;
-    const R = o.thick;
-    const segs = Math.max(4, Math.round((R > 0.13 ? 64 : R > 0.07 ? 36 : R > 0.035 ? 20 : R > 0.018 ? 11 : R > 0.01 ? 7 : 5) * (R > 0.018 ? quality : 1)));
-    const reps = Math.max(1, Math.round((2 * Math.PI * R) / 0.3));
-    const start = pos.n / 3, W = segs + 1;
-    let tan = norm([rings[1].c[0] - rings[0].c[0], rings[1].c[1] - rings[0].c[1], rings[1].c[2] - rings[0].c[2]]);
-    let e1 = perp(tan), v = hash(o.seed, 9) * 7;
-    const grid = new Float32Array(rings.length * W * 3);
-    for (let k = 0; k < rings.length; k++) {
-      const a = rings[Math.max(0, k - 1)].c, b = rings[Math.min(rings.length - 1, k + 1)].c;
-      tan = norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+  /** Radius of the skin at one angle of one ring: flutes, plates, wire scars, stripped bark and the flare of the base. */
+  let shDead = 0;
+  const shape = (q: Ring, th: number, n0: number, n2: number, e1: Float32Array | V3, eo: number, tx: number, ty: number, tz: number, seed: number, base: boolean): number => {
+    let r = q.r; shDead = q.dead;
+    const rough = smooth(0.03, 0.16, q.r), ct = Math.cos(th), st = Math.sin(th);
+    if (rough > 0.01) {
+      const tw = th + sp.twist * q.s;
+      const cx = Math.cos(tw), cz = Math.sin(tw), sd = seed * 1.37;
+      // Muscles of the trunk run along the grain.
+      r *= 1 + rough * sp.flute * 0.3 * noise3(cx * 1.5 + sd, q.s * 0.55, cz * 1.5) + rough * sp.flute * 0.11 * noise3(cx * 3.6 + sd, q.s * 1.1, cz * 3.6);
+      r *= 1 + rough * 0.05 * noise3(ct * 2 + sd, q.s * 4.2, st * 2);
+      if (plated && q.dead < 0.5) {
+        const w = noise3(ct * 2.4 + sd, q.s * 5, st * 2.4) * 0.6;
+        const cell = Math.abs(noise3(ct * 4.4 + w + sd, q.s * 9 + w, st * 4.4 + w));
+        r *= 1 + rough * plated * 0.07 * (smooth(0.02, 0.28, cell) - 0.6);
+      }
+    }
+    if (q.bite > 0.05 && q.dead < 0.5) r *= 1 - 0.13 * q.bite * smooth(0.55, 1, Math.sin(th - q.s / Math.max(q.r, 0.01) * 1.15));
+    if (q.shari > 0.02) {
+      const e1x = e1[eo], e1y = e1[eo + 1], e1z = e1[eo + 2], e2x = ty * e1z - tz * e1y, e2z = tx * e1y - ty * e1x;
+      const sa = Math.atan2(Math.cos(q.shariAz) * e2x + Math.sin(q.shariAz) * e2z, Math.cos(q.shariAz) * e1x + Math.sin(q.shariAz) * e1z);
+      let da = Math.abs(((th - sa + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+      da += noise3(ct * 2 + 9, q.s * 6, st * 2) * 0.22;
+      const half = q.shari * Math.PI * 0.95;
+      const inside = smooth(half + 0.07, half - 0.07, da);
+      shDead = Math.max(shDead, inside);
+      r *= 1 - inside * 0.11 + Math.exp(-(((da - half - 0.13) / 0.15) ** 2)) * 0.07;
+    }
+    if (q.dead > 0.5) r *= 1 + 0.16 * noise3(ct * 1.8 + seed, q.s * 1.8, st * 1.8) + 0.07 * noise3(ct * 5 + seed, q.s * 2.5, st * 5);
+    if (base) {
+      const f = Math.exp(-Math.max(0, q.h) / (r0 * 1.05 + 0.01));
+      let lobes = 0;
+      const wa = Math.atan2(n2, n0);
+      for (const l of d.roots) {
+        const da = Math.abs(((wa - l.az + Math.PI * 5) % (Math.PI * 2)) - Math.PI);
+        lobes += l.w * Math.exp(-((da / 0.36) ** 2));
+      }
+      r *= 1 + f * (0.28 + lobes * 0.55) * smooth(0.012, 0.07, r0);
+    }
+    return r;
+  };
+
+  /** Parallel frames along a row of rings. */
+  const frames = (rings: Ring[], dir: V3): { E1: Float32Array; T: Float32Array } => {
+    const n = rings.length, E1 = new Float32Array(n * 3), T = new Float32Array(n * 3);
+    let tan: V3 = dir, e1: V3 | null = null;
+    for (let k = 0; k < n; k++) {
+      const a = rings[Math.max(0, k - 1)].c, b = rings[Math.min(n - 1, k + 1)].c;
+      const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], l = Math.hypot(x, y, z);
+      if (l > 1e-7) tan = [x / l, y / l, z / l];
+      e1 ??= perp(tan);
       const g = dot(e1, tan);
-      e1 = norm([e1[0] - tan[0] * g, e1[1] - tan[1] * g, e1[2] - tan[2] * g]);
-      const e2 = cross(tan, e1);
-      const q = rings[k];
-      if (k) v += (q.s - rings[k - 1].s) / ((2 * Math.PI * Math.max(q.r, 0.004)) / reps) ;
-      const sa = q.shari > 0 ? Math.atan2(Math.cos(q.shariAz) * e2[0] + Math.sin(q.shariAz) * e2[2], Math.cos(q.shariAz) * e1[0] + Math.sin(q.shariAz) * e1[2]) : 0;
-      const rough = smooth(0.03, 0.16, q.r);
-      for (let j = 0; j <= segs; j++) {
-        const th = ((j % segs) / segs) * Math.PI * 2;
-        const ct = Math.cos(th), st = Math.sin(th);
-        const n: V3 = [e1[0] * ct + e2[0] * st, e1[1] * ct + e2[1] * st, e1[2] * ct + e2[2] * st];
-        let r = q.r, dead = q.dead;
-        if (rough > 0.01) {
-          const tw = th + sp.twist * q.s;
-          const cx = Math.cos(tw), cz = Math.sin(tw), sd = o.seed * 1.37;
-          // Muscles of the trunk run along the grain.
-          r *= 1 + rough * sp.flute * 0.3 * noise3(cx * 1.5 + sd, q.s * 0.55, cz * 1.5) + rough * sp.flute * 0.11 * noise3(cx * 3.6 + sd, q.s * 1.1, cz * 3.6);
-          r *= 1 + rough * 0.05 * noise3(Math.cos(th) * 2 + sd, q.s * 4.2, Math.sin(th) * 2);
-          if (plated && dead < 0.5) {
-            const w = noise3(ct * 2.4 + sd, q.s * 5 , st * 2.4) * 0.6;
-            const cell = Math.abs(noise3(ct * 4.4 + w + sd, q.s * 9 + w, st * 4.4 + w));
-            r *= 1 + rough * plated * 0.07 * (smooth(0.02, 0.28, cell) - 0.6);
-          }
-        }
-        if (q.bite > 0.05 && q.dead < 0.5) r *= 1 - 0.13 * q.bite * smooth(0.55, 1, Math.sin(th - q.s / Math.max(q.r, 0.01) * 1.15));
-        if (q.shari > 0.02) {
-          let da = Math.abs(((th - sa + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-          da += noise3(ct * 2 + 9, q.s * 6, st * 2) * 0.22;
-          const half = q.shari * Math.PI * 0.95;
-          const inside = smooth(half + 0.07, half - 0.07, da);
-          dead = Math.max(dead, inside);
-          r *= 1 - inside * 0.11 + Math.exp(-(((da - half - 0.13) / 0.15) ** 2)) * 0.07;
-        }
-        if (q.dead > 0.5) r *= 1 + 0.16 * noise3(ct * 1.8 + o.seed, q.s * 1.8, st * 1.8) + 0.07 * noise3(ct * 5 + o.seed, q.s * 2.5, st * 5);
-        if (o.base) {
-          const f = Math.exp(-Math.max(0, q.h) / (r0 * 1.05 + 0.01));
-          let lobes = 0;
-          for (const l of d.roots) {
-            const wa = Math.atan2(n[2], n[0]);
-            const da = Math.abs(((wa - l.az + Math.PI * 5) % (Math.PI * 2)) - Math.PI);
-            lobes += l.w * Math.exp(-((da / 0.36) ** 2));
-          }
-          r *= 1 + f * (0.28 + lobes * 0.55) * smooth(0.012, 0.07, r0);
-        }
-        let x = q.c[0] + n[0] * r, y = q.c[1] + n[1] * r, z = q.c[2] + n[2] * r;
-        // Collars where branches leave the wood.
-        for (const m of o.bumps) {
-          const dx = x - m.c[0], dy = y - m.c[1], dz = z - m.c[2];
-          const al = dx * m.d[0] + dy * m.d[1] + dz * m.d[2];
-          if (al < 0) continue;
-          const px = dx - m.d[0] * al, py = dy - m.d[1] * al, pz = dz - m.d[2] * al;
-          const dd = px * px + py * py + pz * pz, s2 = (m.r * 1.75) ** 2;
-          if (dd > s2 * 4) continue;
-          const up = m.r * 0.75 * Math.exp(-dd / s2);
-          x += n[0] * up * 0.5 + m.d[0] * up * 0.5; y += n[1] * up * 0.5 + m.d[1] * up * 0.5; z += n[2] * up * 0.5 + m.d[2] * up * 0.5;
-        }
-        const w = (k * W + j) * 3;
-        grid[w] = x; grid[w + 1] = y; grid[w + 2] = z;
-        uv.p2((j / segs) * reps, v);
-        data.p4(q.age, dead, 0, q.young);
+      const m = norm([e1[0] - tan[0] * g, e1[1] - tan[1] * g, e1[2] - tan[2] * g]);
+      if (m[0] || m[1] || m[2]) e1 = m; else e1 = perp(tan);
+      E1.set(e1, k * 3); T.set(tan, k * 3);
+    }
+    return { E1, T };
+  };
+
+  /* Where a point lies against a finished skin. */
+  const Q: Ring = { c: [0, 0, 0], r: 0, s: 0, node: 0, age: 0, young: 0, dead: 0, shari: 0, shariAz: 0, bite: 0, h: 0 };
+  const S = { k: 0, f: 0, g: 0, al: 0, R: 0, th: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, tx: 0, ty: 0, tz: 0, v: 0, age: 0, young: 0, dead: 0 };
+  /** Point of the skin at ring k + f and angle th. */
+  const skin = (ch: Chain, k: number, f: number, th: number) => {
+    const A = ch.rings[k], B = ch.rings[k + 1], o = k * 3, E = ch.E1, T = ch.T;
+    let tx = T[o] + (T[o + 3] - T[o]) * f, ty = T[o + 1] + (T[o + 4] - T[o + 1]) * f, tz = T[o + 2] + (T[o + 5] - T[o + 2]) * f;
+    let l = Math.hypot(tx, ty, tz) || 1; tx /= l; ty /= l; tz /= l;
+    let ex = E[o] + (E[o + 3] - E[o]) * f, ey = E[o + 1] + (E[o + 4] - E[o + 1]) * f, ez = E[o + 2] + (E[o + 5] - E[o + 2]) * f;
+    const g = ex * tx + ey * ty + ez * tz; ex -= tx * g; ey -= ty * g; ez -= tz * g; l = Math.hypot(ex, ey, ez) || 1; ex /= l; ey /= l; ez /= l;
+    const fx = ty * ez - tz * ey, fy = tz * ex - tx * ez, fz = tx * ey - ty * ex, ct = Math.cos(th), st = Math.sin(th);
+    const nx = ex * ct + fx * st, ny = ey * ct + fy * st, nz = ez * ct + fz * st;
+    const cx = A.c[0] + (B.c[0] - A.c[0]) * f, cy = A.c[1] + (B.c[1] - A.c[1]) * f, cz = A.c[2] + (B.c[2] - A.c[2]) * f;
+    let R: number;
+    if (ch.plain) { R = A.r + (B.r - A.r) * f; shDead = A.dead; }
+    else {
+      Q.r = A.r + (B.r - A.r) * f; Q.s = A.s + (B.s - A.s) * f; Q.dead = f < 0.5 ? A.dead : B.dead; Q.shari = A.shari + (B.shari - A.shari) * f; Q.shariAz = A.shari > 0 ? A.shariAz : B.shariAz; Q.bite = A.bite + (B.bite - A.bite) * f; Q.h = cy;
+      EV[0] = ex; EV[1] = ey; EV[2] = ez;
+      R = shape(Q, th, nx, nz, EV, 0, tx, ty, tz, ch.seed, ch.base);
+    }
+    S.k = k; S.f = f; S.R = R; S.th = th; S.x = cx + nx * R; S.y = cy + ny * R; S.z = cz + nz * R; S.nx = nx; S.ny = ny; S.nz = nz; S.tx = tx; S.ty = ty; S.tz = tz;
+    S.v = ch.V[k] + (ch.V[k + 1] - ch.V[k]) * f; S.age = A.age + (B.age - A.age) * f; S.young = A.young + (B.young - A.young) * f; S.dead = shDead;
+  };
+  const EV: V3 = [0, 0, 0];
+  /** Distance of a point from the skin, negative inside. Fills S with the nearest point of the skin. */
+  const probe = (ch: Chain, x: number, y: number, z: number, hint: number): number => {
+    const R = ch.rings, last = R.length - 2; let k = Math.min(last, Math.max(0, hint)), f = 0;
+    for (let it = 0, went = 0; it < 40; it++) {
+      const a = R[k].c, b = R[k + 1].c, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], uu = ux * ux + uy * uy + uz * uz;
+      f = uu > 1e-12 ? ((x - a[0]) * ux + (y - a[1]) * uy + (z - a[2]) * uz) / uu : 0;
+      // On the outside of a bend a point can lie past one stretch and before the next: it belongs to the ring between them.
+      if (f < 0 && k > 0) { if (went > 0) { f = 0; break; } k--; went = -1; } else if (f > 1 && k < last) { if (went < 0) { f = 1; break; } k++; went = 1; } else break;
+    }
+    const raw = f; f = f < 0 ? 0 : f > 1 ? 1 : f;
+    const A = R[k].c, B = R[k + 1].c, o = k * 3, E = ch.E1, T = ch.T;
+    const cx = A[0] + (B[0] - A[0]) * f, cy = A[1] + (B[1] - A[1]) * f, cz = A[2] + (B[2] - A[2]) * f;
+    let tx = T[o] + (T[o + 3] - T[o]) * f, ty = T[o + 1] + (T[o + 4] - T[o + 1]) * f, tz = T[o + 2] + (T[o + 5] - T[o + 2]) * f;
+    let l = Math.hypot(tx, ty, tz) || 1; tx /= l; ty /= l; tz /= l;
+    let dx = x - cx, dy = y - cy, dz = z - cz; const al = dx * tx + dy * ty + dz * tz; dx -= tx * al; dy -= ty * al; dz -= tz * al;
+    const dist = Math.hypot(dx, dy, dz);
+    let ex = E[o] + (E[o + 3] - E[o]) * f, ey = E[o + 1] + (E[o + 4] - E[o + 1]) * f, ez = E[o + 2] + (E[o + 5] - E[o + 2]) * f;
+    const g = ex * tx + ey * ty + ez * tz; ex -= tx * g; ey -= ty * g; ez -= tz * g;
+    const fx = ty * ez - tz * ey, fy = tz * ex - tx * ez, fz = tx * ey - ty * ex;
+    const th = dist > 1e-9 ? Math.atan2(dx * fx + dy * fy + dz * fz, dx * ex + dy * ey + dz * ez) : 0;
+    skin(ch, k, f, th); S.al = (raw - f) * Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]);
+    return (S.g = dist - S.R);
+  };
+
+  /** Sweep one skin along rings, displaced by flutes, plates and deadwood. Returns what side branches need to grow out of it. */
+  const sweep = (rings: Ring[], o: { base: boolean; end: 'bud' | 'cut' | 'point'; cutAge: number; sealed: boolean; seed: number; thick: number; dir: V3; fr?: { E1: Float32Array; T: Float32Array }; skirt?: Skirt | null; v0?: number; up?: Chain; upHint?: number }): Chain | null => {
+    if (rings.length < 2) return null;
+    const R = o.thick, J = o.skirt?.J ?? 0;
+    const segs = segsFor(R, quality);
+    const reps = Math.max(1, Math.round((2 * Math.PI * R) / 0.3));
+    const start = pos.n / 3, W = segs + 1, rows = rings.length + J;
+    const { E1, T } = o.fr ?? frames(rings, o.dir);
+    const V = new Float32Array(rings.length);
+    let v = o.v0 ?? hash(o.seed, 9) * 7;
+    const grid = new Float32Array(rows * W * 3);
+    if (o.skirt) grid.set(o.skirt.pos);
+    let plain = !o.base;
+    if (o.skirt) {
+      // The collar: bark of the parent runs up into the bark of the branch.
+      const sk = o.skirt, q = rings[0], tile = (2 * Math.PI * Math.max(q.r, 0.004)) / reps;
+      for (let i = 0; i < J; i++) for (let j = 0; j <= segs; j++) {
+        const m = i * W + j, e = i / J, own = e * e * (3 - 2 * e);
+        uv.p2((j / segs) * reps, v - sk.len[m] / tile);
+        data.p4(lerp(sk.data[j * 3], q.age, own), lerp(sk.data[j * 3 + 1], q.dead, own), 0, lerp(sk.data[j * 3 + 2], q.young, own));
+        join.p3(sk.uv2[m * 2], sk.uv2[m * 2 + 1], 1 - own);
         nodeB.p1(q.node);
       }
     }
-    for (let k = 0; k < rings.length; k++) for (let j = 0; j <= segs; j++) {
+    for (let k = 0; k < rings.length; k++) {
+      const q = rings[k], f = k * 3, tx = T[f], ty = T[f + 1], tz = T[f + 2], ex = E1[f], ey = E1[f + 1], ez = E1[f + 2];
+      const fx = ty * ez - tz * ey, fy = tz * ex - tx * ez, fz = tx * ey - ty * ex;
+      if (k) v += (q.s - rings[k - 1].s) / ((2 * Math.PI * Math.max(q.r, 0.004)) / reps);
+      V[k] = v;
+      if (q.r > 0.03 || q.bite > 0.05 || q.shari > 0.02 || q.dead > 0.5) plain = false;
+      for (let j = 0; j <= segs; j++) {
+        const th = ((j % segs) / segs) * Math.PI * 2;
+        const ct = Math.cos(th), st = Math.sin(th);
+        const nx = ex * ct + fx * st, ny = ey * ct + fy * st, nz = ez * ct + fz * st;
+        const r = shape(q, th, nx, nz, E1, f, tx, ty, tz, o.seed, o.base);
+        const w = ((k + J) * W + j) * 3;
+        grid[w] = q.c[0] + nx * r; grid[w + 1] = q.c[1] + ny * r; grid[w + 2] = q.c[2] + nz * r;
+        uv.p2((j / segs) * reps, v);
+        data.p4(q.age, shDead, 0, q.young);
+        if (k === 0 && o.skirt) join.p3(o.skirt.uv2[(J * W + j) * 2], o.skirt.uv2[(J * W + j) * 2 + 1], 0); else join.p3(0, 0, 0);
+        nodeB.p1(q.node);
+      }
+    }
+    for (let k = 0; k < rows; k++) for (let j = 0; j <= segs; j++) {
       const w = (k * W + j) * 3;
       const jl = (k * W + ((j - 1 + segs) % segs)) * 3, jr = (k * W + ((j + 1) % segs)) * 3;
-      const ku = (Math.min(rings.length - 1, k + 1) * W + j) * 3, kd = (Math.max(0, k - 1) * W + j) * 3;
+      const ku = (Math.min(rows - 1, k + 1) * W + j) * 3, kd = (Math.max(0, k - 1) * W + j) * 3;
       const a: V3 = [grid[jr] - grid[jl], grid[jr + 1] - grid[jl + 1], grid[jr + 2] - grid[jl + 2]];
       const b: V3 = [grid[ku] - grid[kd], grid[ku + 1] - grid[kd + 1], grid[ku + 2] - grid[kd + 2]];
-      const m = norm(cross(a, b));
+      let m = norm(cross(a, b));
+      if (k === 0 && o.skirt) {
+        // Where the collar leaves the parent it carries the parent's own normal, so the light does not break.
+        const sn = o.skirt.nor, jj = (j % segs) * 4, wgt = sn[jj + 3];
+        m = norm([lerp(m[0], sn[jj], wgt), lerp(m[1], sn[jj + 1], wgt), lerp(m[2], sn[jj + 2], wgt)]);
+      }
       pos.p3(grid[w], grid[w + 1], grid[w + 2]); nor.p3(m[0], m[1], m[2]);
     }
-    for (let k = 0; k < rings.length - 1; k++) for (let j = 0; j < segs; j++) {
+    for (let k = 0; k < rows - 1; k++) for (let j = 0; j < segs; j++) {
       const a = start + k * W + j, b = a + 1, c = a + W, e = c + 1;
       index.push(a, b, c, b, e, c);
     }
     // Close the end: a bud, a sawn face with callus, or a weathered point.
-    const L = rings[rings.length - 1], lr = L.r;
+    const L = rings[rings.length - 1], lr = L.r, lf = (rings.length - 1) * 3;
+    const tan: V3 = [T[lf], T[lf + 1], T[lf + 2]], e1: V3 = [E1[lf], E1[lf + 1], E1[lf + 2]];
     const heal = o.end === 'cut' ? clamp((o.cutAge * (o.sealed ? 0.05 : 0.024)) / Math.max(lr, 0.01)) : 0;
     const prof: [number, number, number][] = o.end === 'cut'
       ? [[1.04, 0.06, 0], [0.98 - heal * 0.1, 0.16 + heal * 0.1, 0.1], [lerp(0.8, 0.06, heal), 0.08, 1], [0, 0.07, 1]]
       : o.end === 'bud' ? [[0.95, 0.9, 0], [0.6, 2.1, 0], [0, 3, 0]] : [[0.5, 0.8, 0], [0, 1.6, 0]];
-    let prev = start + (rings.length - 1) * W;
+    let prev = start + (rows - 1) * W;
     const e2 = cross(tan, e1);
     for (const [pr, ph, face] of prof) {
       const s0 = pos.n / 3;
@@ -157,32 +247,163 @@ export function buildMesh(tree: Tree, t: number, quality = 1): TreeMesh {
         nor.p3(m[0], m[1], m[2]);
         uv.p2(ct * pr * 0.5 + 0.5, st * pr * 0.5 + 0.5);
         data.p4(L.age, face > 0.5 ? 0 : L.dead, face > 0.5 ? 1 - heal * 0.4 : 0, o.end === 'bud' ? Math.max(L.young, 0.35) : L.young);
+        join.p3(0, 0, 0);
         nodeB.p1(L.node);
       }
       for (let j = 0; j < segs; j++) index.push(prev + j, prev + j + 1, s0 + j, prev + j + 1, s0 + j + 1, s0 + j);
       prev = s0;
     }
+    return { rings, E1, T, V, segs, reps, seed: o.seed, base: o.base, plain, up: o.up, upHint: o.upHint ?? 0 };
+  };
+
+  /** How far the whole circle of a ring stands clear of the parent's skin. */
+  const clear = (ch: Chain, hint: number, c: V3, r: number, T: Float32Array | V3, E: Float32Array | V3, o: number, probes: number): number => {
+    const tx = T[o], ty = T[o + 1], tz = T[o + 2], ex = E[o], ey = E[o + 1], ez = E[o + 2];
+    const fx = ty * ez - tz * ey, fy = tz * ex - tx * ez, fz = tx * ey - ty * ex; let m = Infinity;
+    for (let j = 0; j < probes; j++) { const th = (j / probes) * 6.2832, ct = Math.cos(th) * r, st = Math.sin(th) * r; m = Math.min(m, probe(ch, c[0] + ex * ct + fx * st, c[1] + ey * ct + fy * st, c[2] + ez * ct + fz * st, hint)); }
+    return m;
+  };
+
+  /** Cut a side branch off where it leaves its parent and give it a collar that rises out of the parent's bark. */
+  const collar = (par: Chain, hint: number, rings: Ring[], fr: { E1: Float32Array; T: Float32Array }, segs: number, A: V3, seed: number): { rings: Ring[]; fr: { E1: Float32Array; T: Float32Array }; skirt: Skirt } | null => {
+    const n = rings.length, probes = segs >= 15 ? 8 : 4, MARGIN = 0.12;
+    // A shoot from the buried foot of a branch really comes out of the wood that branch grows from.
+    for (let it = 0; it < 3 && par.up; it++) { probe(par, A[0], A[1], A[2], hint); if (S.k === 0 && S.al < -par.rings[0].r * 0.3) { hint = par.upHint; par = par.up; } else break; }
+    // The widest the collar gets, so its whole foot lies behind the first ring.
+    probe(par, A[0], A[1], A[2], hint); const RpA = S.R, wide = (r: number) => Math.min(r * 1.62, Math.max(r * 1.06, RpA * 0.97));
+    // A fork of equals has no collar: neither side grows out of the other.
+    if (rings[Math.min(n - 1, 2)].r > RpA * 0.86) return null;
+    const mix = (k: number, f: number): { q: Ring; T: V3; E: V3 } => {
+      const a = rings[k], b = rings[Math.min(n - 1, k + 1)], o = k * 3, p = Math.min(n - 1, k + 1) * 3;
+      const T = norm([lerp(fr.T[o], fr.T[p], f), lerp(fr.T[o + 1], fr.T[p + 1], f), lerp(fr.T[o + 2], fr.T[p + 2], f)]);
+      let E: V3 = [lerp(fr.E1[o], fr.E1[p], f), lerp(fr.E1[o + 1], fr.E1[p + 1], f), lerp(fr.E1[o + 2], fr.E1[p + 2], f)];
+      const g = dot(E, T); E = norm([E[0] - T[0] * g, E[1] - T[1] * g, E[2] - T[2] * g]);
+      const c: V3 = [lerp(a.c[0], b.c[0], f), lerp(a.c[1], b.c[1], f), lerp(a.c[2], b.c[2], f)];
+      return { q: { ...(f < 0.5 ? a : b), c, r: lerp(a.r, b.r, f), s: lerp(a.s, b.s, f), age: lerp(a.age, b.age, f), h: c[1] }, T, E };
+    };
+    const out = (m: { q: Ring; T: V3; E: V3 }) => clear(par, hint, m.q.c, wide(m.q.r), m.T, m.E, 0, probes) - MARGIN * m.q.r;
+    let k1 = -1;
+    for (let k = 1; k < n; k++) if (clear(par, hint, rings[k].c, wide(rings[k].r), fr.T, fr.E1, k * 3, probes) - MARGIN * rings[k].r >= 0) { k1 = k; break; }
+    let an: { q: Ring; T: V3; E: V3 }, rest: Ring[], restFrom: number;
+    if (k1 > 0) {
+      let lo = 0, hi = 1;
+      for (let it = 0; it < 5; it++) { const m = (lo + hi) / 2; if (out(mix(k1 - 1, m)) >= 0) hi = m; else lo = m; }
+      an = mix(k1 - 1, hi); restFrom = hi > 0.8 && k1 < n - 1 ? k1 + 1 : k1; rest = rings.slice(restFrom);
+    } else {
+      // Not through the bark yet: a bud that swells out of it.
+      const tip = mix(n - 1, 0), step = Math.max(tip.q.r * 0.6, 0.002); let far = 0, ok = false;
+      const moved = (dl: number) => ({ ...tip, q: { ...tip.q, c: [tip.q.c[0] + tip.T[0] * dl, tip.q.c[1] + tip.T[1] * dl, tip.q.c[2] + tip.T[2] * dl] as V3 } });
+      for (let it = 0; it < 60 && !ok; it++) { far += step; ok = out(moved(far)) >= 0; }
+      if (!ok) return null;
+      let lo = far - step, hi = far;
+      for (let it = 0; it < 4; it++) { const m = (lo + hi) / 2; if (out(moved(m)) >= 0) hi = m; else lo = m; }
+      const base = Math.hypot(tip.q.c[0] - A[0], tip.q.c[1] - A[1], tip.q.c[2] - A[2]), e = base / (base + hi + 1e-6), sc = Math.max(0.02, e * e * (3 - 2 * e));
+      an = moved(hi); an.q.r = Math.max(0.0008, tip.q.r * sc); an.q.h = an.q.c[1];
+      const l = an.q.r * 0.25;
+      rest = [{ ...an.q, c: [an.q.c[0] + an.T[0] * l, an.q.c[1] + an.T[1] * l, an.q.c[2] + an.T[2] * l], r: an.q.r * 0.9, s: an.q.s + l }]; restFrom = -1;
+    }
+    const q = an.q, tJ = an.T, e1 = an.E, e2 = cross(tJ, e1), ra = q.r, c = q.c;
+    const out2 = [q, ...rest], m2 = out2.length, E1 = new Float32Array(m2 * 3), T = new Float32Array(m2 * 3);
+    E1.set(e1); T.set(tJ);
+    if (restFrom >= 0) { E1.set(fr.E1.subarray(restFrom * 3), 3); T.set(fr.T.subarray(restFrom * 3), 3); } else { E1.set(e1, 3); T.set(tJ, 3); }
+    // The parent where the branch leaves it.
+    probe(par, c[0], c[1], c[2], hint);
+    const hk = S.k, Rp = S.R, tp: V3 = [S.tx, S.ty, S.tz];
+    const dg = dot(tp, tJ), dn = norm([-(tp[0] - tJ[0] * dg), -(tp[1] - tJ[1] * dg), -(tp[2] - tJ[2] * dg)]);
+    const sink = Rp * (1 - Math.cos(Math.PI / par.segs)) * 1.1 + 0.0002;
+    const J = segs >= 26 ? 6 : segs >= 15 ? 5 : segs >= 9 ? 3 : 2, W = segs + 1;
+    const sk: Skirt = { J, pos: new Float32Array(J * W * 3), nor: new Float32Array(segs * 4), uv2: new Float32Array((J + 1) * W * 2), data: new Float32Array(W * 3), len: new Float32Array(J * W) };
+    const reach = Math.hypot(c[0] - A[0], c[1] - A[1], c[2] - A[2]) + Rp * 1.3 + ra * 2, step = Math.max(ra * 0.45, 0.0012);
+    const tile = (2 * Math.PI * Math.max(Rp, 0.004)) / par.reps;
+    let uPrev = NaN;
+    for (let j = 0; j < segs; j++) {
+      const th = (j / segs) * Math.PI * 2, ct = Math.cos(th), st = Math.sin(th);
+      const nx = e1[0] * ct + e2[0] * st, ny = e1[1] * ct + e2[1] * st, nz = e1[2] * ct + e2[2] * st;
+      const r1 = shape(q, th, nx, nz, e1, 0, tJ[0], tJ[1], tJ[2], seed, false);
+      const p1x = c[0] + nx * r1, p1y = c[1] + ny * r1, p1z = c[2] + nz * r1;
+      // Wider under the branch, tight in the crotch above it.
+      const under = 0.5 + 0.5 * (nx * dn[0] + ny * dn[1] + nz * dn[2]);
+      const rho = Math.min(ra * (1.12 + 0.5 * under * Math.sqrt(under)), wide(ra));
+      const lx = c[0] + nx * rho, ly = c[1] + ny * rho, lz = c[2] + nz * rho;
+      // Follow the branch back into the parent until this line meets the bark.
+      const g0 = probe(par, lx, ly, lz, hk); const sgn = g0 >= 0 ? 1 : -1;
+      let ta = 0, ga = g0, tb = 0, hit = false, best = Math.abs(g0), tBest = 0;
+      for (let tau = step; tau < reach; tau += step) {
+        const g = probe(par, lx - tJ[0] * tau * sgn, ly - tJ[1] * tau * sgn, lz - tJ[2] * tau * sgn, S.k);
+        if (g * sgn < 0) { tb = tau; hit = true; break; }
+        if (Math.abs(g) < best) { best = Math.abs(g); tBest = tau; }
+        ta = tau; ga = g; if (sgn < 0 && tau > rho * 4) break;
+      }
+      let tau = tBest;
+      if (hit) { for (let it = 0; it < 6; it++) { const m = (ta + tb) / 2; if (probe(par, lx - tJ[0] * m * sgn, ly - tJ[1] * m * sgn, lz - tJ[2] * m * sgn, S.k) * sgn < 0) tb = m; else ta = m; } tau = (ta + tb) / 2; }
+      void ga;
+      probe(par, lx - tJ[0] * tau * sgn, ly - tJ[1] * tau * sgn, lz - tJ[2] * tau * sgn, S.k);
+      if (S.al > ra * 0.3) return null; // past the end of the parent there is no bark to grow out of
+      const p0x = S.x, p0y = S.y, p0z = S.z, pk = S.k, pf = S.f, pth = S.th, pv = S.v;
+      let N0: V3 = [S.nx, S.ny, S.nz]; const radial = N0, tl: V3 = [S.tx, S.ty, S.tz];
+      sk.data[j * 3] = S.age; sk.data[j * 3 + 1] = S.dead; sk.data[j * 3 + 2] = S.young;
+      if (!par.plain) {
+        // The true slope of rough bark, from its neighbours.
+        const dth = 1.2 / par.segs, fa = Math.max(0, pf - 0.5), fb = Math.min(1, pf + 0.5);
+        skin(par, pk, pf, pth - dth); const ax = S.x, ay = S.y, az = S.z; skin(par, pk, pf, pth + dth); const bx = S.x - ax, by = S.y - ay, bz = S.z - az;
+        skin(par, pk, fa, pth); const cx = S.x, cy = S.y, cz = S.z; skin(par, pk, fb, pth); const ex = S.x - cx, ey = S.y - cy, ez = S.z - cz;
+        const m = norm(cross([bx, by, bz], [ex, ey, ez]));
+        if (m[0] || m[1] || m[2]) N0 = dot(m, radial) < 0 ? [-m[0], -m[1], -m[2]] : m;
+      }
+      const vx = p1x - p0x, vy = p1y - p0y, vz = p1z - p0z, vl = Math.hypot(vx, vy, vz) || 1e-6, vn = vx * N0[0] + vy * N0[1] + vz * N0[2];
+      // The foot has to lie behind the first ring, or the collar would fold over itself.
+      if (vx * tJ[0] + vy * tJ[1] + vz * tJ[2] < 0.04 * ra) return null;
+      let T0 = norm([vx - N0[0] * vn, vy - N0[1] * vn, vz - N0[2] * vn]);
+      if (!(T0[0] || T0[1] || T0[2])) { const g = dot(tJ, N0); T0 = norm([tJ[0] - N0[0] * g, tJ[1] - N0[1] * g, tJ[2] - N0[2] * g]); }
+      // A smooth swelling where the bark turns gently into the branch, a crease where it would have to fold back.
+      const soft = smooth(-0.62, -0.12, nx * N0[0] + ny * N0[1] + nz * N0[2]);
+      const d0 = norm([lerp(vx / vl, T0[0], soft), lerp(vy / vl, T0[1], soft), lerp(vz / vl, T0[2], soft)]);
+      const b0x = p0x - N0[0] * sink, b0y = p0y - N0[1] * sink, b0z = p0z - N0[2] * sink;
+      const ha = vl * 0.42, hb = Math.max(0, vx * tJ[0] + vy * tJ[1] + vz * tJ[2]) * 0.5;
+      const b1x = b0x + d0[0] * ha, b1y = b0y + d0[1] * ha, b1z = b0z + d0[2] * ha, b2x = p1x - tJ[0] * hb, b2y = p1y - tJ[1] * hb, b2z = p1z - tJ[2] * hb;
+      sk.nor.set([N0[0], N0[1], N0[2], soft], j * 4);
+      let u0 = (((pth / (Math.PI * 2)) % 1) + 1) % 1 * par.reps;
+      if (uPrev === uPrev) { while (u0 - uPrev > par.reps / 2) u0 -= par.reps; while (u0 - uPrev < -par.reps / 2) u0 += par.reps; }
+      uPrev = u0;
+      const circ = cross(tl, radial);
+      for (let i = 0; i <= J; i++) {
+        const u = i / J, w = 1 - u, a0 = w * w * w, a1 = 3 * w * w * u, a2 = 3 * w * u * u, a3 = u * u * u, m = i * W + j;
+        const x = b0x * a0 + b1x * a1 + b2x * a2 + p1x * a3, y = b0y * a0 + b1y * a1 + b2y * a2 + p1y * a3, z = b0z * a0 + b1z * a1 + b2z * a2 + p1z * a3;
+        if (i < J) { sk.pos[m * 3] = x; sk.pos[m * 3 + 1] = y; sk.pos[m * 3 + 2] = z; }
+        const dx = x - p0x, dy = y - p0y, dz = z - p0z;
+        sk.uv2[m * 2] = u0 + (dx * circ[0] + dy * circ[1] + dz * circ[2]) / tile; sk.uv2[m * 2 + 1] = pv + (dx * tl[0] + dy * tl[1] + dz * tl[2]) / tile;
+      }
+      // Length of bark from each row up to the branch's first ring.
+      let run = 0, lx2 = p1x, ly2 = p1y, lz2 = p1z;
+      for (let i = J - 1; i >= 0; i--) { const m = i * W + j, x = sk.pos[m * 3], y = sk.pos[m * 3 + 1], z = sk.pos[m * 3 + 2]; run += Math.hypot(x - lx2, y - ly2, z - lz2); sk.len[m] = run; lx2 = x; ly2 = y; lz2 = z; }
+    }
+    for (let i = 0; i <= J; i++) { const a = i * W, b = i * W + segs; sk.uv2.copyWithin(b * 2, a * 2, a * 2 + 2); if (i < J) { sk.pos.copyWithin(b * 3, a * 3, a * 3 + 3); sk.len[b] = sk.len[a]; } }
+    sk.data.copyWithin(segs * 3, 0, 3);
+    return { rings: out2, fr: { E1, T }, skirt: sk };
   };
 
   /* ---- wood ---- */
   for (let i = 0; i < N; i++) {
     const n0 = nodes[i];
-    if (!live[i] || (n0.main && n0.p >= 0)) continue;
+    if (!live[i] || (n0.p >= 0 && mainOf[n0.p] === i)) continue;
     const chain: number[] = [];
     for (let c = i; c >= 0; c = mainOf[c]) chain.push(c);
     const pts: V3[] = [at(n0.p), ...chain.map(at)];
     const isTrunk = n0.p < 0;
+    // A shoot at the very end of its parent breaks from the bark just below that end, not from the middle of the cut.
+    if (!isTrunk && mainOf[n0.p] < 0) { const pn = nodes[n0.p], back = Math.min(pn.len * tree.extension(pn, t) * 0.8, rad[i] * 1.8 + 0.002); pts[0] = [pts[0][0] - pn.d[0] * back, pts[0][1] - pn.d[1] * back, pts[0][2] - pn.d[2] * back]; }
     // Smooth the radii so the wood tapers instead of stepping.
     let rs = chain.map((c) => rad[c]);
     for (let it = 0; it < 3; it++) rs = rs.map((r, k) => (rs[Math.max(0, k - 1)] + 2 * r + rs[Math.min(rs.length - 1, k + 1)]) / 4);
     for (let k = 1; k < rs.length; k++) rs[k] = Math.min(rs[k], rs[k - 1]);
     const rp: number[] = [rs[0], ...rs];
     const pr = isTrunk ? 0 : rad[n0.p];
-    const rings: Ring[] = [];
+    let rings: Ring[] = [];
     let s = 0;
     const jin = n0.state === JIN || nodes[chain[chain.length - 1]].state === JIN;
     const total = chain.length;
     const start = isTrunk ? -Math.max(0.1, r0 * 0.8) : 0;
+    const parent = isTrunk ? undefined : chainOf[n0.p], pAge = isTrunk ? 0 : clamp((t - nodes[n0.p].birth) / 8) * smooth(0.006, 0.06, pr);
     const push = (c: V3, r: number, k: number, f: number) => {
       const a = nodes[chain[Math.min(total - 1, Math.max(0, k))]], b = nodes[chain[Math.min(total - 1, k + 1)]];
       if (rings.length) { const l = rings[rings.length - 1].c; s += Math.hypot(c[0] - l[0], c[1] - l[1], c[2] - l[2]); }
@@ -198,23 +419,32 @@ export function buildMesh(tree: Tree, t: number, quality = 1): TreeMesh {
       const a = pts[Math.max(0, k - 1)], b = pts[k], c = pts[k + 1], e = pts[Math.min(pts.length - 1, k + 2)];
       const L = Math.hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]);
       const r = rp[k];
-      const step = Math.max(r > 0.035 ? 0.016 : 0.03, Math.min(0.06, r * 0.35)) / quality;
+      const step = Math.max(r > 0.035 ? 0.014 : 0.024, Math.min(0.05, r * 0.3)) / quality;
       const m = Math.max(r > 0.01 ? 2 : 1, Math.ceil(L / step));
       for (let q = k === 0 ? 0 : 1; q <= m; q++) {
         const u = q / m;
         const cc: V3 = [cat(a[0], b[0], c[0], e[0], u), cat(a[1], b[1], c[1], e[1], u), cat(a[2], b[2], c[2], e[2], u)];
         let rr = lerp(rp[k], rp[k + 1], u);
         const along = (k + u) / total;
+        const sd = isTrunk ? 0 : Math.hypot(cc[0] - pts[0][0], cc[1] - pts[0][1], cc[2] - pts[0][2]);
         if (jin) { const tail = nodes[chain[k]].state === JIN ? smooth(1.02, 0.35, along) : 1; rr *= 0.12 + 0.88 * tail; }
         else rr *= 1 - 0.3 * smooth(0.7, 1, along) * (nodes[chain[total - 1]].cut >= 0 ? 0 : 1);
-        if (!isTrunk) { const sd = Math.hypot(cc[0] - pts[0][0], cc[1] - pts[0][1], cc[2] - pts[0][2]); rr *= 1 + 0.55 * Math.exp(-Math.max(0, sd - pr * 0.9) / (rs[0] * 1.3 + 1e-4)); rr = Math.min(rr, Math.max(pr * 0.98, rs[0])); }
+        if (!isTrunk) { rr *= 1 + 0.2 * Math.exp(-Math.max(0, sd - pr * 0.9) / (rs[0] * 1.3 + 1e-4)); rr = Math.min(rr, Math.max(pr * 0.98, rs[0])); }
         push(cc, Math.max(rr, 0.0035), k, u);
       }
     }
     const last = nodes[chain[total - 1]];
-    const bumps: Bump[] = [];
-    if (rs[0] > 0.03) for (const c of chain) for (const l of laterals[c] ?? []) if (rad[l] > 0.012) bumps.push({ c: at(c), d: nodes[l].d, r: rad[l] });
-    sweep(rings, { base: isTrunk, end: jin ? 'point' : last.cut >= 0 && !last.tip ? 'cut' : 'bud', cutAge: t - last.cut, sealed: last.sealed, bumps, seed: n0.id, thick: rs[0] });
+    let fr = frames(rings, n0.d), skirt: Skirt | null = null;
+    if (parent && rings.length >= 2) {
+      const made = collar(parent, ringOf[n0.p], rings, fr, segsFor(rs[0], quality), pts[0], n0.id);
+      if (made) {
+        rings = made.rings; fr = made.fr; skirt = made.skirt;
+        // Old bark of the parent runs a little way out along a branch that grows out of it.
+        for (const q of rings) { const sd = Math.hypot(q.c[0] - pts[0][0], q.c[1] - pts[0][1], q.c[2] - pts[0][2]); q.age = Math.max(q.age, lerp(q.age, pAge, 0.7 * Math.exp(-Math.max(0, sd - pr) / (pr * 1.3 + 0.01)))); }
+      }
+    }
+    const ch = sweep(rings, { base: isTrunk, end: jin ? 'point' : last.cut >= 0 && !last.tip ? 'cut' : 'bud', cutAge: t - last.cut, sealed: last.sealed, seed: n0.id, thick: rs[0], dir: n0.d, fr, skirt, up: parent, upHint: isTrunk ? 0 : ringOf[n0.p] });
+    if (ch) { for (const c of chain) { chainOf[c] = ch; ringOf[c] = 0; } ch.rings.forEach((q, k) => { ringOf[q.node] = k; }); }
   }
 
   /* ---- nebari ---- */
@@ -240,7 +470,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1): TreeMesh {
         }
         rings.push({ c, r: Math.max(0.006, rr * (1 - u * 0.72) * (0.8 + 0.2 * Math.sin(u * 9 + l.seed))), s, node: 0, age: clamp(t / 8) * smooth(0.006, 0.05, rr), young: 0, dead: 0, shari: 0, shariAz: 0, bite: 0, h: 1 });
       }
-      sweep(rings, { base: false, end: 'bud', cutAge: 0, sealed: false, bumps: [], seed: l.seed % 977, thick: rr });
+      sweep(rings, { base: false, end: 'bud', cutAge: 0, sealed: false, seed: l.seed % 977, thick: rr, dir: [Math.cos(l.az), 0, Math.sin(l.az)] });
     }
   }
 
@@ -384,11 +614,11 @@ export function buildMesh(tree: Tree, t: number, quality = 1): TreeMesh {
     if (live[i]) for (let k = 0; k < 3; k++) { box[k] = Math.min(box[k], b[k]); box[k + 3] = Math.max(box[k + 3], b[k]); }
   }
   return {
-    bark: { pos: pos.done(), nor: nor.done(), uv: uv.done(), data: data.done(), node: nodeB.done(), index: new Uint32Array(index) },
+    bark: { pos: pos.done(), nor: nor.done(), uv: uv.done(), data: data.done(), node: nodeB.done(), join: join.done(), index: new Uint32Array(index) },
     wire: { pos: wp.done(), nor: wn.done(), node: wi.done(), index: new Uint32Array(widx) },
     leaves: { m: lm.done(), data: ld.done(), count: lm.n / 16 }, flowers: { m: fm.done(), data: fd.done(), count: fm.n / 16 },
     seg, parent, ids, box,
   };
 }
 export const transferables = (m: TreeMesh): ArrayBuffer[] =>
-  [m.bark.pos, m.bark.nor, m.bark.uv, m.bark.data, m.bark.node, m.bark.index, m.wire.pos, m.wire.nor, m.wire.node, m.wire.index, m.leaves.m, m.leaves.data, m.flowers.m, m.flowers.data, m.seg, m.parent, m.ids].map((a) => a.buffer as ArrayBuffer);
+  [m.bark.pos, m.bark.nor, m.bark.uv, m.bark.data, m.bark.node, m.bark.join, m.bark.index, m.wire.pos, m.wire.nor, m.wire.node, m.wire.index, m.leaves.m, m.leaves.data, m.flowers.m, m.flowers.data, m.seg, m.parent, m.ids].map((a) => a.buffer as ArrayBuffer);

@@ -163,7 +163,7 @@ export class Viewer {
     }
     const B = this.bark!.geometry; this.bark!.geometry = new THREE.BufferGeometry(); B.dispose();
     const g = this.bark!.geometry, a = (n: string, d: Float32Array, k: number, to = g) => to.setAttribute(n, new THREE.BufferAttribute(d, k));
-    a('position', mesh.bark.pos, 3); a('normal', mesh.bark.nor, 3); a('uv', mesh.bark.uv, 2); a('aData', mesh.bark.data, 4); a('aNode', mesh.bark.node, 1); g.setIndex(new THREE.BufferAttribute(mesh.bark.index, 1));
+    a('position', mesh.bark.pos, 3); a('normal', mesh.bark.nor, 3); a('uv', mesh.bark.uv, 2); a('aData', mesh.bark.data, 4); a('aNode', mesh.bark.node, 1); a('aJoin', mesh.bark.join, 3); g.setIndex(new THREE.BufferAttribute(mesh.bark.index, 1));
     const W = this.wire!.geometry; this.wire!.geometry = new THREE.BufferGeometry(); W.dispose();
     const wg = this.wire!.geometry; a('position', mesh.wire.pos, 3, wg); a('normal', mesh.wire.nor, 3, wg); a('aNode', mesh.wire.node, 1, wg); wg.setIndex(new THREE.BufferAttribute(mesh.wire.index, 1)); this.wire!.visible = mesh.wire.index.length > 0;
     const kit = foliageKit(sp.id, lod);
