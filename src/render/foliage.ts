@@ -4,6 +4,7 @@ import type { SpeciesId } from '../sim/species.ts';
 import type { LeafDetail } from './materials.ts';
 import { Shape } from './leaves/shape.ts';
 import { sprayFar, sprayLevels } from './leaves/juniper.ts';
+import { flowerLevels } from './leaves/flower.ts';
 
 /**
  * Leaf shapes. Blades lie in the xz plane with the stalk at the origin, the tip along +z and the face along +y.
@@ -175,5 +176,5 @@ export function flowerKit(kind: 'cherry' | 'azalea', lod: number): FoliageKit & 
     d[o + 2] = stam ? 255 : 0; d[o + 3] = inside || stam ? 255 : 0;
   }
   const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
-  const k = { kind: 'petal' as const, geo: flowerGeo(kind), tex: t, fine: [] }; fl.set(kind + lod, k); return k;
+  const k = { kind: 'petal' as const, geo: flowerGeo(kind), tex: t, fine: flowerLevels(kind, lod) }; fl.set(kind + lod, k); return k;
 }
