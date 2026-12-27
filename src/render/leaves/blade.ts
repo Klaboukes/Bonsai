@@ -90,7 +90,9 @@ function blade(id: BladeId, o: { cols: number; teeth: keyof typeof TOOTH | 'none
       rows.push({ t: lb.to, out: 0, fwd: 0 });
     }
     rows.sort((a, b) => a.t - b.t);
-    const list = rows.filter((r, j) => j === 0 || r.t - rows[j - 1].t > 1e-4 || r.out > 0);
+    // Rows that all but coincide become one: slivers between them would be shaded from wild derivatives.
+    const list: typeof rows = [];
+    for (const r of rows) { const p = list[list.length - 1]; if (p && r.t - p.t < 1.5e-3) { if (r.out > p.out) { p.out = r.out; p.fwd = r.fwd; } } else list.push(r); }
     let last = -1;
     for (const r of list) {
       const b = s.count, a = r.t * lb.L;
@@ -148,8 +150,9 @@ function veins(id: BladeId): LeafDetail {
   return {
     key: 'veins' + id,
     pars: /* glsl */ `
-  // A smooth line of half width w around d = 0, for a pixel of size px; thinner than a pixel it fades instead of flickering.
-  float bLine(float d,float w,float px){ return (1.-smoothstep(w-px,w+px,abs(d)))*min(1.,w*2.2/px); }`,
+  // A line of half width w around d = 0, for a pixel of size px. Its edge stays soft however large it is drawn, or the
+  // relief taken from it would show the pixels; thinner than a pixel it fades instead of flickering.
+  float bLine(float d,float w,float px){ return (1.-smoothstep(w*.35-px,w*1.3+px,abs(d)))*min(1.,w*2.2/px); }`,
     pre: /* glsl */ `
       float bT=vLeaf.x, bX=vLeaf.y, bS=min(abs(vLeaf.z),1.), bL=abs(vLeaf.w), bOn=step(0.,vLeaf.w), ax=abs(bX), al=bT*bL;
       float px=max(length(vec2(dFdx(vQ.x),dFdy(vQ.x))),length(vec2(dFdx(vQ.y),dFdy(vQ.y))))+1e-6; // size of a pixel on the leaf
