@@ -81,7 +81,7 @@ export class Foliage {
   set(given: Instances) {
     const d = this.src = { ...given, m0: given.m0 ?? given.m, data0: given.data0 ?? given.data }; this.dirty = true;
     const n = d.count, m = d.m;
-    if (this.ball.length < n * 4) { const cap = Math.ceil(n * 1.4) + 32; this.ball = new Float32Array(cap * 4); this.q = new Float32Array(cap); for (const p of this.parts) p.list = new Uint32Array(cap); this.pick = this.parts.map(() => new Uint32Array(cap)); }
+    /* Also the first time, when there may be no leaf at all. */ if (this.ball.length < n * 4 || !this.pick.length) { const cap = Math.ceil(n * 1.4) + 32; this.ball = new Float32Array(cap * 4); this.q = new Float32Array(cap); for (const p of this.parts) p.list = new Uint32Array(cap); this.pick = this.parts.map(() => new Uint32Array(cap)); }
     const b = this.ball;
     for (let i = 0; i < n; i++) {
       const o = i * 16, s = Math.hypot(m[o + 8], m[o + 9], m[o + 10]);
