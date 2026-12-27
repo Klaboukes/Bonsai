@@ -102,6 +102,9 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
   const own = (d.seed >>> 0) % 7919 * 0.317;
   const chainOf: (Chain | undefined)[] = new Array(N), ringOf = new Int32Array(N);
 
+  /** How far the plates of the parent run out along a branch, in widths of the joint, and how much of them shows where the two skins meet. */
+  const plates = sp.plates ?? 0, runs = 1.1 + 1.4 * plates, most = 0.5 + 0.42 * plates;
+
   /** Radius of the skin at one angle of one ring: flutes, plates, wire scars, stripped bark and the flare of the base. */
   let shDead = 0;
   const shape = (q: Ring, th: number, n0: number, n2: number, e1: Float32Array | V3, eo: number, tx: number, ty: number, tz: number, seed: number, base: boolean): number => {
@@ -229,7 +232,8 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         uv.p2((j / segs) * reps, v - sk.len[m] / tile);
         data.p4(lerp(sk.data[j * 3], q.age, own), lerp(sk.data[j * 3 + 1], q.dead, own), 0, lerp(sk.data[j * 3 + 2], q.young, own));
         was.p4(vWas - sk.len[m] / tile0, sk.v20[m], lerp(sk.data0[j * 2], q.age0, own), lerp(sk.data0[j * 2 + 1], q.young0, own));
-        join.p3(sk.uv2[m * 2], sk.uv2[m * 2 + 1], 1 - own);
+        // Old plates crack open around a thin shoot and do not climb it.
+        join.p3(sk.uv2[m * 2], sk.uv2[m * 2 + 1], 1 - (plates ? smooth(0, 1 - 0.5 * plates, e) : own));
         rep.p4(pack, tile, sk.pack, sk.tile);
         nodeB.p1(q.node);
       }
@@ -354,17 +358,17 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     step(-1); const cx = S.x, cy = S.y, cz = S.z; step(1); const m = norm(cross([ux, uy, uz], [S.x - cx, S.y - cy, S.z - cz]));
     return !(m[0] || m[1] || m[2]) ? [nx, ny, nz] : m[0] * nx + m[1] * ny + m[2] * nz < 0 ? [-m[0], -m[1], -m[2]] : m;
   };
-  /** A piece of wood with a share in the surface at some place. j: the joint it belongs to, whose width sets how far it flows into the others; the thickest has none. */
-  interface Mate { ch: Chain; hint: number; j?: Joint }
+  /** A piece of wood with a share in the surface at some place. j: the joint it belongs to, whose width sets how far it flows into the others; the thickest has none. up: 1 for the wood a chain grows from, -1 for what grows from it. */
+  interface Mate { ch: Chain; hint: number; j?: Joint; up?: number }
   /** The wood a chain flows into: its parent, its branches, and what flows into those close by. */
   const matesOf = (ch: Chain): Mate[] => {
     const out: Mate[] = [], close = (a: Joint, b: Joint) => Math.hypot(a.C[0] - b.C[0], a.C[1] - b.C[1], a.C[2] - b.C[2]) < (a.a + b.a) * 2, up = ch.foot?.melt ? ch.foot : null;
     if (up) {
-      const pf = up.par.foot; out.push({ ch: up.par, hint: up.hint, j: pf?.melt && close(pf, up) ? pf : undefined });
+      const pf = up.par.foot; out.push({ ch: up.par, hint: up.hint, up: 1, j: pf?.melt && close(pf, up) ? pf : undefined });
       for (const b of up.par.arms) if (b !== up && b.melt && close(b, up)) out.push({ ch: b.ch, hint: b.own, j: b });
-      if (pf?.melt && close(pf, up)) out.push({ ch: pf.par, hint: pf.hint });
+      if (pf?.melt && close(pf, up)) out.push({ ch: pf.par, hint: pf.hint, up: 1 });
     }
-    for (const j of ch.arms) if (j.melt) { out.push({ ch: j.ch, hint: j.own, j }); for (const b of j.ch.arms) if (b.melt && close(b, j)) out.push({ ch: b.ch, hint: b.own, j: b }); }
+    for (const j of ch.arms) if (j.melt) { out.push({ ch: j.ch, hint: j.own, j, up: -1 }); for (const b of j.ch.arms) if (b.melt && close(b, j)) out.push({ ch: b.ch, hint: b.own, j: b, up: -1 }); }
     return out;
   };
   /* What feel found: distance and way out of every mate, the width it flows over, and the way out of them all. */
@@ -373,7 +377,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
   const feel = (ms: Mate[], x: number, y: number, z: number, own: V3 | null, fine: boolean): number => {
     const n = Math.min(64, ms.length); let far = 0;
     for (let i = 0; i < n; i++) { const j = ms[i].j; FK[i] = j ? fillet(j, x, y, z) : 1e9; if (j) far = Math.max(far, FK[i]); }
-    far *= 1.15; let low = Infinity;
+    far *= Math.max(1.15, runs); let low = Infinity;
     for (let i = 0; i < n; i++) {
       const m = ms[i], d = gap(m.ch, x, y, z, m.hint, far); FD[i] = d; m.hint = S.k; low = Math.min(low, d);
       let v: V3 = [S.nx, S.ny, S.nz]; if (i === 0 && own) v = own; else if (fine && d - low < far && d < far * 1.3) v = slope(m.ch); FN[i * 3] = v[0]; FN[i * 3 + 1] = v[1]; FN[i * 3 + 2] = v[2];
@@ -522,10 +526,14 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       if (uPrev === uPrev) { while (u0 - uPrev > par.reps / 2) u0 -= par.reps; while (u0 - uPrev < -par.reps / 2) u0 += par.reps; }
       uPrev = u0;
       const circ = cross(tl, radial);
+      // Plates fold up along the shoot. Projected straight down they would be drawn out into streaks.
+      const wx = p0x - c[0], wy = p0y - c[1], wz = p0z - c[2], wn = wx * radial[0] + wy * radial[1] + wz * radial[2], away = norm([wx - radial[0] * wn, wy - radial[1] * wn, wz - radial[2] * wn]); let climb = 0, ox = b0x, oy = b0y, oz = b0z;
       for (let i = 0; i <= J; i++) {
         const u = i / J, w = 1 - u, a0 = w * w * w, a1 = 3 * w * w * u, a2 = 3 * w * u * u, a3 = u * u * u, m = i * W + j;
         const x = b0x * a0 + b1x * a1 + b2x * a2 + p1x * a3, y = b0y * a0 + b1y * a1 + b2y * a2 + p1y * a3, z = b0z * a0 + b1z * a1 + b2z * a2 + p1z * a3;
-        const dx = x - p0x, dy = y - p0y, dz = z - p0z, dv = (dx * tl[0] + dy * tl[1] + dz * tl[2]) / tile;
+        let dx = x - p0x, dy = y - p0y, dz = z - p0z;
+        if (plates) { climb += Math.hypot(x - ox, y - oy, z - oz); ox = x; oy = y; oz = z; const l = ra * 1.6 * (Math.exp(climb / (ra * 1.6)) - 1); dx = away[0] * l; dy = away[1] * l; dz = away[2] * l; }
+        const dv = (dx * tl[0] + dy * tl[1] + dz * tl[2]) / tile;
         sk.uv2[m * 2] = u0 + (dx * circ[0] + dy * circ[1] + dz * circ[2]) / tile; sk.uv2[m * 2 + 1] = pv + dv; sk.v20[m] = pv0 + dv;
         if (i < J) {
           sk.pos[m * 3] = x; sk.pos[m * 3 + 1] = y; sk.pos[m * 3 + 2] = z;
@@ -565,23 +573,32 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     const mates = matesOf(ch); if (!mates.length) { swing(ch); return; }
     const { at, J, W, segs, rings } = ch, who = new Int8Array(ch.count).fill(-1), P = pos.a, M = nor.a, P0 = pos0.a, U = join.a, D = data.a, B = was.a, Q2 = rep.a;
     /** The bark of a mate at a point of this skin; z is how much of it shows. near: a place around the mate to count from. */
-    const lay = (v: number, m: number, z: number, near: number) => {
-      const P = pos.a, U = join.a, B = was.a, Q2 = rep.a, c = mates[m].ch, M = nor.a, o = v * 3; let x = P[o], y = P[o + 1], z0 = P[o + 2]; const g = Math.min(probe(c, x, y, z0, mates[m].hint), mid[m].a * 1.5);
+    const lay = (v: number, m: number, z: number, near: number, from = v - at) => {
+      const P = pos.a, U = join.a, B = was.a, Q2 = rep.a, c = mates[m].ch, M = nor.a, o = v * 3; let x = P[o], y = P[o + 1], z0 = P[o + 2], round = 0, tight = 1; const g = Math.min(probe(c, x, y, z0, mates[m].hint), mid[m].a * 1.5);
       // Bark folds up along the wood that rises out of it. Dropped straight down from there, it would be drawn out into streaks.
-      if (g > 0) { const w = M[o] * S.nx + M[o + 1] * S.ny + M[o + 2] * S.nz, tx = M[o] - S.nx * w, ty = M[o + 1] - S.ny * w, tz = M[o + 2] - S.nz * w, l = g / Math.max(0.3, Math.hypot(tx, ty, tz)); x -= tx * l; y -= ty * l; z0 -= tz * l; probe(c, x, y, z0, S.k); }
+      if (m === 0 && path && path[from * 7 + 6] > 0) {
+        // Spread out over ever wider circles around the foot, a pattern gets smaller by as much along the branch as around it, until its plates are the size of the branch's own.
+        const p = from * 7, r = mid[m].a * 1.15, l = Math.min(path[p + 6], mid[m].a * 1.5); probe(c, path[p], path[p + 1], path[p + 2], mates[m].hint); tight = Math.exp(-l / r);
+        const dx = path[p + 3], dy = path[p + 4], dz = path[p + 5], out = 1 / tight - 1, al = (dx * S.tx + dy * S.ty + dz * S.tz) * out, ar = (dx * (S.ty * S.nz - S.tz * S.ny) + dy * (S.tz * S.nx - S.tx * S.nz) + dz * (S.tx * S.ny - S.ty * S.nx)) * out;
+        round = ar / Math.max(S.R, 0.004); x = path[p] + S.tx * al; y = path[p + 1] + S.ty * al; z0 = path[p + 2] + S.tz * al; probe(c, x, y, z0, S.k);
+      } else if (g > 0 && !(path && m === 0)) { const w = M[o] * S.nx + M[o + 1] * S.ny + M[o + 2] * S.nz, tx = M[o] - S.nx * w, ty = M[o + 1] - S.ny * w, tz = M[o + 2] - S.nz * w, l = g / Math.max(0.3, Math.hypot(tx, ty, tz)); x -= tx * l; y -= ty * l; z0 -= tz * l; probe(c, x, y, z0, S.k); }
       const { k, f } = S, a = c.rings[k], b = c.rings[k + 1];
-      let u = (S.th / (Math.PI * 2)) * c.reps; u -= Math.round((u - near) / c.reps) * c.reps;
+      let u = ((S.th + round) / (Math.PI * 2)) * c.reps; u -= Math.round((u - near) / c.reps) * c.reps;
       U[v * 3] = u + grain(c, S.th, lerp(a.s, b.s, f), x, y, z0); U[v * 3 + 1] = S.v; U[v * 3 + 2] = z; B[v * 4 + 1] = lerp(c.V0[k], c.V0[k + 1], f);
-      Q2[v * 4 + 2] = c.pack; Q2[v * 4 + 3] = (2 * Math.PI * Math.max(lerp(a.r, b.r, f), 0.004)) / c.reps;
+      Q2[v * 4 + 2] = c.pack; Q2[v * 4 + 3] = ((2 * Math.PI * Math.max(lerp(a.r, b.r, f), 0.004)) / c.reps) * tight;
       return u;
     };
+    // Bark in plates is laid out along the branch from the line where the two skins meet: that place, the way from the heart of the branch to it, and the length of bark from there.
+    const path = plates && mates[0].up === 1 ? new Float32Array(ch.count * 7) : null, ago = new Float32Array(segs * 5);
     const mid = mates.map((m) => m.j ?? ch.foot!), base = mates.map((m, i) => { const c = mid[i].C; probe(m.ch, c[0], c[1], c[2], m.hint); return (S.th / (Math.PI * 2)) * m.ch.reps; }), turn = new Float32Array(ch.count);
     /** How much of the bark of a mate shows where the skins lie e apart. */
     const share = (e: number, k: number) => 0.5 - 0.5 * Math.sign(e) * smooth(0, k * 1.1, Math.abs(e));
+    /** The same for bark in plates, where the parent's has the upper hand. */
+    const shown = (e: number, k: number, up = 0): number => { if (!plates || !up) return share(e, k); if (up < 0) return 1 - shown(-e, k, 1); return e < 0 ? 1 - (1 - most) * (1 - smooth(0, k * 1.1, -e)) : most * (1 - smooth(0, k * runs, e)); };
     const me: Mate = { ch, hint: 0, j: ch.foot?.melt ? ch.foot : undefined }, here: Mate[] = [me], no: number[] = [-1];
     const near = (k: number) => {
       const q = rings[k]; here.length = no.length = 1; me.hint = Math.min(k, rings.length - 2);
-      mates.forEach((w, m) => { if (gap(w.ch, q.c[0], q.c[1], q.c[2], w.hint) < q.r * 2 + mid[m].a * 1.4) { w.hint = S.k; here.push(w); no.push(m); } });
+      mates.forEach((w, m) => { if (gap(w.ch, q.c[0], q.c[1], q.c[2], w.hint) < q.r * 2 + mid[m].a * (1.4 + plates * 1.6)) { w.hint = S.k; here.push(w); no.push(m); } });
       return here.length > 1;
     };
     // Where every point of this skin goes. on: 1 on the common surface, 2 moved only part of the way there.
@@ -591,8 +608,8 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     for (let k = 0; k < rows; k++) {
       if (near(k)) for (let i = 0; i < segs; i++) {
         const v = at + (k + J) * W + i, o = v * 3, t = k * W + i, e = t * 3, x0 = P[o], y0 = P[o + 1], z0 = P[o + 2]; let low = Infinity, K = 0, one = 0, two = 0; const kMe = me.j ? fillet(me.j, x0, y0, z0) : 1e9;
-        for (let m = 1; m < here.length; m++) { const w = here[m], kf = Math.min(kMe, w.j ? fillet(w.j, x0, y0, z0) : 1e9), g = gap(w.ch, x0, y0, z0, w.hint, kf * 1.3), h = share(g, kf); if (g / kf < low) { low = g / kf; K = kf; } if (h > one) { two = one; one = h; } else if (h > two) two = h; }
-        if (low > 1.3) continue; low *= K;
+        for (let m = 1; m < here.length; m++) { const w = here[m], kf = Math.min(kMe, w.j ? fillet(w.j, x0, y0, z0) : 1e9), g = gap(w.ch, x0, y0, z0, w.hint, kf * Math.max(1.3, runs)), h = share(g, kf); if (g / kf < low) { low = g / kf; K = kf; } if (h > one) { two = one; one = h; } else if (h > two) two = h; }
+        if (low > Math.max(1.3, runs)) continue; low *= K;
         const n: V3 = [M[o], M[o + 1], M[o + 2]]; on[t] = 2;
         // The skins overlap a little where two of them meet, and only then go down into each other. Where a third joins in, each keeps to its own side.
         const lap = Math.max(K * 0.35, 0.018) * (1 - (two / Math.max(one, 1e-6)) * 0.8), down = lap + K * 0.45;
@@ -632,7 +649,19 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       const q = rings[k]; if (near(k)) for (let i = 0; i < segs; i++) {
         const v = at + (k + J) * W + i, o = v * 3, e = (k * W + i) * 3; if (!on[k * W + i]) continue;
         const x0 = P[o], y0 = P[o + 1], z0 = P[o + 2], x = to[e], y = to[e + 1], z = to[e + 2], n: V3 = [M[o], M[o + 1], M[o + 2]]; let one = 0, two = 0;
-        feel(here, x, y, z, n, true); let best = 1; for (let m = 1; m < here.length; m++) { const h = share(FD[m] - FD[0], Math.min(FK[0], FK[m])); if (h > one) { two = one; one = h; best = m; } else if (h > two) two = h; }
+        feel(here, x, y, z, n, true); let best = 1; for (let m = 1; m < here.length; m++) { const h = shown(FD[m] - FD[0], Math.min(FK[0], FK[m]), here[m].up); if (h > one) { two = one; one = h; best = m; } else if (h > two) two = h; }
+        if (path && no[1] === 0) {
+          const a = i * 5, p = (v - at) * 7, e = FD[1] - FD[0], q0 = p - W * 7; path[p + 6] = 0;
+          if (e > 0 && k && ago[a + 4]) {
+            const [px, py, pz] = [ago[a], ago[a + 1], ago[a + 2]], step = Math.hypot(x - px, y - py, z - pz);
+            if (path[q0 + 6] > 0) { path.copyWithin(p, q0, q0 + 6); path[p + 6] = path[q0 + 6] + step; }
+            else if (ago[a + 3] <= 0) {
+              // The pattern turns back at this line. That has to happen at a point of the skin: halfway a triangle, the bark there would be drawn out.
+              const here = -ago[a + 3] > e, [bx, by, bz] = here ? [x, y, z] : [px, py, pz], c = q.c; path.set([bx, by, bz, bx - c[0], by - c[1], bz - c[2], here ? 1e-6 : step], p);
+            }
+          }
+          ago.set([x, y, z, e, 1], a);
+        }
         const z1 = one > 0 ? one - (two * two) / one : 0, m = norm(GR), g = q.r0 / Math.max(q.r, 1e-6);
         P[o] = x; P[o + 1] = y; P[o + 2] = z; M[o] = m[0]; M[o + 1] = m[1]; M[o + 2] = m[2]; P0[o] += (x - x0) * g; P0[o + 1] += (y - y0) * g; P0[o + 2] += (z - z0) * g;
         if (z1 < U[o + 2]) continue;
@@ -641,7 +670,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       }
       // The last point of a row is the first one again.
       const a = at + (k + J) * W, b = a + segs; for (const [t, w] of [[P, 3], [M, 3], [P0, 3], [U, 3]] as const) t.copyWithin(b * w, a * w, a * w + w);
-      for (const t of [D, Q2]) t.copyWithin(b * 4, a * 4, a * 4 + 4); B.copyWithin(b * 4 + 1, a * 4 + 1, a * 4 + 4); who[b - at] = who[a - at]; turn[b - at] = turn[a - at];
+      for (const t of [D, Q2]) t.copyWithin(b * 4, a * 4, a * 4 + 4); B.copyWithin(b * 4 + 1, a * 4 + 1, a * 4 + 4); who[b - at] = who[a - at]; turn[b - at] = turn[a - at]; if (path) path.copyWithin((b - at) * 7, (a - at) * 7, (a - at) * 7 + 7);
     }
     swing(ch);
     // A triangle reads the other bark from one mate and without a jump, so where the count starts anew it gets points of its own.
@@ -655,7 +684,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         const l = v - at; if (who[l] === m && Math.abs(turn[l] - near) <= half) return;
         if (who[l] < 0 && U[v * 3 + 2] === 0) { who[l] = m; turn[l] = lay(v, m, 0, near); return; }
         const t = pos.n / 3; for (const [b, w] of [[pos, 3], [pos0, 3], [nor, 3], [uv, 2], [data, 4], [was, 4], [rep, 4], [join, 3], [nodeB, 1]] as const) { b.need(w); b.a.copyWithin(b.n, v * w, v * w + w); b.n += w; }
-        index[i + c] = t; lay(t, m, who[l] === m ? join.a[v * 3 + 2] : 0, near);
+        index[i + c] = t; lay(t, m, who[l] === m ? join.a[v * 3 + 2] : 0, near, l);
       });
     }
   };

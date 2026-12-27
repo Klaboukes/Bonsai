@@ -62,6 +62,8 @@ export interface Species {
   /** How far the grain swings out into a branch, and how wide the foot of a branch spreads. Long fibres swing far, plates and the rings of a cherry hardly. */
   swing: number;
   foot: number;
+  /** How much the bark is made of plates. Those of the trunk run out along a branch, ever smaller, and give way to its own one by one at the cracks. */
+  plates?: number;
   twist: number;
   repotYears: number;
   foliage: { spring: RGB; summer: RGB; autumn: RGB[]; };
@@ -100,7 +102,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     conifer: true, evergreen: true, phyll: 'whorl', rows: 0.08, buds: [0, 1.2], relay: [0, 0.6], side: [0.7, 0.4], spurs: 2.9, wild: 0.002, branchAngle: 1.1, internode: 0.12, maxMetamers: 6,
     flushes: [[0.24, 0.42]], apical: [0.58, 0.49], photo: 0.2, plagio: 0.4, gravi: 0.14, wander: 0.16,
     thicken: 1.15, vigour: 1, heightMax: 3.5, crown: 1.7, backbud: 0.22, setYears: 1.2, leafYears: 1.9, leafSize: 0.36,
-    leavesPerNode: 0.55, leavesPerTip: 1, flute: 0.25, repotYears: 4, deadwood: 0.7, swing: 0.55, foot: 0.9,
+    leavesPerNode: 0.55, leavesPerTip: 1, flute: 0.25, repotYears: 4, deadwood: 0.7, swing: 0.55, foot: 0.9, plates: 1,
     foliage: { spring: [0.4, 0.54, 0.22], summer: [0.15, 0.29, 0.13], autumn: [[0.17, 0.29, 0.13]] },
     tips: {
       prune: 'Prune in autumn and winter, always back to living needles.',
@@ -198,7 +200,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     conifer: true, phyll: 'spiral', buds: [0.4, 3.6], relay: [0, 0.5], side: [0.7, 0.7], spurs: 12, wild: 0.02, branchAngle: 1.05, internode: 0.095, maxMetamers: 8,
     flushes: [[0.21, 0.4], [0.44, 0.54]], apical: [0.59, 0.51], photo: 0.2, plagio: 0.52, gravi: 0.03, wander: 0.18,
     thicken: 0.95, vigour: 0.9, heightMax: 3.4, crown: 1.2, backbud: 0.5, setYears: 0.8, leafSize: 0.15,
-    leavesPerNode: 1.4, leavesPerTip: 1, flute: 0.2, deadwood: 0.8, swing: 0.55, foot: 0.9,
+    leavesPerNode: 1.4, leavesPerTip: 1, flute: 0.2, deadwood: 0.8, swing: 0.55, foot: 0.9, plates: 1,
     foliage: { spring: [0.48, 0.64, 0.24], summer: [0.27, 0.45, 0.2], autumn: [[0.88, 0.62, 0.12], [0.84, 0.5, 0.1]] },
     tips: {
       prune: 'Prune in late winter, before the buds turn green.',
