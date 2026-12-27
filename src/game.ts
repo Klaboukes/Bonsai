@@ -41,8 +41,9 @@ export function toast(text: string, o: { warn?: boolean; undo?: boolean; ms?: nu
   toasts.value = [...toasts.value.filter((x) => !(o.undo && x.undo)), t].slice(-3);
   setTimeout(() => { toasts.value = toasts.value.filter((x) => x.id !== t.id); }, o.ms ?? (o.undo ? 9000 : 5000));
 }
+const detailFor = () => { Sim.detail = settings.value.quality === 'low' ? 0.75 : 1; };
 export function setSettings(p: Partial<Settings>) {
-  settings.value = { ...settings.value, ...p }; saveSettings(settings.value);
+  settings.value = { ...settings.value, ...p }; saveSettings(settings.value); detailFor();
   if (p.quality) viewer?.setQuality(p.quality); if (p.wind !== undefined && viewer) viewer.windOn = p.wind; if (p.sound !== undefined) { sound.set(p.sound); if (p.sound && viewer) sound.ambient(viewer.scenery === 'garden' ? 'garden' : 'quiet'); }
 }
 
@@ -56,7 +57,7 @@ export const day = computed(() => (settings.value.theme === 'auto' ? deviceDay.v
 export let viewer: Viewer | null = null;
 export const glFailed = signal(false);
 export function mountViewer(canvas: HTMLCanvasElement) {
-  if (viewer) return;
+  if (viewer) return; detailFor();
   try { viewer = new Viewer(canvas, settings.value.quality); } catch (e) { console.error(e); glFailed.value = true; return; }
   viewer.windOn = settings.value.wind; attachTools(viewer);
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); toast('The graphics card reset. Reload the page to continue.', { warn: true, ms: 60000 }); });

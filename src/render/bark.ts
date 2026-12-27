@@ -9,30 +9,30 @@ import type { SpeciesId } from '../sim/species.ts';
 const LIB = /* glsl */ `
 #define sat(x) clamp(x,0.,1.)
 #define ss smoothstep
-uniform uint uSeed;
-uvec3 pcg3(uvec3 v){ v=v*1664525u+1013904223u; v.x+=v.y*v.z; v.y+=v.z*v.x; v.z+=v.x*v.y; v^=v>>16u; v.x+=v.y*v.z; v.y+=v.z*v.x; v.z+=v.x*v.y; return v; }
-vec3 H(vec2 c,float k){ return vec3(pcg3(uvec3(ivec3(ivec2(c),int(k)))+uvec3(0u,0u,uSeed)))*(1./4294967295.); }
+// Random numbers come from a small table made from the seed: working them out here takes the compiler seconds and a phone too long.
+uniform sampler2D uRnd; uniform int uNil; // uNil is 0. Loops that count up to it stay loops, which is quicker to prepare than having them written out in full.
+vec3 H(vec2 c,float k){ int q=int(k); return texelFetch(uRnd,(ivec2(c)+ivec2(q*89,q*57+q/7*31))&255,0).rgb; }
 float gn(vec2 p,vec2 per,float k){ vec2 i=floor(p),f=p-i,u=f*f*f*(f*(f*6.-15.)+10.);
   #define G(o) dot(H(mod(i+o,per),k).xy*2.-1.,f-o)
   return mix(mix(G(vec2(0,0)),G(vec2(1,0)),u.x),mix(G(vec2(0,1)),G(vec2(1,1)),u.x),u.y);
   #undef G
 }
 // Layered noise from -1 to 1, with n cells across and along the whole texture.
-float fb(vec2 U,vec2 n,int o,float k){ float a=1.,s=0.,t=0.; for(int i=0;i<8;i++){ if(i>=o)break; s+=a*gn(U*n,n,k+float(i)); t+=a; a*=.5; n*=2.; } return clamp(s/t*2.3,-1.,1.); }
+float fb(vec2 U,vec2 n,int o,float k){ float a=1.,s=0.,t=0.; for(int i=0;i<o+uNil;i++){ s+=a*gn(U*n,n,k+float(i)); t+=a; a*=.5; n*=2.; } return clamp(s/t*2.3,-1.,1.); }
 vec2 warp(vec2 U,vec2 n,int o,float k){ return vec2(fb(U,n,o,k),fb(U,n,o,k+9.)/ASP); }
 // Plates: distance to the crack in plate widths, place against the middle, three random numbers.
 struct Cell{ float e; vec2 r; vec3 id; };
 Cell cellsM(vec2 U,vec2 n,float jit,float k,vec2 m){ vec2 p=U*n,i=floor(p),f=p-i,mg,mr; float md=1e9; Cell c;
-  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 o=vec2(x,y),r=(o+.5+(H(mod(i+o,n),k).xy-.5)*jit-f)*m; float d=dot(r,r); if(d<md){md=d;mr=r;mg=o;} }
+  for(int y=-1;y<=1+uNil;y++)for(int x=-1;x<=1+uNil;x++){ vec2 o=vec2(x,y),r=(o+.5+(H(mod(i+o,n),k).xy-.5)*jit-f)*m; float d=dot(r,r); if(d<md){md=d;mr=r;mg=o;} }
   c.r=-mr/m; c.id=H(mod(i+mg,n),k+1.); md=1e9;
-  for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++){ vec2 o=mg+vec2(x,y),r=(o+.5+(H(mod(i+o,n),k).xy-.5)*jit-f)*m,q=r-mr; if(dot(q,q)>1e-5) md=min(md,dot(.5*(mr+r),normalize(q))); }
+  for(int y=-2;y<=2+uNil;y++)for(int x=-2;x<=2+uNil;x++){ vec2 o=mg+vec2(x,y),r=(o+.5+(H(mod(i+o,n),k).xy-.5)*jit-f)*m,q=r-mr; if(dot(q,q)>1e-5) md=min(md,dot(.5*(mr+r),normalize(q))); }
   c.e=md; return c; }
 Cell cells(vec2 U,vec2 n,float jit,float k){ return cellsM(U,n,jit,k,vec2(1.,ASP*n.x/n.y)); }
 // Slivers along the grain that taper to a point at both ends.
 Cell slips(vec2 U,vec2 n,float k){ return cellsM(U,n,1.,k,vec2(1.,1.15)); }
 // Lens-shaped spots lying across the stem: how far inside one (0 to 1), its random number, and the place along it.
 vec3 spots(vec2 U,vec2 n,float k,vec2 sz,float prob,float rag){ vec2 p=U*n,i=floor(p),f=p-i; vec3 b=vec3(0.);
-  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 o=vec2(x,y),c=mod(i+o,n); vec3 h=H(c,k),g=H(c,k+1.); if(g.x>prob)continue;
+  for(int y=-1;y<=1+uNil;y++)for(int x=-1;x<=1+uNil;x++){ vec2 o=vec2(x,y),c=mod(i+o,n); vec3 h=H(c,k),g=H(c,k+1.); if(g.x>prob)continue;
     vec2 r=(f-o-.2-.6*h.xy)/(sz*(.45+1.1*vec2(g.y,g.z))); float v=1.-r.x*r.x-abs(r.y)+rag; if(v>b.x)b=vec3(v,h.z,r.x); }
   return b; }
 // Scales that point up the stem and overlap like tiles: height, place along the scale, random number, distance to its edge.
@@ -45,7 +45,7 @@ vec4 scales(vec2 U,vec2 n,float len,float tip,float k){ vec2 p=U*n; float row=fl
 /** Flakes that lie on each other in thin layers with lobed edges, as on pine and elm. Gives how many lie here (lay), the lit rim (rim) and the last one's random number. */
 const FLAKES = /* glsl */ `
 void flakes(vec2 U,vec2 n,int count,float cover,float k,out float lay,out float rim,out float tone){ lay=rim=0.; tone=.5; vec2 q=U+warp(U,n*1.5,3,k)*.16/n.x;
-  for(int i=0;i<count;i++){ float f=float(i); vec2 m=floor(n*(1.+.28*f)); float v=fb(q,m,2,k+20.+f*7.)+cover-.2*f+.12*fb(U,m*6.,2,k+90.+f), e=ss(0.,.05,v); lay+=e; rim=max(rim*(1.-e),e*ss(.3,.03,v)); tone=mix(tone,H(vec2(f,3.),k).x*.6+.4*(.5+.5*fb(U,m,1,k+130.+f)),e); }
+  for(int i=0;i<count+uNil;i++){ float f=float(i); vec2 m=floor(n*(1.+.28*f)); float v=fb(q,m,2,k+20.+f*7.)+cover-.2*f+.12*fb(U,m*6.,2,k+90.+f), e=ss(0.,.05,v); lay+=e; rim=max(rim*(1.-e),e*ss(.3,.03,v)); tone=mix(tone,H(vec2(f,3.),k).x*.6+.4*(.5+.5*fb(U,m,1,k+130.+f)),e); }
   lay/=float(count); }
 `;
 
@@ -184,30 +184,56 @@ export interface TreeBark { old: Skin; mid: Skin; shoot: Skin; dead: Skin; fine:
 
 const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const VERT = 'out vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
-function run(r: THREE.WebGLRenderer, to: THREE.WebGLRenderTarget, frag: string, uniforms: Record<string, THREE.IUniform>) {
-  const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: `precision highp float; precision highp int; in vec2 vUv;\n${frag}`, uniforms, depthTest: false, depthWrite: false });
-  const was = r.getRenderTarget(), tm = r.toneMapping; quad.material = m; r.toneMapping = THREE.NoToneMapping; r.setRenderTarget(to); r.render(quad, cam); r.setRenderTarget(was); r.toneMapping = tm; m.dispose();
+/** The painters stay ready for the next tree: preparing one takes longer than painting with it. */
+const ready = new Map<string, THREE.ShaderMaterial>();
+const painter = (frag: string) => { let m = ready.get(frag); if (!m) ready.set(frag, m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: `precision highp float; precision highp int; in vec2 vUv;\n${frag}`, uniforms: { uRnd: { value: null }, uNil: { value: 0 }, s: { value: null }, k: { value: 0 }, z: { value: new THREE.Vector3() } }, depthTest: false, depthWrite: false })); return m; };
+function run(r: THREE.WebGLRenderer, to: THREE.WebGLRenderTarget, frag: string, set: Record<string, unknown>) {
+  const m = painter(frag); for (const k in set) m.uniforms[k].value = set[k];
+  const was = r.getRenderTarget(), tm = r.toneMapping; quad.material = m; r.toneMapping = THREE.NoToneMapping; r.setRenderTarget(to); r.render(quad, cam); r.setRenderTarget(was); r.toneMapping = tm; m.uniforms.s.value = m.uniforms.uRnd.value = null;
+}
+/** A table of 256 by 256 random colours. */
+function table(seed: number): THREE.DataTexture {
+  const a = new Uint32Array(65536); let x = seed | 0; for (let i = 0; i < a.length; i++) { x = (x + 0x6d2b79f5) | 0; let h = Math.imul(x ^ (x >>> 15), 1 | x); h ^= h + Math.imul(h ^ (h >>> 7), 61 | h); a[i] = h ^ (h >>> 14); }
+  const t = new THREE.DataTexture(new Uint8Array(a.buffer), 256, 256); t.needsUpdate = true; return t;
+}
+let clouds: THREE.DataTexture | undefined;
+/** Smooth noise in space for the bark material, one look-up a point: green holds red as it is one layer further on. */
+export function cloudTable(): THREE.DataTexture {
+  if (clouds) return clouds; const t = clouds = table(1), d = t.image.data as Uint8Array; for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) d[(y * 256 + x) * 4 + 1] = d[(((y + 151) & 255) * 256 + ((x + 37) & 255)) * 4];
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; return t;
+}
+/** Prepare all painters of a species in one go, so the graphics driver can work on them side by side. */
+function prepare(r: THREE.WebGLRenderer, frags: string[]) {
+  const fresh = frags.filter((f) => !ready.has(f)); if (!fresh.length) return;
+  const all = new THREE.Group(), to = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }), was = r.getRenderTarget(), tm = r.toneMapping; for (const f of fresh) all.add(new THREE.Mesh(quad.geometry, painter(f)));
+  r.toneMapping = THREE.NoToneMapping; r.setRenderTarget(to); r.compile(all, cam); r.setRenderTarget(was); r.toneMapping = tm; to.dispose();
 }
 const tiled = (r: THREE.WebGLRenderer) => ({ depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: Math.min(8, r.capabilities.getMaxAnisotropy()) }) as const;
+
+const paints = (body: string, asp: number) => `#define ASP ${asp.toFixed(1)}\n${LIB}\n${body}\nlayout(location=0) out vec4 oC; layout(location=1) out vec4 oH; void main(){ vec3 c; float h,r; bark(vUv,c,h,r); h=sat(h); oC=vec4(sqrt(max(c,0.)),h); oH=vec4(h,r,c.r,1.); }`;
+/** z: height against width, width in points, and whether this is the fine grain. */
+const SLOPES = `uniform sampler2D s; uniform float k; uniform vec3 z; out vec4 o; float h(vec2 u){ return texture(s,u).r; }
+    void main(){ vec2 e=vec2(1.,1./z.x)/z.y; vec4 c=texture(s,vUv);
+      vec2 g=vec2(h(vUv+vec2(e.x,0.))-h(vUv-vec2(e.x,0.)),h(vUv+vec2(0.,e.y))-h(vUv-vec2(0.,e.y)))*k*z.y*.5; g*=1./max(1.,length(g)/2.6); vec3 n=normalize(vec3(-g,1.));
+      float ao=0.; for(int i=1;i<7;i++){ float l=float(i); ao+=clamp((textureLod(s,vUv,l).r-c.r)*k*z.y/exp2(l),0.,1.2); }
+      o=vec4(n.xy*.5+.5,z.z>.5?c.br:vec2(1./(1.+.75*ao),c.g)); }`;
+const COPY = 'uniform sampler2D s; out vec4 o; void main(){ o=texelFetch(s,ivec2(gl_FragCoord.xy),0); }';
 
 /** Paint one stage. The map holds sqrt(colour) and height; nor holds slope (xy), openness (z) and roughness (w). */
 function paint(r: THREE.WebGLRenderer, body: string, w: number, asp: number, seed: number, relief: number, bin: THREE.WebGLRenderTarget[], fine = false): Skin {
   const t = new THREE.WebGLRenderTarget(w, w * asp, { ...tiled(r), count: 2 }); t.textures[1].type = THREE.HalfFloatType; // Slopes need finer heights than eight bits.
-  run(r, t, `#define ASP ${asp.toFixed(1)}\n${LIB}\n${body}\nlayout(location=0) out vec4 oC; layout(location=1) out vec4 oH; void main(){ vec3 c; float h,r; bark(vUv,c,h,r); h=sat(h); oC=vec4(sqrt(max(c,0.)),h); oH=vec4(h,r,c.r,1.); }`, { uSeed: { value: seed >>> 0 } });
+  const rnd = table(seed); run(r, t, paints(body, asp), { uRnd: rnd }); rnd.dispose();
   const n = new THREE.WebGLRenderTarget(w, w * asp, tiled(r));
-  run(r, n, `uniform sampler2D s; uniform float k; out vec4 o; float h(vec2 u){ return texture(s,u).r; }
-    void main(){ vec2 e=vec2(1.,1./${asp.toFixed(1)})/${w.toFixed(1)}; vec4 c=texture(s,vUv);
-      vec2 g=vec2(h(vUv+vec2(e.x,0.))-h(vUv-vec2(e.x,0.)),h(vUv+vec2(0.,e.y))-h(vUv-vec2(0.,e.y)))*k*${(w / 2).toFixed(1)}; g*=1./max(1.,length(g)/2.6); vec3 n=normalize(vec3(-g,1.));
-      float ao=0.; for(int i=1;i<7;i++){ float l=float(i); ao+=clamp((textureLod(s,vUv,l).r-c.r)*k*${w.toFixed(1)}/exp2(l),0.,1.2); }
-      o=vec4(n.xy*.5+.5,${fine ? 'c.b,c.r' : '1./(1.+.75*ao),c.g'}); }`, { s: { value: t.textures[1] }, k: { value: relief } });
+  run(r, n, SLOPES, { s: t.textures[1], k: relief, z: new THREE.Vector3(asp, w, fine ? 1 : 0) });
   if (fine) { bin.push(n); t.dispose(); return { map: n.texture, nor: n.texture }; }
   // Keep the colours, let go of the fine heights.
-  const map = new THREE.WebGLRenderTarget(w, w * asp, tiled(r)); run(r, map, 'uniform sampler2D s; out vec4 o; void main(){ o=texelFetch(s,ivec2(gl_FragCoord.xy),0); }', { s: { value: t.textures[0] } }); t.dispose();
+  const map = new THREE.WebGLRenderTarget(w, w * asp, tiled(r)); run(r, map, COPY, { s: t.textures[0] }); t.dispose();
   bin.push(map, n); return { map: map.texture, nor: n.texture };
 }
 
 export function treeBark(r: THREE.WebGLRenderer, id: SpeciesId, seed: number, width: number): TreeBark {
   const bin: THREE.WebGLRenderTarget[] = [], relief = RELIEF[id], s = Math.imul(seed | 0, 0x9e3779b1) >>> 0, small = Math.max(512, width / 2), [grain, amount] = GRAIN[id];
+  prepare(r, [paints(OLD[id], 2), paints(MID[id], 2), paints(SHOOT[id], 4), paints(DEAD, 2), paints(FINE[grain], 1), SLOPES, COPY]);
   return {
     old: paint(r, OLD[id], width, 2, s, relief[0], bin), mid: paint(r, MID[id], small, 2, s + 1e6, relief[1], bin), shoot: paint(r, SHOOT[id], small / 2, 4, s + 2e6, relief[2], bin), dead: paint(r, DEAD, small, 2, s + 3e6, DEAD_RELIEF, bin),
     fine: paint(r, FINE[grain], 512, 1, s + 4e6, 0.05, bin, true).map, relief, grain: amount, width, dispose() { for (const t of bin) t.dispose(); },

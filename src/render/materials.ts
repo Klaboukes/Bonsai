@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { NOISE } from './glsl.ts';
-import { DEAD_RELIEF, type TreeBark } from './bark.ts';
+import { DEAD_RELIEF, cloudTable, type TreeBark } from './bark.ts';
 import type { Species } from '../sim/species.ts';
 
 /** Uniforms shared by everything that belongs to one tree. */
@@ -57,7 +57,7 @@ export function barkMaterial(bark: TreeBark, sp: Species, u: TreeUniforms, seed:
   const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 }), t = (x: THREE.Texture) => ({ value: x });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u, {
-      tOld: t(bark.old.map), tOldN: t(bark.old.nor), tMid: t(bark.mid.map), tMidN: t(bark.mid.nor), tSho: t(bark.shoot.map), tShoN: t(bark.shoot.nor), tDead: t(bark.dead.map), tDeadN: t(bark.dead.nor), tFine: t(bark.fine),
+      tOld: t(bark.old.map), tOldN: t(bark.old.nor), tMid: t(bark.mid.map), tMidN: t(bark.mid.nor), tSho: t(bark.shoot.map), tShoN: t(bark.shoot.nor), tDead: t(bark.dead.map), tDeadN: t(bark.dead.nor), tFine: t(bark.fine), tCloud: t(cloudTable()),
       uRel: { value: new THREE.Vector4(bark.relief[0], DEAD_RELIEF, bark.grain, LICHEN[sp.id]) }, uOwn: { value: new THREE.Vector3((seed % 977) * 0.37, (seed % 613) * 0.53, (seed % 389) * 0.71) }, uTexW: { value: bark.width },
     });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
@@ -68,7 +68,10 @@ export function barkMaterial(bark: TreeBark, sp: Species, u: TreeUniforms, seed:
       vData=vec4(mix(aWas.z,aData.x,uGrow),aData.yz,mix(aWas.w,aData.w,uGrow)); vBk=vec2(uv.x,mix(aWas.x,uv.y,uGrow)); vJoin=vec3(aJoin.x,mix(aWas.y,aJoin.y,uGrow),aJoin.z); vRep=aRep; lifted=smoothstep(.12,.6,vData.x)*min(.016,uLift.x*aRep.y*.5);
       vW=(modelMatrix*vec4(transformed,1.)).xyz; vWN=normalize(mat3(modelMatrix)*normal); vMark=readMark(aNode);`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D tOld,tOldN,tMid,tMidN,tSho,tShoN,tDead,tDeadN,tFine; uniform vec4 uRel; uniform vec3 uOwn; uniform float uPulse,uSnow,uTexW; varying vec4 vData; varying vec2 vBk; varying vec3 vJoin; varying vec4 vRep; varying vec3 vW; varying vec3 vWN; varying float vMark; ${NOISE}
+      uniform sampler2D tOld,tOldN,tMid,tMidN,tSho,tShoN,tDead,tDeadN,tFine,tCloud; uniform vec4 uRel; uniform vec3 uOwn; uniform float uPulse,uSnow,uTexW; varying vec4 vData; varying vec2 vBk; varying vec3 vJoin; varying vec4 vRep; varying vec3 vW; varying vec3 vWN; varying float vMark; ${NOISE}
+      // The same noise as vn3 and fbm3, looked up instead of worked out: this material asks for it so often that phones feel it.
+      float cn3(vec3 p){ vec3 i=floor(p),f=p-i; f=f*f*(3.-2.*f); vec2 a=textureLod(tCloud,(mod(i.xy+vec2(37.,151.)*mod(i.z,256.),256.)+f.xy+.5)/256.,0.).rg; return mix(a.x,a.y,f.z); }
+      float cf3(vec3 p){ return cn3(p)*.5+cn3(p*2.03+7.)*.25+cn3(p*4.1+3.)*.125+cn3(p*8.3)*.0625; }
       vec3 bkU,bkV,bjU,bjV,bkN0,bkS,bkN1; float bkAO,bkR,bkD,bkOld,bkIn,bkFade,bkZ,bkLod,bkCut,bkDead;
       // How bark coordinates run over the surface: movement along these vectors changes u and v.
       void grads(vec3 N,vec3 q0,vec3 q1,vec2 a,vec2 b,out vec3 gu,out vec3 gv){ vec3 c1=cross(q1,N),c0=cross(N,q0); float d=dot(q0,c1); d=abs(d)<1e-14?0.:1./d; gu=(c1*a.x+c0*b.x)*d; gv=(c1*a.y+c0*b.y)*d; }
@@ -99,7 +102,7 @@ export function barkMaterial(bark: TreeBark, sp: Species, u: TreeUniforms, seed:
       // Look down into the cracks: follow the ray from the eye until it meets the bark.
       ${steps ? `if(bkFade>.02){ vec3 V=normalize(vViewPosition); float nv=max(dot(bkN0,V),.24); vec3 vt=-(V-bkN0*dot(bkN0,V))/nv*bkIn*bkFade; float z=0.,pz=0.,pd=1.-heightAt(vec3(0.)); const float dz=1./${steps.toFixed(1)};
         for(int i=0;i<${steps};i++){ float d=1.-heightAt(vt*z)-z; if(d<=0.){ z=mix(pz,z,pd/max(pd-d,1e-4)); break; } pz=z; pd=d; z+=dz; } z=min(z,1.); bkS=vt*z; bkZ=z; }` : ''}
-      vec2 b1=vBk+vec2(dot(bkU,bkS),dot(bkV,bkS)),b2=vJoin.xy+vec2(dot(bjU,bkS),dot(bjV,bkS)); vec3 pW=vW+uOwn; float big=fbm3(pW*2.6);
+      vec2 b1=vBk+vec2(dot(bkU,bkS),dot(bkV,bkS)),b2=vJoin.xy+vec2(dot(bjU,bkS),dot(bjV,bkS)); vec3 pW=vW+uOwn; float big=cf3(pW*2.6);
       barkAt(b1,dx,dy,vRep.x,big,col,bkSl,bkAO,bkR,bkH); vec3 bn=bkSl.x*normalize(bkU+1e-9)+bkSl.y*normalize(bkV+1e-9);
       // Where a branch leaves its parent, the parent's bark runs up over the collar and gives way along its own cracks.
       if(jn){ vec3 c2; vec2 s2; float a2,r2,h2,dd=bkDead; barkAt(b2,jx,jy,vRep.z,big,c2,s2,a2,r2,h2); float j=clamp(vJoin.z+(h2-.5)*2.4*vJoin.z*(1.-vJoin.z),0.,1.); j=j*j*(3.-2.*j); col=mix(col,c2,j); bkAO=mix(bkAO,a2,j); bkR=mix(bkR,r2,j); bkH=mix(bkH,h2,j); bkDead=mix(dd,bkDead,j); bn=mix(bn,s2.x*normalize(bjU+1e-9)+s2.y*normalize(bjV+1e-9),j); }
@@ -107,13 +110,15 @@ export function barkMaterial(bark: TreeBark, sp: Species, u: TreeUniforms, seed:
       { float kf=max(1.,floor(floor(vRep.x+.5)/256.)),ff=smoothstep(.02,.004,foot*kf)*uRel.z*(1.-bkCut)*(.45+.55*max(bkOld,bkD)); if(ff>.01){ vec4 f=textureGrad(tFine,b1*kf,dx*kf,dy*kf); vec2 g=f.xy*2.-1.; bn-=(g.x*normalize(bkU+1e-9)+g.y*normalize(bkV+1e-9))*ff*.75; col*=1.+(f.z-.45)*1.1*ff; } }
       bkN1=normalize(bkN0-bn*(1.-bkCut));
       // Lichen in pale rosettes and a green film, on old bark that stays damp.
-      { float od=smoothstep(.3,.8,vData.x)*(1.-bkDead*.7)*uRel.w,sh=smoothstep(.15,-.6,vWN.x*.7+vWN.z*.5)*.6+.4; float fl=fbm3(pW*5.+9.),gr=vn3(pW*90.); col=mix(col,vec3(.13,.16,.065)*(.7+.6*gr),smoothstep(.5,.72,fl+.08*gr+.12*(bkH-.5))*od*sh*.55);
-        float r1=fbm3(pW*17.+31.+vec3(fl,big,fbm3(pW*11.+3.))*4.)+.09*gr,li=smoothstep(.665,.7,r1)*od; col=mix(col,mix(vec3(.4,.44,.36),vec3(.5,.5,.4),vn3(pW*7.))*(.75+.5*gr),li*.8*step(.3,bkH)); bkR=mix(bkR,.97,li); }
+      float od=smoothstep(.3,.8,vData.x)*(1.-bkDead*.7)*uRel.w; if(od>.01){ float sh=smoothstep(.15,-.6,vWN.x*.7+vWN.z*.5)*.6+.4; float fl=cf3(pW*5.+9.),gr=cn3(pW*90.); col=mix(col,vec3(.13,.16,.065)*(.7+.6*gr),smoothstep(.5,.72,fl+.08*gr+.12*(bkH-.5))*od*sh*.55);
+        float r1=cf3(pW*17.+31.+vec3(fl,big,fl-big)*4.)+.09*gr,li=smoothstep(.665,.7,r1)*od; col=mix(col,mix(vec3(.4,.44,.36),vec3(.5,.5,.4),cn3(pW*7.))*(.75+.5*gr),li*.8*step(.3,bkH)); bkR=mix(bkR,.97,li); }
       // moss creeping up from the soil on the shaded side, first in the cracks
-      float mg=vn3(pW*110.),ms=smoothstep(.3,.02,vW.y+.12*fbm3(pW*9.)+.34*(bkH-.45))*smoothstep(.4,.66,fbm3(pW*7.+4.)+.1*(mg-.5))*step(.02,vData.x)*(1.-bkDead); col=mix(col,vec3(.13,.17,.045)*(.55+.9*mg),ms*.7);
+      if(vW.y<.5&&vData.x>.02){ float mg=cn3(pW*110.),ms=smoothstep(.3,.02,vW.y+.12*cf3(pW*9.)+.34*(bkH-.45))*smoothstep(.4,.66,cf3(pW*7.+4.)+.1*(mg-.5))*(1.-bkDead); col=mix(col,vec3(.13,.17,.045)*(.55+.9*mg),ms*.7); }
       col*=mix(.55,1.,smoothstep(-.06,.14,vW.y));
-      if(bkCut>.01){ vec2 q=vJoin.xy; float d=length(q-.5)*2.; float g=.5+.5*sin(d*46.+fbm3(vW*30.)*4.); vec3 cc=mix(vec3(.62,.45,.26),vec3(.44,.29,.15),g*.5+.35*smoothstep(.3,.0,d)); cc*=.85+.3*h21(floor(q*180.)); col=mix(col,cc,bkCut); bkAO=mix(bkAO,1.,bkCut); bkR=mix(bkR,.7,bkCut); }
-      float sn=uSnow*smoothstep(.35,.8,vWN.y+.35*(fbm3(vW*14.)-.5)+.3*(bkH-.5)); col=mix(col,vec3(.86,.9,.96),sn); bkR=mix(bkR,.8,sn);
+      if(bkCut>.01){ vec2 q=vJoin.xy; float d=length(q-.5)*2.; float g=.5+.5*sin(d*46.+cf3(vW*30.)*4.); vec3 cc=mix(vec3(.62,.45,.26),vec3(.44,.29,.15),g*.5+.35*smoothstep(.3,.0,d)); cc*=.85+.3*h21(floor(q*180.)); col=mix(col,cc,bkCut); bkAO=mix(bkAO,1.,bkCut); bkR=mix(bkR,.7,bkCut); }
+      // Snow lies on what faces up, down to the ledges of single plates, and fills the cracks under it.
+      float sn=0.; if(uSnow>.001){ float sg=cn3(vW*85.),up=mix(vWN.y,inverseTransformDirection(bkN1,viewMatrix).y,.4)+.4*(cf3(vW*13.)-.5)+.14*(sg-.5)+.16*(.5-bkH); sn=smoothstep(0.,.13,up-mix(1.1,.5,uSnow));
+        col=mix(col,vec3(.84,.88,.95)*(.94+.1*sg),sn); bkR=mix(bkR,.85,sn); bkAO=mix(bkAO,1.,sn*.8); bkFade*=1.-sn*.9; vec3 sl=vec3(cn3(vW*38.),cn3(vW*38.+7.),cn3(vW*38.+13.))-.5; bkN1=normalize(mix(bkN1,normalize(bkN0+sl*.35),sn*.85)); }
       diffuseColor.rgb=col*mix(.3,1.,bkAO);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(bkR+.15*(1.-bkAO),.2,1.);')
       .replace('#include <normal_fragment_maps>', 'normal=bkN1;')

@@ -166,7 +166,7 @@ export class Viewer {
       this.scrap(this.leaves); this.scrap(this.flowers);
       this.speciesKey = key0;
       // Every tree has a bark of its own, painted from its seed.
-      this.skin?.dispose(); this.skin = treeBark(this.renderer, sp.id, look.seed, this.quality === 'high' ? 2048 : 1024);
+      this.skin?.dispose(); this.skin = treeBark(this.renderer, sp.id, look.seed, { low: 640, medium: 1024, high: 2048 }[this.quality]);
       this.bark = new THREE.Mesh(new THREE.BufferGeometry(), barkMaterial(this.skin, sp, this.u, look.seed, { low: 0, medium: 12, high: 24 }[this.quality]));
       this.wire = new THREE.Mesh(new THREE.BufferGeometry(), wireMaterial(this.u));
       this.bark.castShadow = this.bark.receiveShadow = this.wire.castShadow = this.wire.receiveShadow = true;

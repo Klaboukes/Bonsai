@@ -5,7 +5,7 @@ import type { Req, Res, Snapshot } from './protocol.ts';
 import type { SavedTree } from '../sim/tree.ts';
 
 let tree: Tree | null = null;
-let now = 0;
+let now = 0, detail = 1;
 let before: SavedTree | null = null;
 let lapse: { tree: Tree; log: LogEntry[]; at: number } | null = null;
 /** Each tree as it was last drawn, so the next drawing can grow out of it. */
@@ -13,7 +13,7 @@ const drawn = new WeakMap<Tree, Was>();
 
 function snap(t: Tree, time: number, quality = 1, grow = false, keep = true): Snapshot {
   const at = Math.max(time, t.t), was = grow ? drawn.get(t) : undefined;
-  const mesh = buildMesh(t, at, quality, was && was.t < at ? was : undefined);
+  const mesh = buildMesh(t, at, quality * detail, was && was.t < at ? was : undefined);
   if (keep) drawn.set(t, { t: at, nodes: t.nodes.map((n) => ({ ...n, d: [n.d[0], n.d[1], n.d[2]] })), d: structuredClone(t.d) });
   let wounds = 0;
   for (let i = 0; i < mesh.ids.length; i++) if (mesh.seg[i * 8 + 7] & 16) wounds++;
@@ -60,7 +60,8 @@ function handle(m: Req): Res {
   }
 }
 
-self.onmessage = (e: MessageEvent<{ id: number; m: Req }>) => {
+self.onmessage = (e: MessageEvent<{ id: number; m: Req; detail: number }>) => {
+  detail = e.data.detail;
   try {
     const r = handle(e.data.m);
     (self as unknown as Worker).postMessage({ id: e.data.id, r }, r.snap ? transferables(r.snap.mesh) : []);

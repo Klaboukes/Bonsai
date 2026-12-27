@@ -16,7 +16,7 @@ for (const a of JSON.parse(g('acts', '[]')) as Action[]) console.log(JSON.string
 // later=1.5 lets the tree grow on for that many years after the acts.
 if (q.get('later')) tree.advanceTo(T + +g('later', '0'));
 let last: ReturnType<typeof buildMesh> | undefined;
-const show = () => { const r = Math.sqrt(tree.nodes[0].area / Math.PI); const m = last = buildMesh(tree, Math.max(T, tree.t), 1, was); if (q.get('bare')) m.leaves = m.flowers = { m: new Float32Array(0), data: new Float32Array(0), count: 0 }; v.setTree(m, { species: tree.d.species, pot: tree.d.pot, ground: tree.d.ground, seed: tree.d.seed, flower: tree.d.flower, water: 0.5, phase: phaseOf(tree.t), spin: 0, trunkR: r }, was ? 1e9 : 0); };
+const show = () => { const r = Math.sqrt(tree.nodes[0].area / Math.PI); const m = last = buildMesh(tree, Math.max(T, tree.t), g('q', 'high') === 'low' ? 0.75 : 1, was); if (q.get('bare')) m.leaves = m.flowers = { m: new Float32Array(0), data: new Float32Array(0), count: 0 }; v.setTree(m, { species: tree.d.species, pot: tree.d.pot, ground: tree.d.ground, seed: tree.d.seed, flower: tree.d.flower, water: 0.5, phase: phaseOf(tree.t), spin: 0, trunkR: r }, was ? 1e9 : 0); };
 v.scenery = g('scene', 'garden') as 'garden'; v.light = g('light', 'morning') as 'morning';
 show(); v.frame(false, +g('close', '1'));
 if (q.get('at')) { const [x, y, z, d, az] = g('at', '').split(',').map(Number); v.controls.target.set(x, y, z); v.camera.position.set(x + Math.sin(az || 0) * d, y + d * 0.22, z + Math.cos(az || 0) * d); }
