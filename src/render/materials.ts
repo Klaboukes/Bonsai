@@ -50,8 +50,11 @@ export function barkMaterial(r: THREE.WebGLRenderer, sp: Species, u: TreeUniform
   const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
   const youngCol = { juniper: [0.3, 0.2, 0.12], pine: [0.42, 0.3, 0.18], maple: [0.3, 0.27, 0.15], elm: [0.32, 0.25, 0.18], ficus: [0.5, 0.48, 0.4], azalea: [0.36, 0.24, 0.16], cherry: [0.31, 0.19, 0.14], larch: [0.55, 0.42, 0.26] }[sp.id];
   const shootCol = { juniper: [0.3, 0.42, 0.14], pine: [0.62, 0.6, 0.36], maple: [0.5, 0.16, 0.09], elm: [0.45, 0.36, 0.16], ficus: [0.42, 0.55, 0.2], azalea: [0.45, 0.42, 0.18], cherry: [0.44, 0.26, 0.13], larch: [0.66, 0.55, 0.3] }[sp.id];
+  // Grain too fine for the baked bark, drawn only up close: cells across and along one tile of bark, and how strong.
+  const grain = { juniper: [760, 44, 1], pine: [420, 300, 0.85], larch: [480, 300, 0.8], maple: [520, 150, 0.6], elm: [500, 380, 0.75], ficus: [460, 210, 0.55], azalea: [640, 90, 0.8], cherry: [300, 720, 0.5] }[sp.id];
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u, {
+      uGrain: { value: new THREE.Vector3(...grain) },
       tOld: { value: old.map }, tOldN: { value: old.nor }, tYng: { value: young.map }, tYngN: { value: young.nor }, tDead: { value: dead.map }, tDeadN: { value: dead.nor },
       uYoung: { value: new THREE.Vector3(...youngCol) }, uShoot: { value: new THREE.Vector3(...shootCol) },
     });
@@ -62,7 +65,9 @@ export function barkMaterial(r: THREE.WebGLRenderer, sp: Species, u: TreeUniform
       vW=(modelMatrix*vec4(transformed,1.)).xyz; vWN=normalize(mat3(modelMatrix)*normal); vMark=readMark(aNode);`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       uniform sampler2D tOld,tOldN,tYng,tYngN,tDead,tDeadN; uniform vec3 uYoung,uShoot; uniform float uPulse,uSnow; varying vec4 vData; varying vec2 vBk; varying vec3 vJoin; varying vec3 vW; varying vec3 vWN; varying float vMark; ${NOISE} ${COT}
-      vec4 bkN,bkN2; float bkAO,bkCut,bkDead,bkJ;
+      vec4 bkN,bkN2; float bkAO,bkCut,bkDead,bkJ,bkFine; vec2 bkSlope; uniform vec3 uGrain;
+      // Fibres, pores and grit between the texels of the baked bark.
+      float grainAt(vec2 u,vec2 f){ vec2 p=fract(u)*f; return vn2(p,f)*.5+vn2(p*2.+17.3,f*2.)*.3+vn2(p*4.+5.1,f*4.)*.2; }
       // Bark of one age at one place of the skin: colour, relief and how dead it is.
       void barkAt(vec2 u,vec2 dx,vec2 dy,float big,out vec3 col,out vec4 n,out float dd){
         vec4 cO=textureGrad(tOld,u,dx,dy), cY=textureGrad(tYng,u,dx,dy), cD=textureGrad(tDead,u,dx,dy); vec4 nO=textureGrad(tOldN,u,dx,dy), nY=textureGrad(tYngN,u,dx,dy), nD=textureGrad(tDeadN,u,dx,dy);
@@ -74,6 +79,10 @@ export function barkMaterial(r: THREE.WebGLRenderer, sp: Species, u: TreeUniform
       // Where a branch leaves its parent, the parent's bark runs up over the collar and gives way along its own cracks.
       vec2 jx=dFdx(vJoin.xy), jy=dFdy(vJoin.xy);
       if(vJoin.z>.003){ vec3 c2; float d2; barkAt(vJoin.xy,jx,jy,big,c2,bkN2,d2); bkJ=clamp(vJoin.z+(bkN2.w-.5)*2.4*vJoin.z*(1.-vJoin.z),0.,1.); bkJ=bkJ*bkJ*(3.-2.*bkJ); col=mix(col,c2,bkJ); bkDead=mix(bkDead,d2,bkJ); }
+      bkFine=smoothstep(.0019,.0005,max(length(dFdx(vBk)),length(dFdy(vBk))))*(1.-vData.z); bkSlope=vec2(0.);
+      if(bkFine>.01){ vec2 gf=bkDead>.5?vec2(900.,48.):uGrain.xy; float gs=bkFine*(bkDead>.5?1.:uGrain.z*(.4+.6*smoothstep(.05,.5,vData.x)));
+        float h0=grainAt(vBk,gf), hu=grainAt(vBk+vec2(.4/gf.x,0.),gf), hv=grainAt(vBk+vec2(0.,.4/gf.y),gf);
+        bkSlope=vec2(hu-h0,(hv-h0)*gf.y/gf.x)*2.5*gs; col*=1.+(h0-.5)*.55*gs; col*=1.-.25*gs*smoothstep(.42,.2,h0); }
       // moss creeping up from the soil on the shaded side
       float ms=smoothstep(.34,.0,vW.y+.14*fbm3(vW*9.))*smoothstep(.45,.62,fbm3(vW*7.+4.))*step(.02,vData.x)*(1.-bkDead); col=mix(col,vec3(.07,.1,.025),ms*.65);
       col*=mix(.55,1.,smoothstep(-.06,.14,vW.y));
@@ -82,7 +91,7 @@ export function barkMaterial(r: THREE.WebGLRenderer, sp: Species, u: TreeUniform
       float sn=uSnow*smoothstep(.35,.8,vWN.y+.35*(fbm3(vW*14.)-.5)); col=mix(col,vec3(.86,.9,.96),sn);
       diffuseColor.rgb=col*bkAO;`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor=mix(${sp.id === 'cherry' ? '.6' : '.94'},.68,bkDead)+.12*(1.-mix(bkN.z,bkN2.z,bkJ)); roughnessFactor=clamp(roughnessFactor,.2,1.);`)
-      .replace('#include <normal_fragment_maps>', `{ float k=(1.-bkCut)*mix(.55,1.,max(vData.x*1.6,bkDead)); vec3 t=vec3(bkN.xy*2.-1.,0.)*k; t.z=sqrt(max(.05,1.-dot(t.xy,t.xy))); vec3 nA=bumpFrom(normal,-vViewPosition,vBk,t);
+      .replace('#include <normal_fragment_maps>', `{ float k=(1.-bkCut)*mix(.55,1.,max(vData.x*1.6,bkDead)); vec3 t=vec3(bkN.xy*2.-1.,0.)*k; t.xy-=bkSlope; t.z=sqrt(max(.05,1.-dot(t.xy,t.xy))); vec3 nA=bumpFrom(normal,-vViewPosition,vBk,t);
         if(bkJ>.003){ vec3 t2=vec3(bkN2.xy*2.-1.,0.)*k; t2.z=sqrt(max(.05,1.-dot(t2.xy,t2.xy))); nA=normalize(mix(nA,bumpFrom(normal,-vViewPosition,vJoin.xy,t2),bkJ)); } normal=nA; }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${MARK_FRAG}`);
   };
