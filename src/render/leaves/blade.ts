@@ -169,8 +169,9 @@ function veins(id: BladeId): LeafDetail {
       // small veins: rungs from one side vein to the next, and a net of cells between them
       float kN=smoothstep(3.,8.,1./(${f(v.net)}*px)), kA=smoothstep(3.,8.,1./(${f(v.net * 3.1)}*px));
       float rg=(ax+sl*al)/sqrt(1.+sl*sl)*${f(v.net * 0.8)}+h21(vec2(floor(g),7.))*5.+.3*sin(g*6.283+ax*40.), rung=bLine((fract(rg)-.5)/${f(v.net * 0.8)},.0011,px);
-      vec3 v1=voro(vQ*${f(v.net)}+vData.x*7.,vec2(256.),.85); float net=bLine((v1.y-v1.x)/${f(v.net)}*.5,.0009,px);
-      vec3 v2=voro(vQ*${f(v.net * 3.1)}+3.+vData.x*5.,vec2(512.),.9); float are=bLine((v2.y-v2.x)/${f(v.net * 3.1)}*.5,.0003,px);
+      // (only worked out where they are large enough to show)
+      float net=0.; if(kN>0.){ vec3 v1=voro(vQ*${f(v.net)}+vData.x*7.,vec2(256.),.85); net=bLine((v1.y-v1.x)/${f(v.net)}*.5,.0009,px); }
+      float are=0.; if(kA>0.){ vec3 v2=voro(vQ*${f(v.net * 3.1)}+3.+vData.x*5.,vec2(512.),.9); are=bLine((v2.y-v2.x)/${f(v.net * 3.1)}*.5,.0003,px); }
       float small=mix(net,max(rung,net*.45),${f(v.rungs)})*kN*bOn*(1.-side)*(1.-mid);
       float tiny=are*kA*bOn*(1.-small)*(1.-side)*(1.-mid);
       // hairs lying flat, pointing to the tip
