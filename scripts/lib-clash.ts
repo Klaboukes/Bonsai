@@ -1,0 +1,19 @@
+import type { Tree } from '../src/sim/tree.ts';
+/** Shoots that stood clear of other wood and then run into it, and end buds that press against it. Wood swallowing the foot of its own fork does not count. */
+export function clash(t: Tree): { into: number[]; at: number[] } {
+  const N = t.nodes, P = t.computePos(t.t), R = N.map((n) => Math.sqrt(n.area / Math.PI)), into: number[] = [], at: number[] = [], C = 0.3, cells = new Map<string, number[]>();
+  const c = (x: number) => Math.floor(x / C), p = (i: number, k: number) => (i < 0 ? 0 : P[i * 3 + k]);
+  N.forEach((n, j) => { if (R[j] < 0.03) return; const lo = [0, 1, 2].map((k) => c(Math.min(p(j, k), p(n.p, k)) - R[j] - 0.02)), hi = [0, 1, 2].map((k) => c(Math.max(p(j, k), p(n.p, k)) + R[j] + 0.02)); for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) { const k = `${x},${y},${z}`; cells.set(k, [...(cells.get(k) ?? []), j]); } });
+  /** Distance of joint i from the bark of stem j. */
+  const gap = (i: number, j: number) => { const a = [0, 1, 2].map((k) => p(N[j].p, k)), u = [0, 1, 2].map((k) => p(j, k) - a[k]), w = [0, 1, 2].map((k) => p(i, k) - a[k]), f = Math.max(0, Math.min(1, (w[0] * u[0] + w[1] * u[1] + w[2] * u[2]) / (u[0] ** 2 + u[1] ** 2 + u[2] ** 2 + 1e-9))); return Math.hypot(w[0] - u[0] * f, w[1] - u[1] * f, w[2] - u[2] * f) - R[j]; };
+  for (let i = 1; i < N.length; i++) {
+    if (N[i].p <= 0 || N[i].state !== 0) continue;
+    for (const j of cells.get(`${c(p(i, 0))},${c(p(i, 1))},${c(p(i, 2))}`) ?? []) {
+      if (j === i || R[j] < R[i] * 1.2 || N[j].p === i || N[i].p === j) continue;
+      const g = gap(i, j), before = gap(N[i].p, j);
+      if (g < -0.05 * R[j] && before > 0.004) { into.push(i); break; }
+      if (N[i].tip && Math.abs(g) < 0.02 && before > g + 0.3 * N[i].len) { at.push(i); break; }
+    }
+  }
+  return { into, at };
+}

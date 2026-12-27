@@ -39,7 +39,7 @@ A push to `main` publishes the Pages version through `.github/workflows/pages.ym
 - `src/game.ts`: game state as signals, time, saving, sync, tools. `src/ui`: Preact pages and dialogs.
 - `src/store`: `local.ts` for IndexedDB and settings, `treefile.ts` for trees saved to a file, `api.ts` for calls to the server.
 - `server/index.ts`: the whole API. `server/examples`: nursery trees, regrown with `scripts/examples.mjs`.
-- `lab.html` with `src/lab.ts`: shows any species, age and view from the address, in development only. `scripts/shot.mjs` takes pictures of it.
+- `lab.html` with `src/lab.ts`: shows any species, age and view from the address, in development only. `scripts/shot.mjs` takes pictures of it. `scripts/shoots.ts` counts shoots that run into other wood; use it after a change to growth.
 - `window.bonsai`: the running `game.ts`, in development only. Importing `/src/game.ts` from the console can give a second copy.
 
 ## Rules that are easy to break
