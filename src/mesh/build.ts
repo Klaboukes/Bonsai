@@ -261,11 +261,13 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     const heal = o.end === 'cut' ? clamp((o.cutAge * (o.sealed ? 0.05 : 0.024)) / Math.max(lr, 0.01)) : 0;
     const prof: [number, number, number][] = o.end === 'cut'
       ? [[1.04, 0.06, 0], [0.98 - heal * 0.1, 0.16 + heal * 0.1, 0.1], [lerp(0.8, 0.06, heal), 0.08, 1], [0, 0.07, 1]]
-      : o.end === 'bud' ? [[0.95, 0.9, 0], [0.6, 2.1, 0], [0, 3, 0]] : [[0.5, 0.8, 0], [0, 1.6, 0]];
+      : o.end === 'bud' ? [[0.97, 0.45, 0], [0.88, 1, 0], [0.7, 1.65, 0], [0.45, 2.3, 0], [0.18, 2.8, 0], [0, 3, 0]] : [[0.5, 0.8, 0], [0, 1.6, 0]];
     let prev = start + (rows - 1) * W;
     const e2 = cross(tan, e1), lg = L.r0 / Math.max(lr, 1e-6);
-    for (const [pr, ph, face] of prof) {
-      const s0 = pos.n / 3;
+    for (let pi = 0; pi < prof.length; pi++) {
+      const [pr, ph, face] = prof[pi], s0 = pos.n / 3;
+      // A bud is round: its light follows its outline.
+      const pa = pi ? prof[pi - 1] : [1, 0, 0], pb = prof[Math.min(prof.length - 1, pi + 1)], sl = Math.hypot(pb[1] - pa[1], pb[0] - pa[0]) || 1, bn = (pb[1] - pa[1]) / sl, bt = (pa[0] - pb[0]) / sl;
       for (let j = 0; j <= segs; j++) {
         const th = ((j % segs) / segs) * Math.PI * 2, ct = Math.cos(th), st = Math.sin(th);
         const n: V3 = [e1[0] * ct + e2[0] * st, e1[1] * ct + e2[1] * st, e1[2] * ct + e2[2] * st];
@@ -273,7 +275,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         pos0.p3(L.c0[0] + (n[0] * lr * pr + tan[0] * lr * ph) * lg, L.c0[1] + (n[1] * lr * pr + tan[1] * lr * ph) * lg, L.c0[2] + (n[2] * lr * pr + tan[2] * lr * ph) * lg);
         was.p4(st * pr * 0.5 + 0.5, 0, L.age0, o.end === 'bud' ? Math.max(L.young0, 0.35) : L.young0);
         const f = face > 0.5 ? 1 : 0.45;
-        const m = norm([n[0] * (1 - f) + tan[0] * f, n[1] * (1 - f) + tan[1] * f, n[2] * (1 - f) + tan[2] * f]);
+        const m = o.end === 'bud' ? norm([n[0] * bn + tan[0] * bt, n[1] * bn + tan[1] * bt, n[2] * bn + tan[2] * bt]) : norm([n[0] * (1 - f) + tan[0] * f, n[1] * (1 - f) + tan[1] * f, n[2] * (1 - f) + tan[2] * f]);
         nor.p3(m[0], m[1], m[2]);
         uv.p2(ct * pr * 0.5 + 0.5, st * pr * 0.5 + 0.5);
         data.p4(L.age, face > 0.5 ? 0 : L.dead, face > 0.5 ? 1 - heal * 0.4 : 0, o.end === 'bud' ? Math.max(L.young, 0.35) : L.young);
