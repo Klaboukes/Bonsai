@@ -13,14 +13,13 @@ if (span > 0) { tree.advanceTo(T - span); was = { t: T - span, nodes: tree.nodes
 tree.advanceTo(T);
 tree.d.ground.stone = +g('stone', '0');
 for (const a of JSON.parse(g('acts', '[]')) as Action[]) console.log(JSON.stringify(tree.apply(a)));
-const show = () => { const r = Math.sqrt(tree.nodes[0].area / Math.PI); v.setTree(buildMesh(tree, Math.max(T, tree.t), 1, was), { species: tree.d.species, pot: tree.d.pot, ground: tree.d.ground, seed: tree.d.seed, flower: tree.d.flower, water: 0.5, phase: phaseOf(tree.t), spin: 0, trunkR: r }, was ? 1e9 : 0); };
+const show = () => { const r = Math.sqrt(tree.nodes[0].area / Math.PI); const m = buildMesh(tree, Math.max(T, tree.t), 1, was); if (q.get('bare')) m.leaves = m.flowers = { m: new Float32Array(0), data: new Float32Array(0), count: 0 }; v.setTree(m, { species: tree.d.species, pot: tree.d.pot, ground: tree.d.ground, seed: tree.d.seed, flower: tree.d.flower, water: 0.5, phase: phaseOf(tree.t), spin: 0, trunkR: r }, was ? 1e9 : 0); };
 v.scenery = g('scene', 'garden') as 'garden'; v.light = g('light', 'morning') as 'morning';
 show(); v.frame(false, +g('close', '1'));
 if (q.get('at')) { const [x, y, z, d, az] = g('at', '').split(',').map(Number); v.controls.target.set(x, y, z); v.camera.position.set(x + Math.sin(az || 0) * d, y + d * 0.22, z + Math.cos(az || 0) * d); }
 // bare=1 hides the foliage, wf=1 shows the wood as a wire frame.
-const inner = v as unknown as { leaves: THREE.Object3D | null; flowers: THREE.Object3D | null; bark: THREE.Mesh; growth: { t0: number; ms: number } | null; u: { uGrow: { value: number } } };
+const inner = v as unknown as { bark: THREE.Mesh; growth: { t0: number; ms: number } | null; u: { uGrow: { value: number } } };
 if (was) { const loop = +g('loop', '0'); if (loop) setInterval(() => { inner.growth = { t0: performance.now(), ms: loop * 800 }; }, loop * 1000); else { inner.growth = null; inner.u.uGrow.value = +g('g', '0'); } }
-if (q.get('bare')) for (const o of [inner.leaves, inner.flowers]) if (o) o.visible = false;
 if (q.get('wf')) (inner.bark.material as THREE.MeshStandardMaterial).wireframe = true;
 // freeze=1 stops the wind, so two pictures can be compared point for point.
 if (q.get('freeze')) Object.defineProperty((v as unknown as { u: { uTime: { value: number } } }).u.uTime, 'value', { get: () => 0, set: () => {} });
