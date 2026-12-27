@@ -9,8 +9,8 @@ const run = async (j) => {
   try { await p.goto(`http://localhost:${PORT}/lab.html?` + query); await p.waitForFunction('window.lab', null, { timeout: 25000 });
     await p.waitForFunction((ph) => { window.fr ??= 0; window.fr++; return ph ? v.photoProgress >= 1 : window.fr > 14; }, query.includes('photo='), { timeout: 20000 });
     await p.screenshot({ path: `${dir}/${name}.png` });
-    // Triangles on screen and the time one frame takes, measured over half a second.
-    const info = await p.evaluate(async () => { const g = [v.bark, v.leaves, v.flowers].filter(Boolean).map((o) => (o.geometry.index ? o.geometry.index.count / 3 : 0) * (o.isInstancedMesh ? o.count : 1)); let n = 0; const t0 = performance.now(); while (performance.now() - t0 < 500) { await new Promise(requestAnimationFrame); n++; } return `tris ${g.map((x) => Math.round(x / 1000) + 'k').join('+')} frame ${((performance.now() - t0) / n).toFixed(1)}ms`; });
+    // Triangles drawn (bark, leaves at all levels of detail, flowers; shadows not counted) and the time one frame takes, measured over half a second.
+    const info = await p.evaluate(async () => { const st = v.stats(), g = [st.bark, ...[st.leaves, st.flowers].filter(Boolean).map((x) => x.levels.reduce((a, b) => a + b, 0))]; let n = 0; const t0 = performance.now(); while (performance.now() - t0 < 500) { await new Promise(requestAnimationFrame); n++; } return `tris ${g.map((x) => Math.round(x / 1000) + 'k').join('+')} frame ${((performance.now() - t0) / n).toFixed(1)}ms`; });
     console.log(name, info, errs.slice(0, 6).join('\n'));
   } catch (e) { console.log(name, 'FAILED', e.message.slice(0, 200), errs.slice(0, 6).join('\n')); }
   await p.close();
