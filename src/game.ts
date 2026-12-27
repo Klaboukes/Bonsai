@@ -217,7 +217,8 @@ export async function refreshPortraits() {
   try {
     for (const r of garden.value) {
       if (run !== shooting || active.value) break;
-      await s.ask({ k: 'load', s: r.saved }); const q = await s.ask({ k: 'advance', t: simNow(r), mesh: true }); if (run !== shooting || active.value) break;
+      try { await s.ask({ k: 'load', s: r.saved }); } catch (e) { console.error(e); continue; } // the others still get theirs
+      const q = await s.ask({ k: 'advance', t: simNow(r), mesh: true }); if (run !== shooting || active.value) break;
       portraits.value = { ...portraits.value, [r.id]: { v: q.snap!.vitals, d: q.snap!.data } };
       if (r.thumb && Date.now() - r.thumbAt < 60000) continue;
       viewer.scenery = r.scenery as SceneId; viewer.light = r.light as LightId; const cam = viewer.camera, asp = cam.aspect; cam.aspect = 0.8; show(q.snap!); viewer.frame(false, 0.92); cam.updateMatrixWorld();

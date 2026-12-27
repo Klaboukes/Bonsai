@@ -77,6 +77,7 @@ describe('techniques', () => {
 describe('packed trees from strangers', () => {
   const broken: [string, (s: SavedTree) => void][] = [['species', (s) => { (s.d as { species: string }).species = '__proto__'; }], ['time', (s) => { s.d.step = 1e9; }], ['a number', (s) => { s.d.health = NaN; }], ['pot', (s) => { s.d.pot.size = 50; }], ['structure', (s) => { s.n[27 + 1] = 5; }], ['wood', (s) => { s.n[27 + 8] = 9; }], ['bud', (s) => { s.n[27 + 12] = 1e9; }]];
   it.each(broken)('refuses a bad %s', async (_, hurt) => { const s = structuredClone(grow('ficus', 6).save()); hurt(s); await expect(pack(s).then(unpack)).rejects.toThrow(); });
+  it('does not open a tree saved with fewer fields, whatever its size', () => { const s = grow('elm', 6).save(); for (const k of [27, 40, 54]) { const n = new Float32Array(k * 26); for (let i = 0; i < k; i++) n.set(s.n.subarray(i * 27, i * 27 + 26), i * 26); expect(() => Tree.load({ ...s, n })).toThrow(/another format/); } });
   it('refuses noise', async () => { await expect(unpack(new Uint8Array([1, 2, 3, 4]))).rejects.toThrow(); });
   it('refuses a decompression bomb', async () => { const z = new Uint8Array(await new Response(new Blob([new Uint8Array(3e7)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()); await expect(unpack(z)).rejects.toThrow(/too large/); });
 });

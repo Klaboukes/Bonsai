@@ -876,6 +876,8 @@ function packNodes(nodes: Node[]): Float32Array {
 }
 function unpackNodes(a: Float32Array): Node[] {
   const out: Node[] = [];
+  // A tree saved with other fields must not open: read crooked, it would be saved over the player's own.
+  for (let o = 0; o < a.length; o += F) if (a.length % F || !Number.isInteger(a[o + 1]) || a[o + 1] < -1 || a[o + 1] >= o / F) throw new Error('This tree was saved in another format');
   for (let o = 0; o < a.length; o += F) {
     out.push({
       id: a[o], p: a[o + 1], d: [a[o + 2], a[o + 3], a[o + 4]], len: a[o + 5], birth: a[o + 6], ext: a[o + 7], area: a[o + 8], order: a[o + 9],
