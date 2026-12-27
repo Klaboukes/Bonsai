@@ -6,6 +6,7 @@ import type { CreateOpts, Snapshot } from '../worker/protocol.ts';
 import { LIFE_YEARS, SAPLING_YEARS, type Pot } from '../sim/tree.ts';
 import { GLAZES, POT_SHAPES, SPECIES, SPECIES_LIST, STYLES, type SpeciesId, type StyleId } from '../sim/species.ts';
 import { MAX_TREES } from '../shared.ts';
+import { ONLINE, url } from '../site.ts';
 import { Icon } from './icons.tsx';
 import { Button, Dialog, IconButton, Link, Range, Rings, Seg, Toggle, go, useDismiss } from './parts.tsx';
 import { PotPicker } from './tree.tsx';
@@ -58,10 +59,10 @@ export function PlantPage() {
       {full && <p class="deck-note">Your garden is full. Release a tree first.</p>}
       <form class="dock planting" ref={dock} onSubmit={plant}>
         {field('tree', 'Tree', s.name)}
-        {open === 'tree' && <div class="sheet"><fieldset class="species"><legend>Tree</legend>{SPECIES_LIST.map((x) => <label class={x.id === sp ? 'on' : ''}><input type="radio" name="species" aria-label={x.name} checked={x.id === sp} onChange={() => pick(x.id, style)} /><img src={`/choices/sp-${x.id}.webp`} alt="" />{SHORT[x.id]}</label>)}</fieldset>
+        {open === 'tree' && <div class="sheet"><fieldset class="species"><legend>Tree</legend>{SPECIES_LIST.map((x) => <label class={x.id === sp ? 'on' : ''}><input type="radio" name="species" aria-label={x.name} checked={x.id === sp} onChange={() => pick(x.id, style)} /><img src={url(`/choices/sp-${x.id}.webp`)} alt="" />{SHORT[x.id]}</label>)}</fieldset>
           <p>{s.blurb} {['Forgiving', 'Needs attention', 'For patient hands'][s.difficulty - 1]}.</p></div>}
         {field('style', 'Style', look.name)}
-        {open === 'style' && <div class="sheet"><fieldset class="styles"><legend>Style</legend>{STYLES.map((x) => <label class={x.id === style ? 'on' : ''}><input type="radio" name="style" checked={x.id === style} onChange={() => pick(sp, x.id)} /><img src={`/choices/st-${x.id}.webp`} alt="" />{x.name.replace(' upright', '')}</label>)}</fieldset><p>{look.desc}</p></div>}
+        {open === 'style' && <div class="sheet"><fieldset class="styles"><legend>Style</legend>{STYLES.map((x) => <label class={x.id === style ? 'on' : ''}><input type="radio" name="style" checked={x.id === style} onChange={() => pick(sp, x.id)} /><img src={url(`/choices/st-${x.id}.webp`)} alt="" />{x.name.replace(' upright', '')}</label>)}</fieldset><p>{look.desc}</p></div>}
         {field('time', 'Grown in', STOPS[dur][1])}
         {open === 'time' && <div class="sheet tempo"><Range label="Time to maturity" show={STOPS[dur][1]} value={dur} min={0} max={STOPS.length - 1} step={1} set={setDur} /><p>One season passes every {G.span(ms / years / 4)}, also while you are away.</p></div>}
         <button type="button" class="field-btn dots" aria-label="More choices" title="More choices" aria-expanded={open === 'more'} onClick={() => toggle('more')}><Icon n="more" /></button>
@@ -81,14 +82,20 @@ export function PlantPage() {
 export function GardenPage() {
   const list = G.garden.value, [drop, setDrop] = useState<string | null>(null), [, tick] = useState(0); const d = list.find((t) => t.id === drop);
   useEffect(() => { void G.refreshPortraits(); const i = setInterval(() => tick((n) => n + 1), 5000); return () => { clearInterval(i); G.stopPortraits(); }; }, [G.user.value, list.length]);
-  return <main class="page"><div class="page-head"><h1>Your garden</h1><p>{list.length ? `${list.length} of ${MAX_TREES} places` : ''}</p></div>
+  return <main class="page"><div class="page-head"><h1>Your garden</h1><p>{list.length ? `${list.length} of ${MAX_TREES} places` : ''}</p><LoadTree full={list.length >= MAX_TREES} /></div>
     {G.treesReady.value && !list.length ? <div class="empty"><Rings years={3.4} phase={0.35} size={120} /><h2>The benches are empty</h2><p>Start with a sapling to work on it right away, or with a seed to see everything from the beginning.</p><Link class="btn main" to="/plant"><span>Plant a tree</span></Link></div>
       : <ul class="benches">{list.map((t) => <Card key={t.id} t={t} drop={() => setDrop(t.id)} />)}{list.length < MAX_TREES && G.treesReady.value && <li class="free"><Link to="/plant"><Icon n="plus" s={30} /><span>Plant a tree</span></Link></li>}</ul>}
-    {d && <Dialog title={`Release ${d.name}?`} close={() => setDrop(null)}><p>The tree leaves your garden for good, along with its whole history. Entries in the showcase stay.</p><div class="row"><Button kind="danger" onClick={() => { void G.release(d.id); setDrop(null); }}>Release the tree</Button><Button kind="quiet" onClick={() => setDrop(null)}>Keep it</Button></div></Dialog>}</main>;
+    {!ONLINE && list.length > 0 && <p class="fine keep">Your trees are kept in this browser only. To keep a copy, open a tree and choose Save to a file.</p>}
+    {d && <Dialog title={`Release ${d.name}?`} close={() => setDrop(null)}><p>The tree leaves your garden for good, along with its whole history.{ONLINE && ' Entries in the showcase stay.'}</p><div class="row"><Button kind="danger" onClick={() => { void G.release(d.id); setDrop(null); }}>Release the tree</Button><Button kind="quiet" onClick={() => setDrop(null)}>Keep it</Button></div></Dialog>}</main>;
+}
+function LoadTree({ full }: { full: boolean }) {
+  const r = useRef<HTMLInputElement>(null);
+  return <><Button kind="quiet" icon="up" disabled={full} onClick={() => r.current!.click()}>Load a tree file</Button>
+    <input ref={r} type="file" multiple hidden onChange={(e) => { const i = e.currentTarget, files = [...i.files ?? []]; i.value = ''; void G.addFiles(files); }} /></>;
 }
 function Card({ t, drop }: { t: (typeof G.garden.value)[number]; drop: () => void }) {
-  const url = useMemo(() => (t.thumb ? URL.createObjectURL(t.thumb) : ''), [t.thumb]); useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  const pic = useMemo(() => (t.thumb ? URL.createObjectURL(t.thumb) : ''), [t.thumb]); useEffect(() => () => { if (pic) URL.revokeObjectURL(pic); }, [pic]);
   const now = G.simNow(t), ph = (now + 0.17) % 1, q = G.portraits.value[t.id], v = q?.v, need = v && (v.water < 0.2 ? 'Needs water' : v.wires.some((w) => w.bite > 0) ? 'Wire is biting' : v.rootbound > 0.98 ? 'Ready to repot' : v.wires.some((w) => w.set >= 1) ? 'Wire can come off' : '');
-  return <li class="bench"><Link to={'/tree/' + t.id} aria-label={`Open ${t.name}, ${SPECIES[t.origin.species].name}`}>{url ? <img src={url} alt="" /> : <div class="blank"><Rings years={now} phase={ph} size={90} seed={t.saved.d.seed % 50} /></div>}{need && <em>{need}</em>}</Link>
+  return <li class="bench"><Link to={'/tree/' + t.id} aria-label={`Open ${t.name}, ${SPECIES[t.origin.species].name}`}>{pic ? <img src={pic} alt="" /> : <div class="blank"><Rings years={now} phase={ph} size={90} seed={t.saved.d.seed % 50} /></div>}{need && <em>{need}</em>}</Link>
     <IconButton icon="trash" label={`Release ${t.name}`} onClick={drop} /><h2>{t.name}</h2><p>{G.seasonName(ph)}, year {Math.floor(now) + 1}<span>{t.paused ? 'Resting' : now >= LIFE_YEARS ? 'Mature' : `${G.span(G.remaining(t))} left`}</span></p></li>;
 }

@@ -14,7 +14,18 @@ Then open http://localhost:8787.
 
 For development, `npm run dev` starts the server and a live-reloading page on http://localhost:5173. `npm test` runs the simulation and server tests, `npm run typecheck` checks the types.
 
-## Put it online
+## Put it on GitHub Pages
+
+The game itself runs in the browser, so it can be published without the server. This copy has no accounts, no syncing and no showcase. Trees stay in the player's browser, and can be saved to a file and loaded again.
+
+`.github/workflows/pages.yml` tests, builds and publishes it on every push to `main`. Switch it on once in the repository, under Settings, Pages, Source: GitHub Actions. To build it yourself, run `npm run build:pages`; the result is in `dist-pages`.
+
+| Build variable | Meaning | Default |
+| --- | --- | --- |
+| `VITE_ONLINE` | `off` leaves out everything that needs the server | `on`, and `off` for Pages |
+| `BASE_PATH` | Folder the game is published in, with a slash at both ends. The server needs `/` | `/`, and `/Bonsai/` for Pages |
+
+## Put it online with accounts and the showcase
 
 The showcase and the voting are public as soon as other people can reach your server. Everything runs from one Node process and one SQLite file.
 
@@ -42,6 +53,7 @@ Accounts have a name and a password, and no email address, so a lost password ca
 | Simulation worker | `src/worker` |
 | Game state and tools | `src/game.ts` |
 | Interface (Preact) | `src/ui` |
+| Trees in the browser and as files | `src/store` |
 | Accounts, garden sync, showcase, voting (Hono, SQLite) | `server` |
 
 A tree is a graph of stem segments. Twice or more a year its buds share the available vigour according to the light each one receives, following Palubicki et al., *Self-organizing tree models for image synthesis* (SIGGRAPH 2009). Wood thickens with the foliage it feeds. A life has 24 simulated years; the time you choose sets how fast they pass. The same seed and the same actions always give the same tree, which is how the time-lapse can replay a whole life from its diary.

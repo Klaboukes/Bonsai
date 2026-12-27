@@ -1,7 +1,7 @@
 import { computed, signal } from '@preact/signals';
 import * as THREE from 'three';
 import { Viewer } from './render/viewer.ts';
-import type { LightId, SceneId } from './render/stage.ts';
+import { LIGHTS, SCENES, type LightId, type SceneId } from './render/stage.ts';
 import { Sim } from './worker/client.ts';
 import type { CreateOpts, Snapshot, Vitals } from './worker/protocol.ts';
 import { LIFE_YEARS, SAPLING_YEARS, type Action, type SavedTree, type TreeData } from './sim/tree.ts';
@@ -9,8 +9,10 @@ import { pack, unpack } from './sim/codec.ts';
 import type { Review } from './sim/evaluate.ts';
 import { allTrees, dropTree, loadSettings, putTree, saveSettings, type Settings, type TreeRecord } from './store/local.ts';
 import { api, ApiError } from './store/api.ts';
+import { readTree, writeTree } from './store/treefile.ts';
 import { sound } from './audio/sound.ts';
 import { MAX_TREES } from './shared.ts';
+import { ONLINE, here } from './site.ts';
 
 /* ---------- shared state ---------- */
 
@@ -188,6 +190,25 @@ export async function release(id: string) {
   trees.value = trees.value.filter((t) => t.id !== id); await dropTree(id); if (user.value && r?.rev) await api.dropTree(id).catch(() => {});
 }
 
+/** The open tree as a file to keep. */
+export async function treeFile(): Promise<Blob | null> {
+  try { await saveActive(); const b = await writeTree(active.value!); await readTree(b); return new Blob([b]); }
+  catch (e) { console.error(e); toast('This tree could not be saved to a file.', { warn: true }); return null; }
+}
+/** Bring trees back from their files. A tree that is still here is never overwritten: the file becomes a second one. */
+export async function addFiles(files: File[]): Promise<void> {
+  await loadTrees();
+  for (const f of files) {
+    if (garden.value.length >= MAX_TREES) { toast(`Your garden holds ${MAX_TREES} trees. Release one to make room.`, { warn: true }); return; }
+    let r: TreeRecord; try { if (f.size > 4e6) throw new Error('Too large'); r = await readTree(new Uint8Array(await f.arrayBuffer())); } catch { toast(`${f.name} is not a tree file, or it is damaged.`, { warn: true }); continue; }
+    const twin = trees.value.some((t) => t.id === r.id); if (twin) r.id = crypto.randomUUID();
+    r.owner = user.value; if (!SCENES.some((s) => s.id === r.scenery)) r.scenery = 'garden'; if (!LIGHTS.some((l) => l.id === r.light)) r.light = 'morning';
+    try { await putTree(r); } catch (e) { console.error(e); toast(`${r.name} could not be stored in this browser.`, { warn: true }); return; }
+    trees.value = [...trees.value, r].sort((a, b) => a.created - b.created); if (user.value) void push(r.id);
+    toast(twin ? `${r.name} was still in your garden, so the file was added as a second tree.` : `${r.name} is in your garden.`);
+  }
+}
+
 /** Bring every tree in the garden up to date and photograph it. */
 export const portraits = signal<Record<string, { v: Vitals; d: TreeData }>>({});
 let shooting = 0;
@@ -244,7 +265,7 @@ export async function sync() {
     online.value = true;
   } catch (e) { if (e instanceof ApiError && e.status === 0) online.value = false; else console.error(e); }
 }
-export async function whoami() { try { user.value = (await api.me()).user; online.value = true; if (user.value) void sync(); } catch { online.value = false; } }
+export async function whoami() { if (!ONLINE) return; try { user.value = (await api.me()).user; online.value = true; if (user.value) void sync(); } catch { online.value = false; } }
 export async function enter(kind: 'login' | 'signup', name: string, pw: string) { user.value = (await api[kind](name, pw)).user; toast(kind === 'signup' ? `Welcome, ${user.value}.` : `Welcome back, ${user.value}.`); void sync(); }
 export async function leave() { await closeTree(); if (user.value) for (const t of garden.value) if (t.dirty) await push(t.id); await api.logout().catch(() => {}); user.value = null; }
 
@@ -285,7 +306,7 @@ export function closeLapse() { lapseRun++; lapseSim?.close(); lapseSim = null; l
 let dragging = false;
 function attachTools(v: Viewer) {
   const c = v.canvas, V = THREE.Vector3; let down: { x: number; y: number; moved: boolean } | null = null, brushSet: Set<number> | null = null, bend: { n: number; m: number; plane: THREE.Plane; pivot: THREE.Vector3; grab: THREE.Vector3; axis: THREE.Vector3; a: number; sent: boolean } | null = null, touchPick: number | null = null, touch = false;
-  const mesh = () => v.mesh!, flag = (i: number) => mesh().seg[i * 8 + 7], editable = () => !!active.value && !!sim && !lapse.value && !busy.value && location.pathname.startsWith('/tree/');
+  const mesh = () => v.mesh!, flag = (i: number) => mesh().seg[i * 8 + 7], editable = () => !!active.value && !!sim && !lapse.value && !busy.value && here().startsWith('/tree/');
   const above = (i: number, m: number) => { const p = mesh().parent, o = new Uint8Array(p.length); o[i] = m; for (let j = i + 1; j < p.length; j++) if (p[j] >= 0 && o[p[j]]) o[j] = m; return o; };
   const along = (i: number, m: number) => { const p = mesh().parent, o = new Uint8Array(p.length); o[i] = m; for (let j = i + 1; j < p.length; j++) if (p[j] >= 0 && o[p[j]] && flag(j) & 32) o[j] = m; return o; };
   const wireOf = (id: number) => data.value?.wires.find((w) => w.nodes.includes(id));

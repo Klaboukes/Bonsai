@@ -4,8 +4,10 @@ import type { SavedTree } from './tree.ts';
 /** Saved trees travel as gzip( u32 header length | JSON header | float32 nodes ). */
 const FIELDS = 26, MAX_NODES = 8192, MAX_BYTES = 8e6;
 
-export async function pack(s: SavedTree): Promise<Uint8Array<ArrayBuffer>> {
-  let head = new TextEncoder().encode(JSON.stringify({ d: s.d, log: s.log }));
+export const pack = (s: SavedTree) => packWith(s);
+/** The same, with something extra in the header. Readers that do not know about it skip it. */
+export async function packWith(s: SavedTree, extra?: Record<string, unknown>): Promise<Uint8Array<ArrayBuffer>> {
+  let head = new TextEncoder().encode(JSON.stringify({ d: s.d, log: s.log, extra }));
   const pad = (4 - (head.length % 4)) % 4; if (pad) { const h = new Uint8Array(head.length + pad).fill(32); h.set(head); head = h; }
   const out = new Uint8Array(4 + head.length + s.n.byteLength);
   new DataView(out.buffer).setUint32(0, head.length, true); out.set(head, 4); out.set(new Uint8Array(s.n.buffer, s.n.byteOffset, s.n.byteLength), 4 + head.length);
@@ -13,7 +15,9 @@ export async function pack(s: SavedTree): Promise<Uint8Array<ArrayBuffer>> {
 }
 
 /** Unpacks and checks a tree that may come from another player. Throws when anything is off. */
-export async function unpack(b: Uint8Array<ArrayBuffer>): Promise<SavedTree> {
+export const unpack = async (b: Uint8Array<ArrayBuffer>): Promise<SavedTree> => (await unpackWith(b)).saved;
+/** The same, along with the unchecked extra from the header. */
+export async function unpackWith(b: Uint8Array<ArrayBuffer>): Promise<{ saved: SavedTree; extra: Record<string, unknown> }> {
   const r = new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
   const parts: Uint8Array[] = []; let n = 0;
   for (;;) { const { done, value } = await r.read(); if (done) break; n += value.length; if (n > MAX_BYTES) { await r.cancel(); throw new Error('Tree data is too large'); } parts.push(value); }
@@ -22,7 +26,7 @@ export async function unpack(b: Uint8Array<ArrayBuffer>): Promise<SavedTree> {
   const h = new DataView(a.buffer).getUint32(0, true); if (h > n - 4 || h % 4) throw new Error('Tree data is damaged');
   const j = JSON.parse(new TextDecoder().decode(a.subarray(4, 4 + h)));
   const s: SavedTree = { d: j.d, log: Array.isArray(j.log) ? j.log : [], n: new Float32Array(a.slice(4 + h).buffer) };
-  check(s); return s;
+  check(s); return { saved: s, extra: j.extra && typeof j.extra === 'object' ? j.extra : {} };
 }
 
 export function check(s: SavedTree) {

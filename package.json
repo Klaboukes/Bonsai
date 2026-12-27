@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "tsc --noEmit && vite build",
+    "build:pages": "tsc --noEmit && vite build --mode pages",
     "start": "node server/index.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

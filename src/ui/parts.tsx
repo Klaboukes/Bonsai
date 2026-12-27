@@ -2,14 +2,15 @@ import type { ComponentChildren, JSX, RefObject } from 'preact';
 import { signal } from '@preact/signals';
 import { useEffect, useId, useMemo, useRef } from 'preact/hooks';
 import { noise3 } from '../sim/math.ts';
+import { here, url } from '../site.ts';
 import { Icon } from './icons.tsx';
 
 /* ---------- routing ---------- */
-export const path = signal(location.pathname);
-export function go(to: string, replace = false) { if (to === path.value) return; history[replace ? 'replaceState' : 'pushState'](null, '', to); path.value = location.pathname; window.scrollTo(0, 0); }
-window.addEventListener('popstate', () => { path.value = location.pathname; });
+export const path = signal(here());
+export function go(to: string, replace = false) { if (to === path.value) return; history[replace ? 'replaceState' : 'pushState'](null, '', url(to)); path.value = here(); window.scrollTo(0, 0); }
+window.addEventListener('popstate', () => { path.value = here(); });
 export const Link = ({ to, children, ...p }: { to: string; children: ComponentChildren; class?: string; 'aria-label'?: string; 'aria-current'?: 'page'; 'data-tip'?: string }) =>
-  <a href={to} {...p} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); go(to); }}>{children}</a>;
+  <a href={url(to)} {...p} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); go(to); }}>{children}</a>;
 
 export const SEASON_COLORS = ['#a9bccb', '#a8c169', '#5f9150', '#dd7a3a'];
 export const seasonIndex = (p: number) => (p < 0.17 || p > 0.92 ? 0 : p < 0.4 ? 1 : p < 0.7 ? 2 : 3);

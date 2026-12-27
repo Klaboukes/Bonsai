@@ -109,6 +109,8 @@ dialog[open] { animation: rise .28s var(--ease); }
 .page-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin-bottom: 26px; }
 .page-head h1 { font-size: clamp(32px, 4vw, 42px); }
 .page-head p { color: var(--soft); }
+.page-head .btn { margin-left: auto; }
+.keep { margin-top: 34px; }
 .empty { display: grid; justify-items: center; gap: 14px; text-align: center; padding: 9vh 20px; }
 .empty h2 { font-size: 28px; }
 .empty p { max-width: 46ch; color: var(--soft); }

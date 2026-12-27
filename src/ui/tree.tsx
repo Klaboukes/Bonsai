@@ -7,6 +7,7 @@ import type { Ground, Pot } from '../sim/tree.ts';
 import type { Review } from '../sim/evaluate.ts';
 import { LIGHTS, SCENES, type LightId, type SceneId } from '../render/stage.ts';
 import { api, ApiError } from '../store/api.ts';
+import { FEEDBACK, ONLINE } from '../site.ts';
 import { Icon } from './icons.tsx';
 import { Button, Choice, Dialog, IconButton, Link, Range, Rings, go, useDismiss } from './parts.tsx';
 import { Account, SettingsPanel } from './account.tsx';
@@ -53,7 +54,7 @@ export function TreePage({ id }: { id: string }) {
     };
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
   }, []);
-  if (missing) return <div class="center-note"><h1>This tree is not in your garden</h1><p>It may have been released, or it lives in another account or browser.</p><Link class="btn main" to="/garden"><span>Go to the garden</span></Link></div>;
+  if (missing) return <div class="center-note"><h1>This tree is not in your garden</h1><p>It may have been released, or it lives in another {ONLINE && 'account or '}browser.</p><Link class="btn main" to="/garden"><span>Go to the garden</span></Link></div>;
   const r = G.active.value, v = G.vitals.value; if (!r || !v) return <div class="center-note"><p class="wait">Catching up with your tree</p></div>;
   const sp = SPECIES[r.origin.species], t = G.tool.value;
   if (G.lapse.value) return <Lapse />;
@@ -83,8 +84,10 @@ export function TreePage({ id }: { id: string }) {
           {item('scene', 'Place and light', () => { panel.value = 'scene'; })}
           {item('frame', 'Whole tree', () => viewer?.frame())}<hr />
           {item(r.paused ? 'play' : 'pause', r.paused ? 'Let time run' : 'Let the tree rest', () => G.pauseActive(!r.paused))}
+          {item('down', 'Save to a file', () => void G.treeFile().then((f) => { if (f) download(f, `${r.name}.bonsai`); }))}<hr />
           {item('settings', 'Settings', () => { panel.value = 'settings'; })}
-          {item('mode', G.day.value ? 'Dark mode' : 'Light mode', () => G.setSettings({ theme: G.day.value ? 'dark' : 'light' }))}</div>}</div>
+          {item('mode', G.day.value ? 'Dark mode' : 'Light mode', () => G.setSettings({ theme: G.day.value ? 'dark' : 'light' }))}
+          {item('talk', 'Give feedback', () => { window.open(FEEDBACK, '_blank', 'noopener'); })}</div>}</div>
     </header>
     <footer class="deck">
       {G.settings.value.hints && <FirstSteps />}
@@ -192,7 +195,7 @@ function Photo({ close }: { close: () => void }) {
   return <><div class="photo-top"><Button icon="back" onClick={close}>Done</Button><p class="wait-ring" style={{ '--p': `${prog * 100}%` }} title="The picture keeps refining while the camera is still">{prog >= 1 ? 'Developed' : 'Developing'}</p></div>
     <aside class="photo-panel"><Range label="Lens blur" value={ap} min={0} max={0.09} step={0.005} show={ap < 0.005 ? 'Everything sharp' : ap < 0.03 ? 'Soft' : 'Shallow'} set={setAp} /><p class="fine">Select a point on the tree to focus there.</p>
       <Choice label="Place" options={SCENES} value={r.scenery as SceneId} set={(x) => G.setScene(x, r.light as LightId)} />{r.scenery === 'garden' && <Choice label="Light" options={LIGHTS} value={r.light as LightId} set={(x) => G.setScene('garden', x)} />}
-      <div class="row"><Button icon="down" disabled={!!work} onClick={() => void save()}>Save picture</Button><Button kind="main" icon="ribbon" disabled={!!work} onClick={() => setEnter(true)}>Enter in showcase</Button></div>{work && <p class="wait">{work}</p>}</aside>
+      <div class="row"><Button kind={ONLINE ? 'plain' : 'main'} icon="down" disabled={!!work} onClick={() => void save()}>Save picture</Button>{ONLINE && <Button kind="main" icon="ribbon" disabled={!!work} onClick={() => setEnter(true)}>Enter in showcase</Button>}</div>{work && <p class="wait">{work}</p>}</aside>
     {enter && <Enter close={() => setEnter(false)} />}</>;
 }
 function Enter({ close }: { close: () => void }) {

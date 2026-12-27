@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { SPECIES, SPECIES_LIST, STYLES, type SpeciesId } from '../sim/species.ts';
+import { url } from '../site.ts';
 import { SHORT } from './pages.tsx';
 
 const TECH: [string, string, string][] = [
@@ -17,9 +18,9 @@ export function Handbook() {
   const [part, setPart] = useState<(typeof PARTS)[number][0]>('species'), [id, set] = useState<SpeciesId>('juniper'), s = SPECIES[id];
   return <main class="page book"><div class="page-head"><h1>Handbook</h1></div>
     <div class="tabs" role="tablist">{PARTS.map(([k, n]) => <button type="button" role="tab" aria-selected={part === k} class={part === k ? 'on' : ''} onClick={() => setPart(k)}>{n}</button>)}</div>
-    {part === 'species' && <section><fieldset class="species"><legend>Species</legend>{SPECIES_LIST.map((x) => <label class={x.id === id ? 'on' : ''}><input type="radio" name="species" aria-label={x.name} checked={x.id === id} onChange={() => set(x.id)} /><img src={`/choices/sp-${x.id}.webp`} alt="" />{SHORT[x.id]}</label>)}</fieldset>
+    {part === 'species' && <section><fieldset class="species"><legend>Species</legend>{SPECIES_LIST.map((x) => <label class={x.id === id ? 'on' : ''}><input type="radio" name="species" aria-label={x.name} checked={x.id === id} onChange={() => set(x.id)} /><img src={url(`/choices/sp-${x.id}.webp`)} alt="" />{SHORT[x.id]}</label>)}</fieldset>
       <div class="sp"><div><h2>{s.name}</h2><p class="latin"><i>{s.latin}</i> <span lang="ja">{s.native}</span></p><p>{s.blurb}</p></div><dl>{([['Pruning', s.tips.prune], ['Pinching', s.tips.pinch], ['Wiring', s.tips.wire], ['Repotting', s.tips.repot], ['Worth knowing', s.tips.special]] as const).map(([a, b]) => <><dt>{a}</dt><dd>{b}</dd></>)}</dl></div></section>}
-    {part === 'styles' && <section class="forms">{STYLES.map((x) => <article><img src={`/choices/st-${x.id}.webp`} alt="" /><h2>{x.name}</h2><small>{x.native}</small><p>{x.desc}.</p></article>)}</section>}
+    {part === 'styles' && <section class="forms">{STYLES.map((x) => <article><img src={url(`/choices/st-${x.id}.webp`)} alt="" /><h2>{x.name}</h2><small>{x.native}</small><p>{x.desc}.</p></article>)}</section>}
     {part === 'tech' && <section class="tech">{TECH.map(([n, k, t]) => <article><h2>{n}</h2><small>{k}</small><p>{t}</p></article>)}</section>}
     {part === 'eye' && <section><dl>{EYE.map(([a, b]) => <><dt>{a}</dt><dd>{b}</dd></>)}</dl><p class="fine">These are habits of the eye and not laws. Many famous trees break them.</p></section>}</main>;
 }
