@@ -15,7 +15,7 @@ Needs Node 26 (`server/` and `scripts/*.ts` run as TypeScript directly, without 
 | `npm run build:pages` | GitHub Pages version, built to `dist-pages` |
 | `npm test` | All tests |
 | `npx vitest run tests/sim.test.ts` | One file. The simulation tests are the slow ones |
-| `npm run typecheck` | Types. Both builds do this too |
+| `npm run typecheck` | Types, except in `scripts/`. Both builds do this too |
 | `node scripts/smoke.mjs [out-dir]` | Plays through a running server version in Chrome. Set `BASE` for another address |
 
 `npm test` also picks up the copies in `.claude/worktrees`, if there are any. Add `-- --exclude ".claude/**"` to skip them.
@@ -40,13 +40,16 @@ A push to `main` publishes the Pages version through `.github/workflows/pages.ym
 - `src/store`: `local.ts` for IndexedDB and settings, `treefile.ts` for trees saved to a file, `api.ts` for calls to the server.
 - `server/index.ts`: the whole API. `server/examples`: nursery trees, regrown with `scripts/examples.mjs`.
 - `lab.html` with `src/lab.ts`: shows any species, age and view from the address, in development only. `scripts/shot.mjs` takes pictures of it.
+- `window.bonsai`: the running `game.ts`, in development only. Importing `/src/game.ts` from the console can give a second copy.
 
 ## Rules that are easy to break
 
 - The simulation is deterministic: the same seed and actions give the same tree, and the time-lapse replays a life from its log. In `src/sim`, use the tree's own `Rng`, never `Math.random()` or `Date.now()`.
-- Players have saved trees. A change to `TreeData`, the node fields or the packed format in `src/sim/codec.ts` must still load old ones, both from IndexedDB and from `.bonsai` files.
-- Packed trees can come from strangers. `check()` in `codec.ts` guards every field, so extend it along with the data.
+- Nobody plays this yet, so `TreeData`, the node fields and the packed format in `src/sim/codec.ts` may change without loading old trees. Regrow the nursery examples after such a change. Once people play, old trees must keep loading, both from IndexedDB and from `.bonsai` files.
+- Packed trees can come from strangers. `check()` in `codec.ts` guards every field, so extend it along with the data. The number of node fields is written twice: `FIELDS` in `codec.ts` and `F` in `tree.ts`.
 - Never overwrite or drop a player's tree without asking. In the Pages version there is no other copy.
+- Node runs `server`, `src/sim`, `src/mesh`, `src/shared.ts` and `scripts/*.ts` without a build. No enums, namespaces or constructor parameter properties there, and imports need their `.ts` ending. The type check does not catch the first three.
+- Preact 11 does not add `px` to numbers in `style`. Write `` `${x}px` ``.
 - Bark, leaves, pots, scenery and sound are generated in code. Do not add downloaded models, textures or sounds.
 
 ## Style
