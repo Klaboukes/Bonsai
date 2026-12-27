@@ -105,7 +105,7 @@ export function barkMaterial(bark: TreeBark, sp: Species, u: TreeUniforms, seed:
       vec2 b1=vBk+vec2(dot(bkU,bkS),dot(bkV,bkS)),b2=vJoin.xy+vec2(dot(bjU,bkS),dot(bjV,bkS)); vec3 pW=vW+uOwn; float big=cf3(pW*2.6);
       barkAt(b1,dx,dy,vRep.x,big,col,bkSl,bkAO,bkR,bkH); vec3 bn=bkSl.x*normalize(bkU+1e-9)+bkSl.y*normalize(bkV+1e-9);
       // Where a branch leaves its parent, the parent's bark runs up over the collar and gives way along its own cracks.
-      if(jn){ vec3 c2; vec2 s2; float a2,r2,h2,dd=bkDead; barkAt(b2,jx,jy,vRep.z,big,c2,s2,a2,r2,h2); float j=clamp(vJoin.z+(h2-.5)*2.4*vJoin.z*(1.-vJoin.z),0.,1.); j=j*j*(3.-2.*j); col=mix(col,c2,j); bkAO=mix(bkAO,a2,j); bkR=mix(bkR,r2,j); bkH=mix(bkH,h2,j); bkDead=mix(dd,bkDead,j); bn=mix(bn,s2.x*normalize(bjU+1e-9)+s2.y*normalize(bjV+1e-9),j); }
+      if(jn){ vec3 c2; vec2 s2; float a2,r2,h2,dd=bkDead; barkAt(b2,jx,jy,vRep.z,big,c2,s2,a2,r2,h2); float j=clamp(vJoin.z+(h2-bkH)*2.4*vJoin.z*(1.-vJoin.z),0.,1.); j=j*j*(3.-2.*j); col=mix(col,c2,j); bkAO=mix(bkAO,a2,j); bkR=mix(bkR,r2,j); bkH=mix(bkH,h2,j); bkDead=mix(dd,bkDead,j); bn=mix(bn,s2.x*normalize(bjU+1e-9)+s2.y*normalize(bjV+1e-9),j); }
       // Fibre, cork and pores, once they are large enough to see.
       { float kf=max(1.,floor(floor(vRep.x+.5)/256.)),ff=smoothstep(.02,.004,foot*kf)*uRel.z*(1.-bkCut)*(.45+.55*max(bkOld,bkD)); if(ff>.01){ vec4 f=textureGrad(tFine,b1*kf,dx*kf,dy*kf); vec2 g=f.xy*2.-1.; bn-=(g.x*normalize(bkU+1e-9)+g.y*normalize(bkV+1e-9))*ff*.75; col*=1.+(f.z-.45)*1.1*ff; } }
       bkN1=normalize(bkN0-bn*(1.-bkCut));
