@@ -45,9 +45,9 @@ A push to `main` publishes the Pages version through `.github/workflows/pages.ym
 ## Rules that are easy to break
 
 - The simulation is deterministic: the same seed and actions give the same tree, and the time-lapse replays a life from its log. In `src/sim`, use the tree's own `Rng`, never `Math.random()` or `Date.now()`.
-- Nobody plays this yet, so `TreeData`, the node fields and the packed format in `src/sim/codec.ts` may change without loading old trees. Regrow the nursery examples after such a change. Once people play, old trees must keep loading, both from IndexedDB and from `.bonsai` files.
+- Ignore trees saved earlier, until the owner says otherwise: the game is in development and nobody plays it. `TreeData`, the node fields and the packed format in `src/sim/codec.ts` may change freely. Do not convert, guard or test old trees, and do not raise them as a risk. Only regrow the nursery examples after such a change.
 - Packed trees can come from strangers. `check()` in `codec.ts` guards every field, so extend it along with the data. The number of node fields is written twice: `FIELDS` in `codec.ts` and `F` in `tree.ts`.
-- Never overwrite or drop a player's tree without asking. In the Pages version there is no other copy.
+- Within one version, never overwrite or drop a player's tree without asking. In the Pages version there is no other copy.
 - Node runs `server`, `src/sim`, `src/mesh`, `src/shared.ts` and `scripts/*.ts` without a build. No enums, namespaces or constructor parameter properties there, and imports need their `.ts` ending. The type check does not catch the first three.
 - Preact 11 does not add `px` to numbers in `style`. Write `` `${x}px` ``.
 - Bark, leaves, pots, scenery and sound are generated in code. Do not add downloaded models, textures or sounds.
