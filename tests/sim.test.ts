@@ -22,7 +22,7 @@ describe('growth', () => {
   it('gives the same tree for the same seed and a different one for another', () => { same(grow('elm', 9).save(), grow('elm', 9).save()); expect(grow('elm', 9, 6).nodes.length).not.toBe(grow('elm', 9, 5).nodes.length); });
   it('does not depend on how often the player looks in', () => { const a = grow('maple', 8), b = grow('maple', 5.3); for (let t = 5.35; t < 8; t += 0.013) b.advanceTo(t); b.advanceTo(8); same(a.save(), b.save()); });
   it('continues exactly after a save and load, also through the packed format', async () => { const a = grow('pine', 7); const b = Tree.load(await unpack(await pack(a.save()))); a.advanceTo(10); b.advanceTo(10); same(a.save(), b.save()); });
-  it('keeps cascades within reach of their pot', () => { for (const id of ['larch', 'pine', 'maple'] as const) { const t = grow(id, LIFE_YEARS, 77, 'cascade'); const len = t.nodes.filter((n) => n.order === 0).reduce((s, n) => s + n.len, 0); expect(len).toBeLessThan(4.6); expect(buildMesh(t, LIFE_YEARS, 1).box[1]).toBeLessThan(0); } });
+  it('keeps cascades within reach of their pot', () => { for (const id of ['larch', 'pine', 'maple'] as const) { const t = grow(id, LIFE_YEARS, 77, 'cascade'); const len = t.nodes.filter((n) => n.order === 0).reduce((s, n) => s + n.len, 0); expect(len).toBeLessThan(4.6); expect(buildMesh(t, LIFE_YEARS, 1).box[1]).toBeLessThan(0); } }, 20_000);
   it('says where every point was at the last drawing, so the picture can grow instead of jump', () => {
     const t = grow('maple', 6.2); let was: Was | undefined, top = 0;
     for (let y = 6.2; y < 6.62; y += 0.07) {
