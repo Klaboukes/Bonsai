@@ -6,6 +6,7 @@ import { Shape } from './leaves/shape.ts';
 import { sprayFar, sprayLevels } from './leaves/juniper.ts';
 import { needleLevels, needleSpec } from './leaves/needles.ts';
 import { flowerLevels } from './leaves/flower.ts';
+import { bladeLevels } from './leaves/blade.ts';
 
 /**
  * Leaf shapes. Blades lie in the xz plane with the stalk at the origin, the tip along +z and the face along +y.
@@ -150,15 +151,15 @@ export function foliageKit(id: SpeciesId, lod: number): FoliageKit {
   if (id === 'juniper') k = { kind: 'spray', geo: sprayFar(lod), fine: sprayLevels(lod) };
   else if (id === 'pine') k = { fine: needleLevels('pine', lod), kind: 'tuft', geo: needles(needleSpec('pine', lod)) };
   else if (id === 'larch') k = { fine: needleLevels('larch', lod), kind: 'tuft', geo: needles(needleSpec('larch', lod)) };
-  else if (id === 'maple') k = { fine: [], kind: 'blade', geo: card(1.16, 1, { fold: 0.1, curl: 0.2, stalk: 0.36 }), tex: leafTexture((c, vein) => {
+  else if (id === 'maple') k = { fine: bladeLevels('maple', lod), kind: 'blade', geo: card(1.16, 1, { fold: 0.1, curl: 0.2, stalk: 0.36 }), tex: leafTexture((c, vein) => {
     const L = [0.7, 0.66, 0.52, 0.3];
     for (let i = 3; i >= 0; i--) for (const s of i ? [1, -1] : [1]) lobe(c, vein, 0.26, s * [0, 0.68, 1.36, 2.12][i], L[i], [0.13, 0.12, 0.095, 0.06][i], 13 - i * 2, 1.72);
     c.beginPath(); c.ellipse(0, 0.28, 0.2, 0.1, 0, 0, 7); c.fill();
   }) };
-  else if (id === 'elm') k = { fine: [], kind: 'blade', geo: card(0.62, 1, { fold: 0.22, curl: 0.18, stalk: 0.08, nx: 2, nz: 4 }), tex: simpleLeaf({ width: 0.86, widest: 0.42, teeth: 18, tip: 0.75, veins: 12 }) };
-  else if (id === 'ficus') k = { fine: [], kind: 'blade', geo: card(0.56, 1, { fold: 0.2, curl: 0.24, stalk: 0.16 }), tex: simpleLeaf({ width: 0.88, widest: 0.52, teeth: 0, tip: 0.66, veins: 10 }) };
-  else if (id === 'azalea') k = { fine: [], kind: 'blade', geo: card(0.42, 1, { fold: 0.25, curl: 0.2, stalk: 0.05, nx: 2, nz: 4 }), tex: simpleLeaf({ width: 0.86, widest: 0.55, teeth: 0, tip: 0.7, veins: 8 }) };
-  else k = { fine: [], kind: 'blade', geo: card(0.56, 1, { fold: 0.18, curl: 0.32, stalk: 0.2 }), tex: simpleLeaf({ width: 0.88, widest: 0.5, teeth: 26, tip: 0.95, veins: 11 }) };
+  else if (id === 'elm') k = { fine: bladeLevels('elm', lod), kind: 'blade', geo: card(0.62, 1, { fold: 0.22, curl: 0.18, stalk: 0.08, nx: 2, nz: 4 }), tex: simpleLeaf({ width: 0.86, widest: 0.42, teeth: 18, tip: 0.75, veins: 12 }) };
+  else if (id === 'ficus') k = { fine: bladeLevels('ficus', lod), kind: 'blade', geo: card(0.56, 1, { fold: 0.2, curl: 0.24, stalk: 0.16 }), tex: simpleLeaf({ width: 0.88, widest: 0.52, teeth: 0, tip: 0.66, veins: 10 }) };
+  else if (id === 'azalea') k = { fine: bladeLevels('azalea', lod), kind: 'blade', geo: card(0.42, 1, { fold: 0.25, curl: 0.2, stalk: 0.05, nx: 2, nz: 4 }), tex: simpleLeaf({ width: 0.86, widest: 0.55, teeth: 0, tip: 0.7, veins: 8 }) };
+  else k = { fine: bladeLevels('cherry', lod), kind: 'blade', geo: card(0.56, 1, { fold: 0.18, curl: 0.32, stalk: 0.2 }), tex: simpleLeaf({ width: 0.88, widest: 0.5, teeth: 26, tip: 0.95, veins: 11 }) };
   kits.set(key, k);
   return k;
 }
