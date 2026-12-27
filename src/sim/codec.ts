@@ -2,7 +2,7 @@ import { GLAZES, POT_SHAPES, SPECIES, STYLES } from './species.ts';
 import type { SavedTree } from './tree.ts';
 
 /** Saved trees travel as gzip( u32 header length | JSON header | float32 nodes ). */
-const FIELDS = 26, MAX_NODES = 8192, MAX_BYTES = 8e6;
+const FIELDS = 27, MAX_NODES = 8192, MAX_BYTES = 8e6;
 
 export const pack = (s: SavedTree) => packWith(s);
 /** The same, with something extra in the header. Readers that do not know about it skip it. */
@@ -42,5 +42,5 @@ export function check(s: SavedTree) {
   if (!Array.isArray(d.roots) || d.roots.length > 16 || !Array.isArray(d.guide) || d.guide.length !== 6 || !Array.isArray(d.wires) || d.wires.length > 400) bad('shape');
   const N = s.n.length / FIELDS; if (!Number.isInteger(N) || N < 1 || N > MAX_NODES) bad('size');
   for (let i = 0; i < s.n.length; i++) if (!Number.isFinite(s.n[i])) bad('values');
-  for (let i = 0; i < N; i++) { const o = i * FIELDS, p = s.n[o + 1]; if (i === 0 ? p !== -1 : !(Number.isInteger(p) && p >= 0 && p < i)) bad('structure'); if (!(s.n[o + 8] >= 0 && s.n[o + 8] < 4) || !(s.n[o + 5] >= 0 && s.n[o + 5] < 2)) bad('wood'); }
+  for (let i = 0; i < N; i++) { const o = i * FIELDS, p = s.n[o + 1]; if (i === 0 ? p !== -1 : !(Number.isInteger(p) && p >= 0 && p < i)) bad('structure'); if (!(s.n[o + 8] >= 0 && s.n[o + 8] < 4) || !(s.n[o + 5] >= 0 && s.n[o + 5] < 2)) bad('wood'); if (!(Number.isInteger(s.n[o + 12]) && s.n[o + 12] >= 0 && s.n[o + 12] < 32) || !(s.n[o + 26] >= 0 && s.n[o + 26] <= 1)) bad('buds'); }
 }

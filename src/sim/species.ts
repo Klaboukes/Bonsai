@@ -11,7 +11,22 @@ export interface Species {
   conifer: boolean;
   evergreen: boolean;
   tropical: boolean;
-  phyll: 'opposite' | 'alternate' | 'whorl';
+  /** How buds stand around a shoot: in crossing pairs, left and right in one plane, in a spiral, or in a ring at its end. */
+  phyll: 'pairs' | 'ranks' | 'spiral' | 'whorl';
+  /** Share of a shoot, from its foot, whose buds stay asleep, and the strength of those at its end. */
+  buds: [number, number];
+  /** Share of shoots that lose their end bud, so that a side bud carries the line on, and the angle of that fork, radians. */
+  relay: [number, number];
+  /** Strength of buds above and below a level stem, against those left and right of it. */
+  side: [number, number];
+  /** Share of the joints before the end of a shoot that carry a bud at all. */
+  rows: number;
+  /** Length of the last joint of a shoot, against the average. */
+  close: number;
+  /** Years that a bud which does not grow out lives on with leaves of its own, as a short shoot. */
+  spurs: number;
+  /** Yearly chance that a sleeping bud in old bark wakes by itself. */
+  wild: number;
   /** Angle between a branch and the stem it leaves, radians. */
   branchAngle: number;
   /** Longest internode, in scene units (1 unit = 10 cm). */
@@ -28,8 +43,11 @@ export interface Species {
   gravi: number;
   wander: number;
   thicken: number;
+  /** How hard it grows for the leaves it has. */
   vigour: number;
   heightMax: number;
+  /** Outline of a grown crown: 1 is a cone, 2 a dome, higher is squarer. */
+  crown: number;
   /** Willingness to bud from old wood. */
   backbud: number;
   /** Years for wire to set a finger-thin branch. */
@@ -53,16 +71,16 @@ export interface Species {
 const D = {
   leafKind: 'blade' as Species['leafKind'],
   leafYears: 1, leavesPerNode: 1, leavesPerTip: 3, twist: 0, repotYears: 2.5,
-  conifer: false, evergreen: false, tropical: false, deadwood: 0.3,
+  conifer: false, evergreen: false, tropical: false, deadwood: 0.3, rows: 1, close: 0.88, spurs: 2.2, wild: 0,
 };
 
 export const SPECIES: Record<SpeciesId, Species> = {
   juniper: {
     ...D, id: 'juniper', leafKind: 'spray', name: 'Shimpaku Juniper', latin: 'Juniperus chinensis', native: '真柏', difficulty: 1,
     blurb: 'Soft green pads over twisting, sinuous wood. The classic canvas for wire and for bleached deadwood.',
-    conifer: true, evergreen: true, phyll: 'alternate', branchAngle: 0.95, internode: 0.105, maxMetamers: 7,
+    conifer: true, evergreen: true, phyll: 'spiral', buds: [-0.7, 1.9], relay: [0, 0], side: [1, 0.6], spurs: 2.9, branchAngle: 0.88, internode: 0.105, maxMetamers: 7,
     flushes: [[0.24, 0.44], [0.5, 0.66]], apical: [0.56, 0.47], photo: 0.28, plagio: 0.42, gravi: 0.06, wander: 0.24,
-    thicken: 1.0, vigour: 1, heightMax: 3.3, backbud: 0.12, setYears: 1.1, leafYears: 1.7, leafSize: 0.3,
+    thicken: 0.85, vigour: 0.95, heightMax: 3.3, crown: 1.5, backbud: 0.12, setYears: 1.1, leafYears: 1.7, leafSize: 0.3,
     leavesPerNode: 1, leavesPerTip: 2, flute: 0.8, twist: 1.5, repotYears: 4, deadwood: 1,
     foliage: { spring: [0.36, 0.5, 0.2], summer: [0.2, 0.36, 0.17], autumn: [[0.24, 0.34, 0.17]] },
     tips: {
@@ -76,9 +94,9 @@ export const SPECIES: Record<SpeciesId, Species> = {
   pine: {
     ...D, id: 'pine', leafKind: 'tuft', name: 'Japanese Black Pine', latin: 'Pinus thunbergii', native: '黒松', difficulty: 3,
     blurb: 'Rugged plated bark and upright candles. Powerful, slow to refine, and the measure of a grower.',
-    conifer: true, evergreen: true, phyll: 'whorl', branchAngle: 1.12, internode: 0.12, maxMetamers: 6,
+    conifer: true, evergreen: true, phyll: 'whorl', rows: 0.08, buds: [0, 1.2], relay: [0, 0.6], side: [0.7, 0.4], spurs: 2.9, wild: 0.002, branchAngle: 1.1, internode: 0.12, maxMetamers: 6,
     flushes: [[0.24, 0.42]], apical: [0.58, 0.49], photo: 0.2, plagio: 0.4, gravi: 0.14, wander: 0.16,
-    thicken: 1.25, vigour: 0.8, heightMax: 3.5, backbud: 0.22, setYears: 1.2, leafYears: 1.9, leafSize: 0.36,
+    thicken: 1.15, vigour: 1, heightMax: 3.5, crown: 1.7, backbud: 0.22, setYears: 1.2, leafYears: 1.9, leafSize: 0.36,
     leavesPerNode: 0.55, leavesPerTip: 1, flute: 0.25, repotYears: 4, deadwood: 0.7,
     foliage: { spring: [0.4, 0.54, 0.22], summer: [0.15, 0.29, 0.13], autumn: [[0.17, 0.29, 0.13]] },
     tips: {
@@ -92,9 +110,9 @@ export const SPECIES: Record<SpeciesId, Species> = {
   maple: {
     ...D, id: 'maple', name: 'Japanese Maple', latin: 'Acer palmatum', native: '紅葉', difficulty: 2,
     blurb: 'Bright spring leaves, burning autumn colour, and a fine bare silhouette through the winter.',
-    phyll: 'opposite', branchAngle: 0.78, internode: 0.125, maxMetamers: 6,
+    phyll: 'pairs', buds: [0.15, 2.5], relay: [0.95, 0.52], side: [0.6, 0.5], close: 0.6, wild: 0.004, branchAngle: 0.85, internode: 0.125, maxMetamers: 5,
     flushes: [[0.22, 0.38], [0.45, 0.55]], apical: [0.54, 0.455], photo: 0.32, plagio: 0.36, gravi: 0.1, wander: 0.2,
-    thicken: 1.05, vigour: 1, heightMax: 3.3, backbud: 0.6, setYears: 0.45, leafSize: 0.225,
+    thicken: 1.0, vigour: 0.85, heightMax: 3.3, crown: 2.2, backbud: 0.6, setYears: 0.45, leafSize: 0.225,
     leavesPerNode: 2, leavesPerTip: 4, flute: 0.35,
     foliage: { spring: [0.52, 0.62, 0.2], summer: [0.17, 0.31, 0.085], autumn: [[0.78, 0.12, 0.05], [0.86, 0.3, 0.06], [0.62, 0.05, 0.06], [0.9, 0.48, 0.1]] },
     tips: {
@@ -108,9 +126,9 @@ export const SPECIES: Record<SpeciesId, Species> = {
   elm: {
     ...D, id: 'elm', name: 'Chinese Elm', latin: 'Ulmus parvifolia', native: '楡', difficulty: 1,
     blurb: 'Tiny leaves, a fine web of twigs and flaking bark. Generous, quick and very forgiving.',
-    phyll: 'alternate', branchAngle: 0.85, internode: 0.085, maxMetamers: 9,
+    phyll: 'ranks', buds: [0.25, 2.3], relay: [0.95, 0.35], side: [0.8, 0.6], close: 0.68, wild: 0.012, branchAngle: 0.82, internode: 0.085, maxMetamers: 7,
     flushes: [[0.22, 0.38], [0.42, 0.54], [0.58, 0.68]], apical: [0.525, 0.45], photo: 0.3, plagio: 0.32, gravi: 0.06, wander: 0.32,
-    thicken: 1.1, vigour: 1.15, heightMax: 3.2, backbud: 0.9, setYears: 0.4, leafSize: 0.135,
+    thicken: 0.95, vigour: 0.9, heightMax: 3.2, crown: 2.2, backbud: 0.9, setYears: 0.4, leafSize: 0.135,
     leavesPerNode: 4, leavesPerTip: 9, flute: 0.4,
     foliage: { spring: [0.46, 0.6, 0.2], summer: [0.22, 0.38, 0.13], autumn: [[0.8, 0.58, 0.14], [0.72, 0.42, 0.12]] },
     tips: {
@@ -124,9 +142,9 @@ export const SPECIES: Record<SpeciesId, Species> = {
   ficus: {
     ...D, id: 'ficus', name: 'Ficus', latin: 'Ficus microcarpa', native: '榕樹', difficulty: 1,
     blurb: 'A tropical that never sleeps. Smooth pale bark, glossy leaves and a flaring, rooted base.',
-    evergreen: true, tropical: true, phyll: 'alternate', branchAngle: 0.8, internode: 0.105, maxMetamers: 7,
+    evergreen: true, tropical: true, phyll: 'spiral', buds: [0.25, 1.9], relay: [0, 0.4], side: [1.1, 0.5], wild: 0.008, branchAngle: 0.8, internode: 0.105, maxMetamers: 6,
     flushes: [[0.1, 0.26], [0.36, 0.52], [0.62, 0.78]], apical: [0.51, 0.44], photo: 0.36, plagio: 0.3, gravi: 0.04, wander: 0.24,
-    thicken: 1.35, vigour: 1.05, heightMax: 3.0, backbud: 0.95, setYears: 0.4, leafYears: 1.1, leafSize: 0.19,
+    thicken: 1.0, vigour: 0.85, heightMax: 3.0, crown: 2.4, backbud: 0.95, setYears: 0.4, leafYears: 1.1, leafSize: 0.19,
     leavesPerNode: 2, leavesPerTip: 5, flute: 0.6, repotYears: 2.5, deadwood: 0,
     foliage: { spring: [0.38, 0.55, 0.16], summer: [0.13, 0.32, 0.09], autumn: [[0.15, 0.33, 0.1]] },
     tips: {
@@ -140,9 +158,9 @@ export const SPECIES: Record<SpeciesId, Species> = {
   azalea: {
     ...D, id: 'azalea', name: 'Satsuki Azalea', latin: 'Rhododendron indicum', native: '皐月', difficulty: 2,
     blurb: 'Covered in blossom at the start of summer. Strong at the base rather than at the top.',
-    evergreen: true, phyll: 'alternate', branchAngle: 0.92, internode: 0.09, maxMetamers: 6,
+    evergreen: true, phyll: 'whorl', buds: [0.75, 1.6], relay: [0.85, 0.7], side: [1, 0.6], close: 0.45, wild: 0.025, branchAngle: 0.92, internode: 0.11, maxMetamers: 5,
     flushes: [[0.24, 0.38], [0.5, 0.6]], apical: [0.5, 0.43], photo: 0.34, plagio: 0.36, gravi: 0.08, wander: 0.26,
-    thicken: 1.1, vigour: 1, heightMax: 2.8, backbud: 0.85, setYears: 0.6, leafYears: 1.2, leafSize: 0.17,
+    thicken: 0.85, vigour: 0.75, heightMax: 2.8, crown: 2.3, backbud: 0.85, setYears: 0.6, leafYears: 1.2, leafSize: 0.17,
     leavesPerNode: 2, leavesPerTip: 6, flute: 0.3, deadwood: 0.1,
     foliage: { spring: [0.42, 0.56, 0.2], summer: [0.17, 0.33, 0.12], autumn: [[0.3, 0.33, 0.12], [0.42, 0.24, 0.12]] },
     flower: { from: 0.38, to: 0.5, colors: [[0.86, 0.25, 0.48], [0.94, 0.55, 0.7], [0.96, 0.88, 0.9]], beforeLeaves: false, density: 0.75 },
@@ -157,9 +175,9 @@ export const SPECIES: Record<SpeciesId, Species> = {
   cherry: {
     ...D, id: 'cherry', name: 'Flowering Cherry', latin: 'Prunus serrulata', native: '桜', difficulty: 2,
     blurb: 'A few days of blossom on bare wood each spring. Grown for a moment that does not last.',
-    phyll: 'alternate', branchAngle: 0.76, internode: 0.12, maxMetamers: 6,
+    phyll: 'spiral', buds: [0.45, 3.7], relay: [0, 0.5], side: [1, 0.6], close: 0.7, spurs: 10, wild: 0.002, branchAngle: 0.68, internode: 0.12, maxMetamers: 6,
     flushes: [[0.27, 0.42], [0.48, 0.56]], apical: [0.525, 0.455], photo: 0.32, plagio: 0.25, gravi: 0.1, wander: 0.24,
-    thicken: 1.1, vigour: 0.95, heightMax: 3.3, backbud: 0.5, setYears: 0.55, leafSize: 0.2,
+    thicken: 0.95, vigour: 1, heightMax: 3.0, crown: 2, backbud: 0.5, setYears: 0.55, leafSize: 0.2,
     leavesPerNode: 2, leavesPerTip: 5, flute: 0.25,
     foliage: { spring: [0.5, 0.5, 0.2], summer: [0.22, 0.38, 0.12], autumn: [[0.84, 0.38, 0.1], [0.72, 0.18, 0.08], [0.88, 0.58, 0.16]] },
     flower: { from: 0.2, to: 0.3, colors: [[0.72, 0.25, 0.38], [0.78, 0.45, 0.54], [0.62, 0.12, 0.27]], beforeLeaves: true, density: 1 },
@@ -174,9 +192,9 @@ export const SPECIES: Record<SpeciesId, Species> = {
   larch: {
     ...D, id: 'larch', leafKind: 'tuft', name: 'European Larch', latin: 'Larix decidua', native: '落葉松', difficulty: 2,
     blurb: 'The conifer that lets go. Fresh green tufts in spring, molten gold in autumn, bare in winter.',
-    conifer: true, phyll: 'alternate', branchAngle: 1.2, internode: 0.095, maxMetamers: 8,
+    conifer: true, phyll: 'spiral', buds: [0.4, 3.6], relay: [0, 0.5], side: [0.7, 0.7], spurs: 12, wild: 0.02, branchAngle: 1.05, internode: 0.095, maxMetamers: 8,
     flushes: [[0.21, 0.4], [0.44, 0.54]], apical: [0.59, 0.51], photo: 0.2, plagio: 0.52, gravi: 0.03, wander: 0.18,
-    thicken: 1.1, vigour: 1, heightMax: 3.7, backbud: 0.5, setYears: 0.8, leafSize: 0.15,
+    thicken: 0.95, vigour: 0.9, heightMax: 3.4, crown: 1.2, backbud: 0.5, setYears: 0.8, leafSize: 0.15,
     leavesPerNode: 1.4, leavesPerTip: 1, flute: 0.2, deadwood: 0.8,
     foliage: { spring: [0.48, 0.64, 0.24], summer: [0.27, 0.45, 0.2], autumn: [[0.88, 0.62, 0.12], [0.84, 0.5, 0.1]] },
     tips: {
