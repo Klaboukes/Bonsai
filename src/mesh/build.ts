@@ -649,7 +649,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
   };
   const leaf = sprays(), bloom = sprays();
   foliage(nodes, at, live, t, d, leaf, bloom);
-  /** Pair every leaf with itself a moment ago. A new one grows from nothing; one that fell shrinks away. */
+  /** Pair every leaf with itself a moment ago. A new one grows from nothing; one that is gone drops towards the soil and dwindles. */
   const pair = (now: Sprays, then: Sprays | null) => {
     const m = now.m.done(), dt = now.d.done(), n = now.key.length;
     if (!then) return { m, data: dt, count: n };
@@ -658,14 +658,18 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     const total = n + gone.length, M = new Float32Array(total * 16), M0 = new Float32Array(total * 16), D = new Float32Array(total * 4), D0 = new Float32Array(total * 4);
     M.set(m); D.set(dt);
     const old = new Map<number, number>(); then.key.forEach((k, i) => old.set(k, i));
-    const tiny = (src: Float32Array, i: number, dst: Float32Array, j: number) => { for (let q = 0; q < 12; q++) dst[j * 16 + q] = src[i * 16 + q] * 0.002; for (let q = 12; q < 16; q++) dst[j * 16 + q] = src[i * 16 + q]; };
+    const tiny = (src: Float32Array, i: number, dst: Float32Array, j: number, k = 0.002) => { for (let q = 0; q < 12; q++) dst[j * 16 + q] = src[i * 16 + q] * k; for (let q = 12; q < 16; q++) dst[j * 16 + q] = src[i * 16 + q]; };
     const A = then.m.a, AD = then.d.a;
     for (let i = 0; i < n; i++) {
       const j = old.get(now.key[i]);
       if (j === undefined) { tiny(m, i, M0, i); D0.set(dt.subarray(i * 4, i * 4 + 4), i * 4); }
       else { M0.set(A.subarray(j * 16, j * 16 + 16), i * 16); D0.set(AD.subarray(j * 4, j * 4 + 4), i * 4); D0[i * 4 + 2] = dt[i * 4 + 2]; }
     }
-    gone.forEach((j, g) => { const i = n + g; M0.set(A.subarray(j * 16, j * 16 + 16), i * 16); tiny(A, j, M, i); D0.set(AD.subarray(j * 4, j * 4 + 4), i * 4); D.set(AD.subarray(j * 4, j * 4 + 4), i * 4); });
+    gone.forEach((j, g) => {
+      const i = n + g, r = AD[j * 4], y = A[j * 16 + 13]; M0.set(A.subarray(j * 16, j * 16 + 16), i * 16); tiny(A, j, M, i, 0.12);
+      M[i * 16 + 12] += (hash(j, 3) - 0.5) * 0.12; M[i * 16 + 13] = y - Math.max(0, y - 0.02) * (0.45 + 0.5 * r); M[i * 16 + 14] += (hash(j, 4) - 0.5) * 0.12;
+      D0.set(AD.subarray(j * 4, j * 4 + 4), i * 4); D.set(AD.subarray(j * 4, j * 4 + 4), i * 4);
+    });
     return { m: M, data: D, count: total, m0: M0, data0: D0 };
   };
   let leafA: Sprays | null = null, bloomA: Sprays | null = null;
