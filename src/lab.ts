@@ -13,6 +13,10 @@ const show = () => { const r = Math.sqrt(tree.nodes[0].area / Math.PI); v.setTre
 v.scenery = g('scene', 'garden') as 'garden'; v.light = g('light', 'morning') as 'morning';
 show(); v.frame(false, +g('close', '1'));
 if (q.get('at')) { const [x, y, z, d, az] = g('at', '').split(',').map(Number); v.controls.target.set(x, y, z); v.camera.position.set(x + Math.sin(az || 0) * d, y + d * 0.22, z + Math.cos(az || 0) * d); }
+// bare=1 hides the foliage, wf=1 shows the wood as a wire frame.
+const inner = v as unknown as { leaves: THREE.Object3D | null; flowers: THREE.Object3D | null; bark: THREE.Mesh };
+if (q.get('bare')) for (const o of [inner.leaves, inner.flowers]) if (o) o.visible = false;
+if (q.get('wf')) (inner.bark.material as THREE.MeshStandardMaterial).wireframe = true;
 v.start();
 if (q.get('photo')) v.beginPhoto({ aperture: +g('ap', '0.02'), focus: null, samples: +g('photo', '120') });
 Object.assign(window, { v, tree, THREE, show, lab: true });
