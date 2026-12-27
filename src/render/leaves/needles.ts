@@ -182,6 +182,9 @@ export const NEEDLE_DETAIL: LeafDetail = {
         col=mix(col,vec3(.5,.55,.3)*(.6+.4*length(col)*2.),smoothstep(.12,.03,vQ.y)*.75); // pale where it leaves the sheath
         if(abs(vLeaf.z)<.75){ float sh=smoothstep(.066,.05,vQ.y); col=mix(col,mix(vec3(.27,.17,.1),vec3(.5,.43,.33),smoothstep(.0,.06,vQ.y)),sh); lfT*=1.-sh; }
         lfT*=.85;
+        // From afar the needles are flat blades that catch more light: while a needle is still thinner than a pixel it is
+        // shaded towards that look, so that a tuft does not change colour when it changes level.
+        float nFar=1.-nKeep, nDown=nFar*clamp(-vUpN*1.6,0.,1.); col*=1.+.22*nFar+.34*nDown; col=mix(col,vec3(dot(col,vec3(.3,.6,.1)))*vec3(1.,1.,1.12),.24*nFar+.14*nDown); lfT*=1.+.7*nFar;
       } else {
         col=mix(col,col*1.2+vec3(.03,.045,.02),nLine*(vLeaf.z>0.?.3:.55));
         col=mix(col,col*.85+vec3(.13,.17,.16),nBand*.7);
