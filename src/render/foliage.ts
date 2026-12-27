@@ -4,6 +4,7 @@ import type { SpeciesId } from '../sim/species.ts';
 import type { LeafDetail } from './materials.ts';
 import { Shape } from './leaves/shape.ts';
 import { sprayFar, sprayLevels } from './leaves/juniper.ts';
+import { needleLevels, needleSpec } from './leaves/needles.ts';
 
 /**
  * Leaf shapes. Blades lie in the xz plane with the stalk at the origin, the tip along +z and the face along +y.
@@ -146,8 +147,8 @@ export function foliageKit(id: SpeciesId, lod: number): FoliageKit {
   const key = id + lod; const got = kits.get(key); if (got) return got;
   let k: FoliageKit;
   if (id === 'juniper') k = { kind: 'spray', geo: sprayFar(lod), fine: sprayLevels(lod) };
-  else if (id === 'pine') k = { fine: [], kind: 'tuft', geo: needles({ n: lod ? 30 : 46, len: 1, width: 0.0125, cone: 0.32, spread: 0.85, along: 0.3, curve: 0.06, pair: true, core: true }) };
-  else if (id === 'larch') k = { fine: [], kind: 'tuft', geo: needles({ n: lod ? 22 : 34, len: 1, width: 0.026, cone: 0.35, spread: 0.95, along: 0.06, curve: 0.12, pair: false }) };
+  else if (id === 'pine') k = { fine: needleLevels('pine', lod), kind: 'tuft', geo: needles(needleSpec('pine', lod)) };
+  else if (id === 'larch') k = { fine: needleLevels('larch', lod), kind: 'tuft', geo: needles(needleSpec('larch', lod)) };
   else if (id === 'maple') k = { fine: [], kind: 'blade', geo: card(1.16, 1, { fold: 0.1, curl: 0.2, stalk: 0.36 }), tex: leafTexture((c, vein) => {
     const L = [0.7, 0.66, 0.52, 0.3];
     for (let i = 3; i >= 0; i--) for (const s of i ? [1, -1] : [1]) lobe(c, vein, 0.26, s * [0, 0.68, 1.36, 2.12][i], L[i], [0.13, 0.12, 0.095, 0.06][i], 13 - i * 2, 1.72);
