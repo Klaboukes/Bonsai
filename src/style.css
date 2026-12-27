@@ -92,7 +92,8 @@ dialog[open] { animation: rise .28s var(--ease); }
 
 /* header of the reading pages */
 .bar { position: relative; z-index: 5; display: flex; align-items: center; gap: 30px; height: 72px; padding: 0 32px; }
-.brand { font: 500 27px/1 var(--display); }
+.brand { display: flex; align-items: center; gap: 10px; font: 500 27px/1 var(--display); }
+.brand img { width: 34px; height: 34px; }
 .bar nav { display: flex; gap: 2px; }
 .bar nav a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 9px; color: var(--soft); transition: background .15s, color .15s; }
 .bar nav a:hover { color: var(--paper); }
@@ -354,7 +355,10 @@ dialog[open] { animation: rise .28s var(--ease); }
   .app:has(.drawer) .stage { right: 0; bottom: 58vh; }
   .bar { gap: 8px; height: 60px; padding: 0 8px 0 16px; }
   .scene .bar { padding-top: 8px; }
-  .brand { font-size: 22px; }
+  /* The name wraps out of sight when it does not fit beside the links. */
+  .brand { flex-wrap: wrap; gap: 8px; min-width: 30px; height: 30px; overflow: hidden; font-size: 22px; }
+  .brand span { line-height: 30px; }
+  .brand img { width: 30px; height: 30px; }
   .bar nav { gap: 0; }
   .bar nav a { padding: 0 8px; }
   .benches, .wall { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 14px; }
@@ -385,5 +389,5 @@ dialog[open] { animation: rise .28s var(--ease); }
   .toasts { bottom: 170px; }
 }
 @media (max-width: 420px) { .bar { gap: 2px; padding: 0 6px 0 14px; } .bar nav a { padding: 0 6px; font-size: 14px; } .brand { font-size: 20px; } .bar .iconbtn, .acct { width: 36px; padding: 0; justify-content: center; } }
-@media (max-width: 365px) { .brand { display: none; } }
+@media (max-width: 340px) { .bar { padding-left: 10px; } .bar nav a { padding: 0 3px; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }

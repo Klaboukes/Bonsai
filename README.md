@@ -1,3 +1,5 @@
+<img src="public/logo.svg" alt="" width="96">
+
 # Bonsai
 
 Grow a bonsai from a seed or a young sapling, over an hour or over a year. The tree keeps growing while you are away.
