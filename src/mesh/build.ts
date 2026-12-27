@@ -6,8 +6,10 @@ import { JIN, ALIVE, phaseOf, type Node, type Tree, type TreeData } from '../sim
 export interface Was { t: number; nodes: Node[]; d: TreeData }
 export interface TreeMesh {
   /** join: where a branch leaves its parent, the parent's bark coordinates (xy) and how much of the parent's bark shows (z).
+   *  On a sawn face join holds the place on that face instead.
+   *  rep: how often the finer textures repeat within a tile of old bark, packed by packReps, and the width of that tile; then the same for the parent.
    *  pos0, was: the same points a moment ago; was holds bark v, the parent's bark v, age and youth. */
-  bark: { pos: Float32Array; nor: Float32Array; uv: Float32Array; data: Float32Array; node: Float32Array; join: Float32Array; index: Uint32Array; pos0?: Float32Array; was?: Float32Array };
+  bark: { pos: Float32Array; nor: Float32Array; uv: Float32Array; data: Float32Array; node: Float32Array; join: Float32Array; rep: Float32Array; index: Uint32Array; pos0?: Float32Array; was?: Float32Array };
   wire: { pos: Float32Array; nor: Float32Array; node: Float32Array; index: Uint32Array; pos0?: Float32Array };
   leaves: { m: Float32Array; data: Float32Array; count: number; m0?: Float32Array; data0?: Float32Array };
   flowers: { m: Float32Array; data: Float32Array; count: number; m0?: Float32Array; data0?: Float32Array };
@@ -31,18 +33,25 @@ class Buf {
 /** c0, r0, s0, age0, young0: the same ring a moment ago. */
 interface Ring { c: V3; r: number; s: number; node: number; age: number; young: number; dead: number; shari: number; shariAz: number; bite: number; h: number; c0: V3; r0: number; s0: number; age0: number; young0: number }
 /** A finished skin, kept so that side branches can find its surface. */
-interface Chain { rings: Ring[]; E1: Float32Array; T: Float32Array; V: Float32Array; V0: Float32Array; segs: number; reps: number; seed: number; base: boolean; plain: boolean; up?: Chain; upHint: number }
+interface Chain { rings: Ring[]; E1: Float32Array; T: Float32Array; V: Float32Array; V0: Float32Array; segs: number; reps: number; pack: number; seed: number; base: boolean; plain: boolean; up?: Chain; upHint: number }
 /** The collar of a side branch: rows of points that rise out of the parent's bark and close onto the branch's first ring. */
-interface Skirt { J: number; pos: Float32Array; nor: Float32Array; uv2: Float32Array; data: Float32Array; len: Float32Array; pos0: Float32Array; v20: Float32Array; data0: Float32Array; here: number }
+interface Skirt { J: number; pos: Float32Array; nor: Float32Array; uv2: Float32Array; data: Float32Array; len: Float32Array; pos0: Float32Array; v20: Float32Array; data0: Float32Array; here: number; pack: number; tile: number }
+/** Where a fork of equals begins, neither side has a collar: its first rows show the bark of the parent, which then gives way to their own. */
+interface Fork { rows: number; uv2: Float32Array; v20: Float32Array; z: Float32Array; pack: number; tile: number }
 
 const cat = (a: number, b: number, c: number, d: number, t: number) =>
   0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
-const segsFor = (R: number, quality: number) => Math.max(5, Math.round((R > 0.13 ? 72 : R > 0.07 ? 44 : R > 0.035 ? 26 : R > 0.018 ? 15 : R > 0.01 ? 9 : R > 0.0055 ? 7 : 5) * (R > 0.018 ? quality : 1)));
+const segsFor = (R: number, quality: number) => Math.max(5, Math.round((R > 0.22 ? 150 : R > 0.13 ? 104 : R > 0.07 ? 60 : R > 0.035 ? 30 : R > 0.018 ? 15 : R > 0.01 ? 9 : R > 0.0055 ? 7 : 5) * (R > 0.018 ? quality : 1)));
+
+/** Width of a tile of old bark. Wide enough that the pattern does not come back within sight, and thinner wood has finer bark. */
+const TILE = 0.95;
+/** Whole repeats around the wood of thickness R: branch bark, shoots and the finest grain, for every repeat of old bark. */
+const packReps = (R: number, reps: number) => { const w = (2 * Math.PI * R) / reps, n = (size: number, max: number) => Math.max(1, Math.min(max, Math.round(w / size))); return n(0.4, 15) + 16 * n(0.16, 15) + 256 * n(0.13, 60); };
 
 export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeMesh {
   const nodes = tree.nodes, N = nodes.length, sp = tree.sp, d = tree.d;
   const P = tree.computePos(t);
-  const pos = new Buf(), nor = new Buf(), uv = new Buf(), data = new Buf(), nodeB = new Buf(), join = new Buf(), pos0 = new Buf(), was = new Buf();
+  const pos = new Buf(), nor = new Buf(), uv = new Buf(), data = new Buf(), nodeB = new Buf(), join = new Buf(), rep = new Buf(), pos0 = new Buf(), was = new Buf();
   const index: number[] = [];
   const mainOf = new Int32Array(N).fill(-1);
   const rad = new Float32Array(N);
@@ -71,16 +80,17 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     }
   }
   const atA = (i: number): V3 => (i < 0 ? [0, 0, 0] : [PA[i * 3], PA[i * 3 + 1], PA[i * 3 + 2]]);
-  // The wood runs on through the thickest shoot: where a side shoot has outgrown the leader, the leader is the side shoot.
+  // The wood runs on through the thickest shoot: where a side shoot has outgrown the leader, the leader is the side shoot. A stem that lost its end tapers into the shoot that took over, instead of ending in a step around it.
   {
     const side = new Int32Array(N).fill(-1);
     for (let i = 0; i < N; i++) { const n = nodes[i]; if (live[i] && !n.main && n.p >= 0 && (side[n.p] < 0 || rad[i] > rad[side[n.p]])) side[n.p] = i; }
-    for (let p = 0; p < N; p++) { const m = mainOf[p], c = side[p]; if (c >= 0 && (m < 0 ? rad[c] > rad[p] * 0.8 : rad[c] > rad[m] * 1.4)) mainOf[p] = c; }
+    for (let p = 0; p < N; p++) { const m = mainOf[p], c = side[p]; if (c >= 0 && (m < 0 ? rad[c] > rad[p] * 0.5 : rad[c] > rad[m] * 1.4)) mainOf[p] = c; }
   }
   const at = (i: number): V3 => (i < 0 ? [0, 0, 0] : [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]);
   const r0 = N ? rad[0] : 0.01;
   const r0A = N ? radA[0] : 0.01;
-  const plated = sp.id === 'pine' || sp.id === 'larch' ? 1 : sp.id === 'elm' ? 0.45 : 0;
+  /** Sets the muscles of this trunk apart from those of any other tree. */
+  const own = (d.seed >>> 0) % 7919 * 0.317;
   const chainOf: (Chain | undefined)[] = new Array(N), ringOf = new Int32Array(N);
 
   /** Radius of the skin at one angle of one ring: flutes, plates, wire scars, stripped bark and the flare of the base. */
@@ -90,15 +100,10 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     const rough = smooth(0.03, 0.16, q.r), ct = Math.cos(th), st = Math.sin(th);
     if (rough > 0.01) {
       const tw = th + sp.twist * q.s;
-      const cx = Math.cos(tw), cz = Math.sin(tw), sd = seed * 1.37;
+      const cx = Math.cos(tw), cz = Math.sin(tw), sd = seed * 1.37 + own;
       // Muscles of the trunk run along the grain.
       r *= 1 + rough * sp.flute * 0.3 * noise3(cx * 1.5 + sd, q.s * 0.55, cz * 1.5) + rough * sp.flute * 0.11 * noise3(cx * 3.6 + sd, q.s * 1.1, cz * 3.6);
       r *= 1 + rough * 0.05 * noise3(ct * 2 + sd, q.s * 4.2, st * 2);
-      if (plated && q.dead < 0.5) {
-        const w = noise3(ct * 2.4 + sd, q.s * 5, st * 2.4) * 0.6;
-        const cell = Math.abs(noise3(ct * 4.4 + w + sd, q.s * 9 + w, st * 4.4 + w));
-        r *= 1 + rough * plated * 0.07 * (smooth(0.02, 0.28, cell) - 0.6);
-      }
     }
     if (q.bite > 0.05 && q.dead < 0.5) r *= 1 - 0.13 * q.bite * smooth(0.55, 1, Math.sin(th - q.s / Math.max(q.r, 0.01) * 1.15));
     if (q.shari > 0.02) {
@@ -109,9 +114,10 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       const half = q.shari * Math.PI * 0.95;
       const inside = smooth(half + 0.07, half - 0.07, da);
       shDead = Math.max(shDead, inside);
-      r *= 1 - inside * 0.11 + Math.exp(-(((da - half - 0.13) / 0.15) ** 2)) * 0.07;
+      // Only living bark heals into a rim around the wound.
+      r *= 1 + (Math.exp(-(((da - half - 0.13) / 0.15) ** 2)) * 0.07 - inside * 0.11) * (1 - q.dead);
     }
-    if (q.dead > 0.5) r *= 1 + 0.16 * noise3(ct * 1.8 + seed, q.s * 1.8, st * 1.8) + 0.07 * noise3(ct * 5 + seed, q.s * 2.5, st * 5);
+    if (q.dead > 0.01) r *= 1 + q.dead * (0.16 * noise3(ct * 1.8 + seed + own, q.s * 1.8, st * 1.8) + 0.07 * noise3(ct * 5 + seed + own, q.s * 2.5, st * 5));
     if (base) {
       const f = Math.exp(-Math.max(0, q.h) / (r0 * 1.05 + 0.01));
       let lobes = 0;
@@ -127,12 +133,19 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
 
   /** Parallel frames along a row of rings. */
   const frames = (rings: Ring[], dir: V3): { E1: Float32Array; T: Float32Array } => {
-    const n = rings.length, E1 = new Float32Array(n * 3), T = new Float32Array(n * 3);
+    const n = rings.length, E1 = new Float32Array(n * 3), T = new Float32Array(n * 3), raw: V3[] = [];
     let tan: V3 = dir, e1: V3 | null = null;
     for (let k = 0; k < n; k++) {
       const a = rings[Math.max(0, k - 1)].c, b = rings[Math.min(n - 1, k + 1)].c;
       const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], l = Math.hypot(x, y, z);
       if (l > 1e-7) tan = [x / l, y / l, z / l];
+      raw.push(tan);
+    }
+    for (let k = 0; k < n; k++) {
+      // Thick wood turns over a length that suits its width. Rings that turned faster would cut through each other on the inside of a bend and leave a rim there.
+      const w = rings[k].r * 1.1, s = rings[k].s, sum: V3 = [0, 0, 0];
+      for (const way of [-1, 1]) for (let i = way < 0 ? k : k + 1; i >= 0 && i < n; i += way) { const g = 1 - Math.abs(rings[i].s - s) / w; if (g <= 0) break; for (let c = 0; c < 3; c++) sum[c] += raw[i][c] * g; }
+      tan = Math.hypot(...sum) > 1e-6 ? norm(sum) : raw[k];
       e1 ??= perp(tan);
       const g = dot(e1, tan);
       const m = norm([e1[0] - tan[0] * g, e1[1] - tan[1] * g, e1[2] - tan[2] * g]);
@@ -158,7 +171,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     let R: number;
     if (ch.plain) { R = A.r + (B.r - A.r) * f; shDead = A.dead; }
     else {
-      Q.r = A.r + (B.r - A.r) * f; Q.s = A.s + (B.s - A.s) * f; Q.dead = f < 0.5 ? A.dead : B.dead; Q.shari = A.shari + (B.shari - A.shari) * f; Q.shariAz = A.shari > 0 ? A.shariAz : B.shariAz; Q.bite = A.bite + (B.bite - A.bite) * f; Q.h = cy;
+      Q.r = A.r + (B.r - A.r) * f; Q.s = A.s + (B.s - A.s) * f; Q.dead = A.dead + (B.dead - A.dead) * f; Q.shari = A.shari + (B.shari - A.shari) * f; Q.shariAz = A.shari > 0 ? A.shariAz : B.shariAz; Q.bite = A.bite + (B.bite - A.bite) * f; Q.h = cy;
       EV[0] = ex; EV[1] = ey; EV[2] = ez;
       R = shape(Q, th, nx, nz, EV, 0, tx, ty, tz, ch.seed, ch.base);
     }
@@ -191,11 +204,11 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
   };
 
   /** Sweep one skin along rings, displaced by flutes, plates and deadwood. Returns what side branches need to grow out of it. */
-  const sweep = (rings: Ring[], o: { base: boolean; end: 'bud' | 'cut' | 'point'; cutAge: number; sealed: boolean; seed: number; thick: number; dir: V3; fr?: { E1: Float32Array; T: Float32Array }; skirt?: Skirt | null; v0?: number; up?: Chain; upHint?: number }): Chain | null => {
+  const sweep = (rings: Ring[], o: { base: boolean; end: 'bud' | 'cut' | 'point'; cutAge: number; sealed: boolean; seed: number; thick: number; dir: V3; fr?: { E1: Float32Array; T: Float32Array }; skirt?: Skirt | null; fork?: Fork | null; v0?: number; up?: Chain; upHint?: number }): Chain | null => {
     if (rings.length < 2) return null;
     const R = o.thick, J = o.skirt?.J ?? 0;
     const segs = segsFor(R, quality);
-    const reps = Math.max(1, Math.round((2 * Math.PI * R) / 0.3));
+    const reps = Math.max(1, Math.round((2 * Math.PI * R) / TILE)), pack = packReps(R, reps);
     const start = pos.n / 3, W = segs + 1, rows = rings.length + J;
     const { E1, T } = o.fr ?? frames(rings, o.dir);
     const V = new Float32Array(rings.length), V0 = new Float32Array(rings.length);
@@ -212,6 +225,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         data.p4(lerp(sk.data[j * 3], q.age, own), lerp(sk.data[j * 3 + 1], q.dead, own), 0, lerp(sk.data[j * 3 + 2], q.young, own));
         was.p4(vWas - sk.len[m] / tile0, sk.v20[m], lerp(sk.data0[j * 2], q.age0, own), lerp(sk.data0[j * 2 + 1], q.young0, own));
         join.p3(sk.uv2[m * 2], sk.uv2[m * 2 + 1], 1 - own);
+        rep.p4(pack, tile, sk.pack, sk.tile);
         nodeB.p1(q.node);
       }
     }
@@ -220,7 +234,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       const fx = ty * ez - tz * ey, fy = tz * ex - tx * ez, fz = tx * ey - ty * ex;
       if (k) { v += (q.s - rings[k - 1].s) / ((2 * Math.PI * Math.max(q.r, 0.004)) / reps); vWas += (q.s0 - rings[k - 1].s0) / ((2 * Math.PI * Math.max(q.r0, 0.004)) / reps); }
       V[k] = v; V0[k] = vWas;
-      if (q.r > 0.03 || q.bite > 0.05 || q.shari > 0.02 || q.dead > 0.5) plain = false;
+      if (q.r > 0.03 || q.bite > 0.05 || q.shari > 0.02 || q.dead > 0.01) plain = false;
       for (let j = 0; j <= segs; j++) {
         const th = ((j % segs) / segs) * Math.PI * 2;
         const ct = Math.cos(th), st = Math.sin(th);
@@ -230,8 +244,10 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         grid[w] = q.c[0] + nx * r; grid[w + 1] = q.c[1] + ny * r; grid[w + 2] = q.c[2] + nz * r;
         uv.p2((j / segs) * reps, v);
         data.p4(q.age, shDead, 0, q.young);
-        was.p4(vWas, k === 0 && o.skirt ? o.skirt.v20[J * W + j] : 0, q.age0, q.young0);
-        if (k === 0 && o.skirt) join.p3(o.skirt.uv2[(J * W + j) * 2], o.skirt.uv2[(J * W + j) * 2 + 1], 0); else join.p3(0, 0, 0);
+        const fk = o.fork && k < o.fork.rows ? o.fork : null, fm = k * W + j;
+        was.p4(vWas, k === 0 && o.skirt ? o.skirt.v20[J * W + j] : fk ? fk.v20[fm] : 0, q.age0, q.young0);
+        if (k === 0 && o.skirt) join.p3(o.skirt.uv2[(J * W + j) * 2], o.skirt.uv2[(J * W + j) * 2 + 1], 0); else if (fk) join.p3(fk.uv2[fm * 2], fk.uv2[fm * 2 + 1], fk.z[k]); else join.p3(0, 0, 0);
+        rep.p4(pack, (2 * Math.PI * Math.max(q.r, 0.004)) / reps, o.skirt?.pack ?? o.fork?.pack ?? pack, o.skirt?.tile ?? o.fork?.tile ?? 0);
         nodeB.p1(q.node);
       }
     }
@@ -263,23 +279,25 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       ? [[1.04, 0.06, 0], [0.98 - heal * 0.1, 0.16 + heal * 0.1, 0.1], [lerp(0.8, 0.06, heal), 0.08, 1], [0, 0.07, 1]]
       : o.end === 'bud' ? [[0.97, 0.45, 0], [0.88, 1, 0], [0.7, 1.65, 0], [0.45, 2.3, 0], [0.18, 2.8, 0], [0, 3, 0]] : [[0.5, 0.8, 0], [0, 1.6, 0]];
     let prev = start + (rows - 1) * W;
-    const e2 = cross(tan, e1), lg = L.r0 / Math.max(lr, 1e-6);
+    const e2 = cross(tan, e1), lg = L.r0 / Math.max(lr, 1e-6), tileL = (2 * Math.PI * Math.max(lr, 0.004)) / reps, tileL0 = (2 * Math.PI * Math.max(L.r0, 0.004)) / reps; let run = 0;
     for (let pi = 0; pi < prof.length; pi++) {
       const [pr, ph, face] = prof[pi], s0 = pos.n / 3;
       // A bud is round: its light follows its outline.
       const pa = pi ? prof[pi - 1] : [1, 0, 0], pb = prof[Math.min(prof.length - 1, pi + 1)], sl = Math.hypot(pb[1] - pa[1], pb[0] - pa[0]) || 1, bn = (pb[1] - pa[1]) / sl, bt = (pa[0] - pb[0]) / sl;
+      run += Math.hypot(pr - pa[0], ph - pa[1]) * lr;
       for (let j = 0; j <= segs; j++) {
         const th = ((j % segs) / segs) * Math.PI * 2, ct = Math.cos(th), st = Math.sin(th);
         const n: V3 = [e1[0] * ct + e2[0] * st, e1[1] * ct + e2[1] * st, e1[2] * ct + e2[2] * st];
         pos.p3(L.c[0] + n[0] * lr * pr + tan[0] * lr * ph, L.c[1] + n[1] * lr * pr + tan[1] * lr * ph, L.c[2] + n[2] * lr * pr + tan[2] * lr * ph);
         pos0.p3(L.c0[0] + (n[0] * lr * pr + tan[0] * lr * ph) * lg, L.c0[1] + (n[1] * lr * pr + tan[1] * lr * ph) * lg, L.c0[2] + (n[2] * lr * pr + tan[2] * lr * ph) * lg);
-        was.p4(st * pr * 0.5 + 0.5, 0, L.age0, o.end === 'bud' ? Math.max(L.young0, 0.35) : L.young0);
+        was.p4(vWas + run * lg / tileL0, 0, L.age0, o.end === 'bud' ? Math.max(L.young0, 0.35) : L.young0);
         const f = face > 0.5 ? 1 : 0.45;
         const m = o.end === 'bud' ? norm([n[0] * bn + tan[0] * bt, n[1] * bn + tan[1] * bt, n[2] * bn + tan[2] * bt]) : norm([n[0] * (1 - f) + tan[0] * f, n[1] * (1 - f) + tan[1] * f, n[2] * (1 - f) + tan[2] * f]);
         nor.p3(m[0], m[1], m[2]);
-        uv.p2(ct * pr * 0.5 + 0.5, st * pr * 0.5 + 0.5);
+        uv.p2((j / segs) * reps, v + run / tileL);
         data.p4(L.age, face > 0.5 ? 0 : L.dead, face > 0.5 ? 1 - heal * 0.4 : 0, o.end === 'bud' ? Math.max(L.young, 0.35) : L.young);
-        join.p3(0, 0, 0);
+        // Only a sawn face reads these: its rings run around the middle.
+        join.p3(ct * pr * 0.5 + 0.5, st * pr * 0.5 + 0.5, 0); rep.p4(pack, tileL, pack, 0);
         nodeB.p1(L.node);
       }
       for (let j = 0; j < segs; j++) index.push(prev + j, prev + j + 1, s0 + j, prev + j + 1, s0 + j + 1, s0 + j);
@@ -290,7 +308,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       const f0 = o.skirt.pos0, h = o.skirt.here, a = pos0.a;
       for (let m = start * 3, i = 0; m < pos0.n; m += 3, i++) { const j = (i % W) * 3; a[m] = lerp(f0[j], a[m], h); a[m + 1] = lerp(f0[j + 1], a[m + 1], h); a[m + 2] = lerp(f0[j + 2], a[m + 2], h); }
     }
-    return { rings, E1, T, V, V0, segs, reps, seed: o.seed, base: o.base, plain, up: o.up, upHint: o.upHint ?? 0 };
+    return { rings, E1, T, V, V0, segs, reps, pack, seed: o.seed, base: o.base, plain, up: o.up, upHint: o.upHint ?? 0 };
   };
 
   /** How far the whole circle of a ring stands clear of the parent's skin. */
@@ -360,7 +378,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     const dg = dot(tp, tJ), dn = norm([-(tp[0] - tJ[0] * dg), -(tp[1] - tJ[1] * dg), -(tp[2] - tJ[2] * dg)]);
     const sink = Rp * (1 - Math.cos(Math.PI / par.segs)) * 1.1 + 0.0002;
     const J = segs >= 26 ? 6 : segs >= 15 ? 5 : segs >= 9 ? 3 : 2, W = segs + 1;
-    const sk: Skirt = { J, pos: new Float32Array(J * W * 3), nor: new Float32Array(segs * 4), uv2: new Float32Array((J + 1) * W * 2), data: new Float32Array(W * 3), len: new Float32Array(J * W), pos0: new Float32Array(J * W * 3), v20: new Float32Array((J + 1) * W), data0: new Float32Array(W * 2), here };
+    const sk: Skirt = { J, pos: new Float32Array(J * W * 3), nor: new Float32Array(segs * 4), uv2: new Float32Array((J + 1) * W * 2), data: new Float32Array(W * 3), len: new Float32Array(J * W), pos0: new Float32Array(J * W * 3), v20: new Float32Array((J + 1) * W), data0: new Float32Array(W * 2), here, pack: par.pack, tile: (2 * Math.PI * Math.max(Rp, 0.004)) / par.reps };
     const PW: V3 = [0, 0, 0];
     const reach = Math.hypot(c[0] - A[0], c[1] - A[1], c[2] - A[2]) + Rp * 1.3 + ra * 2, step = Math.max(ra * 0.45, 0.0012);
     const tile = (2 * Math.PI * Math.max(Rp, 0.004)) / par.reps;
@@ -437,6 +455,24 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     return { rings: out2, fr: { E1, T }, skirt: sk };
   };
 
+  /** The parent's bark carried on over the first rows of a branch as thick as itself. */
+  const forked = (par: Chain, hint: number, rings: Ring[], fr: { E1: Float32Array; T: Float32Array }, segs: number): Fork => {
+    const W = segs + 1, reach = Math.max(rings[0].r * 1.6, 0.01); let rows = 1; while (rows < rings.length && rings[rows].s - rings[0].s < reach) rows++;
+    const f: Fork = { rows, uv2: new Float32Array(rows * W * 2), v20: new Float32Array(rows * W), z: new Float32Array(rows), pack: par.pack, tile: 0 };
+    probe(par, rings[0].c[0], rings[0].c[1], rings[0].c[2], hint); f.tile = (2 * Math.PI * Math.max(S.R, 0.004)) / par.reps; let start = NaN;
+    for (let k = 0; k < rows; k++) {
+      const q = rings[k], o = k * 3, e: V3 = [fr.E1[o], fr.E1[o + 1], fr.E1[o + 2]], g = cross([fr.T[o], fr.T[o + 1], fr.T[o + 2]], e); f.z[k] = 1 - smooth(0.15, 1, (q.s - rings[0].s) / reach); let last = start;
+      for (let j = 0; j <= segs; j++) {
+        const th = (j / segs) * Math.PI * 2, ct = Math.cos(th) * q.r, st = Math.sin(th) * q.r, m = k * W + j;
+        probe(par, q.c[0] + e[0] * ct + g[0] * st, q.c[1] + e[1] * ct + g[1] * st, q.c[2] + e[2] * ct + g[2] * st, hint);
+        // Turn on from the point before, so the bark does not run backwards across the seam.
+        let u = (S.th / (Math.PI * 2)) * par.reps; if (last === last) u -= Math.round((u - last) / par.reps) * par.reps; last = u; if (!j) start = u;
+        const al = S.al / f.tile; f.uv2[m * 2] = u; f.uv2[m * 2 + 1] = S.v + al; f.v20[m] = lerp(par.V0[S.k], par.V0[S.k + 1], S.f) + al;
+      }
+    }
+    return f;
+  };
+
   /* ---- wood ---- */
   for (let i = 0; i < N; i++) {
     const n0 = nodes[i];
@@ -463,14 +499,15 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     let rings: Ring[] = [];
     let s = 0, sA = 0;
     const jin = n0.state === JIN || nodes[chain[chain.length - 1]].state === JIN;
-    const total = chain.length;
+    const total = chain.length, bare = jin ? Math.max(0, chain.findIndex((c) => nodes[c].state === JIN)) / total : 0;
     const start = isTrunk ? -Math.max(0.1, r0 * 0.8) : 0;
     const parent = isTrunk ? undefined : chainOf[n0.p], pAge = isTrunk ? 0 : clamp((t - nodes[n0.p].birth) / 8) * smooth(0.006, 0.06, pr), pAge0 = isTrunk ? 0 : clamp((tA - nodes[n0.p].birth) / 8) * smooth(0.006, 0.06, prA);
     const push = (c: V3, r: number, k: number, f: number, c0: V3, r0: number) => {
       const a = nodes[chain[Math.min(total - 1, Math.max(0, k))]], b = nodes[chain[Math.min(total - 1, k + 1)]];
       if (rings.length) { const l = rings[rings.length - 1]; s += Math.hypot(c[0] - l.c[0], c[1] - l.c[1], c[2] - l.c[2]); sA += Math.hypot(c0[0] - l.c0[0], c0[1] - l.c0[1], c0[2] - l.c0[2]); }
       const age = t - a.birth, age0 = tA - a.birth;
-      const dead = a.state === JIN ? 1 : 0;
+      // Living wood goes over into bare wood along the last stretch, not in a step.
+      const dead = a.state === JIN ? 1 : b.state === JIN ? smooth(0, 1, f) : 0;
       rings.push({
         c, r, s, node: chain[Math.min(total - 1, Math.max(0, k))], age: clamp(age / 8) * smooth(0.006, 0.06, r), young: a.state === ALIVE ? smooth(0.75, 0.2, age) : 0,
         dead, shari: lerp(a.shari, b.shari, f), shariAz: a.shari > 0 ? a.shariAz : b.shariAz, bite: lerp(a.bite, b.bite, f), h: c[1],
@@ -481,7 +518,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     /** Width of the wood at one spot along the chain, now (R, P) or a moment ago. */
     const width = (R: number[], F: Float32Array, k: number, u: number, along: number, sd: number, pR: number, R0: number): number => {
       let rr = lerp(R[k], R[k + 1], u);
-      if (jin) { const tail = nodes[chain[k]].state === JIN ? smooth(1.02, 0.35, along) : 1; rr *= 0.12 + 0.88 * tail; }
+      if (jin) { const tail = nodes[chain[k]].state === JIN ? smooth(1.02, 0.35, (along - bare) / (1 - bare)) : 1; rr *= 0.12 + 0.88 * tail; }
       else rr *= 1 - 0.3 * smooth(0.7, 1, along) * (nodes[chain[total - 1]].cut >= 0 ? 0 : 1);
       if (!isTrunk) { rr *= 1 + 0.2 * Math.exp(-Math.max(0, sd - pR * 0.9) / (R0 * 1.3 + 1e-4)); rr = Math.min(rr, Math.max(pR * 0.98, R0)); }
       return Math.max(rr, 0.0035) * lerp(F[chain[Math.max(0, k - 1)]], F[chain[k]], u);
@@ -490,7 +527,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       const a = pts[Math.max(0, k - 1)], b = pts[k], c = pts[k + 1], e = pts[Math.min(pts.length - 1, k + 2)];
       const L = Math.hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]);
       const r = rp[k];
-      const step = Math.max(r > 0.035 ? 0.014 : 0.024, Math.min(0.05, r * 0.3)) / quality;
+      const step = Math.max(r > 0.035 ? 0.014 : 0.024, Math.min(0.018, r * 0.3)) / quality;
       const m = Math.max(r > 0.01 ? 2 : 1, Math.ceil(L / step));
       for (let q = k === 0 ? 0 : 1; q <= m; q++) {
         const u = q / m;
@@ -506,16 +543,16 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       }
     }
     const last = nodes[chain[total - 1]];
-    let fr = frames(rings, n0.d), skirt: Skirt | null = null;
+    let fr = frames(rings, n0.d), skirt: Skirt | null = null, fork: Fork | null = null;
     if (parent && rings.length >= 2) {
       const made = collar(parent, ringOf[n0.p], rings, fr, segsFor(rs[0], quality), pts[0], n0.id, ptsA[0], from ? fullA[i] : 1);
       if (made) {
         rings = made.rings; fr = made.fr; skirt = made.skirt;
         // Old bark of the parent runs a little way out along a branch that grows out of it.
         for (const q of rings) { const sd = Math.hypot(q.c[0] - pts[0][0], q.c[1] - pts[0][1], q.c[2] - pts[0][2]); const w = 0.7 * Math.exp(-Math.max(0, sd - pr) / (pr * 1.3 + 0.01)); q.age = Math.max(q.age, lerp(q.age, pAge, w)); q.age0 = Math.max(q.age0, lerp(q.age0, pAge0, w)); }
-      }
+      } else if (rs[0] > 0.02) fork = forked(parent, ringOf[n0.p], rings, fr, segsFor(rs[0], quality));
     }
-    const ch = sweep(rings, { base: isTrunk, end: jin ? 'point' : last.cut >= 0 && !last.tip ? 'cut' : 'bud', cutAge: t - last.cut, sealed: last.sealed, seed: n0.id, thick: rs[0], dir: n0.d, fr, skirt, up: parent, upHint: isTrunk ? 0 : ringOf[n0.p] });
+    const ch = sweep(rings, { base: isTrunk, end: jin ? 'point' : last.cut >= 0 && !last.tip ? 'cut' : 'bud', cutAge: t - last.cut, sealed: last.sealed, seed: n0.id, thick: rs[0], dir: n0.d, fr, skirt, fork, up: parent, upHint: isTrunk ? 0 : ringOf[n0.p] });
     if (ch) { for (const c of chain) { chainOf[c] = ch; ringOf[c] = 0; } ch.rings.forEach((q, k) => { ringOf[q.node] = k; }); }
   }
 
@@ -725,12 +762,12 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     if (live[i]) for (let k = 0; k < 3; k++) { box[k] = Math.min(box[k], b[k]); box[k + 3] = Math.max(box[k + 3], b[k]); }
   }
   return {
-    bark: { pos: pos.done(), nor: nor.done(), uv: uv.done(), data: data.done(), node: nodeB.done(), join: join.done(), index: new Uint32Array(index), ...(from ? { pos0: pos0.done(), was: was.done() } : {}) },
+    bark: { pos: pos.done(), nor: nor.done(), uv: uv.done(), data: data.done(), node: nodeB.done(), join: join.done(), rep: rep.done(), index: new Uint32Array(index), ...(from ? { pos0: pos0.done(), was: was.done() } : {}) },
     wire: { pos: wp.done(), nor: wn.done(), node: wi.done(), index: new Uint32Array(widx), ...(from ? { pos0: wp0.done() } : {}) },
     leaves: pair(leaf, leafA), flowers: pair(bloom, bloomA),
     seg, parent, ids, box, ...(from ? { from: tA } : {}),
   };
 }
 export const transferables = (m: TreeMesh): ArrayBuffer[] =>
-  [m.bark.pos, m.bark.nor, m.bark.uv, m.bark.data, m.bark.node, m.bark.join, m.bark.index, m.bark.pos0, m.bark.was, m.wire.pos, m.wire.nor, m.wire.node, m.wire.index, m.wire.pos0, m.leaves.m, m.leaves.data, m.leaves.m0, m.leaves.data0, m.flowers.m, m.flowers.data, m.flowers.m0, m.flowers.data0, m.seg, m.parent, m.ids]
+  [m.bark.pos, m.bark.nor, m.bark.uv, m.bark.data, m.bark.node, m.bark.join, m.bark.rep, m.bark.index, m.bark.pos0, m.bark.was, m.wire.pos, m.wire.nor, m.wire.node, m.wire.index, m.wire.pos0, m.leaves.m, m.leaves.data, m.leaves.m0, m.leaves.data0, m.flowers.m, m.flowers.data, m.flowers.m0, m.flowers.data0, m.seg, m.parent, m.ids]
     .filter((a): a is Float32Array<ArrayBuffer> => !!a).map((a) => a.buffer as ArrayBuffer);

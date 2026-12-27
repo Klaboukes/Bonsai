@@ -7,6 +7,7 @@ import { SPECIES, type SpeciesId } from '../sim/species.ts';
 import type { Ground, Pot } from '../sim/tree.ts';
 import { hash, smooth } from '../sim/math.ts';
 import { barkMaterial, growDepth, leafMaterial, makeTreeUniforms, wireMaterial, type TreeUniforms } from './materials.ts';
+import { treeBark, type TreeBark } from './bark.ts';
 import { flowerKit, foliageKit, type FoliageKit } from './foliage.ts';
 import { Foliage, type Instances } from './lod.ts';
 import { Table, standHeight, bakeBackdrop, buildPot, mood, potHeight, soilY, type LightId, type Mood, type PotGroup, type SceneId } from './stage.ts';
@@ -54,6 +55,7 @@ export class Viewer {
   private backKey = '';
   private speciesKey = '';
   private bark: THREE.Mesh | null = null;
+  private skin: TreeBark | null = null;
   private growDepth: THREE.MeshDepthMaterial | null = null;
   private wire: THREE.Mesh | null = null;
   private leaves: Foliage | null = null;
@@ -157,13 +159,15 @@ export class Viewer {
   /** Show a tree. With growMs, and a mesh that knows where it was, it grows into it over that time instead of jumping. */
   setTree(mesh: TreeMesh, look: TreeLook, growMs = 0) {
     const sp = SPECIES[look.species], lod = this.quality === 'low' ? 1 : 0;
-    const fresh = this.speciesKey !== sp.id + look.flower + lod;
+    const key0 = [sp.id, look.flower, lod, look.seed].join(), fresh = this.speciesKey !== key0;
     this.mesh = mesh; this.look = look;
     if (fresh) {
       for (const o of [this.bark, this.wire]) if (o) { this.tree.remove(o); (o.material as THREE.Material).dispose(); o.geometry.dispose(); }
       this.scrap(this.leaves); this.scrap(this.flowers);
-      this.speciesKey = sp.id + look.flower + lod;
-      this.bark = new THREE.Mesh(new THREE.BufferGeometry(), barkMaterial(this.renderer, sp, this.u));
+      this.speciesKey = key0;
+      // Every tree has a bark of its own, painted from its seed.
+      this.skin?.dispose(); this.skin = treeBark(this.renderer, sp.id, look.seed, this.quality === 'high' ? 2048 : 1024);
+      this.bark = new THREE.Mesh(new THREE.BufferGeometry(), barkMaterial(this.skin, sp, this.u, look.seed, { low: 0, medium: 12, high: 24 }[this.quality]));
       this.wire = new THREE.Mesh(new THREE.BufferGeometry(), wireMaterial(this.u));
       this.bark.castShadow = this.bark.receiveShadow = this.wire.castShadow = this.wire.receiveShadow = true;
       this.bark.customDepthMaterial = this.wire.customDepthMaterial = this.growDepth ??= growDepth(this.u);
@@ -172,7 +176,7 @@ export class Viewer {
     }
     const B = this.bark!.geometry; this.bark!.geometry = new THREE.BufferGeometry(); B.dispose();
     const g = this.bark!.geometry, a = (n: string, d: Float32Array, k: number, to = g) => to.setAttribute(n, new THREE.BufferAttribute(d, k));
-    a('position', mesh.bark.pos, 3); a('normal', mesh.bark.nor, 3); a('uv', mesh.bark.uv, 2); a('aData', mesh.bark.data, 4); a('aNode', mesh.bark.node, 1); a('aJoin', mesh.bark.join, 3); g.setIndex(new THREE.BufferAttribute(mesh.bark.index, 1));
+    a('position', mesh.bark.pos, 3); a('normal', mesh.bark.nor, 3); a('uv', mesh.bark.uv, 2); a('aData', mesh.bark.data, 4); a('aNode', mesh.bark.node, 1); a('aJoin', mesh.bark.join, 3); a('aRep', mesh.bark.rep, 4); g.setIndex(new THREE.BufferAttribute(mesh.bark.index, 1));
     const grows = growMs > 0 && !!mesh.bark.pos0 && !!mesh.bark.was;
     if (grows) { a('aPos0', mesh.bark.pos0!, 3); a('aWas', mesh.bark.was!, 4); } else { g.setAttribute('aPos0', g.attributes.position); a('aWas', new Float32Array(mesh.bark.pos.length / 3 * 4), 4); }
     this.growth = grows ? { t0: performance.now(), ms: growMs } : null; this.u.uGrow.value = grows ? 0 : 1;
@@ -346,7 +350,7 @@ export class Viewer {
     const blob = await p.toBlob(type); p.dispose(); cam.aspect = asp; cam.updateProjectionMatrix(); this.surround(); this.skyLight.castShadow = false; this.skyLight.intensity = 0;
     this.developing--; if (had) this.beginPhoto(had); return blob;
   }
-  dispose() { this.stop(); this.endPhoto(); this.composer.dispose(); this.controls.dispose(); this.renderer.dispose(); }
+  dispose() { this.stop(); this.endPhoto(); this.skin?.dispose(); this.composer.dispose(); this.controls.dispose(); this.renderer.dispose(); }
 }
 
 /** Hand control back to the page for a moment. Timers would be throttled in a background tab. */

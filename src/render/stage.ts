@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { NOISE } from './glsl.ts';
-import { bake, woodSet, type BarkSet } from './bake.ts';
+import { bake, woodSet, type WoodSet } from './bake.ts';
 import { hash, noise3, smooth, clamp } from '../sim/math.ts';
 import { GLAZES, POT_SHAPES, type PotShape } from '../sim/species.ts';
 import type { Ground, Pot } from '../sim/tree.ts';
@@ -238,7 +238,7 @@ export function bakeBackdrop(r: THREE.WebGLRenderer, s: SceneId, l: LightId, fol
   return t;
 }
 
-let wood: BarkSet | null = null;
+let wood: WoodSet | null = null;
 export class Table {
   group = new THREE.Group();
   private tint = { value: new THREE.Vector3(0.3, 0.2, 0.12) };
