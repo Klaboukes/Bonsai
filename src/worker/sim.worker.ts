@@ -1,5 +1,5 @@
 import { Tree, phaseOf, type LogEntry, STEPS_PER_YEAR } from '../sim/tree.ts';
-import { buildMesh, transferables } from '../mesh/build.ts';
+import { buildMesh, transferables, type Was } from '../mesh/build.ts';
 import { review } from '../sim/evaluate.ts';
 import type { Req, Res, Snapshot } from './protocol.ts';
 import type { SavedTree } from '../sim/tree.ts';
@@ -8,9 +8,13 @@ let tree: Tree | null = null;
 let now = 0;
 let before: SavedTree | null = null;
 let lapse: { tree: Tree; log: LogEntry[]; at: number } | null = null;
+/** Each tree as it was last drawn, so the next drawing can grow out of it. */
+const drawn = new WeakMap<Tree, Was>();
 
-function snap(t: Tree, time: number, quality = 1): Snapshot {
-  const mesh = buildMesh(t, Math.max(time, t.t), quality);
+function snap(t: Tree, time: number, quality = 1, grow = false, keep = true): Snapshot {
+  const at = Math.max(time, t.t), was = grow ? drawn.get(t) : undefined;
+  const mesh = buildMesh(t, at, quality, was && was.t < at ? was : undefined);
+  if (keep) drawn.set(t, { t: at, nodes: t.nodes.map((n) => ({ ...n, d: [n.d[0], n.d[1], n.d[2]] })), d: structuredClone(t.d) });
   let wounds = 0;
   for (let i = 0; i < mesh.ids.length; i++) if (mesh.seg[i * 8 + 7] & 16) wounds++;
   return {
@@ -30,7 +34,7 @@ function handle(m: Req): Res {
     case 'advance': {
       const s = tree!.d.step; now = Math.max(now, m.t); tree!.advanceTo(now);
       if (tree!.d.step - s > 2) before = null;
-      return m.mesh ? { snap: snap(tree!, now) } : {};
+      return m.mesh ? { snap: snap(tree!, now, 1, !!m.grow && tree!.d.step - s < 96) } : {};
     }
     case 'act': {
       const old = tree!.save(); const result = tree!.apply(m.a);
@@ -41,7 +45,7 @@ function handle(m: Req): Res {
     case 'preview': {
       const keep = tree!.nodes.map((n) => n.d); const w = tree!.d.wires.map((x) => x.bends.length);
       tree!.bend(m.n, m.m, m.axis, m.a);
-      const s = snap(tree!, now, 0.7);
+      const s = snap(tree!, now, 0.7, false, false);
       tree!.nodes.forEach((n, i) => { n.d = keep[i]; }); tree!.d.wires.forEach((x, i) => { x.bends.length = w[i]; });
       return { snap: s };
     }
@@ -51,7 +55,7 @@ function handle(m: Req): Res {
     case 'lapse': {
       const l = lapse!; const target = Math.floor(m.t * STEPS_PER_YEAR);
       while (l.at < l.log.length && l.log[l.at].s <= target) { l.tree.advanceTo(l.log[l.at].s / STEPS_PER_YEAR); l.tree.apply(l.log[l.at++].a); }
-      l.tree.advanceTo(m.t); return { snap: snap(l.tree, m.t, 0.7) };
+      l.tree.advanceTo(m.t); return { snap: snap(l.tree, m.t, 0.7, true) };
     }
   }
 }

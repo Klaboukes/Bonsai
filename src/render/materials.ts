@@ -10,13 +10,15 @@ export interface TreeUniforms {
   uState: THREE.IUniform<THREE.DataTexture>;
   uPulse: THREE.IUniform<number>;
   uSnow: THREE.IUniform<number>;
+  /** 0 shows the tree as it was a moment ago, 1 as it is now; in between it grows. */
+  uGrow: THREE.IUniform<number>;
 }
 const STATE_W = 128, STATE_H = 64;
 export function makeTreeUniforms(): TreeUniforms {
   const tex = new THREE.DataTexture(new Uint8Array(STATE_W * STATE_H * 4), STATE_W, STATE_H, THREE.RGBAFormat);
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
   tex.needsUpdate = true;
-  return { uTime: { value: 0 }, uWind: { value: 0.5 }, uState: { value: tex }, uPulse: { value: 0 }, uSnow: { value: 0 } };
+  return { uTime: { value: 0 }, uWind: { value: 0.5 }, uState: { value: tex }, uPulse: { value: 0 }, uSnow: { value: 0 }, uGrow: { value: 1 } };
 }
 
 const STATE_VERT = `
@@ -33,6 +35,16 @@ vec3 bumpFrom(vec3 N,vec3 V,vec2 uv,vec3 m){ vec3 q0=dFdx(V),q1=dFdy(V); vec2 a=
   vec3 c1=cross(q1,N),c0=cross(N,q0); vec3 T=c1*a.x+c0*b.x,B=c1*a.y+c0*b.y; float d=max(dot(T,T),dot(B,B)); float s=d==0.?0.:inversesqrt(d);
   return normalize(T*(m.x*s)+B*(m.y*s)+N*m.z); }`;
 
+/** Wood and wire grow from where each point was (aPos0) to where it is. */
+const GROW_PARS = 'attribute vec3 aPos0; uniform float uGrow;', GROW_POS = 'vec3 transformed=mix(aPos0,position,uGrow);';
+/** Shadows of wood and wire have to grow along with them. */
+export function growDepth(u: TreeUniforms): THREE.MeshDepthMaterial {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${GROW_PARS}`).replace('#include <begin_vertex>', GROW_POS); };
+  m.customProgramCacheKey = () => 'growdepth';
+  return m;
+}
+
 export function barkMaterial(r: THREE.WebGLRenderer, sp: Species, u: TreeUniforms): THREE.MeshStandardMaterial {
   const old = barkSet(r, sp.id), young = barkSet(r, 'young'), dead = barkSet(r, 'dead');
   const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
@@ -44,9 +56,10 @@ export function barkMaterial(r: THREE.WebGLRenderer, sp: Species, u: TreeUniform
       uYoung: { value: new THREE.Vector3(...youngCol) }, uShoot: { value: new THREE.Vector3(...shootCol) },
     });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-      attribute vec4 aData; attribute float aNode; attribute vec3 aJoin; varying vec4 vData; varying vec2 vBk; varying vec3 vJoin; varying vec3 vW; varying vec3 vWN;${STATE_VERT}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-      vData=aData; vBk=uv; vJoin=aJoin; vW=(modelMatrix*vec4(position,1.)).xyz; vWN=normalize(mat3(modelMatrix)*normal); vMark=readMark(aNode);`);
+      attribute vec4 aData; attribute float aNode; attribute vec3 aJoin; attribute vec4 aWas; ${GROW_PARS} varying vec4 vData; varying vec2 vBk; varying vec3 vJoin; varying vec3 vW; varying vec3 vWN;${STATE_VERT}`)
+      .replace('#include <begin_vertex>', `${GROW_POS}
+      vData=vec4(mix(aWas.z,aData.x,uGrow),aData.yz,mix(aWas.w,aData.w,uGrow)); vBk=vec2(uv.x,mix(aWas.x,uv.y,uGrow)); vJoin=vec3(aJoin.x,mix(aWas.y,aJoin.y,uGrow),aJoin.z);
+      vW=(modelMatrix*vec4(transformed,1.)).xyz; vWN=normalize(mat3(modelMatrix)*normal); vMark=readMark(aNode);`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       uniform sampler2D tOld,tOldN,tYng,tYngN,tDead,tDeadN; uniform vec3 uYoung,uShoot; uniform float uPulse,uSnow; varying vec4 vData; varying vec2 vBk; varying vec3 vJoin; varying vec3 vW; varying vec3 vWN; varying float vMark; ${NOISE} ${COT}
       vec4 bkN,bkN2; float bkAO,bkCut,bkDead,bkJ;
@@ -81,7 +94,7 @@ export function wireMaterial(u: TreeUniforms): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.42, 0.21, 0.11), metalness: 0.9, roughness: 0.36, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute float aNode;${STATE_VERT}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvMark=readMark(aNode);');
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute float aNode; ${GROW_PARS}${STATE_VERT}`).replace('#include <begin_vertex>', `${GROW_POS}\nvMark=readMark(aNode);`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vMark; uniform float uPulse;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${MARK_FRAG}`);
   };
   return m;
@@ -90,7 +103,7 @@ export function wireMaterial(u: TreeUniforms): THREE.MeshStandardMaterial {
 /* ---------- foliage ---------- */
 
 const FLUTTER = `
-  float fl=aData.x*6.283+instanceMatrix[3].x*2.+instanceMatrix[3].z*1.6; float reachK=dot(position,position);
+  float fl=aData.x*6.283+growMat[3].x*2.+growMat[3].z*1.6; float reachK=dot(position,position);
   transformed.y+=(sin(uTime*2.1+fl)+.5*sin(uTime*5.3+fl*3.))*uWind*.055*reachK; transformed.x+=sin(uTime*1.7+fl*2.)*uWind*.04*reachK;`;
 
 export interface LeafLook { kind: 'blade' | 'spray' | 'tuft' | 'petal'; tex?: THREE.Texture; colors?: THREE.Color[] }
@@ -104,8 +117,12 @@ export function leafMaterial(sp: Species, u: TreeUniforms, look: LeafLook): { ma
     map: look.tex ?? null, alphaTest: textured ? 0.42 : 0, alphaToCoverage: textured,
   });
   const petals = (look.colors ?? []).concat(Array(3).fill(new THREE.Color(1, 1, 1))).slice(0, 3).map((c) => new THREE.Vector3(c.r, c.g, c.b));
-  const patchVert = (vs: string) => vs.replace('#include <common>', `#include <common>
-      attribute vec4 aData; uniform float uTime,uWind;`).replace('#include <begin_vertex>', `#include <begin_vertex>${FLUTTER}`);
+  // Every leaf grows from where and how big it was a moment ago (aMat0) to where it is: three.js reads its place from growMat instead of instanceMatrix.
+  const patchVert = (vs: string) => vs.replace(/#include <(\w+)>/g, (m, n: string) => { const c = (THREE.ShaderChunk as Record<string, string>)[n]; return c && c.includes('instanceMatrix') ? c.replaceAll('instanceMatrix', 'growMat') : m; })
+    .replace('#include <common>', `#include <common>
+      attribute vec4 aData; attribute vec4 aData0; attribute mat4 aMat0; uniform float uTime,uWind,uGrow;`)
+    .replace('void main() {', 'void main() {\n mat4 growMat=mat4(mix(aMat0[0],instanceMatrix[0],uGrow),mix(aMat0[1],instanceMatrix[1],uGrow),mix(aMat0[2],instanceMatrix[2],uGrow),mix(aMat0[3],instanceMatrix[3],uGrow));')
+    .replace('#include <begin_vertex>', `#include <begin_vertex>${FLUTTER}`);
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u, {
       uSpring: { value: new THREE.Vector3(...f.spring) }, uSummer: { value: new THREE.Vector3(...f.summer) }, uAut: { value: au }, uPetal: { value: petals },
@@ -113,7 +130,7 @@ export function leafMaterial(sp: Species, u: TreeUniforms, look: LeafLook): { ma
     });
     s.vertexShader = patchVert(s.vertexShader).replace('attribute vec4 aData;', `attribute vec4 aData; attribute vec3 aTint; varying vec4 vData; varying vec3 vTint; varying vec3 vLP; varying float vUpN;${STATE_VERT}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-      vData=aData; vTint=aTint; vLP=position; vMark=readMark(aData.z); vUpN=normalize(mat3(instanceMatrix)*normal).y;`);
+      vData=vec4(aData.x,mix(aData0.y,aData.y,uGrow),aData.z,mix(aData0.w,aData.w,uGrow)); vTint=aTint; vLP=position; vMark=readMark(aData.z); vUpN=normalize(mat3(growMat)*normal).y;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       uniform vec3 uSpring,uSummer,uAut[4],uPetal[3]; uniform float uTrans,uPulse,uSnow; varying vec4 vData; varying vec3 vTint; varying vec3 vLP; varying float vMark; varying float vUpN; ${NOISE} float lfT;`)
       .replace('#include <map_fragment>', `

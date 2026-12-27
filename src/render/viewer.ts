@@ -6,7 +6,7 @@ import type { TreeMesh } from '../mesh/build.ts';
 import { SPECIES, type SpeciesId } from '../sim/species.ts';
 import type { Ground, Pot } from '../sim/tree.ts';
 import { hash, smooth } from '../sim/math.ts';
-import { barkMaterial, leafMaterial, makeTreeUniforms, wireMaterial, type TreeUniforms } from './materials.ts';
+import { barkMaterial, growDepth, leafMaterial, makeTreeUniforms, wireMaterial, type TreeUniforms } from './materials.ts';
 import { flowerKit, foliageKit } from './foliage.ts';
 import { Table, standHeight, bakeBackdrop, buildPot, mood, potHeight, soilY, type LightId, type Mood, type PotGroup, type SceneId } from './stage.ts';
 
@@ -53,6 +53,7 @@ export class Viewer {
   private backKey = '';
   private speciesKey = '';
   private bark: THREE.Mesh | null = null;
+  private growDepth: THREE.MeshDepthMaterial | null = null;
   private wire: THREE.Mesh | null = null;
   private leaves: THREE.InstancedMesh | null = null;
   private flowers: THREE.InstancedMesh | null = null;
@@ -148,7 +149,12 @@ export class Viewer {
   }
   private placeLight(l: THREE.DirectionalLight, dir: THREE.Vector3) { l.target.position.set(0, 1.1, 0); l.position.copy(l.target.position).addScaledVector(dir, 11); l.target.updateMatrixWorld(); l.updateMatrixWorld(); }
 
-  setTree(mesh: TreeMesh, look: TreeLook) {
+  /** While set, the tree is growing from its last shape into the one just given. */
+  private growth: { t0: number; ms: number } | null = null;
+  /** Milliseconds until the tree has grown into the shape it was last given. */
+  get growing(): number { return this.growth ? Math.max(0, this.growth.t0 + this.growth.ms - performance.now()) : 0; }
+  /** Show a tree. With growMs, and a mesh that knows where it was, it grows into it over that time instead of jumping. */
+  setTree(mesh: TreeMesh, look: TreeLook, growMs = 0) {
     const sp = SPECIES[look.species], lod = this.quality === 'low' ? 1 : 0;
     const fresh = this.speciesKey !== sp.id + look.flower + lod;
     this.mesh = mesh; this.look = look;
@@ -158,17 +164,22 @@ export class Viewer {
       this.bark = new THREE.Mesh(new THREE.BufferGeometry(), barkMaterial(this.renderer, sp, this.u));
       this.wire = new THREE.Mesh(new THREE.BufferGeometry(), wireMaterial(this.u));
       this.bark.castShadow = this.bark.receiveShadow = this.wire.castShadow = this.wire.receiveShadow = true;
+      this.bark.customDepthMaterial = this.wire.customDepthMaterial = this.growDepth ??= growDepth(this.u);
       this.bark.frustumCulled = this.wire.frustumCulled = false;
       this.tree.add(this.bark, this.wire); this.leaves = null; this.flowers = null; this.litterKey = '';
     }
     const B = this.bark!.geometry; this.bark!.geometry = new THREE.BufferGeometry(); B.dispose();
     const g = this.bark!.geometry, a = (n: string, d: Float32Array, k: number, to = g) => to.setAttribute(n, new THREE.BufferAttribute(d, k));
     a('position', mesh.bark.pos, 3); a('normal', mesh.bark.nor, 3); a('uv', mesh.bark.uv, 2); a('aData', mesh.bark.data, 4); a('aNode', mesh.bark.node, 1); a('aJoin', mesh.bark.join, 3); g.setIndex(new THREE.BufferAttribute(mesh.bark.index, 1));
+    const grows = growMs > 0 && !!mesh.bark.pos0 && !!mesh.bark.was;
+    if (grows) { a('aPos0', mesh.bark.pos0!, 3); a('aWas', mesh.bark.was!, 4); } else { g.setAttribute('aPos0', g.attributes.position); a('aWas', new Float32Array(mesh.bark.pos.length / 3 * 4), 4); }
+    this.growth = grows ? { t0: performance.now(), ms: growMs } : null; this.u.uGrow.value = grows ? 0 : 1;
     const W = this.wire!.geometry; this.wire!.geometry = new THREE.BufferGeometry(); W.dispose();
-    const wg = this.wire!.geometry; a('position', mesh.wire.pos, 3, wg); a('normal', mesh.wire.nor, 3, wg); a('aNode', mesh.wire.node, 1, wg); wg.setIndex(new THREE.BufferAttribute(mesh.wire.index, 1)); this.wire!.visible = mesh.wire.index.length > 0;
+    const wg = this.wire!.geometry; a('position', mesh.wire.pos, 3, wg); a('normal', mesh.wire.nor, 3, wg); a('aNode', mesh.wire.node, 1, wg); if (grows && mesh.wire.pos0) a('aPos0', mesh.wire.pos0, 3, wg); else wg.setAttribute('aPos0', wg.attributes.position); wg.setIndex(new THREE.BufferAttribute(mesh.wire.index, 1)); this.wire!.visible = mesh.wire.index.length > 0;
     const kit = foliageKit(sp.id, lod);
-    this.leaves = this.instances(this.leaves, mesh.leaves, kit.geo, () => leafMaterial(sp, this.u, { kind: kit.kind, tex: kit.tex }));
-    if (sp.flower) { const fk = flowerKit(sp.id === 'cherry' ? 'cherry' : 'azalea'); this.flowers = this.instances(this.flowers, mesh.flowers, fk.geo, () => leafMaterial(sp, this.u, { kind: 'petal', tex: fk.tex, colors: this.petals(look) })); }
+    const then = <T extends { m: Float32Array; data: Float32Array; m0?: Float32Array; data0?: Float32Array }>(d: T): T => (grows ? d : { ...d, m0: undefined, data0: undefined });
+    this.leaves = this.instances(this.leaves, then(mesh.leaves), kit.geo, () => leafMaterial(sp, this.u, { kind: kit.kind, tex: kit.tex }));
+    if (sp.flower) { const fk = flowerKit(sp.id === 'cherry' ? 'cherry' : 'azalea'); this.flowers = this.instances(this.flowers, then(mesh.flowers), fk.geo, () => leafMaterial(sp, this.u, { kind: 'petal', tex: fk.tex, colors: this.petals(look) })); }
     // Pot and soil
     const key = JSON.stringify([look.pot, look.ground, lod, look.trunkR > 0.1]);
     if (key !== this.potKey) { this.potKey = key; if (this.pot) { this.scene.remove(this.pot.group); this.pot.dispose(); } this.pot = buildPot(look.pot, look.ground, look.seed % 97, look.trunkR, lod); this.scene.add(this.pot.group); this.table.fit(look.pot); this.litterKey = ''; }
@@ -186,7 +197,7 @@ export class Viewer {
     const main = [new THREE.Color(0.62, 0.045, 0.2), new THREE.Color(0.74, 0.2, 0.36), new THREE.Color(0.74, 0.6, 0.64)][l.flower % 3];
     return [main, main.clone().lerp(new THREE.Color(1, 1, 1), 0.22), new THREE.Color(0.62, 0.05, 0.25)];
   }
-  private instances(old: THREE.InstancedMesh | null, d: { m: Float32Array; data: Float32Array; count: number }, geo: THREE.BufferGeometry, mk: () => { mat: THREE.Material; depth: THREE.Material }, parent: THREE.Object3D = this.tree): THREE.InstancedMesh {
+  private instances(old: THREE.InstancedMesh | null, d: { m: Float32Array; data: Float32Array; count: number; m0?: Float32Array; data0?: Float32Array }, geo: THREE.BufferGeometry, mk: () => { mat: THREE.Material; depth: THREE.Material }, parent: THREE.Object3D = this.tree): THREE.InstancedMesh {
     let o = old;
     const cap = o ? o.instanceMatrix.count : 0;
     if (!o || d.count > cap) {
@@ -194,13 +205,16 @@ export class Viewer {
       if (o) { parent.remove(o); o.dispose(); }
       const n = Math.ceil(d.count * 1.4) + 32, g = new THREE.BufferGeometry();
       for (const k of Object.keys(geo.attributes)) g.setAttribute(k, geo.attributes[k]);
-      g.setIndex(geo.index); g.setAttribute('aData', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
+      g.setIndex(geo.index); g.setAttribute('aData', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4)); g.setAttribute('aData0', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4)); g.setAttribute('aMat0', new THREE.InstancedBufferAttribute(new Float32Array(n * 16), 16));
       if (!g.attributes.aTint) g.setAttribute('aTint', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(1), 3));
       if (this.quality === 'low') mats.mat.alphaToCoverage = false; // Needs multisampling. Without it the edges turn white.
       o = new THREE.InstancedMesh(g, mats.mat, n); o.customDepthMaterial = mats.depth; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; parent.add(o);
     }
     (o.instanceMatrix.array as Float32Array).set(d.m); o.instanceMatrix.needsUpdate = true;
     const q = o.geometry.attributes.aData as THREE.InstancedBufferAttribute; (q.array as Float32Array).set(d.data); q.needsUpdate = true;
+    // Where each leaf was a moment ago; the same place when the tree is not growing.
+    const m0 = o.geometry.attributes.aMat0 as THREE.InstancedBufferAttribute, q0 = o.geometry.attributes.aData0 as THREE.InstancedBufferAttribute;
+    (m0.array as Float32Array).set(d.m0 ?? d.m); m0.needsUpdate = true; (q0.array as Float32Array).set(d.data0 ?? d.data); q0.needsUpdate = true;
     o.count = d.count; o.visible = d.count > 0;
     return o;
   }
@@ -296,6 +310,7 @@ export class Viewer {
     this.controls.update(dt); this.bounds();
     if (this.photo) { this.photo.step(); return; }
     this.u.uTime.value += dt; this.u.uPulse.value = 0.5 + 0.5 * Math.sin(this.u.uTime.value * 3.4);
+    if (this.growth) { const k = (performance.now() - this.growth.t0) / this.growth.ms; this.u.uGrow.value = Math.min(1, Math.max(0, k)); if (k >= 1) this.growth = null; }
     const gust = 0.4 + 0.4 * Math.sin(this.u.uTime.value * 0.37) * Math.sin(this.u.uTime.value * 0.23 + 1); this.u.uWind.value = this.windOn && this.scenery === 'garden' ? gust : 0.08;
     this.rain(dt); this.composer.render(dt); this.adapt(dt);
   }
