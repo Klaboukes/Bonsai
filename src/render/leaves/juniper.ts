@@ -4,14 +4,17 @@ import type { LeafDetail } from '../materials.ts';
 import { Shape, frame, spline, type RGB } from './shape.ts';
 
 /** One cord of a spray: a path of straight pieces, a radius at its foot and how pale it grows towards the tip. */
-export interface Cord { pts: THREE.Vector3[]; dirs: THREE.Vector3[]; L: number; r: number; tip: number; sides: number; rank: number }
+export interface Cord { pts: THREE.Vector3[]; dirs: THREE.Vector3[]; L: number; r: number; tip: number; sides: number; rank: number; dead: boolean }
 
-/** The cords of a shimpaku spray: a leader, side shoots left and right, and their branchlets. Every level of detail clothes these same paths. */
+/**
+ * The cords of a shimpaku spray: a leader, side shoots all around it and most of all above, and their branchlets: a
+ * tuft, not a flat fan. Now and then a branchlet deep inside has died and gone tan. Every level of detail clothes these same paths.
+ */
 export function sprayCords(lod: number, fine = false): Cord[] {
   const out: Cord[] = [];
   const cord = (x: number, y: number, z: number, dx: number, dy: number, dz: number, L: number, r: number, seed: number, sides: number, segs: number, tip: number, rank: number) => {
     let d = new THREE.Vector3(dx, dy, dz).normalize(); const p = new THREE.Vector3(x, y, z);
-    const c: Cord = { pts: [], dirs: [], L, r, tip, sides, rank };
+    const c: Cord = { pts: [], dirs: [], L, r, tip, sides, rank, dead: rank === 2 && hash(seed, 91) > 0.965 };
     for (let k = 0; k <= segs; k++) {
       c.pts.push(p.clone()); c.dirs.push(d.clone());
       p.addScaledVector(d, L / segs);
@@ -25,7 +28,8 @@ export function sprayCords(lod: number, fine = false): Cord[] {
     const j = Math.min(9, 1 + Math.floor((k / n) * 9)), at = main.pts[j];
     const sd = k % 2 ? 1 : -1, u = k / n;
     const L = (0.52 - 0.3 * u) * (0.8 + 0.4 * hash(k, 3)), a = 0.62 + 0.25 * hash(k, 4), lift = (hash(k, 5) - 0.35) * 0.75;
-    const side = cord(at.x, at.y, at.z, sd * Math.sin(a), lift, Math.cos(a), L, 0.03, k + 10, 3, 6, 1, 1);
+    const az = (sd > 0 ? 0 : Math.PI) + sd * (hash(k, 6) - 0.28) * 2.3; // around the leader, more often above than below
+    const side = cord(at.x, at.y, at.z, Math.cos(az) * Math.sin(a), Math.sin(az) * Math.sin(a) + lift * 0.35, Math.cos(a), L, 0.03, k + 10, 3, 6, 1, 1);
     const twig = (q: number, s2: number, len: number, seed: number) => { const b = side.pts[q], bd = side.dirs[q]; cord(b.x, b.y, b.z, bd.x * 0.75 + s2 * 0.55 * bd.z, bd.y + 0.15 + (hash(k, seed) - 0.5) * 0.6, bd.z * 0.8 - s2 * 0.55 * bd.x, len, 0.026, k * 5 + seed + 40, 3, 4, 1, 2); };
     if (!lod || k < 5) for (let q = 0; q < (lod ? 1 : 3); q++) twig(2 + q, (q + k) % 2 ? 1 : -1, L * (0.5 - q * 0.08), q + 20);
     // Up close the cords are slimmer, as on the real tree, and more branchlets fill the spray.
@@ -34,7 +38,7 @@ export function sprayCords(lod: number, fine = false): Cord[] {
   return out;
 }
 
-const tint = (u: number, tip: number): RGB => { const lum = 0.62 + 0.55 * u * tip; return [lum * (0.95 + 0.25 * u * tip), lum * (1 + 0.12 * u * tip), lum * 0.9]; };
+const tint = (u: number, c: Cord): RGB => { const lum = 0.62 + 0.55 * u * c.tip; return c.dead ? [1.9 + 0.5 * u, 0.82, 0.85] : [lum * (0.95 + 0.25 * u * c.tip), lum * (1 + 0.12 * u * c.tip), lum * 0.9]; };
 
 /** The spray as seen from afar: a few flat sides per cord, beaded to catch the light like scales. */
 export function sprayFar(lod: number): THREE.BufferGeometry {
@@ -44,7 +48,7 @@ export function sprayFar(lod: number): THREE.BufferGeometry {
     for (let k = 0; k <= segs; k++) {
       const u = k / segs, d = c.dirs[k], p = c.pts[k];
       const e1 = new THREE.Vector3(0, 1, 0).addScaledVector(d, -d.y).normalize(), e2 = new THREE.Vector3().crossVectors(d, e1);
-      const rr = c.r * (1 + 0.26 * (k % 2 ? 1 : -1)) * (1 - 0.72 * u ** 2.2), col = tint(u, c.tip);
+      const rr = c.r * (1 + 0.26 * (k % 2 ? 1 : -1)) * (1 - 0.72 * u ** 2.2), col = tint(u, c);
       for (let j = 0; j < sides; j++) {
         const a = (j / sides) * 6.283 + (k % 2 ? Math.PI / sides : 0);
         const n = e1.clone().multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a));
@@ -120,7 +124,7 @@ export function sprayFine(lod: number, o: { sides: [number, number, number]; rin
     const total = pairs[M], rings = o.relief ? Math.ceil(total * o.relief) : o.rings[c.rank];
     const nextFrame = frame(sp.dir(0));
     const ring = (centre: THREE.Vector3, t: THREE.Vector3, r: number, u: number, v: number, slope: number) => {
-      const { e1, e2 } = nextFrame(t), b = s.count, col = tint(u, c.tip);
+      const { e1, e2 } = nextFrame(t), b = s.count, col = tint(u, c);
       for (let j = 0; j <= sides; j++) {
         const a = j / sides, ca = Math.cos(a * 6.2832), sa = Math.sin(a * 6.2832);
         const nx = e1.x * ca + e2.x * sa, ny = e1.y * ca + e2.y * sa, nz = e1.z * ca + e2.z * sa;
@@ -149,7 +153,7 @@ export function sprayFine(lod: number, o: { sides: [number, number, number]; rin
 
 /** The closer looks of a spray: slim round cords, then cords on which every scale can be told, then scales that stand out. */
 export const sprayLevels = (lod: number) => [
-  { geo: sprayFine(lod, { sides: [5, 4, 3], rings: [12, 7, 4] }), px: 100, budget: 1.6e6, detail: JUNIPER_DETAIL },
-  { geo: sprayFine(lod, { sides: [8, 7, 6], rings: [22, 11, 6] }), px: 210, budget: 1.8e6, detail: JUNIPER_DETAIL },
-  { geo: sprayFine(lod, { sides: [10, 9, 8], rings: [0, 0, 0], relief: 3 }), px: 900, budget: 1.8e6, detail: JUNIPER_DETAIL },
+  { geo: sprayFine(lod, { sides: [5, 4, 3], rings: [12, 7, 4] }), px: 70, budget: 1.6e6, detail: JUNIPER_DETAIL },
+  { geo: sprayFine(lod, { sides: [8, 7, 6], rings: [22, 11, 6] }), px: 160, budget: 1.8e6, detail: JUNIPER_DETAIL },
+  { geo: sprayFine(lod, { sides: [10, 9, 8], rings: [0, 0, 0], relief: 3 }), px: 700, budget: 1.8e6, detail: JUNIPER_DETAIL },
 ];
