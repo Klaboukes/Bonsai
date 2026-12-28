@@ -20,6 +20,10 @@ if (span > 0) { tree.advanceTo(T - span); was = { t: T - span, nodes: tree.nodes
 tree.advanceTo(T);
 tree.d.ground.stone = +g('stone', '0');
 for (const a of JSON.parse(g('acts', '[]')) as Action[]) console.log(JSON.stringify(tree.apply(a)));
+// lop=1.2 cuts the roots on that side of the trunk, an angle around it, back to their first joint with a fifth of their fine roots. No root work in the game does that: it is for seeing one side go short of water.
+if (q.get('lop')) { const R = tree.d.roots, a = +g('lop', '0'), top = R.map((_, j) => { let i = j; while (R[i].p >= 0) i = R[i].p; return i; }), map: number[] = [], out: typeof R = []; let lost = 0;
+  R.forEach((r, j) => { const m = R[top[j]], off = Math.cos(Math.atan2(m.d[2], m.d[0]) - a) > 0; if (off && r.p >= 0) { lost += r.f; return; } if (off) { lost += r.f * 0.8; r.f *= 0.2; r.cut = 1; } map[j] = out.length; if (r.p >= 0) r.p = map[r.p]; out.push(r); });
+  tree.d.roots = out; tree.d.rootMass = Math.max(0.05, tree.d.rootMass - lost); console.log('lopped', lost.toFixed(2)); }
 // later=1.5 lets the tree grow on for that many years after the acts.
 if (q.get('later')) tree.advanceTo(T + +g('later', '0'));
 let last: ReturnType<typeof buildMesh> | undefined;
@@ -39,7 +43,7 @@ show(); v.frame(false, +g('close', '1'));
 if (spec) { const n = g('stages', '0.05,0.3,0.6,1,1.4,1.8').split(',').length, sc = (spec === 'flower' ? 0.19 : tree.sp.leafSize) * +g('mag', '1'), w = n * sc * +g('gap', '1.25'), D = +g('dist', '0') || (w / 2 / Math.tan((v.camera.fov * Math.PI) / 360) / v.camera.aspect) * 1.15 + sc, a = +g('az', '0.25'); const y = 1.2 + sc * +g('ty', spec === 'flower' ? '0.1' : '-0.55'); v.controls.target.set(0, y, 0); v.camera.position.set(Math.sin(a) * D, y + D * +g('el', '0.25'), Math.cos(a) * D); }
 if (q.get('at')) { const [x, y, z, d, az] = g('at', '').split(',').map(Number); v.controls.minDistance = 0.02; v.controls.target.set(x, y, z); v.camera.position.set(x + Math.sin(az || 0) * d, y + d * 0.22, z + Math.cos(az || 0) * d); }
 // look=113,0.5,1.6 looks at the end of the joint with that id, from that far and from that side.
-if (q.get('look')) { const [id, d, az] = g('look', '').split(',').map(Number), P = new Float32Array(tree.nodes.length * 3); let k = 0; tree.nodes.forEach((n, i) => { for (let a = 0; a < 3; a++) P[i * 3 + a] = (n.p >= 0 ? P[n.p * 3 + a] : 0) + n.d[a] * n.len; if (n.id === id) k = i; }); const D = d || 0.4; v.controls.minDistance = 0.02; v.controls.target.set(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]); v.camera.position.set(P[k * 3] + Math.sin(az || 0) * D, P[k * 3 + 1] + D * 0.25, P[k * 3 + 2] + Math.cos(az || 0) * D); }
+if (q.get('look')) { const [id, d, az] = g('look', '').split(',').map(Number), P = tree.computePos(tree.t), k = Math.max(0, tree.idx(id)); const D = d || 0.4; v.controls.minDistance = 0.02; v.controls.target.set(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]); v.camera.position.set(P[k * 3] + Math.sin(az || 0) * D, P[k * 3 + 1] + D * 0.25, P[k * 3 + 2] + Math.cos(az || 0) * D); }
 // near=leaf,0.3,0.25,1 looks at one leaf (or near=flower,…): which one as a share of all of them, from how far, and from which side.
 if (q.get('near') && last) {
   const [what, share, d, az] = g('near', '').split(','), I = what === 'flower' ? last.flowers : last.leaves, i = Math.min(I.count - 1, Math.floor(+share * I.count)) * 16, M = I.m;

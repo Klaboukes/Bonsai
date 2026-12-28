@@ -15,10 +15,12 @@ const LENSES: { id: LensId; name: string; what: string; key: [string, string][] 
 const sum = (a: Float32Array) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s; };
 const pct = (x: number) => (x > 0 && x < 0.01 ? 'under 1%' : `${Math.round(x * 100)}%`);
 
+/** Whether part of the crown gets clearly less water than the rest. */
+const thirsty = (s: Scan) => { let dry = 0, all = 0; for (let i = 0; i < s.n; i++) if (s.leaf[i] > 0) { all++; if (s.wet[i] < 0.85) dry++; } return dry > 3 && dry > all * 0.03; };
 /** What the lens says about this tree today, in a sentence. */
 function today(l: LensId, s: Scan): string {
   const rest = s.active < 0.05;
-  if (l === 'water') return rest ? 'The tree rests. With no leaves at work, hardly any water rises.' : s.water < 0.25 ? 'The soil is dry. The leaves have shut their pores, and with them shut they make no sugar.' : s.turgor < 0.6 ? 'The roots cannot keep up with the leaves, so the pores are half shut and less sugar is made.' : 'The roots keep up with the leaves. A bright stream feeds much leaf.';
+  if (l === 'water') return rest ? 'The tree rests. With no leaves at work, hardly any water rises.' : s.water < 0.25 ? 'The soil is dry. The leaves have shut their pores, and with them shut they make no sugar.' : s.turgor < 0.6 ? 'The roots cannot keep up with the leaves, so the pores are half shut and less sugar is made.' : `The roots keep up with the leaves. A bright stream feeds much leaf.${thirsty(s) ? ' Some shoots get less than the rest: the wood or the roots below them cannot bring it.' : ''}`;
   if (l === 'sugar') return rest ? 'The tree rests. Its sugar lies in the wood and the roots until the buds open on it.' : s.roots < 0.25 ? 'The roots hold little. The tree is living on what its leaves make today, so go easy on it.' : 'Leaves in full light make the most. Wood that glows weakly has little in store and opens its buds weakly.';
   if (l === 'signal') { let n = 0; for (let i = 0; i < s.n; i++) if (s.go[i] > 0.2) n++; return n ? `Buds are let go in ${n} ${n === 1 ? 'place' : 'places'}: less signal comes down there than the wood is used to. ${s.cyt < 0.8 ? 'With few roots they will open slowly.' : 'Shoots will come there.'}` : 'Every bud is held asleep. Cut or pinch a tip and look again.'; }
   const cm = sum(s.bud) * 10; return `${rest ? 'The tree rests, and no wood is laid. ' : ''}${cm >= 1 ? `If the buds opened today, the tree would put on about ${Math.round(cm)} cm of new shoot.` : 'Hardly a bud would open today.'}`;
@@ -49,6 +51,8 @@ function Cut({ s, flow, tint }: { s: Slice; flow: number[]; tint: string }) {
     <path d={path(s.w, 0, sc)} fill={live ? '#d9c08a' : '#a89f8c'} />
     {heart >= 0 && <path d={path(s.rings, heart * K, sc)} fill="#a9814d" opacity={live ? 1 : 0.5} />}
     {Array.from({ length: years }, (_, y) => <path d={path(s.rings, y * K, sc)} fill="none" stroke="#5d4222" stroke-width=".7" opacity=".55" />)}
+    {/* The feet of its branches: each a cone in the wood, from the ring where it began out to the bark. */}
+    {s.feet.map((f) => { const t = (f.seat / K) * 6.2832, R = Math.max(0, around(s.w, 0, ((f.seat % K) + K) % K)) * sc, a = Math.min(R, f.from * sc), w = Math.min(f.r * sc, R * 0.7), x = Math.cos(t), y = Math.sin(t); return <path d={`M${(x * a).toFixed(1)} ${(y * a).toFixed(1)}L${(x * R - y * w).toFixed(1)} ${(y * R + x * w).toFixed(1)}L${(x * R + y * w).toFixed(1)} ${(y * R - x * w).toFixed(1)}Z`} fill={f.state === ALIVE ? '#8a6a3c' : '#6f6558'} opacity=".8" />; })}
     {s.rot > 0 && <circle r={Math.min(46, s.rot * sc)} fill="#2a2119" opacity=".8" />}
     <circle r="1.4" fill="#5d4222" />
     {live && strips((k) => s.cam[k] > 0.5).map(([a, b]) => <><path d={path(grow(3.2), 0, sc, a, b, false)} fill="none" stroke="#3b2f24" stroke-width="5" /><path d={path(grow(0.4), 0, sc, a, b, false)} fill="none" stroke="#8fd06a" stroke-width="1.3" /></>)}
@@ -62,12 +66,13 @@ export function Probe() {
   const { i, slice: c } = p, r = Math.sqrt(c.w.reduce((a, w) => a + w * w, 0) / K), q = i * K, live = c.state === ALIVE, years = c.rings.length / K, rest = s.active < 0.05;
   let grow = 0; { const on = new Uint8Array(s.n); on[i] = 1; for (let j = i; j < s.n; j++) { if (j > i && m.parent[j] >= 0 && on[m.parent[j]]) on[j] = 1; if (on[j]) grow += s.bud[j]; } }
   const name = c.state === KNOT ? 'Wound' : !live ? 'Dead wood' : c.order === 0 ? 'Trunk' : r > 0.012 ? 'Branch' : c.age < 1 ? 'Shoot' : 'Twig', made = sum(s.made);
-  const flow = Array.from({ length: K }, (_, k) => (l === 'water' ? s.up[i] * s.cam[q + k] : l === 'growth' ? s.wood[q + k] : s.aux[q + k])), share = s.up[0] > 0 ? s.up[i] / s.up[0] : 0;
+  const flow = Array.from({ length: K }, (_, k) => (l === 'water' ? s.up[i] * s.cam[q + k] * Math.min(1.3, s.sat[q + k]) : l === 'growth' ? s.wood[q + k] : s.aux[q + k])), share = s.up[0] > 0 ? s.up[i] / s.up[0] : 0;
   const ring = years ? (c.w.reduce((a, w, k) => a + w - c.rings[(years - 1) * K + k], 0) / K) * 100 : r * 100;
   const rows: [string, string][] = [];
   if (live) {
     rows.push([rest ? 'Crown above' : 'Leaves above', i === 0 ? 'All of it' : `${pct(share)} of the tree's`]);
     if (made > 0) rows.push(['Sugar passing', `${pct(s.pass[i] / made)} of what the tree makes`]);
+    if (!rest && s.up[i] > 0 && (s.wet[i] < 0.9 || s.wet[i] > 1.1)) rows.push(['Water', s.wet[i] < 0.9 ? `Short. ${pct(s.wet[i])} of what the rest of the tree gets.${c.bite > 0.05 ? ' The wire is in the way.' : ''}` : 'More than the rest: the roots below it are whole.']);
     rows.push(['In store', s.fill[i] > 0.75 ? 'Full' : s.fill[i] > 0.35 ? `Part used, ${pct(s.fill[i])}` : `Low, ${pct(s.fill[i])}`]);
     rows.push(['Buds here', s.go[i] > 0.2 ? 'Let go. Shoots will come.' : 'Held asleep by the tips above']);
     rows.push(['Next flush', grow * 10 >= 0.5 ? `${Math.max(1, Math.round(grow * 10))} cm of new shoot from here up` : 'Nothing from here up']);
@@ -79,7 +84,7 @@ export function Probe() {
   } else rows.push(['Sap', 'None. Nothing grows here any more.']);
   return <aside class="probe" aria-label="This joint"><header><h2>{name}</h2><span>{c.age < 1 ? 'This year' : `${Math.round(c.age)} years`}, {r * 200 < 10 ? (r * 200).toFixed(1) : Math.round(r * 200)} mm thick</span><IconButton icon="close" label="Close" onClick={() => void G.inspect(null)} /></header>
     <Cut s={c} flow={flow} tint={css(LENS[l].mid)} />
-    <ul class="parts"><li><i style={{ background: '#3b2f24' }} />Bark: sugar comes down</li><li><i style={{ background: '#8fd06a' }} />Cambium: lays the wood</li><li><i style={{ background: '#d9c08a' }} />Sapwood: water goes up</li><li><i style={{ background: '#a9814d' }} />Heartwood: holds the tree up</li></ul>
+    <ul class="parts"><li><i style={{ background: '#3b2f24' }} />Bark: sugar comes down</li><li><i style={{ background: '#8fd06a' }} />Cambium: lays the wood</li><li><i style={{ background: '#d9c08a' }} />Sapwood: water goes up</li><li><i style={{ background: '#a9814d' }} />Heartwood: holds the tree up</li>{c.feet.length > 0 && <li><i style={{ background: '#8a6a3c' }} />Branches: each from the ring where it began</li>}</ul>
     <dl>{rows.map(([a, b]) => <><dt>{a}</dt><dd>{b}</dd></>)}</dl>
     {live && i > 0 && <p class="fine">A cut here takes {pct(share)} of the {rest ? 'crown' : 'leaves'}, and what this wood has in store.</p>}
   </aside>;
