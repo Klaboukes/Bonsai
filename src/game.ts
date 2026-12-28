@@ -2,9 +2,10 @@ import { computed, signal } from '@preact/signals';
 import * as THREE from 'three';
 import { Viewer } from './render/viewer.ts';
 import { LIGHTS, SCENES, type LightId, type SceneId } from './render/stage.ts';
+import type { LensId } from './render/scan.ts';
 import { Sim } from './worker/client.ts';
 import type { CreateOpts, Snapshot, Vitals } from './worker/protocol.ts';
-import { LIFE_YEARS, SAPLING_YEARS, type Action, type SavedTree, type TreeData } from './sim/tree.ts';
+import { LIFE_YEARS, SAPLING_YEARS, type Action, type SavedTree, type Scan, type Slice, type TreeData } from './sim/tree.ts';
 import { pack, unpack } from './sim/codec.ts';
 import type { Review } from './sim/evaluate.ts';
 import { allTrees, dropTree, loadSettings, putTree, saveSettings, type Settings, type TreeRecord } from './store/local.ts';
@@ -33,6 +34,10 @@ export const brushAt = signal<{ x: number; y: number } | null>(null);
 export const BRUSH = 46;
 /** While the player frames a photograph or tries on a pot, the picture must not refresh underneath. */
 export const hold = signal(false);
+/** Looking inside: the lens, what the simulation read in the tree, and the joint that is looked at closely (i is its place in that reading). */
+export const lens = signal<LensId | null>(null);
+export const inside = signal<Scan | null>(null);
+export const probe = signal<{ i: number; slice: Slice } | null>(null);
 export interface Toast { id: number; text: string; warn: boolean; undo?: boolean }
 export const toasts = signal<Toast[]>([]);
 let toastId = 0;
@@ -65,7 +70,7 @@ export function mountViewer(canvas: HTMLCanvasElement) {
 /** Show a tree. With growMs it grows out of the last one shown over that time, when the snapshot knows how. */
 export function show(s: Snapshot, frame: boolean | 'jump' = false, growMs = 0) {
   if (!viewer) return;
-  const d = s.data;
+  const d = s.data; if (s.scan) { inside.value = s.scan; viewer.scanned = s.scan; }
   viewer.setTree(s.mesh, { species: d.species, pot: d.pot, ground: d.ground, seed: d.seed, flower: d.flower, water: d.water, phase: s.vitals.phase, spin: d.spin, trunkR: s.vitals.trunkR }, growMs);
   if (frame) viewer.frame(frame !== 'jump');
 }
@@ -101,7 +106,22 @@ export function seasonName(p: number): string {
 let sim: Sim | null = null, last: Snapshot | null = null, timer = 0, lastSave = 0, lastSync = 0, opened = 0, paceRun = 0, drawn = 0, buildMs = 300;
 const sleep = (ms: number) => new Promise<void>((f) => setTimeout(f, ms));
 const replace = (r: TreeRecord) => { trees.value = trees.value.map((t) => (t.id === r.id ? r : t)); };
-function accept(s: Snapshot, frame: boolean | 'jump' = false, growMs = 0) { drawn++; last = s; vitals.value = s.vitals; data.value = s.data; show(s, frame, growMs); reaim(); }
+function accept(s: Snapshot, frame: boolean | 'jump' = false, growMs = 0) { drawn++; last = s; vitals.value = s.vitals; data.value = s.data; show(s, frame, growMs); reaim(); if (probe.value) void inspect(probe.value.slice.id); }
+
+/** Look inside the tree through a lens, or with null see it as it is. */
+export async function look(l: LensId | null) {
+  const s = sim, was = lens.value; if (!s || !viewer || l === was) return; lens.value = l;
+  if (!l) { probe.value = null; inside.value = null; viewer.setScan(null, null); viewer.mark(null); void s.ask({ k: 'scan', on: false }); return; }
+  if (was) { viewer.setScan(l); return; }
+  const q = await s.ask({ k: 'scan', on: true }); if (sim !== s || !lens.value) return; inside.value = q.scan!; viewer.setScan(lens.value, q.scan!);
+}
+/** Look closely at one joint, or at none. */
+export async function inspect(id: number | null) {
+  const s = sim, v = viewer; if (!s || !v?.mesh || id === null || !lens.value) { if (probe.value) { probe.value = null; viewer?.mark(null); } return; }
+  const q = await s.ask({ k: 'slice', n: id }), i = v.mesh ? v.mesh.ids.indexOf(id) : -1; if (sim !== s) return;
+  if (!q.slice || i < 0 || !lens.value) { probe.value = null; v.mark(null); return; }
+  probe.value = { i, slice: q.slice }; const m = new Uint8Array(v.mesh!.ids.length); m[i] = 1; v.mark(m);
+}
 let reaim = () => {};
 
 export async function openTree(id: string): Promise<boolean> {
@@ -148,7 +168,7 @@ export async function saveActive(cloud = false): Promise<void> {
 }
 export async function closeTree() {
   clearTimeout(timer); opened++; if (active.value && sim) { try { await saveActive(true); } catch (e) { console.error(e); } }
-  sim?.close(); sim = null; active.value = null; vitals.value = null; data.value = null; last = null; wireMenu.value = null; confirmCut.value = null; tool.value = 'look'; viewer?.endPhoto(); viewer?.mark(null);
+  sim?.close(); sim = null; active.value = null; vitals.value = null; data.value = null; last = null; lens.value = null; inside.value = null; probe.value = null; viewer?.setScan(null, null); wireMenu.value = null; confirmCut.value = null; tool.value = 'look'; viewer?.endPhoto(); viewer?.mark(null);
 }
 export function pauseActive(p: boolean) { const r = active.value; if (!r) return; const n = { ...r, anchor: { real: Date.now(), sim: simNow(r) }, paused: p }; active.value = n; replace(n); void saveActive(); }
 export function renameActive(name: string) { const r = active.value; if (!r) return; const n = { ...r, name: name.trim().slice(0, 40) || r.name }; active.value = n; replace(n); void saveActive(); }
@@ -281,7 +301,7 @@ window.addEventListener('pagehide', () => { void saveActive(); });
 export const lapse = signal<{ t: number; playing: boolean; end: number; data: TreeData | null } | null>(null);
 let lapseSim: Sim | null = null, lapseRun = 0;
 export async function playLapse(seconds = 26, record = false): Promise<Blob | null> {
-  const r = active.value; if (!r || !viewer) return null; await saveActive(); const saved = active.value!.saved, run = ++lapseRun; clearTimeout(timer);
+  const r = active.value; if (!r || !viewer) return null; await look(null); await saveActive(); const saved = active.value!.saved, run = ++lapseRun; clearTimeout(timer);
   lapseSim?.close(); const s = lapseSim = new Sim(); const end = vitals.value!.t, from = saved.d.start === 0 ? 0.08 : saved.d.start;
   lapse.value = { t: from, playing: true, end, data: null }; tool.value = 'look';
   await s.ask({ k: 'lapseOpen', o: r.origin, log: saved.log, end });
@@ -326,7 +346,7 @@ function attachTools(v: Viewer) {
   };
   const hover = (x: number, y: number) => {
     aim = null; at = { x, y };
-    const t = tool.value; if (t === 'look' || !editable()) { v.mark(null); c.style.cursor = ''; return null; }
+    const t = tool.value; if (t === 'look' || !editable()) { if (!probe.value) v.mark(null); c.style.cursor = t === 'look' && lens.value && editable() && v.pick(x, y, 12) ? 'pointer' : ''; return null; }
     if (t === 'pinch' || t === 'defoliate') { const ids = v.brush(x, y, BRUSH, (f) => (t === 'pinch' ? !!(f & 1) : !!(f & 64))); const m = new Uint8Array(mesh().ids.length); ids.forEach((i) => { m[i] = 3; }); brushSet?.forEach((i) => { m[i] = 3; }); v.mark(m); c.style.cursor = 'none'; return null; }
     let h = v.pick(x, y, touch ? 20 : t === 'seal' ? 16 : 9, wood[t]);
     if (t === 'wire') { const w = v.pick(x, y, touch ? 20 : 12, (i) => !!(flag(i) & 8)); if (w && (!h || w.dist < h.dist + 0.35)) h = w; }
@@ -368,6 +388,8 @@ function attachTools(v: Viewer) {
     const d = down; down = null; v.controls.enabled = true;
     if (brushSet) { const ids = [...brushSet].map((i) => mesh().ids[i]), t = tool.value; brushSet = null; dragging = false; v.mark(null); if (touch) brushAt.value = null; if (ids.length) void act({ k: t === 'defoliate' ? 'defoliate' : 'pinch', ns: ids }); return; }
     if (bend) { const B = bend; bend = null; dragging = false; c.style.cursor = ''; if (d?.moved && B.a > 0.02) void act({ k: 'bend', n: B.n, m: B.m, axis: B.axis.toArray(), a: B.a }); else use(e.clientX, e.clientY); return; }
+    // Under a lens a click on the wood looks at that joint closely.
+    if (d && !d.moved && e.button === 0 && editable() && tool.value === 'look' && lens.value) { void inspect(v.pick(e.clientX, e.clientY, touch ? 20 : 12)?.id ?? null); return; }
     if (!d || d.moved || e.button !== 0 || !editable() || tool.value === 'look') return;
     // Fingers hide the branch, so a tap first shows the cut and a second step confirms it.
     if (touch && (tool.value === 'prune' || tool.value === 'jin')) { const h = hover(e.clientX, e.clientY); touchPick = h?.id ?? null; confirmCut.value = h ? { x: e.clientX, y: e.clientY, go: () => { const n = touchPick; confirmCut.value = null; v.mark(null); if (n !== null) void act({ k: tool.value === 'jin' ? 'jin' : 'prune', n }); } } : null; return; }
@@ -375,7 +397,7 @@ function attachTools(v: Viewer) {
   };
   c.addEventListener('pointerup', up);
   c.addEventListener('pointercancel', () => { down = null; brushSet = null; if (bend) { bend = null; if (last) show(last); } dragging = false; v.controls.enabled = true; v.mark(null); });
-  c.addEventListener('pointerleave', () => { if (!down) { at = null; brushAt.value = null; if (!confirmCut.value) v.mark(null); } });
+  c.addEventListener('pointerleave', () => { if (!down) { at = null; brushAt.value = null; if (!confirmCut.value && !probe.value) v.mark(null); } });
   c.addEventListener('dblclick', (e) => { if (tool.value !== 'look') return; const h = v.pick(e.clientX, e.clientY, 14); if (h) v.focus(h.point); });
-  tool.subscribe(() => { v.mark(null); brushAt.value = null; confirmCut.value = null; wireMenu.value = null; c.style.cursor = ''; });
+  tool.subscribe(() => { probe.value = null; v.mark(null); brushAt.value = null; confirmCut.value = null; wireMenu.value = null; c.style.cursor = ''; });
 }

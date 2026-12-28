@@ -3,6 +3,7 @@ import { NOISE } from './glsl.ts';
 import { grain } from './leaves/grain.ts';
 import { DEAD_RELIEF, cloudTable, type TreeBark } from './bark.ts';
 import type { Species } from '../sim/species.ts';
+import { SCAN_LEAF, scanTexture } from './scan.ts';
 
 /** Uniforms shared by everything that belongs to one tree. */
 export interface TreeUniforms {
@@ -18,13 +19,17 @@ export interface TreeUniforms {
   /** The old bark of this tree, its colour and height, and how it lifts the mesh: depth against its tile, and the level of detail that suits the mesh. */
   uBark: THREE.IUniform<THREE.Texture | null>;
   uLift: THREE.IUniform<THREE.Vector3>;
+  /** Looking inside (scan.ts): numbers for every joint, then whether it is on (x), how fast and which way the bands move, how far the season lets them, and how many there are to a metre; and the colours of the lens. */
+  uScan: THREE.IUniform<THREE.DataTexture>;
+  uScanK: THREE.IUniform<THREE.Vector4>;
+  uScanC: THREE.IUniform<THREE.Vector3[]>;
 }
 const STATE_W = 128, STATE_H = 64;
 export function makeTreeUniforms(): TreeUniforms {
   const tex = new THREE.DataTexture(new Uint8Array(STATE_W * STATE_H * 4), STATE_W, STATE_H, THREE.RGBAFormat);
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
   tex.needsUpdate = true;
-  return { uTime: { value: 0 }, uWind: { value: 0.5 }, uState: { value: tex }, uPulse: { value: 0 }, uSnow: { value: 0 }, uPhase: { value: 0.5 }, uGrow: { value: 1 }, uBark: { value: null }, uLift: { value: new THREE.Vector3(0, 5) } };
+  return { uTime: { value: 0 }, uWind: { value: 0.5 }, uState: { value: tex }, uPulse: { value: 0 }, uSnow: { value: 0 }, uPhase: { value: 0.5 }, uGrow: { value: 1 }, uBark: { value: null }, uLift: { value: new THREE.Vector3(0, 5) }, uScan: { value: scanTexture() }, uScanK: { value: new THREE.Vector4() }, uScanC: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector3()) } };
 }
 
 const STATE_VERT = `
@@ -223,12 +228,12 @@ export function leafMaterial(sp: Species, u: TreeUniforms, look: LeafLook): { ma
       tGrain: { value: grain() },
       uTrans: { value: petal ? 0.75 : { juniper: 0.28, pine: 0.22, ficus: 0.42, azalea: 0.45, maple: 0.72, elm: 0.66, cherry: 0.8, larch: 0.55 }[sp.id] },
     });
-    s.vertexShader = patchVert(s.vertexShader).replace('attribute vec4 aData;', `attribute vec4 aData; attribute vec3 aTint; varying vec4 vData; varying vec3 vTint; varying vec3 vLP; varying float vUpN;${det ? `${det.vert ? '' : ' attribute vec4 aLeaf;'} varying vec4 vLeaf; varying vec2 vQ; varying float vSc;` : ''}${STATE_VERT}`)
+    s.vertexShader = patchVert(s.vertexShader).replace('attribute vec4 aData;', `attribute vec4 aData; attribute vec3 aTint; varying vec4 vData; varying vec3 vTint; varying vec3 vLP; varying float vUpN;${det ? `${det.vert ? '' : ' attribute vec4 aLeaf;'} varying vec4 vLeaf; varying vec2 vQ; varying float vSc;` : ''}${STATE_VERT}${SCAN_LEAF.vertPars}`)
       .replace(det?.vert ? 'vec3 transformed=mP;' : '#include <begin_vertex>', `${det?.vert ? 'vec3 transformed=mP;' : '#include <begin_vertex>'}
-      vData=vec4(aData.x,mix(aData0.y,aData.y,uGrow),aData.z,mix(aData0.w,aData.w,uGrow)); vTint=aTint; vLP=position; vMark=readMark(aData.z); vUpN=normalize(mat3(growMat)*objectNormal).y;${det ? ' vLeaf=aLeaf; vQ=uv; vSc=length(growMat[2].xyz);' : ''}`)
+      vData=vec4(aData.x,mix(aData0.y,aData.y,uGrow),aData.z,mix(aData0.w,aData.w,uGrow)); vTint=aTint; vLP=position; vMark=readMark(aData.z); ${SCAN_LEAF.vert} vUpN=normalize(mat3(growMat)*objectNormal).y;${det ? ' vLeaf=aLeaf; vQ=uv; vSc=length(growMat[2].xyz);' : ''}`)
       .replace('#include <shadowmap_vertex>', SHADOW_VERT);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform vec3 uSpring,uSummer,uAut[4],uPetal[3]; uniform float uTrans,uPulse,uSnow,uPhase; uniform sampler2D tGrain; varying vec4 vData; varying vec3 vTint; varying vec3 vLP; varying float vMark; varying float vUpN; ${NOISE}
+      uniform vec3 uSpring,uSummer,uAut[4],uPetal[3]; uniform float uTrans,uPulse,uSnow,uPhase; uniform sampler2D tGrain; varying vec4 vData; varying vec3 vTint; varying vec3 vLP; varying float vMark; varying float vUpN; ${SCAN_LEAF.fragPars} ${NOISE}
       float lfT; vec3 lfTC=${petal ? 'vec3(1.1,.9,.98)' : 'vec3(1.25,1.2,.62)'}; float lfH=0.,lfR=1.,lfAO=1.,lfDeep=1.;
       ${det ? `varying vec4 vLeaf; varying vec2 vQ; varying float vSc;
 ${det.pars}` : ''}`)
@@ -257,7 +262,7 @@ ${det.pars}` : ''}`)
         vec3 tc=mt.diffuseColor*lfTC; rl.directDiffuse+=l.color*tc*lfT*(b*.85+fwd*.5+.08)*RECIPROCAL_PI*1.6; }
       #undef RE_Direct
       #define RE_Direct RE_Leaf`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${MARK_FRAG}`);
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${MARK_FRAG}`).replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${SCAN_LEAF.frag}`);
     if (det) s.fragmentShader = s.fragmentShader
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(roughness*lfR,.06,1.);')
       // Relief from the height the detail gave, after Mikkelsen's bump mapping of unparametrised surfaces.
