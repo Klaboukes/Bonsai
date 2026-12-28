@@ -3,13 +3,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { BlendFunction, BloomEffect, Effect, EffectComposer, EffectPass, RenderPass } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 import type { TreeMesh } from '../mesh/build.ts';
-import { SPECIES, type SpeciesId } from '../sim/species.ts';
-import type { Ground, Pot } from '../sim/tree.ts';
+import { POT_SHAPES, SPECIES, type SpeciesId } from '../sim/species.ts';
+import type { Ground, Pot, Scan } from '../sim/tree.ts';
 import { hash, smooth } from '../sim/math.ts';
 import { barkMaterial, growDepth, leafMaterial, makeTreeUniforms, wireMaterial, type TreeUniforms } from './materials.ts';
 import { treeBark, type TreeBark } from './bark.ts';
 import { flowerKit, foliageKit, petalKit, type FoliageKit } from './foliage.ts';
 import { Foliage, type Instances } from './lod.ts';
+import { aimScan, budMaterial, fillScan, rootGlow, scanWood, strands, veinMaterial, type LensId } from './scan.ts';
 import { Table, standHeight, bakeBackdrop, buildPot, mood, potHeight, soilY, type LightId, type Mood, type PotGroup, type SceneId } from './stage.ts';
 
 /** Film response (AgX with a little punch), vignette and dither. Shared by live view and photographs. */
@@ -79,6 +80,13 @@ export class Viewer {
   private photo: Photo | null = null;
   private developing = 0;
   private box = new THREE.Box3();
+  /** The lens the inside of the tree is seen through, or null for the tree as it looks. */
+  lens: LensId | null = null;
+  /** What the simulation last read inside the tree. Set it before the mesh it belongs to. */
+  scanned: Scan | null = null;
+  private barkMat: THREE.Material | null = null; private wireMat: THREE.Material | null = null;
+  private glassBark: THREE.Material | null = null; private glassWire: THREE.Material | null = null;
+  private glow: THREE.Mesh | null = null; private veins: THREE.Mesh | null = null; private buds: THREE.Points | null = null;
 
   constructor(public canvas: HTMLCanvasElement, quality: Quality) {
     this.quality = quality;
@@ -139,13 +147,15 @@ export class Viewer {
       const fol = [new THREE.Color(0.42, 0.55, 0.2), new THREE.Color(0.22, 0.36, 0.13), new THREE.Color(0.6, 0.27, 0.08), new THREE.Color(0.2, 0.2, 0.16)][band];
       this.back?.dispose(); this.back = bakeBackdrop(this.renderer, this.scenery, this.light, fol, band === 3 ? 0.8 : 0);
       this.env?.dispose(); this.env = this.pmrem.fromEquirectangular(this.back);
-      this.scene.background = this.back; this.scene.environment = this.env.texture;
+      this.scene.environment = this.env.texture;
       this.scene.backgroundBlurriness = garden ? 0.02 : 0.05;
     }
-    this.scene.environmentIntensity = m.env; this.scene.backgroundIntensity = m.bg;
-    this.sun.color.copy(m.sunColor); this.sun.intensity = m.sunPower;
+    // Under a lens the room goes dark, so that only the tree gives light.
+    const dark = !!this.lens; this.scene.background = dark ? NIGHT : this.back;
+    this.scene.environmentIntensity = dark ? 0.05 : m.env; this.scene.backgroundIntensity = dark ? 1 : m.bg;
+    this.sun.color.copy(m.sunColor); this.sun.intensity = dark ? 0.22 : m.sunPower;
     this.placeLight(this.sun, m.sun);
-    (this.grade.uniforms.get('uExp') as THREE.Uniform<number>).value = m.exposure;
+    (this.grade.uniforms.get('uExp') as THREE.Uniform<number>).value = dark ? 0.62 : m.exposure;
     this.table.mood(m, this.scenery === 'garden' ? 0.72 : this.scenery === 'tokonoma' ? 0.3 : 0.38);
     const snow = garden ? smooth(0.95, 1, ph) + smooth(0.11, 0.05, ph) : 0;
     this.u.uSnow.value = snow; this.table.snow.value = snow; if (this.pot) this.pot.snow.value = snow;
@@ -162,13 +172,13 @@ export class Viewer {
     const key0 = [sp.id, look.flower, lod, look.seed].join(), fresh = this.speciesKey !== key0;
     this.mesh = mesh; this.look = look; this.u.uPhase.value = look.phase;
     if (fresh) {
-      for (const o of [this.bark, this.wire]) if (o) { this.tree.remove(o); (o.material as THREE.Material).dispose(); o.geometry.dispose(); }
+      for (const o of [this.bark, this.wire]) if (o) { this.tree.remove(o); o.geometry.dispose(); } this.barkMat?.dispose(); this.wireMat?.dispose();
       this.scrap(this.leaves); this.scrap(this.flowers);
       this.speciesKey = key0;
       // Every tree has a bark of its own, painted from its seed.
       this.skin?.dispose(); this.skin = treeBark(this.renderer, sp.id, look.seed, { low: 640, medium: 1024, high: 2048 }[this.quality]);
-      this.bark = new THREE.Mesh(new THREE.BufferGeometry(), barkMaterial(this.skin, sp, this.u, look.seed, { low: 0, medium: 12, high: 24 }[this.quality]));
-      this.wire = new THREE.Mesh(new THREE.BufferGeometry(), wireMaterial(this.u));
+      this.bark = new THREE.Mesh(new THREE.BufferGeometry(), this.barkMat = barkMaterial(this.skin, sp, this.u, look.seed, { low: 0, medium: 12, high: 24 }[this.quality]));
+      this.wire = new THREE.Mesh(new THREE.BufferGeometry(), this.wireMat = wireMaterial(this.u));
       this.bark.castShadow = this.bark.receiveShadow = this.wire.castShadow = this.wire.receiveShadow = true;
       this.bark.customDepthMaterial = this.wire.customDepthMaterial = this.growDepth ??= growDepth(this.u);
       this.bark.frustumCulled = this.wire.frustumCulled = false;
@@ -196,7 +206,36 @@ export class Viewer {
     this.tree.rotation.y = look.spin;
     this.surround(); this.fallen(look, kit.kind === 'blade' || sp.id === 'larch');
     if (this.marks.length) this.mark(null);
+    this.glass();
     this.photo?.restart();
+  }
+
+  /* ---- looking inside ---- */
+
+  /** Look inside the tree through a lens, or with null see it as it is. s is what the simulation read in it; leave it out to keep the last reading. */
+  setScan(lens: LensId | null, s?: Scan | null) { const was = this.lens; if (s !== undefined) this.scanned = s; this.lens = lens; this.glass(); if (!was !== !lens) this.surround(); }
+  private glass() {
+    const on = !!this.lens, u = this.u; u.uScanK.value.x = on ? 1 : 0;
+    if (this.bark && this.wire) { this.bark.material = on ? (this.glassBark ??= scanWood(u, false)) : this.barkMat!; this.wire.material = on ? (this.glassWire ??= scanWood(u, true)) : this.wireMat!; }
+    // Leaves become light, and of the lights at one spot the brightest shows: the wood shines through them, and a dense crown is no brighter than a thin one.
+    for (const f of [this.leaves, this.flowers, this.litter]) if (f) for (const m of f.materials()) if (m.transparent !== on) { m.transparent = on; m.blending = on ? THREE.CustomBlending : THREE.NormalBlending; m.blendEquation = on ? THREE.MaxEquation : THREE.AddEquation; m.depthWrite = !on; m.needsUpdate = true; }
+    this.ao.enabled = !on; this.bloom.intensity = on ? 0.7 : 0.32; this.bloom.luminanceMaterial.threshold = on ? 0.8 : 1.1;
+    if (this.glow) this.glow.visible = on; if (this.veins) this.veins.visible = false; if (this.buds) this.buds.visible = false;
+    if (!on || !this.mesh || !this.look) return;
+    const s = this.scanned && this.scanned.n === this.mesh.ids.length ? this.scanned : null, p = this.look.pot, sh = POT_SHAPES.find((x) => x.id === p.shape)!, h = potHeight(p);
+    fillScan(u.uScan.value, this.mesh, s, this.lens!); const [c, k] = aimScan(u, s, this.lens!);
+    if (!this.glow) this.scene.add(this.glow = rootGlow(u));
+    this.glow.scale.set(sh.w * p.size * 0.42, h * 0.46, sh.d * p.size * 0.42); this.glow.position.set(0, -h * 0.52, 0);
+    ((this.glow.material as THREE.ShaderMaterial).uniforms.uRoot.value as THREE.Vector4).set(c[0], c[1], c[2], k);
+    if (!s) return;
+    // The strands are laid anew for every reading: they are the tree as it stands.
+    if (!this.veins || !this.buds) {
+      const px = (m: THREE.ShaderMaterial) => (r: THREE.WebGLRenderer) => { (m.uniforms.uPx.value as THREE.Vector2).x = 2 / (r.getRenderTarget()?.height ?? r.domElement.height); };
+      const vm = veinMaterial(u), bm = budMaterial(u); this.veins = new THREE.Mesh(new THREE.BufferGeometry(), vm); this.buds = new THREE.Points(new THREE.BufferGeometry(), bm); this.veins.onBeforeRender = px(vm); this.buds.onBeforeRender = px(bm);
+      for (const o of [this.veins, this.buds]) { o.frustumCulled = false; o.renderOrder = 8; this.tree.add(o); }
+    }
+    const g = strands(this.mesh, s, this.lens!, { r: Math.min(sh.w, sh.d) * p.size * 0.4, h });
+    this.veins.geometry.dispose(); this.buds.geometry.dispose(); this.veins.geometry = g.veins; this.buds.geometry = g.buds; this.veins.visible = true; this.buds.visible = g.buds.getAttribute('position').count > 0;
   }
   private petals(l: TreeLook): THREE.Color[] {
     const c = SPECIES[l.species].flower!.colors.map((x) => new THREE.Color(...x));
@@ -355,6 +394,7 @@ export class Viewer {
 /** Hand control back to the page for a moment. Timers would be throttled in a background tab. */
 const breathe = () => new Promise<void>((ok) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ok(); }; c.port2.postMessage(0); });
 const halton = (i: number, b: number) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+const NIGHT = new THREE.Color(0.0035, 0.0055, 0.008);
 const FSQ = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), OC = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 class Photo {
   n = 0; max: number;

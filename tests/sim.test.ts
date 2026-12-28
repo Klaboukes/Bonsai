@@ -182,6 +182,28 @@ describe('sap', () => {
   });
 });
 
+describe('inside', () => {
+  const sum = (a: Float32Array) => a.reduce((x, y) => x + y, 0);
+  it('looks inside without touching the tree', () => {
+    for (const [id, t0] of [['elm', 9.3], ['pine', 14.95], ['ficus', 8.6]] as const) { const a = grow(id, t0), b = grow(id, t0), was = a.save(); a.scan(); a.slice(a.nodes[0].id); same(a.save(), was); a.advanceTo(t0 + 1.3); b.advanceTo(t0 + 1.3); same(a.save(), b.save()); }
+  }, 20_000);
+  it('counts what passes every joint: all the leaves and most of the sugar at the foot, and nothing in winter', () => {
+    const t = grow('maple', 9.45), s = t.scan(), N = t.nodes.length; expect(s.n).toBe(N);
+    for (const a of [s.E, s.cam, s.aux, s.wood, s.up, s.leaf, s.src, s.made, s.pass, s.fill, s.go, s.bud, s.light]) expect(a.every(Number.isFinite)).toBe(true);
+    expect(s.active).toBe(1); expect(s.up[0]).toBeCloseTo(sum(s.leaf), 2); expect(sum(s.made)).toBeGreaterThan(0); expect(s.pass[0]).toBeGreaterThan(0.3 * sum(s.made)); expect(s.pass[0]).toBeLessThanOrEqual(sum(s.made) * 1.001);
+    // Every joint carries the leaves of what grows on it, and no more than the wood below it.
+    for (let i = 1; i < N; i++) expect(s.up[i]).toBeLessThanOrEqual(s.up[t.nodes[i].p] + 1e-4);
+    expect(sum(s.aux.subarray(0, K))).toBeGreaterThan(20); expect(sum(s.wood)).toBeGreaterThan(0); expect(Math.max(...s.fill)).toBeLessThanOrEqual(1);
+    const w = grow('maple', 9.97).scan(); expect(w.active).toBe(0); expect(sum(w.bud)).toBeGreaterThan(0.5); // the buds of spring are told in winter
+  });
+  it('shows the buds let go below a cut, and the wound it leaves', () => {
+    const t = grow('elm', 9.4), trunk = t.nodes.filter((n) => n.order === 0 && n.state === ALIVE), cut = trunk[Math.floor(trunk.length / 3)], below = t.nodes.indexOf(trunk[Math.floor(trunk.length / 4)]), was = t.scan();
+    expect(was.go[below]).toBeLessThan(0.2); expect(t.slice(cut.id)!.state).toBe(ALIVE); expect(t.apply({ k: 'prune', n: cut.id }).ok).toBe(true);
+    const s = t.scan(), c = t.slice(cut.id)!; expect(s.go[below]).toBeGreaterThan(0.4); expect(s.up[0]).toBeLessThan(was.up[0]); expect(s.pass[below]).toBeLessThan(was.pass[below]);
+    expect(c.state).toBe(KNOT); expect(c.lip).toBeLessThan(0.1); expect(c.rings.length % K).toBe(0); expect(t.slice(-5)).toBeNull();
+  });
+});
+
 describe('packed trees from strangers', () => {
   const F = 32 + 2 * K;
   const broken: [string, (s: SavedTree) => void][] = [['aim', (s) => { (s.d as { aim: string }).aim = 'tall'; }], ['species', (s) => { (s.d as { species: string }).species = '__proto__'; }], ['time', (s) => { s.d.step = 1e9; }], ['a number', (s) => { s.d.store = NaN; }], ['roots', (s) => { s.d.rootMass = 3; }], ['pot', (s) => { s.d.pot.size = 50; }], ['structure', (s) => { s.n[F + 1] = 5; }], ['wood', (s) => { s.n[F + 8] = 9; }], ['bud', (s) => { s.n[F + 12] = 1e9; }], ['strip of wood', (s) => { s.n[F + 29] = 3; }], ['cambium', (s) => { s.n[F + 37] = 1.5; }], ['wound', (s) => { s.n[F + 21] = 7; }], ['auxin', (s) => { s.n[F + 15] = -1; }], ['store of sugar', (s) => { s.n[F + 29 + 2 * K] = 1e9; }], ['wire grip', (s) => { s.n[F + 30 + 2 * K] = NaN; }], ['bow', (s) => { s.n[F + 31 + 2 * K] = 2; }], ['ring', (s) => { s.r[3] = -1; }], ['count of rings', (s) => { s.n[28] += 1; }]];

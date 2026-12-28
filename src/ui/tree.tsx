@@ -11,6 +11,7 @@ import { FEEDBACK, ONLINE } from '../site.ts';
 import { Icon } from './icons.tsx';
 import { Button, Choice, Dialog, IconButton, Link, Range, Rings, go, useDismiss } from './parts.tsx';
 import { Account, SettingsPanel } from './account.tsx';
+import { Inside, Probe } from './inside.tsx';
 
 type Panel = null | 'review' | 'scene' | 'settings' | 'repot' | 'photo' | 'account';
 
@@ -49,7 +50,8 @@ export function TreePage({ id }: { id: string }) {
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input,textarea,dialog') || e.metaKey || e.ctrlKey) return;
       const n = Number(e.key); if (n >= 1 && n <= TOOLS.length) { const t = TOOLS[n - 1], a = G.active.value; if (a && !G.lapse.value && panel.value !== 'photo' && usable(t.id, a.origin.species)) { G.tool.value = t.id; shaping.value = t.id !== 'look'; } }
-      else if (e.key === 'Escape') { if (G.lapse.value) G.closeLapse(); else if (panel.value === 'photo') panel.value = null; else if (G.tool.value !== 'look') G.tool.value = 'look'; else shaping.value = false; }
+      else if (e.key === 'Escape') { if (G.lapse.value) G.closeLapse(); else if (panel.value === 'photo') panel.value = null; else if (G.tool.value !== 'look') G.tool.value = 'look'; else if (G.probe.value) void G.inspect(null); else if (G.lens.value) void G.look(null); else shaping.value = false; }
+      else if (e.key === 'i' && !G.lapse.value && panel.value !== 'photo') void G.look(G.lens.value ? null : 'sugar');
       else if (e.key === 'f') viewer?.frame(); else if (e.key === 'w') void G.act({ k: 'water' }); else if (e.key === 'e') void G.act({ k: 'feed' }); else if (e.key === 'u') void G.undo();
     };
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
@@ -59,7 +61,7 @@ export function TreePage({ id }: { id: string }) {
   const sp = SPECIES[r.origin.species], t = G.tool.value;
   if (G.lapse.value) return <Lapse />;
   if (panel.value === 'photo') return <Photo close={() => { panel.value = null; }} />;
-  const tip = t === 'pinch' && sp.id === 'pine' ? DECANDLE.hint : t === 'look' ? 'Choose a tool. Dragging still turns the tree.' : TOOLS.find((x) => x.id === t)!.hint;
+  const tip = t === 'pinch' && sp.id === 'pine' ? DECANDLE.hint : t === 'look' ? (G.lens.value ? 'Choose a tool, or select wood to look at it closely.' : 'Choose a tool. Dragging still turns the tree.') : TOOLS.find((x) => x.id === t)!.hint;
   const dry = v.water < 0.25, hungry = v.food < 0.2, weak = v.reserve < 0.3, limp = v.turgor < 0.6, crowded = v.rootbound > 0.95, fit = t === 'look' ? null : suits(t, sp.id, v.phase);
   const state = dry ? 'Needs water' : hungry ? 'Needs food' : limp ? 'Roots cannot keep up' : weak ? 'Low on reserves' : crowded ? 'Ready to repot' : 'Healthy', when = `${G.seasonName(v.phase)}, year ${v.year}`;
   const item = (icon: string, label: string, run: () => void, off = false) => <button type="button" disabled={off} onClick={() => { setOpen(null); run(); }}><Icon n={icon} s={20} />{label}</button>;
@@ -75,11 +77,12 @@ export function TreePage({ id }: { id: string }) {
             <Meter name="Reserves" value={v.reserve} low={weak} note={v.reserve > 0.7 ? 'Full' : v.reserve > 0.3 ? 'Part used' : 'Low'} />
             <Meter name="Roots" value={v.rootbound} low={crowded} note={crowded ? 'Repot' : v.rootbound > 0.6 ? 'Filling' : 'Roomy'} />
             <button type="button" class="rename" onClick={() => { setOpen(null); setNaming(true); }}>Rename</button></section>}</div>}
+      <IconButton icon="inside" label={G.lens.value ? 'Stop looking inside' : 'Look inside'} on={!!G.lens.value} onClick={() => void G.look(G.lens.value ? null : 'sugar')} />
       <div class="menu"><button type="button" class="iconbtn" aria-label="Menu" title="Menu" aria-expanded={open === 'menu'} onClick={() => setOpen(open === 'menu' ? null : 'menu')}><Icon n="more" /></button>
         {open === 'menu' && <div class="sheet">
           {item('review', "Teacher's view", () => { panel.value = 'review'; })}
           {item('tidy', 'Ask the apprentice to tidy', () => void G.act({ k: 'tidy' }))}<hr />
-          {item('camera', 'Photograph', () => { panel.value = 'photo'; })}
+          {item('camera', 'Photograph', () => { void G.look(null); panel.value = 'photo'; })}
           {item('lapse', 'Replay growth', () => void G.playLapse(), v.t - r.saved.d.start < 0.4)}
           {item('scene', 'Place and light', () => { panel.value = 'scene'; })}
           {item('frame', 'Whole tree', () => viewer?.frame())}<hr />
@@ -100,7 +103,7 @@ export function TreePage({ id }: { id: string }) {
           {TOOLS.filter((x) => x.id !== 'look' && usable(x.id, sp.id)).map((x) => <button type="button" aria-pressed={t === x.id} class={t === x.id ? 'on' : ''} onClick={() => { G.tool.value = t === x.id ? 'look' : x.id; }}><Icon n={x.id} s={24} /><span>{x.id === 'pinch' && sp.id === 'pine' ? DECANDLE.name : x.name}</span>{suits(x.id, sp.id, v.phase) === 'good' && <i class="dot" role="img" aria-label="Good season for this" title="Good season for this" />}</button>)}</div>
           <p aria-live="polite">{fit === 'good' && 'In season. '}{fit === 'poor' && <strong>Not the season for it. </strong>}{tip}{t === 'defoliate' && <button type="button" class="inline" onClick={() => void G.act({ k: 'defoliate', ns: Array.from(viewer!.mesh!.ids) })}>Take every leaf</button>}</p></div>}
     </footer>
-    <WireMenu /><CutMenu /><Brush />
+    <Inside /><Probe /><WireMenu /><CutMenu /><Brush />
     {panel.value === 'review' && <ReviewDialog close={() => { panel.value = null; }} />}
     {panel.value === 'scene' && <SceneDialog close={() => { panel.value = null; }} />}
     {panel.value === 'settings' && <SettingsPanel close={() => { panel.value = null; }} />}

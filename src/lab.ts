@@ -51,6 +51,8 @@ if (was) { const loop = +g('loop', '0'); if (loop) setInterval(() => { inner.gro
 if (q.get('wf')) (inner.bark.material as THREE.MeshStandardMaterial).wireframe = true;
 // mark=12,13 tints those nodes, to tell one branch from the next.
 if (q.get('mark')) { const m = new Uint8Array(tree.nodes.length); for (const i of g('mark', '').split(',')) m[+i] = +g('tint', '1'); v.mark(m); }
+// scan=sugar looks inside through that lens: water, sugar, signal or growth.
+if (q.get('scan')) v.setScan(g('scan', 'sugar') as 'sugar', tree.scan());
 // freeze=1 stops the wind, so two pictures can be compared point for point.
 if (q.get('freeze')) Object.defineProperty((v as unknown as { u: { uTime: { value: number } } }).u.uTime, 'value', { get: () => 0, set: () => {} });
 v.start();
