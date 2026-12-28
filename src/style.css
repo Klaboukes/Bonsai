@@ -131,6 +131,7 @@ dialog[open] { animation: rise .28s var(--ease); }
 
 /* planting and tending: the tree, one bar, and whatever the player opens */
 .choice + .fine { margin-top: 8px; }
+.dlg > .choice + .fine { margin-top: -8px; }
 .top { position: fixed; z-index: 5; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 4px; padding: 14px 18px 56px; color: #fbfaf4; background: linear-gradient(180deg, #0b120aa8, #0b120a75 45%, #0b120a00); pointer-events: none; }
 .top > * { pointer-events: auto; }
 .top h1 { font-size: 27px; line-height: 1.1; }
@@ -198,6 +199,7 @@ dialog[open] { animation: rise .28s var(--ease); }
 .styles .on img { opacity: 1; }
 .dock > .tempo { width: 430px; padding: 18px 24px 16px; }
 .dock > .lines { width: 430px; padding: 6px 22px; }
+.dock > .lines > p { padding-bottom: 12px; }
 .line, .lines .toggle { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 52px; text-align: left; }
 .lines .toggle { padding: 7px 0; }
 .lines > * + * { border-top: 1px solid var(--line); }

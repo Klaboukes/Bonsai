@@ -11,7 +11,7 @@ import { Icon } from './icons.tsx';
 import { Button, Dialog, IconButton, Link, Range, Rings, Seg, Toggle, go, useDismiss } from './parts.tsx';
 import { PotPicker } from './tree.tsx';
 
-const potFor = (s: SpeciesId, st: StyleId): Pot => st === 'cascade' ? { shape: 'cascade', glaze: SPECIES[s].conifer ? 'tokoname' : 'ruri', size: 1 } : st === 'literati' ? { shape: 'round', glaze: SPECIES[s].conifer ? 'udei' : 'cream', size: 0.8 }
+const potFor = (s: SpeciesId, st: StyleId): Pot => st === 'cascade' ? { shape: 'cascade', glaze: SPECIES[s].conifer ? 'tokoname' : 'ruri', size: s === 'azalea' ? 0.6 : s === 'elm' ? 0.75 : s === 'ficus' ? 0.85 : 1 } : st === 'literati' ? { shape: 'round', glaze: SPECIES[s].conifer ? 'udei' : 'cream', size: 0.8 }
   : ({ juniper: { shape: 'oval', glaze: 'tokoname', size: 1 }, pine: { shape: 'rectangle', glaze: 'shudei', size: 1 }, maple: { shape: 'oval', glaze: 'ruri', size: 1 }, elm: { shape: 'oval', glaze: 'celadon', size: 1 }, ficus: { shape: 'rectangle', glaze: 'oribe', size: 1 }, azalea: { shape: 'oval', glaze: 'namako', size: 1 }, cherry: { shape: 'round', glaze: 'cream', size: 1.1 }, larch: { shape: 'slab', glaze: 'udei', size: 0.95 } } as Record<SpeciesId, Pot>)[s];
 
 /* ---------- landing ---------- */
@@ -21,7 +21,7 @@ export function Landing() {
   const has = G.garden.value.length > 0, dock = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const [species, style, seed, t, light] = HEROES[new Date().getDate() % HEROES.length], s = new Sim(); let on = true;
-    void (async () => { await s.ask({ k: 'create', o: { species, style, seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: potFor(species, style) } }); const q = await s.ask({ k: 'advance', t, mesh: true }); if (!on || !viewer) return; viewer.scenery = 'garden'; viewer.light = light as 'morning'; viewer.inset = { top: 64, bottom: (dock.current?.offsetHeight ?? 90) + 28 }; G.show(q.snap!, 'jump'); viewer.autoOrbit = 0.35; viewer.start(); s.close(); })();
+    void (async () => { await s.ask({ k: 'create', o: { species, style, seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: potFor(species, style) }, keep: true }); const q = await s.ask({ k: 'advance', t, mesh: true }); if (!on || !viewer) return; viewer.scenery = 'garden'; viewer.light = light as 'morning'; viewer.inset = { top: 64, bottom: (dock.current?.offsetHeight ?? 90) + 28 }; G.show(q.snap!, 'jump'); viewer.autoOrbit = 0.35; viewer.start(); s.close(); })();
     void G.loadTrees(); return () => { on = false; s.close(); if (viewer) { viewer.autoOrbit = 0; viewer.inset = { top: 0, bottom: 0 }; } };
   }, []);
   return <div class="deck"><div class="dock hero" ref={dock}><div><h1>Plant a seed. Time does the rest.</h1><p>Shape your tree over an hour, or over a year.</p></div>
@@ -37,21 +37,22 @@ type Open = null | 'tree' | 'style' | 'time' | 'more';
 export function PlantPage() {
   const [sp, setSp] = useState<SpeciesId>('juniper'), [style, setStyle] = useState<StyleId>('informal'), [start, setStart] = useState<'seed' | 'sapling'>('sapling'), [dur, setDur] = useState(3), [relaxed, setRelaxed] = useState(true), [seed] = useState(() => Math.floor(Math.random() * 1e9)), [name, setName] = useState(() => NAMES[Math.floor(Math.random() * NAMES.length)]), [pot, setPot] = useState<Pot>(potFor('juniper', 'informal')), [grown, setGrown] = useState(true), [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<Open>(null), [potOpen, setPotOpen] = useState(false), dock = useRef<HTMLFormElement>(null);
-  const sim = useRef<Sim | null>(null), snap = useRef<Snapshot | null>(null), first = useRef(true), s = SPECIES[sp], look = STYLES.find((x) => x.id === style)!, ms = STOPS[dur][0], years = LIFE_YEARS - (start === 'sapling' ? SAPLING_YEARS : 0);
+  const sim = useRef<Sim | null>(null), snap = useRef<Snapshot | null>(null), first = useRef(true), s = SPECIES[sp], look = STYLES.find((x) => x.id === style)!, ms = STOPS[dur][0], years = LIFE_YEARS - (start === 'sapling' ? SAPLING_YEARS : 0), begun = start === 'sapling' ? style : undefined;
   useEffect(() => { sim.current = new Sim(); void G.loadTrees(); if (viewer) { viewer.scenery = 'garden'; viewer.light = 'morning'; viewer.autoOrbit = 0.3; viewer.start(); } return () => { sim.current?.close(); sim.current = null; if (viewer) { viewer.autoOrbit = 0; viewer.inset = { top: 0, bottom: 0 }; } }; }, []);
   // Keep the whole tree in sight above whatever is open.
   useEffect(() => { if (!viewer || !dock.current) return; const sheet = dock.current.querySelector<HTMLElement>('.sheet'); viewer.inset = { top: 56, bottom: dock.current.offsetHeight + 28 + (sheet ? sheet.offsetHeight + 10 : 0) }; if (snap.current) viewer.frame(true, 1, true); }, [open, potOpen]);
   useDismiss(open !== null, dock, () => setOpen(null));
   const run = useRef(0);
   useEffect(() => { const me = ++run.current, w = sim.current!; void (async () => {
-    await w.ask({ k: 'create', o: { species: sp, style, seed: seed ^ 0x5bd1e995, start, durationMs: ms, relaxed: true, pot } }); if (me !== run.current) return;
+    await w.ask({ k: 'create', o: { species: sp, style: begun, seed: seed ^ 0x5bd1e995, start, durationMs: ms, relaxed: true, pot }, keep: grown }); if (me !== run.current) return;
     const when = grown ? 22 + ({ cherry: 0.08, azalea: 0.27, maple: 0.62, larch: 0.6 } as Record<string, number>)[sp] || 22.35 : start === 'sapling' ? SAPLING_YEARS + 0.25 : 0.42;
     const q = await w.ask({ k: 'advance', t: when, mesh: true }); if (me !== run.current) return; snap.current = q.snap!; G.show({ ...q.snap!, data: { ...q.snap!.data, pot } }, first.current ? 'jump' : true); first.current = false;
   })().catch(() => {}); }, [sp, style, start, grown]);
   useEffect(() => { if (snap.current) { snap.current = { ...snap.current, data: { ...snap.current.data, pot } }; G.show(snap.current); } }, [pot]);
-  const pick = (x: SpeciesId, st: StyleId) => { setSp(x); setStyle(st); setPot(potFor(x, st)); };
+  const pick = (x: SpeciesId, st: StyleId) => { setSp(x); setStyle(st); setPot(potFor(x, start === 'sapling' ? st : 'informal')); };
+  const begin = (x: 'seed' | 'sapling') => { setStart(x); setPot(potFor(sp, x === 'sapling' ? style : 'informal')); if (x === 'seed' && open === 'style') setOpen(null); };
   const full = G.garden.value.length >= MAX_TREES;
-  const plant = async (e: Event) => { e.preventDefault(); setBusy(true); const o: CreateOpts = { species: sp, style, seed, start, durationMs: ms, relaxed, pot }; const id = await G.plant(name.trim() || s.name, o); setBusy(false); if (id) go('/tree/' + id); };
+  const plant = async (e: Event) => { e.preventDefault(); setBusy(true); const o: CreateOpts = { species: sp, style: begun, seed, start, durationMs: ms, relaxed, pot }; const id = await G.plant(name.trim() || s.name, o); setBusy(false); if (id) go('/tree/' + id); };
   const toggle = (k: Open) => { setPotOpen(false); setOpen(open === k ? null : k); };
   const field = (k: Open, label: string, value: string) => <button type="button" class="field-btn" aria-expanded={open === k} onClick={() => toggle(k)}><span>{label}</span><b>{value}</b></button>;
   return <><header class="top"><Link class="iconbtn" to={G.garden.value.length ? '/garden' : '/'} aria-label="Back"><Icon n="back" /></Link><h1>Plant a tree</h1></header>
@@ -61,18 +62,19 @@ export function PlantPage() {
         {field('tree', 'Tree', s.name)}
         {open === 'tree' && <div class="sheet"><fieldset class="species"><legend>Tree</legend>{SPECIES_LIST.map((x) => <label class={x.id === sp ? 'on' : ''}><input type="radio" name="species" aria-label={x.name} checked={x.id === sp} onChange={() => pick(x.id, style)} /><img src={url(`/choices/sp-${x.id}.webp`)} alt="" />{SHORT[x.id]}</label>)}</fieldset>
           <p>{s.blurb} {['Forgiving', 'Needs attention', 'For patient hands'][s.difficulty - 1]}.</p></div>}
-        {field('style', 'Style', look.name)}
-        {open === 'style' && <div class="sheet"><fieldset class="styles"><legend>Style</legend>{STYLES.map((x) => <label class={x.id === style ? 'on' : ''}><input type="radio" name="style" checked={x.id === style} onChange={() => pick(sp, x.id)} /><img src={url(`/choices/st-${x.id}.webp`)} alt="" />{x.name.replace(' upright', '')}</label>)}</fieldset><p>{look.desc}</p></div>}
+        {begun && field('style', 'Style', look.name)}
+        {begun && open === 'style' && <div class="sheet"><fieldset class="styles"><legend>Style</legend>{STYLES.map((x) => <label class={x.id === style ? 'on' : ''}><input type="radio" name="style" checked={x.id === style} onChange={() => pick(sp, x.id)} /><img src={url(`/choices/st-${x.id}.webp`)} alt="" />{x.name.replace(' upright', '')}</label>)}</fieldset><p>{look.desc}. The sapling has been started toward it. Keeping it is your work, and the aim can change later.</p></div>}
         {field('time', 'Grown in', STOPS[dur][1])}
         {open === 'time' && <div class="sheet tempo"><Range label="Time to maturity" show={STOPS[dur][1]} value={dur} min={0} max={STOPS.length - 1} step={1} set={setDur} /><p>One season passes every {G.span(ms / years / 4)}, also while you are away.</p></div>}
         <button type="button" class="field-btn dots" aria-label="More choices" title="More choices" aria-expanded={open === 'more'} onClick={() => toggle('more')}><Icon n="more" /></button>
         {open === 'more' && potOpen && <div class="sheet pot-in"><button type="button" class="line back" onClick={() => setPotOpen(false)}><Icon n="back" s={18} />Pot</button><PotPicker pot={pot} set={setPot} /></div>}
         {open === 'more' && !potOpen && <div class="sheet lines">
           <label class="line">Name<input class="name-in" value={name} maxLength={40} onInput={(e) => setName(e.currentTarget.value)} /></label>
-          <div class="line">Begin with<Seg label="Begin with" options={[{ id: 'seed', name: 'A seed' }, { id: 'sapling', name: 'A sapling' }]} value={start} set={setStart} /></div>
+          <div class="line">Begin with<Seg label="Begin with" options={[{ id: 'seed', name: 'A seed' }, { id: 'sapling', name: 'A sapling' }]} value={start} set={begin} /></div>
           <button type="button" class="line" onClick={() => setPotOpen(true)}>Pot<span>{POT_SHAPES.find((x) => x.id === pot.shape)!.name}, {GLAZES.find((x) => x.id === pot.glaze)!.name}</span></button>
           <Toggle label="Caretaker" note={relaxed ? 'Waters and feeds when you do not' : 'Water and food are up to you'} value={relaxed} set={setRelaxed} />
-          <Toggle label="Show it at planting" value={!grown} set={(v) => setGrown(!v)} /></div>}
+          <Toggle label="Show it at planting" value={!grown} set={(v) => setGrown(!v)} />
+          {!begun && <p>A seed grows as it will. What you make of it comes later, on the tree.</p>}</div>}
         <Button kind="main" type="submit" disabled={busy || full}>Plant</Button>
       </form></div></>;
 }

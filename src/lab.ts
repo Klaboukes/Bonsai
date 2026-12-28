@@ -3,14 +3,18 @@ import * as THREE from 'three';
 import { Viewer } from './render/viewer.ts';
 import { Tree, phaseOf, type Action } from './sim/tree.ts';
 import { buildMesh, type Was } from './mesh/build.ts';
+import { unpack } from './sim/codec.ts';
 const q = new URLSearchParams(location.search), g = (k: string, d: string) => q.get(k) ?? d;
 const v = new Viewer(document.getElementById('c') as HTMLCanvasElement, g('q', 'high') as 'high');
-const tree = Tree.create({ species: g('sp', 'juniper') as 'juniper', style: g('style', 'informal') as 'informal', seed: +g('seed', '42'), start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: g('pot', 'oval') as 'oval', glaze: g('glaze', 'tokoname'), size: +g('size', '1') } });
+// ex=elm shows that nursery example as it was saved, instead of growing a tree.
+const ex = q.get('ex');
+const tree = ex ? Tree.load(await unpack(new Uint8Array(await (await fetch(`/server/examples/${ex}.bonsai`)).arrayBuffer()))) : Tree.create({ species: g('sp', 'juniper') as 'juniper', style: g('style', 'informal') as 'informal', seed: +g('seed', '42'), start: g('start', 'seed') as 'seed', durationMs: 36e5, relaxed: true, pot: { shape: g('pot', 'oval') as 'oval', glaze: g('glaze', 'tokoname'), size: +g('size', '1') } });
+tree.keeper = g('keep', '') === '1';
 // grow=0.3 also builds where everything was 0.3 years earlier; g=0..1 shows a fixed moment between the two, loop=4 plays it every 4 seconds.
 // spec=leaf (or spec=flower) shows single ones in a row instead of a tree, one for each stage in stages=0.1,0.5,1,1.6 (for flowers
 // 0 to 1 opens and 1 to 2 fades). face=1.2 turns their faces from the camera by that angle, dry=0.5 dries them, mag=2 enlarges them.
 const spec = q.get('spec');
-const T = spec ? 0.05 : +g('t', '23.4'), span = +g('grow', '0');
+const T = spec ? 0.05 : ex ? tree.t : +g('t', '23.4'), span = +g('grow', '0');
 let was: Was | undefined;
 if (span > 0) { tree.advanceTo(T - span); was = { t: T - span, nodes: tree.nodes.map((n) => ({ ...n, d: [n.d[0], n.d[1], n.d[2]] })), d: structuredClone(tree.d) }; }
 tree.advanceTo(T);
@@ -34,6 +38,8 @@ v.scenery = g('scene', 'garden') as 'garden'; v.light = g('light', 'morning') as
 show(); v.frame(false, +g('close', '1'));
 if (spec) { const n = g('stages', '0.05,0.3,0.6,1,1.4,1.8').split(',').length, sc = (spec === 'flower' ? 0.19 : tree.sp.leafSize) * +g('mag', '1'), w = n * sc * +g('gap', '1.25'), D = +g('dist', '0') || (w / 2 / Math.tan((v.camera.fov * Math.PI) / 360) / v.camera.aspect) * 1.15 + sc, a = +g('az', '0.25'); const y = 1.2 + sc * +g('ty', spec === 'flower' ? '0.1' : '-0.55'); v.controls.target.set(0, y, 0); v.camera.position.set(Math.sin(a) * D, y + D * +g('el', '0.25'), Math.cos(a) * D); }
 if (q.get('at')) { const [x, y, z, d, az] = g('at', '').split(',').map(Number); v.controls.minDistance = 0.02; v.controls.target.set(x, y, z); v.camera.position.set(x + Math.sin(az || 0) * d, y + d * 0.22, z + Math.cos(az || 0) * d); }
+// look=113,0.5,1.6 looks at the end of the joint with that id, from that far and from that side.
+if (q.get('look')) { const [id, d, az] = g('look', '').split(',').map(Number), P = new Float32Array(tree.nodes.length * 3); let k = 0; tree.nodes.forEach((n, i) => { for (let a = 0; a < 3; a++) P[i * 3 + a] = (n.p >= 0 ? P[n.p * 3 + a] : 0) + n.d[a] * n.len; if (n.id === id) k = i; }); const D = d || 0.4; v.controls.minDistance = 0.02; v.controls.target.set(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]); v.camera.position.set(P[k * 3] + Math.sin(az || 0) * D, P[k * 3 + 1] + D * 0.25, P[k * 3 + 2] + Math.cos(az || 0) * D); }
 // near=leaf,0.3,0.25,1 looks at one leaf (or near=flower,…): which one as a share of all of them, from how far, and from which side.
 if (q.get('near') && last) {
   const [what, share, d, az] = g('near', '').split(','), I = what === 'flower' ? last.flowers : last.leaves, i = Math.min(I.count - 1, Math.floor(+share * I.count)) * 16, M = I.m;

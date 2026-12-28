@@ -131,7 +131,7 @@ export function createApp(db: DatabaseSync) {
     const name = clean(f!.get('name'), 40), caption = clean(f!.get('caption'), 240); if (!name) return fail(c, 400, 'Give the tree a name.');
     const ib = new Uint8Array(await img.arrayBuffer()), db0 = new Uint8Array(await dat.arrayBuffer()); if (ib.length > 1.5e6 || ib[0] !== 0xff || ib[1] !== 0xd8 || ib[2] !== 0xff) return fail(c, 400, 'The photograph could not be read.');
     let s; try { s = await unpack(db0); } catch { return fail(c, 400, 'The tree data is damaged.'); }
-    const id = randomUUID(); db.prepare('INSERT INTO posts(id,user,example,name,caption,species,style,years,grown,image,data,created) VALUES(?,?,0,?,?,?,?,?,?,?,?,?)').run(id, u.id, name, caption, s.d.species, s.d.style, s.d.step / 48, Math.round(s.d.durationMs), ib, db0, Date.now()); return c.json({ id });
+    const id = randomUUID(); db.prepare('INSERT INTO posts(id,user,example,name,caption,species,style,years,grown,image,data,created) VALUES(?,?,0,?,?,?,?,?,?,?,?,?)').run(id, u.id, name, caption, s.d.species, s.d.aim, s.d.step / 48, Math.round(s.d.durationMs), ib, db0, Date.now()); return c.json({ id });
   });
   app.post('/api/showcase/:id/vote', need, async (c) => {
     const u = c.get('user')!, id = (c.req.param('id') ?? ''), b = await body(c), cat = CATEGORIES.find((k) => k.id === b.category); const r = visible(id, u);

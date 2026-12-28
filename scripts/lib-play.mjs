@@ -16,7 +16,7 @@ export async function plant(p, { species = 1, style = 1, hours = 0, awayMin = 0,
   }
   await p.waitForTimeout(1200);
 }
-export const state = (p) => p.evaluate(async () => { const G = window.bonsai; const v = G.vitals.value; return { t: +v.t.toFixed(2), year: v.year, nodes: G.viewer.mesh.ids.length, wires: v.wires, undo: v.canUndo, water: +v.water.toFixed(2), health: +v.health.toFixed(2), rootAge: +v.rootAge.toFixed(2) }; });
+export const state = (p) => p.evaluate(async () => { const G = window.bonsai; const v = G.vitals.value; return { t: +v.t.toFixed(2), year: v.year, nodes: G.viewer.mesh.ids.length, wires: v.wires, undo: v.canUndo, water: +v.water.toFixed(2), reserve: +v.reserve.toFixed(2), rootAge: +v.rootAge.toFixed(2) }; });
 /** Screen position of a branch that suits the test: order by a score over segment flags and radius. */
 export const spot = (p, kind) => p.evaluate(async (kind) => {
   const G = window.bonsai, v = G.viewer, m = v.mesh, s = m.seg, V = v.camera.position.constructor; let best = null, sc = -1; const kids = new Int32Array(m.ids.length).fill(1); for (let i = m.ids.length - 1; i > 0; i--) if (m.parent[i] >= 0) kids[m.parent[i]] += kids[i];

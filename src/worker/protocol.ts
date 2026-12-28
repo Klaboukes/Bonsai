@@ -3,15 +3,15 @@ import type { TreeMesh } from '../mesh/build.ts';
 import type { Review } from '../sim/evaluate.ts';
 import type { V3 } from '../sim/math.ts';
 
-export interface CreateOpts { species: TreeData['species']; style: TreeData['style']; seed: number; start: 'seed' | 'sapling'; durationMs: number; relaxed: boolean; pot: TreeData['pot'] }
+export interface CreateOpts { species: TreeData['species']; /** how a sapling was started, and its first aim. A seed has none. */ style?: TreeData['style']; seed: number; start: 'seed' | 'sapling'; durationMs: number; relaxed: boolean; pot: TreeData['pot'] }
 export interface Vitals {
-  t: number; phase: number; year: number; progress: number; water: number; food: number; health: number; rootbound: number; rootAge: number;
+  t: number; phase: number; year: number; progress: number; water: number; food: number; reserve: number; turgor: number; rootbound: number; rootAge: number;
   tips: number; nodes: number; trunkR: number; height: number; wires: { id: number; set: number; bite: number; root: number }[]; wounds: number; canUndo: boolean;
 }
 export interface Snapshot { mesh: TreeMesh; vitals: Vitals; data: TreeData }
 
 export type Req =
-  | { k: 'create'; o: CreateOpts }
+  | { k: 'create'; o: CreateOpts; /** grown by a keeper who trains it toward its style, for a tree that is only shown */ keep?: boolean }
   | { k: 'load'; s: SavedTree }
   | { k: 'advance'; t: number; mesh: boolean; /** also say where everything was at the last drawing, so the picture can grow into this one */ grow?: boolean }
   | { k: 'act'; a: Action }

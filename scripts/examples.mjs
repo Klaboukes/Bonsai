@@ -20,7 +20,7 @@ await p.evaluate(() => bonsai.viewer.stop());
 for (const e of LIST.filter((x) => !only.length || only.includes(x.id))) {
   const r = await p.evaluate(async (e) => {
     const [{ Tree }, { buildMesh }, { pack }, { SPECIES }] = await Promise.all(['/src/sim/tree.ts', '/src/mesh/build.ts', '/src/sim/codec.ts', '/src/sim/species.ts'].map((u) => import(u)));
-    const t = Tree.create({ species: e.species, style: e.style, seed: e.seed, start: 'seed', durationMs: 7 * 864e5, relaxed: true, pot: e.pot }), leafy = SPECIES[e.species];
+    const t = Tree.create({ species: e.species, style: e.style, seed: e.seed, start: 'seed', durationMs: 7 * 864e5, relaxed: true, pot: e.pot }), leafy = SPECIES[e.species]; t.keeper = true;
     const kids = () => { const k = new Int32Array(t.nodes.length).fill(1); for (let i = k.length - 1; i > 0; i--) k[t.nodes[i].p] += k[i]; return k; };
     for (let y = 1; y < Math.floor(e.t); y++) {
       if (y % 4 === 3) { t.advanceTo(y + 0.05); t.apply({ k: 'repot', pot: e.pot, roots: 'radial' }); }

@@ -20,7 +20,7 @@ function snap(t: Tree, time: number, quality = 1, grow = false, keep = true): Sn
   return {
     mesh, data: structuredClone(t.d),
     vitals: {
-      t: time, phase: phaseOf(time), year: Math.floor(time) + 1, progress: t.progress, water: t.d.water, food: t.d.food, health: t.d.health, rootbound: t.rootbound, rootAge: t.d.rootAge,
+      t: time, phase: phaseOf(time), year: Math.floor(time) + 1, progress: t.progress, water: t.d.water, food: t.d.food, reserve: t.d.reserve, turgor: t.turgor, rootbound: t.rootbound, rootAge: t.d.rootAge,
       tips: t.nodes.filter((n) => n.tip).length, nodes: t.nodes.length, trunkR: Math.sqrt(t.nodes[0].area / Math.PI), height: mesh.box[4],
       wires: t.d.wires.map((w) => ({ id: w.id, set: w.set, bite: w.bite, root: w.root })), wounds, canUndo: !!before,
     },
@@ -29,7 +29,7 @@ function snap(t: Tree, time: number, quality = 1, grow = false, keep = true): Sn
 
 function handle(m: Req): Res {
   switch (m.k) {
-    case 'create': tree = Tree.create(m.o); now = tree.t; before = null; return { snap: snap(tree, now), saved: tree.save() };
+    case 'create': tree = Tree.create(m.o); tree.keeper = !!m.keep; now = tree.t; before = null; return { snap: snap(tree, now), saved: tree.save() };
     case 'load': tree = Tree.load(m.s); now = tree.t; before = null; return {};
     case 'advance': {
       const s = tree!.d.step; now = Math.max(now, m.t); tree!.advanceTo(now);
