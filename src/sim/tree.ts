@@ -315,9 +315,69 @@ export class Tree {
     const P = this.computePos(t), W = woodGrid(this, P, true);
     for (let i = 1; i < N; i++) {
       const n = this.nodes[i], p = n.p * 3;
-      if (n.state === ALIVE && n.order > 0 && n.wire < 0 && n.area < 0.0011 && t > n.birth + n.ext && W.over(i, P[p], P[p + 1], P[p + 2], P[i * 3], P[i * 3 + 1], P[i * 3 + 2], n.tip, n.tip && t - n.birth > 3 ? 0.025 : 0)) doomed.push(n.id);
+      if (n.state === ALIVE && n.order > 0 && n.wire < 0 && n.area < SMOTHER && t > n.birth + n.ext && W.over(i, P[p], P[p + 1], P[p + 2], P[i * 3], P[i * 3 + 1], P[i * 3 + 2], n.tip, n.tip && t - n.birth > 3 ? 0.025 : 0)) doomed.push(n.id);
     }
     for (const id of doomed) { const i = this.idx(id); if (i > 0) this.remove(i); }
+    this.apart();
+  }
+
+  /** Thickening wood takes its room. Where two stems have grown into each other the lighter one gives way, bent over the stretch from the fork they share. A fork itself only has to open to a narrow angle.
+   *  The finest twigs are left out: they cross each other on any tree, and a crown where they did not would grow far denser. */
+  private apart() {
+    const N = this.nodes, n = N.length, t = this.t, R = new Float32Array(n), deep = new Int32Array(n), fit = new Uint8Array(n), seen = new Int32Array(n), CELL = 0.08, PAD = 0.03;
+    for (let i = 0; i < n; i++) { const k = N[i]; R[i] = Math.sqrt(k.area / Math.PI); deep[i] = k.p < 0 ? 0 : deep[k.p] + 1; fit[i] = k.p >= 0 && t > k.birth + k.ext && R[i] >= 0.008 ? 1 : 0; }
+    const key = (x: number, y: number, z: number) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512, c = (v: number) => Math.floor(v / CELL), P = this.computePos(t);
+    /** Where joint i ends, from where its parent ends. */
+    const place = (i: number) => { const k = N[i], l = k.len * this.extension(k, t), a = k.p * 3; P[i * 3] = P[a] + k.d[0] * l; P[i * 3 + 1] = P[a + 1] + k.d[1] * l; P[i * 3 + 2] = P[a + 2] + k.d[2] * l; };
+    let stamp = 0;
+    for (let pass = 0; pass < 3; pass++) {
+      const cells = new Map<number, number[]>(); let moves = 0;
+      for (let j = 1; j < n; j++) if (fit[j]) {
+        const a = N[j].p * 3, b = j * 3, m = R[j] * 1.08 + PAD;
+        for (let x = c(Math.min(P[a], P[b]) - m), X = c(Math.max(P[a], P[b]) + m); x <= X; x++) for (let y = c(Math.min(P[a + 1], P[b + 1]) - m), Y = c(Math.max(P[a + 1], P[b + 1]) + m); y <= Y; y++) for (let z = c(Math.min(P[a + 2], P[b + 2]) - m), Z = c(Math.max(P[a + 2], P[b + 2]) + m); z <= Z; z++) { const k = key(x, y, z), l = cells.get(k); if (l) l.push(j); else cells.set(k, [j]); }
+      }
+      for (let i = 1; i < n; i++) {
+        // Wood further down may have moved since: every joint is put in its place again when its turn comes. What hangs beside the bent stretch follows in the next round.
+        place(i); if (!fit[i]) continue;
+        const b = i * 3, h = N[i].p * 3, m = R[i] * 1.08, x0 = c(P[b] - m), x1 = c(P[b] + m), y0 = c(P[b + 1] - m), y1 = c(P[b + 1] + m), z0 = c(P[b + 2] - m), z1 = c(P[b + 2] + m); stamp++;
+        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) { const l = cells.get(key(x, y, z)); if (l) for (const j of l) {
+          if (seen[j] === stamp) continue; seen[j] = stamp; if (j === i || N[j].p === i || N[i].p === j) continue;
+          const a = N[j].p * 3, e = j * 3, full = (R[i] + R[j]) * 1.08 + 0.002;
+          // How far this joint is from the heart of that one, at its end and halfway.
+          for (let at = 1; at > 0.4; at -= 0.5) {
+            const ux = P[e] - P[a], uy = P[e + 1] - P[a + 1], uz = P[e + 2] - P[a + 2], wx = lerp(P[h], P[b], at) - P[a], wy = lerp(P[h + 1], P[b + 1], at) - P[a + 1], wz = lerp(P[h + 2], P[b + 2], at) - P[a + 2];
+            const f = clamp((wx * ux + wy * uy + wz * uz) / (ux * ux + uy * uy + uz * uz + 1e-12)), dx = wx - ux * f, dy = wy - uy * f, dz = wz - uz * f, dist = Math.hypot(dx, dy, dz);
+            if (dist >= full) continue;
+            // The fork they share. Close to it the two cannot stand clear of each other: there, half as far apart as they are long will do.
+            let top = i, o = j; while (top !== o) { if (deep[top] > deep[o]) top = N[top].p; else o = N[o].p; } if (top === i) break;
+            let run = (at - 1) * N[i].len; for (let k = i; k !== top; k = N[k].p) run += N[k].len;
+            const need = Math.min(full, run * 0.5) - dist; if (need < 2e-4) continue;
+            // The trunk stays, and so does dead wood. Of two that can move, the thinner one does.
+            const mi = N[i].state === ALIVE && N[i].order > 0, mj = N[j].state === ALIVE && N[j].order > 0 && top !== j, mine = mi && (!mj || N[i].area <= N[j].area); if (!mine && !mj) break;
+            // A thin shoot does not get out of the way of thick wood: that grows over it, as it always did.
+            if (N[mine ? i : j].area < SMOTHER && R[mine ? j : i] >= 0.02) break;
+            const who = mine ? i : f < 0.5 && N[j].p !== top && N[N[j].p].order > 0 ? N[j].p : j, g = (mine ? 1 : -1) * Math.min(need, 0.01), u: V3 = dist > 1e-6 ? [dx / dist, dy / dist, dz / dist] : perp(norm([ux, uy, uz]));
+            if (this.give(who, top, [u[0] * g, u[1] * g, u[2] * g], place)) moves++;
+          }
+        } }
+      }
+      if (!moves) break;
+    }
+  }
+
+  /** Move the end of joint m by v, by bending the wood between it and its ancestor top. Thick wood bends less than thin, and the trunk, wired wood and dead wood not at all. place puts each joint of that stretch where it now belongs. */
+  private give(m: number, top: number, v: V3, place: (i: number) => void): boolean {
+    const N = this.nodes, thin = N[m].area, stiff = (q: Node) => (q.wire >= 0 || q.state !== ALIVE || q.order === 0 ? 0 : q.len * Math.min(1, thin / q.area)), path: number[] = [];
+    let sum = 0; for (let k = m; k !== top; k = N[k].p) { sum += stiff(N[k]); path.push(k); }
+    if (sum < 1e-6) return false;
+    const l = Math.hypot(v[0], v[1], v[2]) + 1e-9;
+    for (let x = path.length - 1; x >= 0; x--) {
+      const q = N[path[x]], w = stiff(q) / sum;
+      // No joint turns more than a little at a time.
+      if (w) { const s = Math.min(w, (0.3 * q.len) / l); q.d = norm([q.d[0] * q.len + v[0] * s, q.d[1] * q.len + v[1] * s, q.d[2] * q.len + v[2] * s]); }
+      place(path[x]);
+    }
+    return true;
   }
 
   /* ---------- growth ---------- */
@@ -934,6 +994,8 @@ interface Wood {
   over(i: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, tip: boolean, stuck: number): boolean;
 }
 const CW = 0.2;
+/** Wood thinner than this, in area, dies when thicker wood grows over it. */
+const SMOTHER = 0.0011;
 /** Room that a young stem keeps around it, for the wood it will put on. */
 const berth = (order: number) => (order === 0 ? 0.09 : order === 1 ? 0.07 : order === 2 ? 0.045 : 0.03);
 /** Every stem, as thick as it will be in some years, so that a shoot does not settle where the wood will grow. Thin shoots keep a little distance too. With now, only the wood that is there. */

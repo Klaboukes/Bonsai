@@ -33,7 +33,7 @@ const show = () => { const r = Math.sqrt(tree.nodes[0].area / Math.PI); const m 
 v.scenery = g('scene', 'garden') as 'garden'; v.light = g('light', 'morning') as 'morning';
 show(); v.frame(false, +g('close', '1'));
 if (spec) { const n = g('stages', '0.05,0.3,0.6,1,1.4,1.8').split(',').length, sc = (spec === 'flower' ? 0.19 : tree.sp.leafSize) * +g('mag', '1'), w = n * sc * +g('gap', '1.25'), D = +g('dist', '0') || (w / 2 / Math.tan((v.camera.fov * Math.PI) / 360) / v.camera.aspect) * 1.15 + sc, a = +g('az', '0.25'); const y = 1.2 + sc * +g('ty', spec === 'flower' ? '0.1' : '-0.55'); v.controls.target.set(0, y, 0); v.camera.position.set(Math.sin(a) * D, y + D * +g('el', '0.25'), Math.cos(a) * D); }
-if (q.get('at')) { const [x, y, z, d, az] = g('at', '').split(',').map(Number); v.controls.target.set(x, y, z); v.camera.position.set(x + Math.sin(az || 0) * d, y + d * 0.22, z + Math.cos(az || 0) * d); }
+if (q.get('at')) { const [x, y, z, d, az] = g('at', '').split(',').map(Number); v.controls.minDistance = 0.02; v.controls.target.set(x, y, z); v.camera.position.set(x + Math.sin(az || 0) * d, y + d * 0.22, z + Math.cos(az || 0) * d); }
 // near=leaf,0.3,0.25,1 looks at one leaf (or near=flower,…): which one as a share of all of them, from how far, and from which side.
 if (q.get('near') && last) {
   const [what, share, d, az] = g('near', '').split(','), I = what === 'flower' ? last.flowers : last.leaves, i = Math.min(I.count - 1, Math.floor(+share * I.count)) * 16, M = I.m;
@@ -43,6 +43,8 @@ if (q.get('near') && last) {
 const inner = v as unknown as { bark: THREE.Mesh; growth: { t0: number; ms: number } | null; u: { uGrow: { value: number } } };
 if (was) { const loop = +g('loop', '0'); if (loop) setInterval(() => { inner.growth = { t0: performance.now(), ms: loop * 800 }; }, loop * 1000); else { inner.growth = null; inner.u.uGrow.value = +g('g', '0'); } }
 if (q.get('wf')) (inner.bark.material as THREE.MeshStandardMaterial).wireframe = true;
+// mark=12,13 tints those nodes, to tell one branch from the next.
+if (q.get('mark')) { const m = new Uint8Array(tree.nodes.length); for (const i of g('mark', '').split(',')) m[+i] = +g('tint', '1'); v.mark(m); }
 // freeze=1 stops the wind, so two pictures can be compared point for point.
 if (q.get('freeze')) Object.defineProperty((v as unknown as { u: { uTime: { value: number } } }).u.uTime, 'value', { get: () => 0, set: () => {} });
 v.start();
