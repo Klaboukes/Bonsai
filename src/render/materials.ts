@@ -236,8 +236,9 @@ ${det.pars}` : ''}`)
       ${textured ? 'col*=.62+.62*tx.r; col=mix(col,col*1.45+vec3(.035,.04,.012),tx.g*.55);' : ''}
       lfT=uTrans*(1.-.5*vData.w)*(1.-.35*tx.g*${det?.vert ? '0.' : '1.'});`}
       ${det ? det.post : ''}
-      float sn=uSnow*smoothstep(.2,.7,abs(vUpN)); col=mix(col,vec3(.86,.9,.96),sn*.85);
-      diffuseColor.rgb=col*lfAO;`)
+      // Snow lies in patches on the side that faces the sky, not as a wash over both sides.
+      float sn=0.; if(uSnow>.001){ sn=smoothstep(0.,.22,(gl_FrontFacing?vUpN:-vUpN)+.55*(fbm3(vLP*5.+vData.x*37.)-.5)+.2*(vn3(vLP*31.)-.5)-mix(1.1,.52,uSnow)); col=mix(col,vec3(.86,.9,.96),sn*.92); lfT*=1.-sn; }
+      diffuseColor.rgb=col*mix(lfAO,1.,sn*.6);`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
       // Light through the leaf: the far side glows in the leaf's own, warmer colour.
       void RE_Leaf(const in IncidentLight l,const in vec3 p,const in vec3 n,const in vec3 v,const in vec3 cn,const in PhysicalMaterial mt,inout ReflectedLight rl){
