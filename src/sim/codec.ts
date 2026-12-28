@@ -2,7 +2,7 @@ import { GLAZES, POT_SHAPES, SPECIES, STYLES } from './species.ts';
 import type { SavedTree } from './tree.ts';
 
 /** Saved trees travel as gzip( u32 header length | JSON header | float32 nodes | float32 rings ). The header says how many numbers the nodes take. */
-const FIELDS = 48, STRIPS = 8, MAX_NODES = 8192, MAX_YEARS = 64, MAX_BYTES = 1.6e7;
+const FIELDS = 52, STRIPS = 8, MAX_NODES = 8192, MAX_YEARS = 64, MAX_BYTES = 1.6e7;
 
 export const pack = (s: SavedTree) => packWith(s);
 /** The same, with something extra in the header. Readers that do not know about it skip it. */
@@ -43,7 +43,9 @@ export function check(s: SavedTree) {
   if (!(d.rootMass >= 0 && d.rootMass <= 1) || !(d.store >= 0 && d.store < 1e5) || !(d.body >= 0 && d.body < 1e5) || !(d.reserve >= 0 && d.reserve <= 1) || !(d.leafiness >= 0 && d.leafiness < 1e6)) bad('stores');
   if (!d.pot || !POT_SHAPES.some((x) => x.id === d.pot.shape) || !GLAZES.some((x) => x.id === d.pot.glaze) || !(d.pot.size >= 0.5 && d.pot.size <= 1.6)) bad('pot');
   if (!d.ground || !(d.ground.moss >= 0 && d.ground.moss <= 1) || ![0, 1, 2, 3].includes(d.ground.stone) || !['akadama', 'kiryu', 'dark'].includes(d.ground.gravel)) bad('ground');
-  if (!Array.isArray(d.roots) || d.roots.length > 16 || !Array.isArray(d.wires) || d.wires.length > 400) bad('shape');
+  if (!Array.isArray(d.roots) || d.roots.length > 256 || !Array.isArray(d.wires) || d.wires.length > 400) bad('shape');
+  // Roots are saved as text, where a missing number reads as null, and null passes for 0 in a comparison.
+  d.roots.forEach((q, j) => { const v = q?.d; if (!q || ![q.seat, q.len, q.a, q.f, q.w].every((x) => typeof x === 'number') || !(Number.isInteger(q.p) && q.p >= -1 && q.p < j) || !(q.seat >= 0 && q.seat < STRIPS) || !Array.isArray(v) || v.length !== 3 || !v.every((x) => typeof x === 'number' && x >= -1.01 && x <= 1.01) || !(q.len > 0 && q.len < 1) || !(q.a >= 0 && q.a < 1) || !(q.f >= 0 && q.f <= 2) || !(q.w > 0 && q.w < 4) || !(Number.isInteger(q.seed) && q.seed >= 0 && q.seed <= 1e6) || (q.cut !== 0 && q.cut !== 1)) bad('roots'); });
   const N = s.n.length / FIELDS; if (!Number.isInteger(N) || N < 1 || N > MAX_NODES) bad('size');
   for (let i = 0; i < s.n.length; i++) if (!Number.isFinite(s.n[i])) bad('values');
   if (!(s.r instanceof Float32Array)) bad('rings'); let years = 0;
@@ -51,6 +53,8 @@ export function check(s: SavedTree) {
   for (let i = 0; i < N; i++) { const o = i * FIELDS, p = s.n[o + 1]; if (i === 0 ? p !== -1 : !(Number.isInteger(p) && p >= 0 && p < i)) bad('structure'); if (!(s.n[o + 8] >= 0 && s.n[o + 8] < 4) || !(s.n[o + 5] >= 0 && s.n[o + 5] < 2)) bad('wood'); if (!(Number.isInteger(s.n[o + 12]) && s.n[o + 12] >= 0 && s.n[o + 12] < 32) || !(s.n[o + 26] >= 0 && s.n[o + 26] <= 1)) bad('buds');
     if (![0, 1, 2, 3].includes(s.n[o + 14]) || !(s.n[o + 20] >= -1 && s.n[o + 20] < STRIPS) || !(s.n[o + 21] >= 0 && s.n[o + 21] <= 2) || !(s.n[o + 27] >= 0 && s.n[o + 27] < 100) || !(Number.isInteger(s.n[o + 28]) && s.n[o + 28] >= 0 && s.n[o + 28] <= MAX_YEARS)) bad('wounds');
     if (!(s.n[o + 15] >= 0 && s.n[o + 15] < 1e6) || !(s.n[o + 29 + 2 * STRIPS] >= 0 && s.n[o + 29 + 2 * STRIPS] < 1e4) || !(s.n[o + 30 + 2 * STRIPS] >= 0 && s.n[o + 30 + 2 * STRIPS] < 4) || !(s.n[o + 31 + 2 * STRIPS] >= 0 && s.n[o + 31 + 2 * STRIPS] < 1)) bad('sap');
+    if (!(s.n[o + 32 + 2 * STRIPS] >= 0 && s.n[o + 32 + 2 * STRIPS] < 1) || !(s.n[o + 33 + 2 * STRIPS] >= 0 && s.n[o + 33 + 2 * STRIPS] < 1) || !(s.n[o + 34 + 2 * STRIPS] >= 0 && s.n[o + 34 + 2 * STRIPS] < 4)) bad('foot');
+    if (!(s.n[o + 35 + 2 * STRIPS] >= 0 && s.n[o + 35 + 2 * STRIPS] <= 8)) bad('water');
     for (let k = 0; k < STRIPS; k++) if (!(s.n[o + 29 + k] >= 0 && s.n[o + 29 + k] < 2) || !(s.n[o + 29 + STRIPS + k] >= 0 && s.n[o + 29 + STRIPS + k] <= 1)) bad('cambium');
     years += s.n[o + 28] * STRIPS; }
   if (years !== s.r.length) bad('rings');

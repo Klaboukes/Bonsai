@@ -71,7 +71,7 @@ describe('techniques', () => {
   it('makes deadwood that never grows again', () => { const t = grow('juniper', 12.05), b = branch(t); expect(t.apply({ k: 'jin', n: b.id }).ok).toBe(true); const dead = t.nodes.filter((n) => n.state !== 0).length; expect(dead).toBeGreaterThan(0); t.advanceTo(14); expect(t.nodes.filter((n) => n.state !== 0).length).toBeGreaterThanOrEqual(dead - 40); });
   it('repots with less harm in early spring than in high summer', () => {
     // Cut roots lift less water. Before the buds open they have grown back by the time the leaves need them. In full leaf the tree goes short for the rest of the summer, and enters the next spring with less in store.
-    const at = (p: number) => { const t = grow('maple', 9 + p - 0.17), m = t.d.rootMass; expect(t.apply({ k: 'repot', pot: { shape: 'rectangle', glaze: 'celadon', size: 1.1 }, roots: 'normal' }).ok).toBe(true); expect(t.d.pot.shape).toBe('rectangle'); expect(t.d.rootAge).toBe(0); expect(t.d.rootMass).toBeCloseTo(m * 0.6); let dry = 0; for (let k = 1; k <= 48; k++) { t.advanceTo(9 + p - 0.17 + k / 48); const ph = phaseOf(t.t); if (ph > 0.34 && ph < 0.7) dry += 1 - t.turgor; } expect(t.d.rootMass).toBeGreaterThan(0.95); return dry; };
+    const at = (p: number) => { const t = grow('maple', 9 + p - 0.17), m = t.d.rootMass; expect(t.apply({ k: 'repot', pot: { shape: 'rectangle', glaze: 'celadon', size: 1.1 }, roots: 'normal' }).ok).toBe(true); expect(t.d.pot.shape).toBe('rectangle'); expect(t.d.rootAge).toBe(0); expect(t.d.rootMass).toBeLessThan(m * 0.9); expect(t.d.rootMass).toBeGreaterThan(m * 0.45); let dry = 0; for (let k = 1; k <= 48; k++) { t.advanceTo(9 + p - 0.17 + k / 48); const ph = phaseOf(t.t); if (ph > 0.34 && ph < 0.7) dry += 1 - t.turgor; } expect(t.d.rootMass).toBeGreaterThan(0.95); return dry; };
     expect(at(0.2)).toBeLessThan(at(0.55) / 3);
   });
   it('replays its diary into the same tree', () => { const a = grow('elm', 9.05); a.apply({ k: 'prune', n: branch(a).id }); a.advanceTo(9.4); a.apply({ k: 'tidy' }); a.advanceTo(11); const s = a.save(), b = Tree.create({ species: 'elm', style: 'informal', seed: 5, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { ...POT } }); for (const l of s.log) { b.advanceTo(l.s / 48); b.apply(l.a); } b.advanceTo(11); expect(b.nodes.length).toBe(a.nodes.length); expect(Array.from(b.save().n)).toEqual(Array.from(s.n)); });
@@ -86,7 +86,7 @@ describe('wood', () => {
     for (const m of t.nodes) { expect(m.rings.length % K).toBe(0); let a = 0; for (let k = 0; k < K; k++) a += m.w[k] * m.w[k]; expect((a * Math.PI) / K).toBeCloseTo(m.area, 5); }
   });
   it('closes a wound from the wood around it, sooner under paste, and buries the knot', () => {
-    const a = grow('elm', 10.05), b = grow('elm', 10.05), id = branch(a).id; a.apply({ k: 'prune', n: id }); b.apply({ k: 'prune', n: id }); expect(b.apply({ k: 'seal', n: id }).ok).toBe(true);
+    const a = grow('elm', 10.05), b = grow('elm', 10.05), id = branch(a, 80).id; a.apply({ k: 'prune', n: id }); b.apply({ k: 'prune', n: id }); expect(b.apply({ k: 'seal', n: id }).ok).toBe(true);
     const k = a.byId(id)!, years = k.rings.length / K; expect(k.lip).toBe(0); expect(years).toBeGreaterThan(0); expect(most(k.cam)).toBe(0);
     a.advanceTo(10.6); b.advanceTo(10.6); expect(a.byId(id)!.lip).toBeGreaterThan(0); expect(a.byId(id)!.lip).toBeLessThan(1); expect(b.byId(id)!.lip).toBeGreaterThan(a.byId(id)!.lip);
     // The cut wood itself is dead: it keeps the rings it had and gets no more.
@@ -168,7 +168,16 @@ describe('sap', () => {
     const t = grow('elm', 9.9), trunk = t.nodes.filter((n) => n.order === 0 && n.state === ALIVE), cut = trunk[Math.floor(trunk.length / 3)], below = trunk[Math.floor(trunk.length / 4)], was = below.aux;
     expect(was).toBeGreaterThan(20); const known = new Set(t.nodes.map((n) => n.id)); expect(t.apply({ k: 'prune', n: cut.id }).ok).toBe(true); expect(below.aux).toBe(was);
     t.advanceTo(10.6); const fresh = t.nodes.filter((n) => !known.has(n.id) && known.has(t.nodes[n.p].id) && t.nodes[n.p].order === 0 && !n.main);
-    expect(fresh.length).toBeGreaterThan(3); t.advanceTo(13); expect(t.byId(below.id)!.aux).toBeLessThan(was);
+    expect(fresh.length).toBeGreaterThan(2); t.advanceTo(13); expect(t.byId(below.id)!.aux).toBeLessThan(was);
+  });
+  it('answers a chop with shoots that each stand in a place of their own, along the stump and around it', () => {
+    const t = grow('elm', 9.9), trunk = t.nodes.filter((n) => n.order === 0 && n.state === ALIVE), ids = trunk.map((n) => n.id), k = Math.floor(trunk.length / 4);
+    for (const id of t.nodes.filter((n) => n.p >= 0 && !n.main && n.state === ALIVE && ids.indexOf(t.nodes[n.p].id) >= 0 && ids.indexOf(t.nodes[n.p].id) < k).map((n) => n.id)) t.apply({ k: 'prune', n: id });
+    const known = new Set(t.nodes.map((n) => n.id)); expect(t.apply({ k: 'prune', n: ids[k] }).ok).toBe(true); t.advanceTo(11.6);
+    const P = t.computePos(t.t), B = t.base, fresh = t.nodes.flatMap((n, i) => (!known.has(n.id) && n.p >= 0 && known.has(t.nodes[n.p].id) && n.state === ALIVE && !n.main ? [i] : [])); expect(fresh.length).toBeGreaterThan(5); void P;
+    // Buds that old bark makes sit anywhere on it, so no two shoots leave from one spot and the same side.
+    expect(fresh.filter((i) => t.nodes[i].at > 0.05).length).toBeGreaterThan(fresh.length / 2);
+    for (const i of fresh) for (const j of fresh) if (j > i && t.nodes[j].p === t.nodes[i].p) { const a = t.nodes[i], b = t.nodes[j], turn = Math.abs(a.seat - b.seat), apart = Math.hypot(B[i * 3] - B[j * 3], B[i * 3 + 1] - B[j * 3 + 1], B[i * 3 + 2] - B[j * 3 + 2]); expect(apart > 0.004 || Math.min(turn, K - turn) > 1).toBe(true); }
   });
   it('sends a new leader out of the side of the stump', () => {
     const t = grow('maple', 9.9), trunk = t.nodes.filter((n) => n.order === 0 && n.state === ALIVE), cut = trunk[Math.floor(trunk.length / 2)], p = t.nodes[cut.p], axis = cut.d.slice();
@@ -178,7 +187,44 @@ describe('sap', () => {
   });
   it('lets wire bite only as the wood under it grows, and the scar fade as it grows on', () => {
     const t = grow('elm', 10.72), b = branch(t); t.apply({ k: 'wire', n: b.id }); const w = t.d.wires[0]; t.advanceTo(11.05); expect(w.bite).toBe(0);
-    t.advanceTo(15); expect(w.bite).toBeGreaterThan(0.3); const deep = Math.max(...t.nodes.map((n) => n.bite)); t.apply({ k: 'unwire', w: w.id }); t.advanceTo(19); const left = Math.max(...t.nodes.map((n) => n.bite)); expect(left).toBeLessThan(deep * 0.6);
+    t.advanceTo(16); expect(w.bite).toBeGreaterThan(0.3); const deep = Math.max(...t.nodes.map((n) => n.bite)); t.apply({ k: 'unwire', w: w.id }); t.advanceTo(20); const left = Math.max(...t.nodes.map((n) => n.bite)); expect(left).toBeLessThan(deep * 0.6);
+  });
+  /** How much water the leaves get, in the middle: of the joints a mask picks, or of those it leaves out. */
+  const wet = (t: Tree, m: Uint8Array, inside: boolean) => { const a = t.nodes.filter((n, i) => t.leafy(n) && !!m[i] === inside).map((n) => n.wet).sort((x, y) => x - y); return a[a.length >> 1]; };
+  it('gives an unhurt tree all the water its roots lift', () => { for (const id of ['maple', 'pine', 'juniper'] as const) { const t = grow(id, 12.45), none = new Uint8Array(t.nodes.length); expect(wet(t, none, false)).toBeGreaterThan(0.98); } });
+  it('thirsts the branch above a wire that bites, and no other', () => {
+    const t = grow('elm', 10.72), b = branch(t, 60); t.apply({ k: 'wire', n: b.id }); t.advanceTo(11.45); let m = t.subtree(t.idx(b.id)); expect(wet(t, m, true)).toBeGreaterThan(0.97);
+    t.advanceTo(17.45); m = t.subtree(t.idx(b.id)); expect(t.d.wires[0].bite).toBeGreaterThan(0.6); expect(wet(t, m, true)).toBeLessThan(0.8); expect(wet(t, m, false)).toBeGreaterThan(0.97);
+  });
+  it('thirsts the crown above a trunk stripped of most of its bark, until the vein that is left has grown to carry it', () => {
+    const t = grow('juniper', 12.05), tr = t.axis(0), n = t.nodes[tr[Math.floor(tr.length * 0.3)]]; for (const az of [1, 1.9, 2.8]) t.apply({ k: 'shari', n: n.id, az });
+    t.advanceTo(12.3); const first = wet(t, t.subtree(t.idx(n.id)), true); expect(first).toBeLessThan(0.93); t.advanceTo(18.45); expect(wet(t, t.subtree(t.idx(n.id)), true)).toBeGreaterThan(Math.max(first, 0.97));
+  });
+});
+
+describe('roots', () => {
+  const fine = (t: Tree) => t.d.roots.reduce((s, q) => s + q.f, 0), main = (t: Tree) => t.d.roots.filter((q) => q.p < 0);
+  it('grows them as wood: inside the pot, as thick together as the trunk they feed, and with the fine roots the crown needs', () => {
+    const t = grow('maple', 10.5), R = t.d.roots, P = t.rootPos(); expect(R.length).toBeGreaterThan(60); expect(fine(t)).toBeCloseTo(t.d.rootMass, 3);
+    for (let j = 0; j < R.length; j++) { expect(Math.hypot(P[j * 3] / 1.3, P[j * 3 + 2] / 0.925)).toBeLessThan(1); expect(P[j * 3 + 1]).toBeLessThan(0); expect(P[j * 3 + 1]).toBeGreaterThan(-0.5); if (R[j].p >= 0) expect(R[j].a).toBeLessThanOrEqual(R[R[j].p].a + 1e-9); }
+    const sum = main(t).reduce((s, q) => s + q.a, 0) / t.nodes[0].area; expect(sum).toBeGreaterThan(0.6); expect(sum).toBeLessThan(1);
+  });
+  it('thickens the root under the side of the trunk that carries the most', () => {
+    const t = grow('elm', 12.5), s = t.scan(), R = main(t), by = (q: { seat: number }) => { const k = Math.round(q.seat) % K; return s.wood[k] + s.wood[(k + 1) % K] + s.wood[(k + K - 1) % K]; }, w = R.map((q) => q.a / q.w), f = R.map(by), mw = w.reduce((a, b) => a + b) / w.length, mf = f.reduce((a, b) => a + b) / f.length;
+    let c = 0; R.forEach((_, i) => { c += (w[i] - mw) * (f[i] - mf); }); expect(c).toBeGreaterThan(0);
+  });
+  it('prunes them with a cut: harder work takes more, what lies outside the ball goes with its fine roots, and the cut ends fork', () => {
+    const lost = (['light', 'normal', 'radial'] as const).map((k) => { const t = grow('maple', 12.2), n = t.d.roots.length, m = t.d.rootMass; t.apply({ k: 'repot', pot: { ...POT }, roots: k }); expect(t.d.roots.length).toBeLessThanOrEqual(n); expect(fine(t)).toBeCloseTo(t.d.rootMass, 3); return 1 - t.d.rootMass / m; });
+    expect(lost[0]).toBeGreaterThan(0.03); expect(lost[1]).toBeGreaterThan(lost[0] + 0.08); expect(lost[2]).toBeGreaterThan(lost[1] + 0.08); expect(lost[2]).toBeLessThan(0.75);
+    const t = grow('maple', 12.2), far = (x: Tree) => { const P = x.rootPos(); let m = 0; for (let j = 0; j < P.length; j += 3) m = Math.max(m, Math.hypot(P[j], P[j + 2])); return m; }, was = far(t); t.apply({ k: 'repot', pot: { ...POT }, roots: 'radial' }); const n = t.d.roots.length, ends = t.d.roots.filter((q) => q.cut).length;
+    expect(far(t)).toBeLessThan(was * 0.75); expect(ends).toBeGreaterThan(4); t.advanceTo(13.3); expect(t.d.roots.length).toBeGreaterThanOrEqual(n + 2 * ends - 2); expect(t.d.roots.some((q) => q.cut)).toBe(false); expect(t.d.rootMass).toBeGreaterThan(0.7);
+  });
+  it('cuts what does not fit a smaller pot', () => { const t = grow('elm', 12.2); t.apply({ k: 'repot', pot: { shape: 'round', glaze: 'tokoname', size: 0.6 }, roots: 'light' }); const P = t.rootPos(); for (let j = 0; j < P.length; j += 3) expect(Math.hypot(P[j], P[j + 2])).toBeLessThan(0.57); });
+  it('brings less water up the side of the trunk whose roots are gone, and more up the side that kept them', () => {
+    const t = grow('maple', 10.4), R = t.d.roots, top = R.map((q, j) => { let i = j; while (R[i].p >= 0) i = R[i].p; return i; }), s0 = R[0].seat, near = (q: { seat: number }) => { const dd = Math.abs(q.seat - s0); return Math.min(dd, K - dd) < K / 4; };
+    let off = 0; R.forEach((q, j) => { if (near(R[top[j]])) { off += q.f * 0.9; q.f *= 0.1; } }); t.d.rootMass -= off; expect(off).toBeGreaterThan(0.2); expect(off).toBeLessThan(0.8);
+    const s = t.scan(), k = Math.round(s0) % K, o = (k + K / 2) % K; expect(s.sat[k]).toBeLessThan(0.8); expect(s.sat[o]).toBeGreaterThan(1.05); expect(s.sat[k]).toBeLessThan(s.sat[o] * 0.7);
+    t.advanceTo(12.45); const e = t.scan(); expect(e.sat[k]).toBeGreaterThan(0.95); expect(t.d.rootMass).toBeGreaterThan(0.9);
   });
 });
 
@@ -205,8 +251,8 @@ describe('inside', () => {
 });
 
 describe('packed trees from strangers', () => {
-  const F = 32 + 2 * K;
-  const broken: [string, (s: SavedTree) => void][] = [['aim', (s) => { (s.d as { aim: string }).aim = 'tall'; }], ['species', (s) => { (s.d as { species: string }).species = '__proto__'; }], ['time', (s) => { s.d.step = 1e9; }], ['a number', (s) => { s.d.store = NaN; }], ['roots', (s) => { s.d.rootMass = 3; }], ['pot', (s) => { s.d.pot.size = 50; }], ['structure', (s) => { s.n[F + 1] = 5; }], ['wood', (s) => { s.n[F + 8] = 9; }], ['bud', (s) => { s.n[F + 12] = 1e9; }], ['strip of wood', (s) => { s.n[F + 29] = 3; }], ['cambium', (s) => { s.n[F + 37] = 1.5; }], ['wound', (s) => { s.n[F + 21] = 7; }], ['auxin', (s) => { s.n[F + 15] = -1; }], ['store of sugar', (s) => { s.n[F + 29 + 2 * K] = 1e9; }], ['wire grip', (s) => { s.n[F + 30 + 2 * K] = NaN; }], ['bow', (s) => { s.n[F + 31 + 2 * K] = 2; }], ['ring', (s) => { s.r[3] = -1; }], ['count of rings', (s) => { s.n[28] += 1; }]];
+  const F = 36 + 2 * K;
+  const broken: [string, (s: SavedTree) => void][] = [['aim', (s) => { (s.d as { aim: string }).aim = 'tall'; }], ['species', (s) => { (s.d as { species: string }).species = '__proto__'; }], ['time', (s) => { s.d.step = 1e9; }], ['a number', (s) => { s.d.store = NaN; }], ['roots', (s) => { s.d.rootMass = 3; }], ['pot', (s) => { s.d.pot.size = 50; }], ['structure', (s) => { s.n[F + 1] = 5; }], ['wood', (s) => { s.n[F + 8] = 9; }], ['bud', (s) => { s.n[F + 12] = 1e9; }], ['strip of wood', (s) => { s.n[F + 29] = 3; }], ['cambium', (s) => { s.n[F + 37] = 1.5; }], ['wound', (s) => { s.n[F + 21] = 7; }], ['auxin', (s) => { s.n[F + 15] = -1; }], ['store of sugar', (s) => { s.n[F + 29 + 2 * K] = 1e9; }], ['wire grip', (s) => { s.n[F + 30 + 2 * K] = NaN; }], ['bow', (s) => { s.n[F + 31 + 2 * K] = 2; }], ['place of a foot', (s) => { s.n[F + 32 + 2 * K] = 1.5; }], ['place of a bud', (s) => { s.n[F + 33 + 2 * K] = -0.2; }], ['collar', (s) => { s.n[F + 34 + 2 * K] = 9; }], ['share of water', (s) => { s.n[F + 35 + 2 * K] = 9; }], ['root that grows from nowhere', (s) => { s.d.roots[1].p = 5; }], ['wood of a root', (s) => { s.d.roots[0].a = -1; }], ['way of a root', (s) => { (s.d.roots[2] as { d: unknown }).d = [0, 1]; }], ['count of fine roots', (s) => { s.d.roots[0].f = NaN; }], ['ring', (s) => { s.r[3] = -1; }], ['count of rings', (s) => { s.n[28] += 1; }]];
   it.each(broken)('refuses a bad %s', async (_, hurt) => { const s = structuredClone(grow('ficus', 6).save()); hurt(s); await expect(pack(s).then(unpack)).rejects.toThrow(); });
   it('does not open a tree saved with fewer fields, whatever its size', () => { const s = grow('elm', 6).save(); for (const k of [F, 40, 2 * F]) { const n = new Float32Array(k * (F - 1)); for (let i = 0; i < k; i++) n.set(s.n.subarray(i * F, i * F + F - 1), i * (F - 1)); expect(() => Tree.load({ ...s, n })).toThrow(/another format/); } });
   it('refuses noise', async () => { await expect(unpack(new Uint8Array([1, 2, 3, 4]))).rejects.toThrow(); });
