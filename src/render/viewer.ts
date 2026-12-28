@@ -8,7 +8,7 @@ import type { Ground, Pot } from '../sim/tree.ts';
 import { hash, smooth } from '../sim/math.ts';
 import { barkMaterial, growDepth, leafMaterial, makeTreeUniforms, wireMaterial, type TreeUniforms } from './materials.ts';
 import { treeBark, type TreeBark } from './bark.ts';
-import { flowerKit, foliageKit, type FoliageKit } from './foliage.ts';
+import { flowerKit, foliageKit, petalKit, type FoliageKit } from './foliage.ts';
 import { Foliage, type Instances } from './lod.ts';
 import { Table, standHeight, bakeBackdrop, buildPot, mood, potHeight, soilY, type LightId, type Mood, type PotGroup, type SceneId } from './stage.ts';
 
@@ -236,11 +236,10 @@ export class Viewer {
       const bd = !inside && Math.abs(x) < l.pot.size * 1.6 && Math.abs(z) < l.pot.size * 1.15;
       const s = petals ? 0.075 : sp.leafSize * (0.7 + 0.3 * hash(i, 3));
       o.position.set(x, inside ? soilY(l.pot, x, z) + 0.045 : bd ? top + 0.014 : top - standHeight(l.pot) + 0.014, z); o.rotation.set((hash(i, 4) - 0.5) * 0.5, hash(i, 5) * 6.283, (hash(i, 6) - 0.5) * 0.5 + (hash(i, 8) < 0.4 ? Math.PI : 0)); o.scale.setScalar(s); o.updateMatrix();
-      m.push(...o.matrix.elements); d.push(hash(i, 7), 2, 8191, petals ? 0 : 0.15 + 0.4 * hash(i, 9));
+      m.push(...o.matrix.elements); d.push(hash(i, 7), petals ? 1 : 2, 8191, petals ? 0 : 0.15 + 0.4 * hash(i, 9));
     }
     const data: Instances = { m: new Float32Array(m), data: new Float32Array(d), count: d.length / 4 };
-    let kit = foliageKit(sp.id, 1);
-    if (petals) { const g = new THREE.PlaneGeometry(1, 1, 2, 2); g.rotateX(-Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, 0.35 * (p.getX(i) ** 2 + p.getZ(i) ** 2)); kit = { kind: 'petal', geo: g, tex: flowerKit(l.species === 'cherry' ? 'cherry' : 'azalea', 1).tex, fine: [] }; }
+    const kit = petals ? petalKit() : foliageKit(sp.id, 1);
     (this.litter = this.foliage(kit, l, this.scene)).set(data);
   }
 

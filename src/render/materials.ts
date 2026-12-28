@@ -251,7 +251,9 @@ ${det.pars}` : ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(roughness*lfR,.06,1.);')
       // Relief from the height the detail gave, after Mikkelsen's bump mapping of unparametrised surfaces.
       .replace('#include <normal_fragment_maps>', `{ float h=lfH*vSc; vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition); vec3 r1=cross(sy,normal), r2=cross(normal,sx);
-        float dt=dot(sx,r1)*faceDirection; vec3 g=sign(dt)*(dFdx(h)*r1+dFdy(h)*r2); normal=normalize(abs(dt)*normal-g); }`);
+        float dt=dot(sx,r1)*faceDirection; vec3 g=sign(dt)*(dFdx(h)*r1+dFdy(h)*r2), nb=abs(dt)*normal-g; float l2=dot(nb,nb); if(l2>1e-16&&l2<1e16) normal=nb*inversesqrt(l2); }`)
+      // A part thinner than a pixel can have no usable slope at all: one such pixel must not come out as no number, or the blur of the lens spreads it over the picture.
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n if(any(isnan(gl_FragColor))||any(isinf(gl_FragColor))) gl_FragColor=vec4(0.,0.,0.,1.);');
     let lights = THREE.ShaderChunk.lights_fragment_begin;
     if (det) { lights = lights.replace(/getShadow\( directionalShadowMap/g, 'leafShadow( directionalShadowMap'); s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', SHADOW_FRAG); }
     // Petals are thin enough to stay bright in each other's shade.

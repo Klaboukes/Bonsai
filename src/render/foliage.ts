@@ -1,46 +1,15 @@
 import * as THREE from 'three';
-import { hash } from '../sim/math.ts';
 import type { SpeciesId } from '../sim/species.ts';
 import type { LeafDetail } from './materials.ts';
-import { Shape } from './leaves/shape.ts';
 import { sprayFar, sprayLevels } from './leaves/juniper.ts';
 import { needleLevels } from './leaves/needles.ts';
-import { flowerLevels } from './leaves/flower.ts';
+import { flowerLevels, loosePetal } from './leaves/flower.ts';
 import { bladeLevels } from './leaves/blade.ts';
 
 /**
  * Leaf shapes. Blades lie in the xz plane with the stalk at the origin, the tip along +z and the face along +y.
- * Texture channels of a flower: r = shade, g = veins, b = special (stamens), a = outline.
  * The shapes themselves are in ./leaves, each with the finer ones the camera gets to see up close.
  */
-/** A cupped five-petal flower facing +z. */
-function flowerGeo(kind: 'cherry' | 'azalea'): THREE.BufferGeometry {
-  const s = new Shape(), n = 5;
-  for (let p = 0; p < n; p++) {
-    const a0 = (p / n) * 6.283, M = 4, K = 4, b = s.p.length / 3;
-    for (let j = 0; j <= M; j++) for (let i = 0; i <= K; i++) {
-      const u = i / K - 0.5, v = j / M;
-      const w = kind === 'cherry' ? 0.66 : 0.72, L = 0.5;
-      const r = 0.02 + v * L, off = u * w * (0.35 + 0.65 * Math.sin(Math.min(1, v * 1.15 + 0.12) * Math.PI * 0.62)) ;
-      const lift = kind === 'cherry' ? 0.17 * v - 0.1 * v * v + 0.22 * u * u * v + p * 0.004 : 0.52 * Math.sqrt(v) - 0.32 * v * v + 0.1 * u * u;
-      const x = Math.cos(a0) * r - Math.sin(a0) * off, y = Math.sin(a0) * r + Math.cos(a0) * off;
-      const tilt = kind === 'cherry' ? 0.25 : 0.7 - 0.6 * v;
-      const nn = new THREE.Vector3(-Math.cos(a0) * tilt - Math.sin(a0) * -u * 0.8, -Math.sin(a0) * tilt + Math.cos(a0) * -u * 0.8, 1).normalize();
-      s.v(x, y, lift, nn.x, nn.y, nn.z, i / K, v);
-    }
-    for (let j = 0; j < M; j++) for (let i = 0; i < K; i++) { const a = b + j * (K + 1) + i; s.i.push(a, a + 1, a + K + 1, a + 1, a + K + 2, a + K + 1); }
-  }
-  for (let k = 0; k < (kind === 'cherry' ? 14 : 7); k++) { // stamens
-    const a = k * 2.4, r = kind === 'cherry' ? 0.05 + 0.1 * hash(k, 1) : 0.05, L = kind === 'cherry' ? 0.22 + 0.08 * hash(k, 2) : 0.55 + 0.1 * hash(k, 2), w = 0.008;
-    const x1 = Math.cos(a) * r * 1.6, y1 = Math.sin(a) * r * 1.6 + (kind === 'azalea' ? -0.08 : 0), b = s.p.length / 3;
-    s.v(-w, 0, 0.02, 0, 0, 1, 0.985, 0.01); s.v(w, 0, 0.02, 0, 0, 1, 0.985, 0.01); s.v(x1 - w, y1, L, 0, 0, 1, 0.985, 0.01); s.v(x1 + w, y1, L, 0, 0, 1, 0.985, 0.01);
-    s.i.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
-    const c = s.p.length / 3, q = 0.02;
-    s.v(x1 - q, y1 - q, L, 0, 0, 1, 0.985, 0.01); s.v(x1 + q, y1 - q, L, 0, 0, 1, 0.985, 0.01); s.v(x1, y1 + q, L + 0.012, 0, 0, 1, 0.985, 0.01); s.i.push(c, c + 1, c + 2);
-  }
-  return s.geo();
-}
-
 /** A closer level of detail: used once a unit of the leaf covers `px` pixels, for at most `budget` triangles in view. */
 export interface FineLevel { geo: THREE.BufferGeometry; px: number; budget: number; detail: LeafDetail }
 /** The plain shape seen from afar, and the finer ones that take over as the camera comes closer. */
@@ -56,19 +25,10 @@ export function foliageKit(id: SpeciesId, lod: number): FoliageKit {
   return k;
 }
 
-const fl = new Map<string, FoliageKit & { tex: THREE.Texture }>();
-export function flowerKit(kind: 'cherry' | 'azalea', lod: number): FoliageKit & { tex: THREE.Texture } {
+const fl = new Map<string, FoliageKit>();
+export function flowerKit(kind: 'cherry' | 'azalea', lod: number): FoliageKit {
   const got = fl.get(kind + lod); if (got) return got;
-  const n = 128, d = new Uint8Array(n * n * 4);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const u = (x / n - 0.5) * 2, v = y / n, o = (y * n + x) * 4;
-    const w = Math.sin(Math.min(1, v * 1.1 + 0.05) * Math.PI * 0.8) ** 0.6;
-    const notch = kind === 'cherry' ? 0.93 - 0.12 * Math.exp(-((u / 0.16) ** 2)) - 0.12 * u * u : 0.97 - 0.2 * u * u;
-    const inside = Math.abs(u) < Math.max(0.3, w) && v < notch ? 1 : 0;
-    const stam = x > n * 0.95 && y < 6;
-    d[o] = 175 + 60 * hash(x >> 2, 7) * v + 20 * hash(x, y); d[o + 1] = kind === 'cherry' ? 230 * Math.exp(-v * 4.5) : 170 * Math.exp(-v * 2.2) + (u < 0.4 && u > -0.4 && v < 0.6 && hash(x >> 2, y >> 2) > 0.8 ? 60 : 0);
-    d[o + 2] = stam ? 255 : 0; d[o + 3] = inside || stam ? 255 : 0;
-  }
-  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
-  const k = { kind: 'petal' as const, geo: flowerGeo(kind), tex: t, fine: flowerLevels(kind, lod) }; fl.set(kind + lod, k); return k;
+  const k: FoliageKit = { kind: 'petal', ...flowerLevels(kind, lod) }; fl.set(kind + lod, k); return k;
 }
+/** A petal that has come down. */
+export const petalKit = (): FoliageKit => ({ kind: 'petal', ...loosePetal(), fine: [] });

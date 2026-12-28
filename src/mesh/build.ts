@@ -966,12 +966,13 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       const cl = n.tip ? (sp.id === 'cherry' ? 4 : 2) : sp.id === 'cherry' ? 2 : 1;
       for (let k = 0; k < cl; k++) {
         const h = hash(n.id, 500 + k), h2 = hash(n.id, 600 + k);
-        const o0 = fl.from + h * (fl.to - fl.from) * 0.35, c0 = fl.to - (fl.to - fl.from) * 0.22 * h2 + 0.02;
-        const op = smooth(o0, o0 + 0.03, ph) * smooth(c0 + 0.012, c0, ph);
+        // From 0, a closed bud, over 1, wide open, to 2, spent.
+        const o0 = fl.from + h * (fl.to - fl.from) * 0.35, c0 = fl.to - (fl.to - fl.from) * (0.05 + 0.3 * h2);
+        const op = smooth(o0, o0 + 0.03, ph) + smooth(c0, c0 + 0.02, ph);
         if (op < 0.04) continue;
         const az = h * 6.283 + k * 2.1;
         const f = norm([side[0] * Math.cos(az) + side2[0] * Math.sin(az) + out[0] * 0.5 + n.d[0] * 0.5, 0.55 + n.d[1] * 0.3 + (h2 - 0.4) * 0.8, side[2] * Math.cos(az) + side2[2] * Math.sin(az) + out[2] * 0.5 + n.d[2] * 0.5]);
-        const fs = (sp.id === 'cherry' ? 0.15 : 0.19) * (0.8 + 0.4 * h2) * (0.45 + 0.55 * op), fu: V3 = [side[0], side[1], side[2]];
+        const fs = (sp.id === 'cherry' ? 0.15 : 0.19) * (0.8 + 0.4 * h2) * (0.45 + 0.55 * Math.min(1, op)), fu: V3 = [side[0], side[1], side[2]];
         const fq: V3 = [p[0], p[1], p[2]];
         if (clear(fq, f, fu, fs * 0.5, fs * 0.42) < 0.4) continue;
         put(F, i * 64 + k, fq, f, fu, fs, h2, op, i, 0);
