@@ -46,7 +46,7 @@ export function PostPage({ id }: { id: string }) {
   const flip = (k: 'about' | 'menu') => setOpen(open === k ? null : k), later = (f: () => void) => { setOpen(null); f(); };
   return <><header class="top" ref={top}><Link class="iconbtn" to="/showcase" aria-label="Back to the showcase"><Icon n="back" /></Link>
       {p && <><div class="about"><button type="button" aria-expanded={open === 'about'} onClick={() => flip('about')}><h1>{p.name}</h1><span>{p.example ? 'From the nursery' : `By ${p.author}`}</span></button>
-        {open === 'about' && <section class="sheet"><p><b>{SPECIES[p.species as SpeciesId].name}</b><br />{STYLES.find((s) => s.id === p.style)?.name}, year {years}. Grown at a pace of {G.span(p.grown)}.</p></section>}</div>
+        {open === 'about' && <section class="sheet"><p><b>{SPECIES[p.species as SpeciesId].name}</b><br />{[STYLES.find((s) => s.id === p.style)?.name, `year ${years}`].filter(Boolean).join(', ').replace(/^y/, 'Y')}. Grown at a pace of {G.span(p.grown)}.</p></section>}</div>
       {!p.example && <div class="menu"><button type="button" class="iconbtn" aria-label="Menu" title="Menu" aria-expanded={open === 'menu'} onClick={() => flip('menu')}><Icon n="more" /></button>
         {open === 'menu' && <div class="sheet">{p.mine ? <button type="button" onClick={() => later(() => setSure('remove'))}><Icon n="trash" s={20} />Take down</button> : <button type="button" onClick={() => later(() => (G.user.value ? setSure('report') : setAsk('Sign in to report an entry.')))}><Icon n="flag" s={20} />Report</button>}</div>}</div>}</>}</header>
     {!ready && <div class="center-note"><p class="wait">Bringing out the tree</p></div>}

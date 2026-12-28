@@ -122,7 +122,14 @@ export function barkMaterial(bark: TreeBark, sp: Species, u: TreeUniforms, seed:
       // moss creeping up from the soil on the shaded side, first in the cracks
       if(vW.y<.5&&vData.x>.02){ float mg=cn3(pW*110.),ms=smoothstep(.3,.02,vW.y+.12*cf3(pW*9.)+.34*(bkH-.45))*smoothstep(.4,.66,cf3(pW*7.+4.)+.1*(mg-.5))*(1.-bkDead); col=mix(col,vec3(.13,.17,.045)*(.55+.9*mg),ms*.7); }
       col*=mix(.55,1.,smoothstep(-.06,.14,vW.y));
-      if(bkCut>.01){ vec2 q=vJoin.xy; float d=length(q-.5)*2.; float g=.5+.5*sin(d*46.+cf3(vW*30.)*4.); vec3 cc=mix(vec3(.62,.45,.26),vec3(.44,.29,.15),g*.5+.35*smoothstep(.3,.0,d)); cc*=.85+.3*h21(floor(q*180.)); col=mix(col,cc,bkCut); bkAO=mix(bkAO,1.,bkCut); bkR=mix(bkR,.7,bkCut); }
+      if(bkCut>.01){ vec2 q=vJoin.xy; float d=length(q-.5)*2.; vec3 cc;
+        // A face of sawn wood shows the tree's own rings: vRep.z is how many it has, vRep.w the year this spot was laid down, counted from the heart.
+        if(vRep.z>.05){ float u=vRep.w+(cf3(vW*26.)-.5)*.22, yr=fract(u), late=smoothstep(.35,.9,yr)*(1.-smoothstep(.9,1.,yr)), old=smoothstep(-.5,1.5,vRep.z-u-max(2.5,vRep.z*.42));
+          cc=mix(vec3(.66,.5,.3),vec3(.43,.29,.16),late*.8); cc=mix(cc,cc*vec3(.7,.56,.46),old*.85); cc*=1.-.3*smoothstep(.25,.0,u); }
+        else { float g=.5+.5*sin(d*46.+cf3(vW*30.)*4.); cc=mix(vec3(.62,.45,.26),vec3(.44,.29,.15),g*.5+.35*smoothstep(.3,.0,d)); }
+        cc*=.85+.3*h21(floor(q*180.));
+        // Wood that has rotted is dark and soft: vData.y of a cut face is how far it has gone.
+        cc=mix(cc,vec3(.12,.095,.07)*(.6+.8*cf3(vW*70.)),clamp(vData.y*4.,0.,1.)*.88); col=mix(col,cc,bkCut); bkAO=mix(bkAO,1.,bkCut); bkR=mix(bkR,.7,bkCut); }
       // Snow lies on what faces up, down to the ledges of single plates, and fills the cracks under it.
       float sn=0.; if(uSnow>.001){ float sg=cn3(vW*85.),up=mix(vWN.y,inverseTransformDirection(bkN1,viewMatrix).y,.4)+.4*(cf3(vW*13.)-.5)+.14*(sg-.5)+.16*(.5-bkH); sn=smoothstep(0.,.13,up-mix(1.1,.5,uSnow));
         col=mix(col,vec3(.84,.88,.95)*(.94+.1*sg),sn); bkR=mix(bkR,.85,sn); bkAO=mix(bkAO,1.,sn*.8); bkFade*=1.-sn*.9; vec3 sl=vec3(cn3(vW*38.),cn3(vW*38.+7.),cn3(vW*38.+13.))-.5; bkN1=normalize(mix(bkN1,normalize(bkN0+sl*.35),sn*.85)); }

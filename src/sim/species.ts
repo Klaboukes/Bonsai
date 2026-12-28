@@ -65,6 +65,8 @@ export interface Species {
   /** How much the bark is made of plates. Those of the trunk run out along a branch, ever smaller, and give way to its own one by one at the cracks. */
   plates?: number;
   twist: number;
+  /** How far sap moves sideways for the length it travels down. With little of it, each branch feeds its own strip of trunk. */
+  weave: number;
   repotYears: number;
   foliage: { spring: RGB; summer: RGB; autumn: RGB[]; };
   flower?: { from: number; to: number; colors: RGB[]; beforeLeaves: boolean; density: number };
@@ -75,13 +77,13 @@ export interface Species {
 
 const D = {
   leafKind: 'blade' as Species['leafKind'],
-  leafYears: 1, leavesPerNode: 1, leavesPerTip: 3, twist: 0, repotYears: 2.5,
+  leafYears: 1, leavesPerNode: 1, leavesPerTip: 3, twist: 0, weave: 0.8, repotYears: 2.5,
   conifer: false, evergreen: false, tropical: false, deadwood: 0.3, rows: 1, close: 0.88, spurs: 2.2, wild: 0,
 };
 
 export const SPECIES: Record<SpeciesId, Species> = {
   juniper: {
-    ...D, id: 'juniper', leafKind: 'spray', name: 'Shimpaku Juniper', latin: 'Juniperus chinensis', native: '真柏', difficulty: 1,
+    ...D, id: 'juniper', weave: 0.2, leafKind: 'spray', name: 'Shimpaku Juniper', latin: 'Juniperus chinensis', native: '真柏', difficulty: 1,
     blurb: 'Soft green pads over twisting, sinuous wood. The classic canvas for wire and for bleached deadwood.',
     conifer: true, evergreen: true, phyll: 'spiral', buds: [-0.7, 1.9], relay: [0, 0], side: [1, 0.6], spurs: 2.9, branchAngle: 0.88, internode: 0.105, maxMetamers: 7,
     flushes: [[0.24, 0.44], [0.5, 0.66]], apical: [0.56, 0.47], photo: 0.28, plagio: 0.42, gravi: 0.06, wander: 0.24,
@@ -97,7 +99,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     },
   },
   pine: {
-    ...D, id: 'pine', leafKind: 'tuft', name: 'Japanese Black Pine', latin: 'Pinus thunbergii', native: '黒松', difficulty: 3,
+    ...D, id: 'pine', weave: 0.3, leafKind: 'tuft', name: 'Japanese Black Pine', latin: 'Pinus thunbergii', native: '黒松', difficulty: 3,
     blurb: 'Rugged plated bark and upright candles. Powerful, slow to refine, and the measure of a grower.',
     conifer: true, evergreen: true, phyll: 'whorl', rows: 0.08, buds: [0, 1.2], relay: [0, 0.6], side: [0.7, 0.4], spurs: 2.9, wild: 0.002, branchAngle: 1.1, internode: 0.12, maxMetamers: 6,
     flushes: [[0.24, 0.42]], apical: [0.58, 0.49], photo: 0.2, plagio: 0.4, gravi: 0.14, wander: 0.16,
@@ -145,7 +147,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     },
   },
   ficus: {
-    ...D, id: 'ficus', name: 'Ficus', latin: 'Ficus microcarpa', native: '榕樹', difficulty: 1,
+    ...D, id: 'ficus', weave: 1.2, name: 'Ficus', latin: 'Ficus microcarpa', native: '榕樹', difficulty: 1,
     blurb: 'A tropical that never sleeps. Smooth pale bark, glossy leaves and a flaring, rooted base.',
     evergreen: true, tropical: true, phyll: 'spiral', buds: [0.25, 1.9], relay: [0, 0.4], side: [1.1, 0.5], wild: 0.008, branchAngle: 0.8, internode: 0.105, maxMetamers: 6,
     flushes: [[0.1, 0.26], [0.36, 0.52], [0.62, 0.78]], apical: [0.51, 0.44], photo: 0.36, plagio: 0.3, gravi: 0.04, wander: 0.24,
@@ -178,7 +180,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     },
   },
   cherry: {
-    ...D, id: 'cherry', name: 'Flowering Cherry', latin: 'Prunus serrulata', native: '桜', difficulty: 2,
+    ...D, id: 'cherry', weave: 0.6, name: 'Flowering Cherry', latin: 'Prunus serrulata', native: '桜', difficulty: 2,
     blurb: 'A few days of blossom on bare wood each spring. Grown for a moment that does not last.',
     phyll: 'spiral', buds: [0.45, 3.7], relay: [0, 0.5], side: [1, 0.6], close: 0.7, spurs: 10, wild: 0.002, branchAngle: 0.68, internode: 0.12, maxMetamers: 6,
     flushes: [[0.27, 0.42], [0.48, 0.56]], apical: [0.525, 0.455], photo: 0.32, plagio: 0.25, gravi: 0.1, wander: 0.24,
@@ -195,7 +197,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     },
   },
   larch: {
-    ...D, id: 'larch', leafKind: 'tuft', name: 'European Larch', latin: 'Larix decidua', native: '落葉松', difficulty: 2,
+    ...D, id: 'larch', weave: 0.4, leafKind: 'tuft', name: 'European Larch', latin: 'Larix decidua', native: '落葉松', difficulty: 2,
     blurb: 'The conifer that lets go. Fresh green tufts in spring, molten gold in autumn, bare in winter.',
     conifer: true, phyll: 'spiral', buds: [0.4, 3.6], relay: [0, 0.5], side: [0.7, 0.7], spurs: 12, wild: 0.02, branchAngle: 1.05, internode: 0.095, maxMetamers: 8,
     flushes: [[0.21, 0.4], [0.44, 0.54]], apical: [0.59, 0.51], photo: 0.2, plagio: 0.52, gravi: 0.03, wander: 0.18,

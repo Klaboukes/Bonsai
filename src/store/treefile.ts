@@ -17,7 +17,7 @@ export async function readTree(b: Uint8Array<ArrayBuffer>, now = Date.now()): Pr
     id: typeof x.id === 'string' && /^[\w-]{8,40}$/.test(x.id) ? x.id : crypto.randomUUID(), name: (typeof x.name === 'string' && x.name.trim().slice(0, 40)) || SPECIES[d.species].name, owner: null, created: num(x.created, now, 0, now),
     // The tree went on growing after it was saved, as it does while the player is away.
     anchor: { real: num(a.real, now, 0, now), sim: num(a.sim, t, t, Math.max(LIFE_YEARS, t) + 3) }, paused: x.paused === true,
-    origin: { species: d.species, style: d.style, seed: d.seed, start: d.start ? 'sapling' : 'seed', durationMs: d.durationMs, relaxed: !!d.relaxed, pot: isPot(x.pot) ? { shape: x.pot.shape, glaze: x.pot.glaze, size: x.pot.size } : d.pot },
+    origin: { species: d.species, style: d.start ? d.style : undefined, seed: d.seed, start: d.start ? 'sapling' : 'seed', durationMs: d.durationMs, relaxed: !!d.relaxed, pot: isPot(x.pot) ? { shape: x.pot.shape, glaze: x.pot.glaze, size: x.pot.size } : d.pot },
     saved, savedAt: num(x.savedAt, now, 0, now), thumb: null, thumbAt: 0, front: 0, rev: 0, dirty: true, scenery: String(x.scenery ?? ''), light: String(x.light ?? ''), finishedSeen: x.finishedSeen === true,
   };
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { useSignal } from '@preact/signals';
 import * as G from '../game.ts';
 import { viewer } from '../game.ts';
-import { GLAZES, POT_SHAPES, SPECIES } from '../sim/species.ts';
+import { GLAZES, POT_SHAPES, SPECIES, STYLES, type StyleId } from '../sim/species.ts';
 import type { Ground, Pot } from '../sim/tree.ts';
 import type { Review } from '../sim/evaluate.ts';
 import { LIGHTS, SCENES, type LightId, type SceneId } from '../render/stage.ts';
@@ -60,19 +60,19 @@ export function TreePage({ id }: { id: string }) {
   if (G.lapse.value) return <Lapse />;
   if (panel.value === 'photo') return <Photo close={() => { panel.value = null; }} />;
   const tip = t === 'pinch' && sp.id === 'pine' ? DECANDLE.hint : t === 'look' ? 'Choose a tool. Dragging still turns the tree.' : TOOLS.find((x) => x.id === t)!.hint;
-  const dry = v.water < 0.25, hungry = v.food < 0.2, weak = v.health < 0.5, crowded = v.rootbound > 0.95, fit = t === 'look' ? null : suits(t, sp.id, v.phase);
-  const state = dry ? 'Needs water' : hungry ? 'Needs food' : weak ? 'Weak' : crowded ? 'Ready to repot' : 'Healthy', when = `${G.seasonName(v.phase)}, year ${v.year}`;
+  const dry = v.water < 0.25, hungry = v.food < 0.2, weak = v.reserve < 0.3, limp = v.turgor < 0.6, crowded = v.rootbound > 0.95, fit = t === 'look' ? null : suits(t, sp.id, v.phase);
+  const state = dry ? 'Needs water' : hungry ? 'Needs food' : limp ? 'Roots cannot keep up' : weak ? 'Low on reserves' : crowded ? 'Ready to repot' : 'Healthy', when = `${G.seasonName(v.phase)}, year ${v.year}`;
   const item = (icon: string, label: string, run: () => void, off = false) => <button type="button" disabled={off} onClick={() => { setOpen(null); run(); }}><Icon n={icon} s={20} />{label}</button>;
   const act = (id: string, label: string, run: () => void, call = false, why = '') => <button type="button" title={why || undefined} onClick={run}><Icon n={id} s={24} /><span>{label}</span>{call && <i class="dot need" role="img" aria-label={why} />}</button>;
   return <>
     <header class="top" ref={top}>
       <Link class="iconbtn" to="/garden" aria-label="Back to the garden"><Icon n="back" /></Link>
       {naming ? <input class="name-edit" value={r.name} maxLength={40} autofocus aria-label="Tree name" onBlur={(e) => { G.renameActive(e.currentTarget.value); setNaming(false); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setNaming(false); }} />
-        : <div class="about"><button type="button" aria-expanded={open === 'about'} onClick={() => setOpen(open === 'about' ? null : 'about')}><h1>{r.name}</h1><span>{r.paused ? `${when}, resting` : when}{weak && !dry && !hungry ? '. Weak' : ''}</span></button>
+        : <div class="about"><button type="button" aria-expanded={open === 'about'} onClick={() => setOpen(open === 'about' ? null : 'about')}><h1>{r.name}</h1><span>{r.paused ? `${when}, resting` : when}{weak && !dry && !hungry ? '. Low on reserves' : ''}</span></button>
           {open === 'about' && <section class="sheet" aria-label="Condition"><p><b>{state}</b><br />{sp.name}, {v.progress >= 1 ? 'mature' : r.paused ? 'resting' : `${G.span(G.remaining(r))} to maturity`}</p>
             <Meter name="Water" value={v.water} low={dry} note={v.water > 0.8 ? 'Moist' : v.water > 0.35 ? 'Good' : v.water > 0.12 ? 'Drying' : 'Dry'} />
             <Meter name="Food" value={v.food} low={hungry} note={v.food > 0.5 ? 'Fed' : v.food > 0.2 ? 'Low' : 'Hungry'} />
-            <Meter name="Vigour" value={v.health} low={weak} note={v.health > 0.8 ? 'Strong' : v.health > 0.5 ? 'Fair' : 'Weak'} />
+            <Meter name="Reserves" value={v.reserve} low={weak} note={v.reserve > 0.7 ? 'Full' : v.reserve > 0.3 ? 'Part used' : 'Low'} />
             <Meter name="Roots" value={v.rootbound} low={crowded} note={crowded ? 'Repot' : v.rootbound > 0.6 ? 'Filling' : 'Roomy'} />
             <button type="button" class="rename" onClick={() => { setOpen(null); setNaming(true); }}>Rename</button></section>}</div>}
       <div class="menu"><button type="button" class="iconbtn" aria-label="Menu" title="Menu" aria-expanded={open === 'menu'} onClick={() => setOpen(open === 'menu' ? null : 'menu')}><Icon n="more" /></button>
@@ -135,8 +135,11 @@ export function ReviewBody({ r }: { r: Review }) {
     {r.advice.length > 0 && <div class="advice"><h3>Next</h3>{r.advice.map((a) => <p>{a}</p>)}</div>}</div>;
 }
 function ReviewDialog({ close }: { close: () => void }) {
-  const [r, set] = useState<Review | null>(null), s = G.active.value; useEffect(() => { void G.askReview().then(set); }, []);
-  return <Dialog title="The teacher's view" close={close}>{r ? <ReviewBody r={r} /> : <p class="wait">Looking</p>}{s && <p class="fine">{SPECIES[s.origin.species].tips.special}</p>}</Dialog>;
+  const [r, set] = useState<Review | null>(null), s = G.active.value, aim = G.data.value?.aim ?? ''; useEffect(() => { void G.askReview().then(set); }, [aim]);
+  return <Dialog title="The teacher's view" close={close}>
+    <Choice label="Your aim" options={[...STYLES.map((x) => ({ id: x.id as StyleId | '', name: x.name.replace(' upright', '') })), { id: '', name: 'None yet' }]} value={aim} set={(style) => void G.act({ k: 'aim', style })} />
+    <p class="fine">{aim ? `${STYLES.find((x) => x.id === aim)!.desc}. The teacher reads the form against it.` : 'Without an aim the teacher leaves the form unjudged.'}</p>
+    {r ? <ReviewBody r={r} /> : <p class="wait">Looking</p>}{s && <p class="fine">{SPECIES[s.origin.species].tips.special}</p>}</Dialog>;
 }
 function SceneDialog({ close }: { close: () => void }) {
   const r = G.active.value!; const s = r.scenery as SceneId, l = r.light as LightId;
