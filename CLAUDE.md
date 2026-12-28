@@ -39,14 +39,33 @@ A push to `main` publishes the Pages version through `.github/workflows/pages.ym
 - `src/game.ts`: game state as signals, time, saving, sync, tools. `src/ui`: Preact pages and dialogs.
 - `src/store`: `local.ts` for IndexedDB and settings, `treefile.ts` for trees saved to a file, `api.ts` for calls to the server.
 - `server/index.ts`: the whole API. `server/examples`: nursery trees, regrown with `scripts/examples.mjs`.
-- `lab.html` with `src/lab.ts`: shows any species, age and view from the address, in development only. `scripts/shot.mjs` takes pictures of it, and `scripts/bench.mjs` times views of it; use that after a change to foliage or its shaders. `scripts/shoots.ts` counts shoots that run into other wood; use it after a change to growth.
+- `lab.html` with `src/lab.ts`: shows any species, age and view from the address, or a nursery example with `ex=elm`, and looks at one joint with `look=id,distance,side`, in development only. `scripts/shot.mjs` takes pictures of it, and `scripts/bench.mjs` times views of it; use that after a change to foliage or its shaders. `scripts/shoots.ts` counts shoots that run into other wood; use it after a change to growth.
 - `window.bonsai`: the running `game.ts`, in development only. Importing `/src/game.ts` from the console can give a second copy.
+
+## How the wood works
+
+The tree is modelled from the inside, as tissue. Keep new behaviour on that side: it should follow from sap, cambium and wood, not be drawn on afterwards.
+
+- Every joint has `K` strips of cambium around it: `w` is how far the wood has grown out under each, `cam` how much of each is alive, `rings` where `w` stood at each winter. `area` follows from `w`.
+- `thicken()` sends the auxin of the leaves down the strips to the root and lays wood where it passes. A side shoot feeds the strips under its foot (`seat`). Sap goes around dead strips. Wood thinner than `ROUND` with whole bark stays round and takes a short path through that code.
+- A cut leaves the foot of the branch in the tree as a `KNOT`: dead wood with its rings, the wound. Its `lip` closes with the growth of the parent's strips around it. Living wood that gets no sap counts `dry` and dies. Shari sets `cam` to 0 on strips.
+- Sugar is counted too. Leaves make it by their light and by `turgor`: how well the roots (`rootMass`, the soil, the water) keep up with the leaves. On its way down every joint burns some, builds its wood from it and stores some (`st`); the rest reaches the roots (`store`). `reserve` is how full all stores are, and is what the player sees. There is no health number: a technique costs what it physically takes away, and nothing else.
+- A flush opens on the stores. `sweet` in `flush()` is how much sugar rises to each bud, and weak sap opens buds weakly.
+- Buds are held and woken by two signals. `aux` is the auxin flow a joint is used to; where less passes now (below a cut, a pinched tip, stripped leaves) its buds are let go and its bark makes new ones. Cytokinin rises with the roots a tree has for its crown. Do not set a bud's fate by hand in an action.
+- A wire has the girth of the wood when it went on (`grip`). `bite` is how far the wood has swelled past it, and fades as the wood grows on after the wire is gone. A bend sets as new wood grows over it, and only slowly by time alone.
+- Fine roots are paid for every year, by the light their leaves get (`ROOTS`). That keeps the budget tight: what a tree loses in leaves it misses in its stores the next spring.
+- The face of an open wound has no cambium: the parent's strips under it lay no wood (`bare` in `thicken()`), so the trunk swells around a large wound.
+- Bare wood that stays wet rots: `decay()` takes the wood behind an open face, a little deeper each winter (`dry` of a knot), and the roll of new wood has further to go. The mesh draws that as a hollow (`pits`).
+- Light comes from above and, where that is shaded, from the open side (`SIDE` in `shadeGrid`). Pot, soil, stand and table are solid (`potOut()`): a shoot runs along them, and a bend stops at them.
+- A leader in half shade stretches for the light: its end bud opens every spring, if only for one joint. That is what lets the hanging end of a cascade go on under its own crown.
+- Nothing in growth knows the style. A leader grows up and to the light, and wood bows under its load at each winter (`sag()`, `bow`). A style is made by hand: `tend()` is a keeper that plants at an angle, wires, bends and cuts with the player's own actions. It runs for a sapling's first five years, and for trees that are only shown (`keeper`, `keep` in the worker, `keep=1` in the lab). A tree in the game has an `aim`: what its player is making of it, set and changed with the `aim` action in the teacher's view, and what the review judges by. `form` in `evaluate.ts` reads it from the wood, along `line()`, the trunk as it has become. A sapling's aim begins as the `style` it was started in; a seed is planted without a style and has no aim, and then form is not judged. `style` itself never changes: the time-lapse regrows the first five years from it.
+- `src/mesh/build.ts` only draws this: skin radius and bare wood from the strips, the face of a cut from the rings.
 
 ## Rules that are easy to break
 
 - The simulation is deterministic: the same seed and actions give the same tree, and the time-lapse replays a life from its log. In `src/sim`, use the tree's own `Rng`, never `Math.random()` or `Date.now()`.
 - Ignore trees saved earlier, until the owner says otherwise: the game is in development and nobody plays it. `TreeData`, the node fields and the packed format in `src/sim/codec.ts` may change freely. Do not convert, guard or test old trees, and do not raise them as a risk. Only regrow the nursery examples after such a change.
-- Packed trees can come from strangers. `check()` in `codec.ts` guards every field, so extend it along with the data. The number of node fields is written twice: `FIELDS` in `codec.ts` and `F` in `tree.ts`.
+- Packed trees can come from strangers. `check()` in `codec.ts` guards every field, so extend it along with the data. The number of node fields is written twice: `FIELDS` in `codec.ts` and `F` in `tree.ts`. So is the number of strips: `STRIPS` and `K`.
 - Within one version, never overwrite or drop a player's tree without asking. In the Pages version there is no other copy.
 - Node runs `server`, `src/sim`, `src/mesh`, `src/shared.ts` and `scripts/*.ts` without a build. No enums, namespaces or constructor parameter properties there, and imports need their `.ts` ending. The type check does not catch the first three.
 - Preact 11 does not add `px` to numbers in `style`. Write `` `${x}px` ``.
