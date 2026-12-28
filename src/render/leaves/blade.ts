@@ -226,10 +226,11 @@ const VEINS: Record<BladeId, Veins> = {
   cherry: { n: 9, slope: 0.9, bend: 1.4, alt: 1, mid: 0.0078, side: 0.003, net: 48, rungs: 0.55, show: 0.6, relief: 1.0, quilt: 0.5, gloss: 0.72, pale: 0.82, rimVein: 0, hairs: 0, wander: 0.5, ink: 0.4, flush: [0.52, 0.24, 0.1], flushK: 0.75, flushRim: 0.2, between: 0, deep: 0.6 },
 };
 
-function veins(id: BladeId): LeafDetail {
-  const v = VEINS[id], st = SPECS[id].stalk3;
+/** The look of a blade at one level of detail: 0 from afar, 1 closer, 2 close enough for the net of small veins, the cells and the hairs. */
+function veins(id: BladeId, lv: number): LeafDetail {
+  const v = VEINS[id], st = SPECS[id].stalk3, near = lv > 1;
   return {
-    key: 'veins' + id,
+    key: 'veins' + id + lv, plain: lv < 2,
     vert: pose(id),
     pars: /* glsl */ `
   // A line of half width w around d = 0, for a pixel of size px. Its edge stays soft however large it is drawn, or the
@@ -251,23 +252,23 @@ function veins(id: BladeId): LeafDetail {
       // fine veins that run alongside the side veins, as on a fig
       float btw=0.; if(${f(v.between)}>0.){ float g3=g*4.; btw=bLine((g3-floor(g3+.5))*bL/${f(v.n * 4)}/sqrt(1.+sl*sl),.0009,px)*inR*smoothstep(.07,1.,bS)*(1.-side)*smoothstep(1.2,3.5,bL/${f(v.n * 4)}/px); }
       // small veins: rungs from one side vein to the next, and a net of cells between them
-      float kN=smoothstep(3.,8.,1./(${f(v.net)}*px)), kA=smoothstep(3.,8.,1./(${f(v.net * 3.1)}*px));
+      float kN=${near ? `smoothstep(3.,8.,1./(${f(v.net)}*px))` : '0.'}, kA=${near ? `smoothstep(3.,8.,1./(${f(v.net * 3.1)}*px))` : '0.'};
       float rg=(ax+sl*al)/sqrt(1.+sl*sl)*${f(v.net * 0.8)}+h21(vec2(floor(g),7.))*5.+.3*sin(g*6.283+ax*40.), rung=bLine((fract(rg)-.5)/${f(v.net * 0.8)},.0011,px);
-      // (only worked out where they are large enough to show)
-      float net=0.; if(kN>0.){ vec3 v1=voro(vQ*${f(v.net)}+vData.x*7.,vec2(256.),.85); net=bLine((v1.y-v1.x)/${f(v.net)}*.5,.0009,px); }
-      float are=0., cell=.5; if(kA>0.){ vec3 v2=voro(vQ*${f(v.net * 3.1)}+3.+vData.x*5.,vec2(512.),.9); are=bLine((v2.y-v2.x)/${f(v.net * 3.1)}*.5,.0003,px); cell=v2.z; }
+      // (only on the closest level, where they are large enough to show)
+      ${near ? `vec4 v1=texture2D(tGrain,(vQ*${f(v.net)}+vData.x*7.)/16.), v2=texture2D(tGrain,(vQ*${f(v.net * 3.1)}+3.+vData.x*5.)/16.);
+      float net=bLine(v1.b/${f(v.net)}*.5,.0009,px), are=bLine(v2.b/${f(v.net * 3.1)}*.5,.0003,px), cell=v2.a;` : 'float net=0., are=0., cell=.5;'}
       float small=mix(net,max(rung,net*.45),${f(v.rungs)})*kN*bOn*(1.-side)*(1.-mid);
       float tiny=are*kA*bOn*(1.-small)*(1.-side)*(1.-mid);
       // hairs lying flat, pointing to the tip
       float hair=0.;
-      if(${f(v.hairs)}>0.){ for(int j=0;j<2;j++){ float sc=j==0?1.:1.7; vec2 hq=(vQ+vec2(sin(vQ.y*37.+float(j)*2.),0.)*.01)*vec2(64.,21.)*sc+float(j)*7.3; hq.y+=h21(vec2(floor(hq.x),3.+float(j)));
+      if(${near ? f(v.hairs) : '0.'}>0.){ for(int j=0;j<2;j++){ float sc=j==0?1.:1.7; vec2 hq=(vQ+vec2(sin(vQ.y*37.+float(j)*2.),0.)*.01)*vec2(64.,21.)*sc+float(j)*7.3; hq.y+=h21(vec2(floor(hq.x),3.+float(j)));
         vec2 hi=floor(hq), hf=fract(hq)-.5; float hr=h21(hi+9.); hf.x+=(hr-.5)*.7+hf.y*(h21(hi+2.)-.5)*.9;
         hair=max(hair,step(.62-.3*bS-.3*bYoung,hr)*bLine(hf.x/(64.*sc),.001,px)*(1.-smoothstep(.1,.45,abs(hf.y)))*smoothstep(.3,1.,.001/px)); } hair*=bOn; }
       float vein=max(max(mid,side*kS),max(rim,max(small*.55*${f(v.show)},btw*.5)));
       // relief: veins lie in grooves above and stand out as ribs beneath; the blade swells between the side veins, and
       // closer still its skin is a pavement of cells
       float quilt=sin(clamp(abs(g-gi)*2.,0.,1.)*3.1416*.5)*smoothstep(0.,.3,bS)*(1.-smoothstep(.45,.8,bS))*smoothstep(.5,1.,g)*(1.-smoothstep(${f(v.n - 1)},${f(v.n - 0.5)},g))*bOn;
-      float mott=fbm3(vec3(vQ*7.,vData.x*9.)), blot=fbm3(vec3(vQ*2.3+5.,vData.x*17.)); lfDeep=${f(v.deep)};
+      vec4 gr=texture2D(tGrain,vQ*.875+vData.x*vec2(13.7,7.3)); float mott=gr.r, blot=gr.g; lfDeep=${f(v.deep)};
       lfH=${f(v.relief)}*(-.0045*midS*(.6+.4*bL)-.0022*sideS*kS-.0005*small*smoothstep(1.,3.,.0007/px)-.0003*btw+.004*(${f(v.quilt)}+.7*bYoung)*quilt*kS)+.0006*hair+.0025*(blot-.5)*bOn+.00035*(cell-.5)*kA*bOn;
       // What holds the green longest in autumn: the veins, and whole patches of the blade.
       float hold=clamp(.75*max(midS,(1.-smoothstep(0.,ws*5.,abs(sd)))*inR*.3)+.9*(blot-.45)+.25*(mott-.5),0.,1.);
@@ -287,7 +288,7 @@ function veins(id: BladeId): LeafDetail {
       col*=mix(1.,.92+.3*mott,bOn); col=mix(col,vec3(.7,.62,.42)*(.5+col.g),hair*(.3+.3*bYoung));
       // what a season leaves behind: specks with a yellow halo, and a rim scorched brown on a leaf that went dry
       float late=smoothstep(1.05,1.8,vData.y), worn=bOn*(late+.25*step(.7,fract(vData.x*91.7)));
-      if(worn>0.){ vec3 sp=voro(vQ*11.+vData.x*31.+.6*vec2(mott,blot),vec2(256.),1.); float pk=step(1.-.035-.1*late,sp.z)*worn, sr=sp.x+.12*(mott-.5); col=mix(col,col*vec3(1.4,1.2,.5),pk*(1.-smoothstep(.08,.4,sr))*.5); col=mix(col,vec3(.13,.075,.035),pk*(1.-smoothstep(.02,.1+.12*fract(sp.z*31.),sr))*.8); }
+      ${lv ? '' : '/*'}{ vec4 sp=texture2D(tGrain,(vQ*11.+vData.x*31.+.6*vec2(mott,blot))/16.); float pk=step(1.-.035-.1*late,sp.a)*worn, sr=max(0.,.42-.5*sp.b)+.12*(mott-.5); col=mix(col,col*vec3(1.4,1.2,.5),pk*(1.-smoothstep(.08,.4,sr))*.5); col=mix(col,vec3(.13,.075,.035),pk*(1.-smoothstep(.02,.1+.12*fract(sp.a*31.),sr))*.8); }${lv ? '' : '*/'}
       float scorch=bOn*smoothstep(.0,.2,bS*.55+bT*.6+.5*(mott-.5)+.4*(blot-.5)-1.62+max(vData.w*1.7,bOld*.6*step(.5,fract(vData.x*37.3))));
       col=mix(col,mix(vec3(.2,.12,.05),vec3(.36,.25,.12),mott),scorch*.9);
       // the underside is paler and dull, the upper side has a sheen that the cells and veins break up
@@ -308,9 +309,9 @@ const made = new Map<string, { geo: THREE.BufferGeometry; detail: LeafDetail; fi
 /** A broad leaf from afar, and its closer looks: every tooth, then the fine veins. */
 export function bladeLevels(id: BladeId, lod: number): { geo: THREE.BufferGeometry; detail: LeafDetail; fine: FineLevel[] } {
   const key = id + lod, got = made.get(key); if (got) return got;
-  const detail = veins(id), many = SPECS[id].lobes.length > 1;
+  const detail = veins(id, 0), many = SPECS[id].lobes.length > 1;
   const far = blade(id, { cols: 2, teeth: 'none', rows: many ? 3 : 5, stalkSides: 3, stalkRings: 2 });
-  const mid = { geo: blade(id, { cols: many ? 2 : 4, teeth: 'plain', rows: many ? 5 : 9, stalkSides: 4 }), px: 42, budget: 4e6, detail };
-  const out = { geo: far, detail, fine: lod ? [mid] : [mid, { geo: blade(id, { cols: many ? 4 : 8, teeth: 'fine2', rows: many ? 12 : 22, stalkSides: 7 }), px: 190, budget: 5e6, detail }] };
+  const mid = { geo: blade(id, { cols: many ? 2 : 4, teeth: 'plain', rows: many ? 5 : 9, stalkSides: 4 }), px: 42, budget: 4e6, detail: veins(id, 1) };
+  const out = { geo: far, detail, fine: lod ? [mid] : [mid, { geo: blade(id, { cols: many ? 4 : 8, teeth: 'fine2', rows: many ? 12 : 22, stalkSides: 7 }), px: 190, budget: 5e6, detail: veins(id, 2) }] };
   made.set(key, out); return out;
 }

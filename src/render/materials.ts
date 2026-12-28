@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { NOISE } from './glsl.ts';
+import { grain } from './leaves/grain.ts';
 import { DEAD_RELIEF, cloudTable, type TreeBark } from './bark.ts';
 import type { Species } from '../sim/species.ts';
 
@@ -162,7 +163,7 @@ const SHADOW_VERT = THREE.ShaderChunk.shadowmap_vertex.replace('shadowWorldNorma
   '-normalize( vec3( directionalShadowMatrix[ i ][ 0 ][ 2 ], directionalShadowMatrix[ i ][ 1 ][ 2 ], directionalShadowMatrix[ i ][ 2 ][ 2 ] ) ) * ( directionalLightShadows[ i ].shadowNormalBias * 2.2 )');
 
 /** Shadows on foliage seen up close: an even blur, where the stock filter turns its few scattered samples into a stipple. */
-const SHADOW_FRAG = `#include <shadowmap_pars_fragment>
+const shadowFrag = (plain: boolean) => `#include <shadowmap_pars_fragment>
 #if defined( USE_SHADOWMAP ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_DIR_LIGHT_SHADOWS > 0
 float leafShadow(sampler2DShadow map,vec2 size,float intensity,float bias,float radius,vec4 c){
   c.xyz/=c.w;
@@ -173,8 +174,7 @@ float leafShadow(sampler2DShadow map,vec2 size,float intensity,float bias,float 
   #endif
   if(c.x<0.||c.x>1.||c.y<0.||c.y>1.||c.z>1.) return 1.;
   vec2 e=radius*.62/size; float s=0.;
-  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++) s+=texture(map,vec3(c.xy+vec2(x,y)*e,c.z));
-  return mix(1.,s/9.,intensity); }
+  ${plain ? 'for(int y=0;y<=1;y++)for(int x=0;x<=1;x++) s+=texture(map,vec3(c.xy+(vec2(x,y)-.5)*1.5*e,c.z));\n  return mix(1.,s/4.,intensity); }' : 'for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++) s+=texture(map,vec3(c.xy+vec2(x,y)*e,c.z));\n  return mix(1.,s/9.,intensity); }'}
 #else
   #define leafShadow getShadow
 #endif`;
@@ -188,8 +188,10 @@ float leafShadow(sampler2DShadow map,vec2 size,float intensity,float bias,float 
  *  - `vert` is for the vertex shader: `void leafMorph(inout vec3 p,inout vec3 n,float fl)`, which holds each leaf its own
  *    way. It may read aData (chance, season, node, dryness), aData0, aLeaf, uGrow, uTime, uWind and uPhase (the time of year), and
  *    declare attributes of its own; fl is the leaf's beat in the wind.
+ *  - `plain` marks a look for leaves seen small: their shadows are looked up with four samples instead of nine.
+ *  All of them may read tGrain, the noise of leaves/grain.ts.
  */
-export interface LeafDetail { key: string; pars: string; pre: string; post: string; vert?: string }
+export interface LeafDetail { key: string; pars: string; pre: string; post: string; vert?: string; plain?: boolean }
 export interface LeafLook { kind: 'blade' | 'spray' | 'tuft' | 'petal'; tex?: THREE.Texture; colors?: THREE.Color[]; detail?: LeafDetail }
 
 export function leafMaterial(sp: Species, u: TreeUniforms, look: LeafLook): { mat: THREE.MeshStandardMaterial; depth: THREE.MeshDepthMaterial } {
@@ -211,6 +213,7 @@ export function leafMaterial(sp: Species, u: TreeUniforms, look: LeafLook): { ma
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u, {
       uSpring: { value: new THREE.Vector3(...f.spring) }, uSummer: { value: new THREE.Vector3(...f.summer) }, uAut: { value: au }, uPetal: { value: petals },
+      tGrain: { value: grain() },
       uTrans: { value: petal ? 0.75 : { juniper: 0.28, pine: 0.22, ficus: 0.42, azalea: 0.45, maple: 0.72, elm: 0.66, cherry: 0.8, larch: 0.55 }[sp.id] },
     });
     s.vertexShader = patchVert(s.vertexShader).replace('attribute vec4 aData;', `attribute vec4 aData; attribute vec3 aTint; varying vec4 vData; varying vec3 vTint; varying vec3 vLP; varying float vUpN;${det ? `${det.vert ? '' : ' attribute vec4 aLeaf;'} varying vec4 vLeaf; varying vec2 vQ; varying float vSc;` : ''}${STATE_VERT}`)
@@ -218,7 +221,7 @@ export function leafMaterial(sp: Species, u: TreeUniforms, look: LeafLook): { ma
       vData=vec4(aData.x,mix(aData0.y,aData.y,uGrow),aData.z,mix(aData0.w,aData.w,uGrow)); vTint=aTint; vLP=position; vMark=readMark(aData.z); vUpN=normalize(mat3(growMat)*objectNormal).y;${det ? ' vLeaf=aLeaf; vQ=uv; vSc=length(growMat[2].xyz);' : ''}`)
       .replace('#include <shadowmap_vertex>', SHADOW_VERT);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform vec3 uSpring,uSummer,uAut[4],uPetal[3]; uniform float uTrans,uPulse,uSnow,uPhase; varying vec4 vData; varying vec3 vTint; varying vec3 vLP; varying float vMark; varying float vUpN; ${NOISE}
+      uniform vec3 uSpring,uSummer,uAut[4],uPetal[3]; uniform float uTrans,uPulse,uSnow,uPhase; uniform sampler2D tGrain; varying vec4 vData; varying vec3 vTint; varying vec3 vLP; varying float vMark; varying float vUpN; ${NOISE}
       float lfT; vec3 lfTC=${petal ? 'vec3(1.1,.9,.98)' : 'vec3(1.25,1.2,.62)'}; float lfH=0.,lfR=1.,lfAO=1.,lfDeep=1.;
       ${det ? `varying vec4 vLeaf; varying vec2 vQ; varying float vSc;
 ${det.pars}` : ''}`)
@@ -256,7 +259,7 @@ ${det.pars}` : ''}`)
       // A part thinner than a pixel can have no usable slope at all: one such pixel must not come out as no number, or the blur of the lens spreads it over the picture.
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n if(any(isnan(gl_FragColor))||any(isinf(gl_FragColor))) gl_FragColor=vec4(0.,0.,0.,1.);');
     let lights = THREE.ShaderChunk.lights_fragment_begin;
-    if (det) { lights = lights.replace(/getShadow\( directionalShadowMap/g, 'leafShadow( directionalShadowMap'); s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', SHADOW_FRAG); }
+    if (det) { lights = lights.replace(/getShadow\( directionalShadowMap/g, 'leafShadow( directionalShadowMap'); s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', shadowFrag(!!det.plain)); }
     // Petals are thin enough to stay bright in each other's shade.
     if (petal) lights = lights.replace(/\? (getShadow|leafShadow)\(/g, '? .5+.5*$1(');
     s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', lights);
