@@ -195,7 +195,9 @@ const PARS = /* glsl */ `
   // The other parts of a flower: grain and the groove between the two halves of an anther.
   float fGrain(vec2 q,float s){ return vn2(q*s,vec2(4096.)); }`;
 
-const part = (petal: string) => /* glsl */ `
+const part = (petal: string, far = false) => far ? /* glsl */ `
+      float fp=vLeaf.w, fx=vLeaf.x, ft=vLeaf.y, fv=0., fg=.5, fb=0.; vec4 tx=vec4(.72,0.,0.,1.);
+      if(fp<.5){ ${petal} } else lfR=1.;` : /* glsl */ `
       float fp=vLeaf.w, fx=vLeaf.x, ft=vLeaf.y, fv=0., fg=0., fb=0.; vec4 tx=vec4(.72,0.,0.,1.);
       if(fp<.5){ ${petal} }
       else if(fp<1.5){ lfR=.8; }
@@ -222,25 +224,26 @@ const POST = (o: { trans: string; under: string; deep: string; bud: string; spen
         else if(fp<3.5) lfT=uTrans*.35;
         else { col*=.85+.3*fg; lfT=.2; lfTC=vec3(1.2,1.1,.6); } }`;
 
-const CHERRY_DETAIL: LeafDetail = {
-  key: 'cherryflower',
+/** The look of a flower at one level of detail. From afar (0) a petal keeps its colours and leaves out its veins, streaks and spots. */
+const cherryLook = (lv: number): LeafDetail => ({
+  key: 'cherryflower' + lv, plain: lv < 2,
   vert: OPEN_CHERRY,
   pars: PARS,
-  pre: part(/* glsl */ `
+  pre: lv === 0 ? part('tx.r=.71+.11*ft; tx.g=.9*exp(-ft*4.5); lfAO=.72+.28*smoothstep(0.,.3,ft);', true) : part(/* glsl */ `
         fv=fVeins(fx+.025*sin(ft*13.+vLeaf.z*30.)*ft,ft,3.);
         float gw=1.-smoothstep(.004,.012,fwidth(fx)); fg=vn2(vec2(fx*46.+vLeaf.z*50.,ft*5.),vec2(4096.))*gw+.5*(1.-gw); // fine streaks along the petal
         tx.r=.66+.22*ft*vn2(vec2(fx*9.+vLeaf.z*9.,ft*2.),vec2(4096.))+.1*fg;
         tx.g=.9*exp(-ft*4.5)+.16*fv*smoothstep(1.05,.2,ft)+.07*smoothstep(.75,1.,ft)*exp(-fx*fx*30.);
         lfH=-.0005*fv+.0005*fg; lfAO=.72+.28*smoothstep(0.,.3,ft); lfR=.9+.2*fg;`),
   post: POST({ trans: 'vec3(1.2,.72,.86)', under: 'col*.9+vec3(.08,.06,.07)', deep: 'vec3(1.02,.9,.89)', bud: 'vec3(.96,.6,.7)', spent: 'col*=mix(vec3(1.),vec3(1.,.84,.9),fSpent);' }),
-};
+});
 
-const AZALEA_DETAIL: LeafDetail = {
-  key: 'azaleaflower',
+const azaleaLook = (lv: number): LeafDetail => ({
+  key: 'azaleaflower' + lv, plain: lv < 2,
   vert: OPEN_AZALEA,
   pars: PARS,
   // On the funnel fx is the place across a lobe and vQ.x the way around the flower.
-  pre: part(/* glsl */ `
+  pre: lv === 0 ? part('fx=(fract(vQ.x*5.)-.5)*2.; tx.r=.71+.1*ft; tx.g=.67*exp(-ft*2.2); lfAO=.6+.4*smoothstep(0.,.45,ft);', true) : part(/* glsl */ `
         fx=(fract(vQ.x*5.)-.5)*2.; float mid=exp(-fx*fx*90.)*smoothstep(.1,.3,ft)*smoothstep(1.,.75,ft);
         fv=max(fVeins(fx+.02*sin(ft*11.+floor(vQ.x*5.)*3.)*ft,ft,2.),.9*mid);
         float gw=1.-smoothstep(.0007,.002,fwidth(vQ.x)); fg=vn2(vec2(vQ.x*260.,ft*5.),vec2(4096.))*gw+.5*(1.-gw);
@@ -252,16 +255,16 @@ const AZALEA_DETAIL: LeafDetail = {
         tx.g=min(1.,.67*exp(-ft*2.2)+.12*fv+1.1*fb);
         lfH=-.0006*fv+.0005*fg; lfAO=.6+.4*smoothstep(0.,.45,ft); lfR=.9+.2*fg;`),
   post: POST({ trans: 'vec3(1.25,.6,.75)', under: 'col*.92+vec3(.06,.04,.05)', deep: 'vec3(.98,.8,.82)', bud: 'vec3(.9,.66,.74)', spent: 'col=mix(col,vec3(.5,.34,.19)*(.7+.5*fg),smoothstep(.1,.9,fSpent)*.9); lfT*=1.-.6*fSpent;' }),
-};
+});
 
 const made = new Map<string, { geo: THREE.BufferGeometry; detail: LeafDetail; fine: FineLevel[] }>();
 /** A flower from afar, and its closer looks: rounder petals and stamens, then every vein and anther. */
 export function flowerLevels(kind: 'cherry' | 'azalea', lod: number): { geo: THREE.BufferGeometry; detail: LeafDetail; fine: FineLevel[] } {
   const key = kind + lod, got = made.get(key); if (got) return got;
-  const make = kind === 'cherry' ? cherry : azalea, detail = kind === 'cherry' ? CHERRY_DETAIL : AZALEA_DETAIL, ch = kind === 'cherry';
-  const mid = { geo: make(ch ? { petal: [7, 8], sides: 3, segs: 2, anther: [4, 2], stamens: 22 } : { petal: [6, 8], sides: 3, segs: 3, anther: [4, 2], stamens: 5 }), px: 50, budget: 3e6, detail };
+  const make = kind === 'cherry' ? cherry : azalea, look = kind === 'cherry' ? cherryLook : azaleaLook, detail = look(0), ch = kind === 'cherry';
+  const mid = { geo: make(ch ? { petal: [7, 8], sides: 3, segs: 2, anther: [4, 2], stamens: 22 } : { petal: [6, 8], sides: 3, segs: 3, anther: [4, 2], stamens: 5 }), px: 60, budget: 3e6, detail: look(1) };
   const out = { geo: make(ch ? { petal: [4, 4], sides: 3, segs: 1, anther: [3, 2], stamens: 7 } : { petal: [4, 4], sides: 3, segs: 2, anther: [3, 2], stamens: 5 }), detail,
-    fine: lod ? [mid] : [mid, { geo: make(ch ? { petal: [14, 18], sides: 6, segs: 5, anther: [8, 5], stamens: 30 } : { petal: [14, 22], sides: 6, segs: 5, anther: [8, 5], stamens: 5 }), px: 170, budget: 3e6, detail }] };
+    fine: lod ? [mid] : [mid, { geo: make(ch ? { petal: [14, 18], sides: 6, segs: 5, anther: [8, 5], stamens: 30 } : { petal: [14, 22], sides: 6, segs: 5, anther: [8, 5], stamens: 5 }), px: 210, budget: 3e6, detail: look(2) }] };
   made.set(key, out); return out;
 }
 
@@ -274,5 +277,5 @@ export function loosePetal(): { geo: THREE.BufferGeometry; detail: LeafDetail } 
     sheet(sh, steps(5, 0.9), acrossRound(4), P, (t, s) => ({ uv: [0.5 + s * 0.5, t], leaf: [s, t, 0.5, 0] }), [1, 0, 0, 0]);
     fallen = sh.geo();
   }
-  return { geo: fallen, detail: CHERRY_DETAIL };
+  return { geo: fallen, detail: cherryLook(1) };
 }

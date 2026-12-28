@@ -142,7 +142,7 @@ function blade(id: BladeId, o: { cols: number; teeth: keyof typeof TOOTH | 'none
   }
   const bud = BUDS[id];
   if (bud) { // an egg of scales at the foot, lying along the leaf to come
-    const R = Math.max(4, o.stalkSides + 1), N = o.stalkSides > 4 ? 8 : o.stalkSides > 3 ? 6 : 3; let prev = -1;
+    const R = o.stalkSides > 3 ? o.stalkSides + 1 : 3, N = o.stalkSides > 4 ? 8 : o.stalkSides > 3 ? 6 : 2; let prev = -1;
     for (let j = 0; j <= N; j++) {
       const v = j / N, r = Math.max(2e-4, bud.r * Math.sin(Math.PI * v ** bud.point) ** 0.85), b = s.count, slope = (Math.cos(Math.PI * v ** bud.point) * bud.r * 2.4) / bud.len;
       for (let i = 0; i <= R; i++) { const a = i / R, cs = Math.cos(a * 6.2832), sn = Math.sin(a * 6.2832), nl = Math.hypot(1, slope); s.v(cs * r, sn * r + bud.r * 0.5, v * bud.len - 0.02, cs / nl, sn / nl, -slope / nl, a, v, [1, 1, 1], [v, a, 0, -2]); }
@@ -229,6 +229,16 @@ const VEINS: Record<BladeId, Veins> = {
 /** The look of a blade at one level of detail: 0 from afar, 1 closer, 2 close enough for the net of small veins, the cells and the hairs. */
 function veins(id: BladeId, lv: number): LeafDetail {
   const v = VEINS[id], st = SPECS[id].stalk3, near = lv > 1;
+  // From afar a leaf is a few dozen pixels long: its midrib, its patches of colour and nothing finer.
+  const far = /* glsl */ `
+      float bT=vLeaf.x, bX=vLeaf.y, bS=min(abs(vLeaf.z),1.), bL=abs(vLeaf.w), bOn=step(0.,vLeaf.w), bBud=step(vLeaf.w,-1.5), ax=abs(bX);
+      float px=max(length(vec2(dFdx(vQ.x),dFdy(vQ.x))),length(vec2(dFdx(vQ.y),dFdy(vQ.y))))+1e-6;
+      float under=gl_FrontFacing?0.:1., bYoung=1.-smoothstep(.1,.7,vData.y), bFlush=1.-smoothstep(.04,.42,vData.y), bOld=smoothstep(1.,2.,vData.y);
+      float wm=${f(v.mid)}*(1.-.8*bT)*(.55+.45*bL)+.0008; float mid=bLine(ax,wm,px)*bOn, midS=0.;
+      float side=0.,sideS=0.,kS=0.,rim=0.,btw=0.,small=0.,tiny=0.,hair=0.,quilt=0.,cell=.5,kA=0.,vein=mid;
+      vec4 gr=texture2D(tGrain,vQ*.875+vData.x*vec2(13.7,7.3)); float mott=gr.r, blot=gr.g; lfDeep=${f(v.deep)};
+      lfH=.0025*(blot-.5)*bOn;
+      vec4 tx=vec4(.52+.3*mott,clamp(.9*(blot-.45)+.25*(mott-.5),0.,1.),0.,1.);`;
   return {
     key: 'veins' + id + lv, plain: lv < 2,
     vert: pose(id),
@@ -236,7 +246,7 @@ function veins(id: BladeId, lv: number): LeafDetail {
   // A line of half width w around d = 0, for a pixel of size px. Its edge stays soft however large it is drawn, or the
   // relief taken from it would show the pixels; thinner than a pixel it fades instead of flickering.
   float bLine(float d,float w,float px){ return (1.-smoothstep(w*.35-px,w*1.3+px,abs(d)))*min(1.,w*2.2/px); }`,
-    pre: /* glsl */ `
+    pre: lv === 0 ? far : /* glsl */ `
       float bT=vLeaf.x, bX=vLeaf.y, bS=min(abs(vLeaf.z),1.), bL=abs(vLeaf.w), bOn=step(0.,vLeaf.w), bBud=step(vLeaf.w,-1.5), ax=abs(bX), al=bT*bL;
       float px=max(length(vec2(dFdx(vQ.x),dFdy(vQ.x))),length(vec2(dFdx(vQ.y),dFdy(vQ.y))))+1e-6; // size of a pixel on the leaf
       float under=gl_FrontFacing?0.:1., bYoung=1.-smoothstep(.1,.7,vData.y), bFlush=1.-smoothstep(.04,.42,vData.y), bOld=smoothstep(1.,2.,vData.y);
@@ -310,8 +320,8 @@ const made = new Map<string, { geo: THREE.BufferGeometry; detail: LeafDetail; fi
 export function bladeLevels(id: BladeId, lod: number): { geo: THREE.BufferGeometry; detail: LeafDetail; fine: FineLevel[] } {
   const key = id + lod, got = made.get(key); if (got) return got;
   const detail = veins(id, 0), many = SPECS[id].lobes.length > 1;
-  const far = blade(id, { cols: 2, teeth: 'none', rows: many ? 3 : 5, stalkSides: 3, stalkRings: 2 });
-  const mid = { geo: blade(id, { cols: many ? 2 : 4, teeth: 'plain', rows: many ? 5 : 9, stalkSides: 4 }), px: 42, budget: 4e6, detail: veins(id, 1) };
-  const out = { geo: far, detail, fine: lod ? [mid] : [mid, { geo: blade(id, { cols: many ? 4 : 8, teeth: 'fine2', rows: many ? 12 : 22, stalkSides: 7 }), px: 190, budget: 5e6, detail: veins(id, 2) }] };
+  const far = blade(id, { cols: 2, teeth: 'none', rows: many ? 3 : 5, stalkSides: 3, stalkRings: 1 });
+  const mid = { geo: blade(id, { cols: many ? 2 : 4, teeth: 'plain', rows: many ? 5 : 9, stalkSides: 4 }), px: 60, budget: 4e6, detail: veins(id, 1) };
+  const out = { geo: far, detail, fine: lod ? [mid] : [mid, { geo: blade(id, { cols: many ? 4 : 8, teeth: 'fine2', rows: many ? 12 : 22, stalkSides: 7 }), px: 240, budget: 5e6, detail: veins(id, 2) }] };
   made.set(key, out); return out;
 }

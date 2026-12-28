@@ -199,7 +199,7 @@ export function leafMaterial(sp: Species, u: TreeUniforms, look: LeafLook): { ma
   const f = sp.foliage;
   const au = [0, 1, 2, 3].map((i) => new THREE.Vector3(...f.autumn[i % f.autumn.length]));
   const m = new THREE.MeshStandardMaterial({
-    roughness: petal ? 0.7 : { juniper: 0.7, pine: 0.5, ficus: 0.34, azalea: 0.55, maple: 0.62, elm: 0.52, cherry: 0.55, larch: 0.62 }[sp.id], metalness: 0, side: THREE.DoubleSide,
+    roughness: petal ? 0.7 : { juniper: 0.7, pine: 0.5, ficus: 0.34, azalea: 0.55, maple: 0.62, elm: 0.52, cherry: 0.55, larch: 0.62 }[sp.id], metalness: 0, side: look.kind === 'tuft' || look.kind === 'spray' ? THREE.FrontSide : THREE.DoubleSide, // needles and cords are closed shapes: their far sides need not be drawn
     map: look.tex ?? null, alphaTest: textured ? 0.42 : 0, alphaToCoverage: textured,
   });
   const petals = (look.colors ?? []).concat(Array(3).fill(new THREE.Color(1, 1, 1))).slice(0, 3).map((c) => new THREE.Vector3(c.r, c.g, c.b));

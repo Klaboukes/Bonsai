@@ -81,8 +81,8 @@ function scaleHeight(a: number, v: number): number {
   return best;
 }
 
-export const JUNIPER_DETAIL: LeafDetail = {
-  key: 'scales',
+const scales = (plain: boolean): LeafDetail => ({
+  key: 'scales' + (plain ? 0 : 1), plain,
   // uv = (turns around the cord, pairs of scales along it); aLeaf = (radius of the cord, 0 at its foot to 1 at its tip, chance, rank).
   pars: /* glsl */ `
   // Scale leaves in crossed pairs: height, place across (-1..1), place along (0..1), chance. jNext is the height of what lies under it.
@@ -106,7 +106,7 @@ export const JUNIPER_DETAIL: LeafDetail = {
       // a waxy bloom low on each scale, where the stomata are
       float jb=jk*smoothstep(.6,.2,js.z)*smoothstep(.2,.8,abs(js.y)); col=mix(col,col*.85+vec3(.035,.055,.055),jb*(.35+.4*jn*step(.5,jd)));
       col*=1.+jn*(.12*(jg-.5)-.25*pit); lfT*=mix(1.,.5+.8*js.z,jk);`,
-};
+});
 
 /**
  * Round cords clothed in scale leaves. `sides` and `rings` are per rank of cord (leader, side shoot, branchlet). With
@@ -153,7 +153,7 @@ export function sprayFine(lod: number, o: { sides: [number, number, number]; rin
 
 /** The closer looks of a spray: slim round cords, then cords on which every scale can be told, then scales that stand out. */
 export const sprayLevels = (lod: number) => [
-  { geo: sprayFine(lod, { sides: [5, 4, 3], rings: [12, 7, 4] }), px: 70, budget: 1.6e6, detail: JUNIPER_DETAIL },
-  { geo: sprayFine(lod, { sides: [8, 7, 6], rings: [22, 11, 6] }), px: 160, budget: 1.8e6, detail: JUNIPER_DETAIL },
-  { geo: sprayFine(lod, { sides: [10, 9, 8], rings: [0, 0, 0], relief: 3 }), px: 700, budget: 1.8e6, detail: JUNIPER_DETAIL },
+  { geo: sprayFine(lod, { sides: [5, 4, 3], rings: [12, 7, 4] }), px: 80, budget: 1.6e6, detail: scales(true) },
+  { geo: sprayFine(lod, { sides: [8, 7, 6], rings: [22, 11, 6] }), px: 190, budget: 1.8e6, detail: scales(true) },
+  { geo: sprayFine(lod, { sides: [10, 9, 8], rings: [0, 0, 0], relief: 3 }), px: 850, budget: 1.8e6, detail: scales(false) },
 ];

@@ -87,10 +87,12 @@ function needle(s: Shape, nd: Needle, flat: THREE.Vector3, o: { kind: 'pine' | '
     else if (o.round > 4) { put(r, 0, e.clone().addScaledVector(b, 0.3).normalize(), 1, 1); put(0, r * 0.07, e, 0, 1); put(-r, 0, e.clone().addScaledVector(b, -0.3).normalize(), -1, 1); }
     else { put(r, 0, e, 1, 1); put(-r, 0, e, -1, 1); }
     back.push(s.count);
-    if (pine) for (let i = 0; i < o.round; i++) { const ph = (Math.PI * i) / (o.round - 1), x = Math.cos(ph), y = -Math.sin(ph); put(r * x, r * y, b.clone().multiplyScalar(x).addScaledVector(e, y).normalize(), 1 - (2 * i) / (o.round - 1), -1); }
+    // From afar a needle is a strip with two faces.
+    if (o.round === 2) { put(r, 0, e.clone().multiplyScalar(-1).addScaledVector(b, 0.5).normalize(), 1, -1); put(-r, 0, e.clone().multiplyScalar(-1).addScaledVector(b, -0.5).normalize(), -1, -1); }
+    else if (pine) for (let i = 0; i < o.round; i++) { const ph = (Math.PI * i) / (o.round - 1), x = Math.cos(ph), y = -Math.sin(ph); put(r * x, r * y, b.clone().multiplyScalar(x).addScaledVector(e, y).normalize(), 1 - (2 * i) / (o.round - 1), -1); }
     else { put(r, 0, e.clone().multiplyScalar(-1).addScaledVector(b, 0.7).normalize(), 1, -1); put(0, -r * 0.3, e.clone().multiplyScalar(-1), 0, -1); put(-r, 0, e.clone().multiplyScalar(-1).addScaledVector(b, -0.7).normalize(), -1, -1); }
   }
-  skin(s, top, pine || o.round <= 4 ? 2 : 3); skin(s, back, pine ? o.round : 3);
+  skin(s, top, pine || o.round <= 4 ? 2 : 3); skin(s, back, o.round === 2 ? 2 : pine ? o.round : 3);
 }
 
 /** A tuft at one of three levels: 0 from afar, 1 closer, 2 with everything. */
@@ -103,7 +105,7 @@ function tuft(id: 'pine' | 'larch', lod: number, lv: number): THREE.BufferGeomet
       const mate = all[nd.k ^ 1], gap = mate.at(0.5).sub(nd.at(0.5)), T = nd.dir(0.5);
       gap.addScaledVector(T, -gap.dot(T)); flat = gap.lengthSq() > 1e-8 ? gap.normalize() : nd.face;
     }
-    needle(s, nd, flat, { kind: id, r: o.width * (pine ? 0.74 : 0.72), round: pine ? [3, 4, 6][lv] : [3, 3, 5][lv], ts, chance: hash(nd.k, 7), mark: fine ? 1 : 0.5 });
+    needle(s, nd, flat, { kind: id, r: o.width * (pine ? 0.74 : 0.72), round: pine ? [2, 4, 6][lv] : [2, 3, 5][lv], ts, chance: hash(nd.k, 7), mark: fine ? 1 : 0.5 });
   }
   const Z = new V(0, 0, 1);
   if (pine) {
@@ -157,8 +159,9 @@ const open = (o: { short: number; close: number; from: number; to: number }) => 
  * it is 1 in the finest tuft and 0.5 in the others, which have no sheaths of their own and get them painted on.
  * aFoot = (the direction a needle leaves the shoot in, how far along the shoot).
  */
-const detail = (id: 'pine' | 'larch'): LeafDetail => ({
-  key: 'needles' + id,
+/** The look of a tuft at one level of detail. From afar a needle is too thin for its stomata, groove and bands to show, so they are left out there. */
+const detail = (id: 'pine' | 'larch', lv: number): LeafDetail => ({
+  key: 'needles' + id + lv, plain: lv < 2,
   vert: open(id === 'pine' ? { short: 0.1, close: 0.86, from: 0.12, to: 0.9 } : { short: 0.3, close: 0.9, from: 0.05, to: 0.75 }),
   pars: /* glsl */ `
   // Overlapping scales in a spiral, as on a bud: height, place across, place along, chance.
@@ -167,18 +170,22 @@ const detail = (id: 'pine' | 'larch'): LeafDetail => ({
       if(abs(x)<1.&&t<1.){ float h=(.25+.75*pow(t,.7))*(1.-.4*x*x)*smoothstep(0.,.25,1.-abs(x))*smoothstep(0.,.12,1.-t); if(h>best.x) best=vec4(h,x,t,h21(vec2(k,floor(g))+.5)); } }
     return best; }`,
   // Screen-space rates are taken once, up front: inside the branches below they would not be defined.
-  pre: /* glsl */ `
+  pre: lv === 0 ? /* glsl */ `
+      float nP=vLeaf.w, nLine=0., nBand=0., nIsWood=step(.5,nP)*step(nP,3.5), nYoung=1.-smoothstep(.1,.8,vData.y); vec4 tx=vec4(.6,0.,0.,1.);
+      lfDeep=${id === 'pine' ? '.85' : '1.'}; lfR=nIsWood>.5?1.5:${id === 'pine' ? '.74' : '1.05'};
+      vec3 nWood=nP<2.5?${id === 'pine' ? 'mix(vec3(.3,.21,.13),vec3(.6,.57,.37),nYoung)' : 'vec3(.3,.21,.13)'}:vec3(.72,.66,.58);` : /* glsl */ `
       float nP=vLeaf.w, nLine=0., nBand=0., nKeep=1., nIsWood=0., nYoung=1.-smoothstep(.1,.8,vData.y); vec4 nS=vec4(0.); vec3 nWood=vec3(0.);
       float nFx=fwidth(vQ.x), nFy=fwidth(vQ.y);
       vec4 tx=vec4(.6,0.,0.,1.);
-      if(nP<.5){ lfDeep=.85; // pine needle: rows of pale stomata on both faces
+      if(nP<.5){ lfDeep=.85;
+${lv < 2 ? '        lfR=.74;' : ` // pine needle: rows of pale stomata on both faces
         float rows=vLeaf.z>0.?5.:9., g=(vQ.x*.5+.5)*rows, fw=nFx*.5*rows; nKeep=1.-smoothstep(.14,.4,fw);
         float la=(fract(g)-.5)/(.1+fw), dv=vQ.y*900.+floor(g)*.37, fd=nFy*900.;
         float spot=1.-smoothstep(.3,1.,length(vec2(la,(fract(dv)-.5)/.4))), ln=(1.-smoothstep(.3,1.,abs(la)))*.5;
         nLine=mix(ln,spot,1.-smoothstep(.07,.22,fd))*nKeep*smoothstep(.07,.11,vQ.y)*smoothstep(.985,.94,vQ.y);
         float grain=.5+.25*sin(vQ.y*83.+vLeaf.y*40.+3.*sin(vQ.y*31.+g))+.25*sin(vQ.y*217.+g*2.3), rib=sin(g*6.2832)*.5+.5;
         lfH=vLeaf.x*nKeep*(.02*rib+.012*(grain-.5)); lfR=.74+.4*nLine+.2*(grain-.5)*nKeep;
-        tx.g=nLine*.4;
+        tx.g=nLine*.4;`}
       } else if(nP<1.5){ // sheath: papery, in rings
         float rg=vQ.y*5.+.4*vn2(vec2(vQ.x*6.,vLeaf.y*9.),vec2(6.,999.)), k=1.-smoothstep(.03,.08,nFy);
         float ring=smoothstep(0.,.75,fract(rg))*smoothstep(1.,.75,fract(rg)); float fib=vn2(vec2(vQ.x*26.,vQ.y*2.+vLeaf.y*7.),vec2(26.,999.));
@@ -198,7 +205,7 @@ ${id === 'pine' ? `        // a candle is pale and soft before it turns to wood
         float rim=clamp(smoothstep(.35,.95,abs(nS.y))+smoothstep(.55,1.,nS.z),0.,1.);
         nWood=mix(vec3(.74,.72,.68),mix(vec3(.56,.36,.22),vec3(.88,.87,.84),clamp(rim*1.2+.45*hair,0.,1.)),k)*(.9+.2*nS.w);
       } else { // larch needle: soft, a groove above, two pale bands beneath
-        nKeep=1.-smoothstep(.25,.7,nFx);
+${lv < 1 ? '        lfR=1.05;' : `        nKeep=1.-smoothstep(.25,.7,nFx);
         float ax=abs(vQ.x), mid=1.-smoothstep(.0,.16+nFx,ax);
         float band=smoothstep(.2,.32,ax)*smoothstep(.9,.76,ax)*smoothstep(.04,.12,vQ.y)*smoothstep(.99,.93,vQ.y);
         float dv=vQ.y*300.+floor(ax*9.)*.37, spot=1.-smoothstep(.3,1.,length(vec2((fract(ax*9.)-.5)/.36,(fract(dv)-.5)/.4)));
@@ -206,7 +213,7 @@ ${id === 'pine' ? `        // a candle is pale and soft before it turns to wood
         nBand=vLeaf.z<0.?band*dts*nKeep:0.; nLine=mid*nKeep;
         float cells=(sin(vQ.x*25.+vLeaf.y*6.)*.5+.5)*(1.-smoothstep(.03,.08,nFx));
         lfH=vLeaf.x*nKeep*((vLeaf.z>0.?-.045:.08)*mid+.014*cells); lfR=1.05+.25*nBand;
-        tx.g=nLine*.5;
+        tx.g=nLine*.5;`}
       }`,
   post: /* glsl */ `
       if(nIsWood>.5){ col=nWood; lfT=0.; }
@@ -233,7 +240,7 @@ const kits = new Map<string, { geo: THREE.BufferGeometry; detail: LeafDetail; fi
 /** A tuft of needles from afar, and its closer looks: rounder needles, then every needle with its sheath as it is built. */
 export function needleLevels(id: 'pine' | 'larch', lod: number): { geo: THREE.BufferGeometry; detail: LeafDetail; fine: FineLevel[] } {
   const key = id + lod, got = kits.get(key); if (got) return got;
-  const d = detail(id), pine = id === 'pine', mid = { geo: tuft(id, lod, 1), px: pine ? 70 : 45, budget: 3e6, detail: d };
-  const made = { geo: tuft(id, lod, 0), detail: d, fine: lod ? [mid] : [mid, { geo: tuft(id, lod, 2), px: pine ? 260 : 140, budget: 3e6, detail: d }] };
+  const d = detail(id, 0), pine = id === 'pine', mid = { geo: tuft(id, lod, 1), px: pine ? 120 : 70, budget: 3e6, detail: detail(id, 1) };
+  const made = { geo: tuft(id, lod, 0), detail: d, fine: lod ? [mid] : [mid, { geo: tuft(id, lod, 2), px: pine ? 300 : 170, budget: 3e6, detail: detail(id, 2) }] };
   kits.set(key, made); return made;
 }
