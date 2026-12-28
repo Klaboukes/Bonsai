@@ -1,4 +1,4 @@
-import type { Action, Result, SavedTree, TreeData } from '../sim/tree.ts';
+import type { Action, Result, SavedTree, Scan, Slice, TreeData } from '../sim/tree.ts';
 import type { TreeMesh } from '../mesh/build.ts';
 import type { Review } from '../sim/evaluate.ts';
 import type { V3 } from '../sim/math.ts';
@@ -8,7 +8,8 @@ export interface Vitals {
   t: number; phase: number; year: number; progress: number; water: number; food: number; reserve: number; turgor: number; rootbound: number; rootAge: number;
   tips: number; nodes: number; trunkR: number; height: number; wires: { id: number; set: number; bite: number; root: number }[]; wounds: number; canUndo: boolean;
 }
-export interface Snapshot { mesh: TreeMesh; vitals: Vitals; data: TreeData }
+/** scan: the inside of the tree as it is drawn here, while the player is looking inside. */
+export interface Snapshot { mesh: TreeMesh; vitals: Vitals; data: TreeData; scan?: Scan }
 
 export type Req =
   | { k: 'create'; o: CreateOpts; /** grown by a keeper who trains it toward its style, for a tree that is only shown */ keep?: boolean }
@@ -19,6 +20,8 @@ export type Req =
   | { k: 'preview'; n: number; m: number; axis: V3; a: number }
   | { k: 'save' }
   | { k: 'review' }
+  | { k: 'scan'; on: boolean }
+  | { k: 'slice'; n: number }
   | { k: 'lapseOpen'; o: CreateOpts; log: SavedTree['log']; end: number }
   | { k: 'lapse'; t: number };
-export interface Res { snap?: Snapshot; result?: Result; saved?: SavedTree; review?: Review }
+export interface Res { snap?: Snapshot; result?: Result; saved?: SavedTree; review?: Review; scan?: Scan; slice?: Slice | null }

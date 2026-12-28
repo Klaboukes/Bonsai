@@ -97,6 +97,16 @@ export type Action =
   | { k: 'tidy' };
 
 export interface LogEntry { s: number; a: Action }
+/** The inside of the tree at one moment, a number for every joint, or K for its strips. E: which way the first strip of each joint faces.
+ *  aux: the auxin that comes down each strip. wood: how far each strip grew out in this step. up: the leaf above a joint, which is the water it lifts. leaf, src: its own leaf, and the auxin that makes.
+ *  made, pass: the sugar its leaves make and the sugar that leaves it for the roots. fill: how full its store is. go: how far its buds are let go. bud: the length of shoot the next flush grows out of it. light: what its leaves get.
+ *  active: how far the season lets anything move, 0 in the rest. roots: how full the store of the roots is. */
+export interface Scan {
+  n: number; E: Float32Array; cam: Float32Array; aux: Float32Array; wood: Float32Array; up: Float32Array; leaf: Float32Array; src: Float32Array; made: Float32Array; pass: Float32Array; fill: Float32Array; go: Float32Array; bud: Float32Array; light: Float32Array;
+  active: number; turgor: number; cyt: number; roots: number; rootMass: number; water: number;
+}
+/** rings: where the wood ended each winter, K numbers a year from the heart out. rot: how deep the wood behind an open face has gone. */
+export interface Slice { id: number; state: number; order: number; age: number; w: number[]; cam: number[]; rings: number[]; lip: number; rot: number; cut: boolean; sealed: boolean; wired: boolean; bite: number }
 export interface Result { ok: boolean; msg?: string; warn?: boolean }
 
 export interface TreeData {
@@ -446,7 +456,7 @@ export class Tree {
     const k = 1.02e-5 * sp.thicken * growing * (0.7 + 0.3 * d.food);
     // What a unit of leaf makes in full light in this step: less with its pores half shut, and less in poor soil.
     const gain = PHOTO * growing * DT * (0.1 + 0.9 * smooth(0.4, 0.95, this.turgor)) * (0.7 + 0.3 * d.food), burn = UPKEEP * growing * DT, used = Math.min(1, HABIT * growing * DT);
-    let held = 0, room = 0, down = 0, green = 0;
+    let held = 0, room = 0, down = 0, green = 0; const pr = this.probe;
     // How far along the trunk each node sits, so the upper trunk stays young and slim.
     const along = new Float32Array(N), ar = new Float32Array(N); let whole = 0.01;
     for (let i = 0; i < N; i++) { const n = this.nodes[i]; ar[i] = n.area; if (n.order === 0 && n.birth <= t && n.state !== KNOT) { along[i] = (n.p >= 0 ? along[n.p] : 0) + n.len; whole = Math.max(whole, along[i]); } }
@@ -460,7 +470,7 @@ export class Tree {
       if (n.state === KNOT && n.seat >= 0 && n.lip < 1 && n.p >= 0) { const q = this.nodes[n.p], b = n.p * K, face = 2 * Math.sqrt(n.area / Math.PI) * (1 - n.lip), wide = (face * K) / (TAU * q.w[Math.round(n.seat) % K]); for (let s = 0; s < K; s++) { let dd = Math.abs(s - n.seat); dd = Math.min(dd, K - dd); const x = clamp(Math.min(wide, (wide + 1) / 2 - dd)); if (x > bare[b + s]) bare[b + s] = x; } }
       if (n.state === ALIVE) {
         const lw = this.leaf(n, t), out = lw ? smooth(0.06, 0.16, t - n.defol) : 0, leaves = lw * (n.tip ? 1 - 0.5 * n.fine : 1) * (0.3 + 0.7 * out), a0 = n.area;
-        let S = sug[i] + lw * out * n.q * gain;
+        let S = sug[i] + lw * out * n.q * gain; if (pr) pr.made[i] = lw * out * n.q * gain;
         green += lw * out * n.q;
         // Young stems thicken readily, so a trunk gains presence before the crown fills in.
         const f = along[i] / whole, own = n.order === 0 ? 34 * (1 - 0.8 * f) : n.order === 1 ? 4 : 0;
@@ -517,7 +527,7 @@ export class Tree {
         // Some of the sugar that still passes goes into store, until the wood is full.
         if (S > 0 && n.st < hold) { const put = Math.min(hold - n.st, S * FILL); n.st += put; S -= put; }
         held += Math.min(n.st, hold); room += hold;
-        n.aux += (sum - n.aux) * used;
+        n.aux += (sum - n.aux) * used; if (pr) { pr.sum[i] = sum; pr.pass[i] = S; }
         // Cambium that no sap reaches lives on what the wood has stored, for a while. A stub with no green above it dies back.
         if (i > 0 && t > n.birth + n.ext) { if (sum > 0) n.dry = 0; else if ((n.dry += DT * growing) > starve) { n.state = DEAD; n.tip = false; n.lb = 0; n.st = 0; n.cam.fill(0); n.whole = false; } }
         if (n.p >= 0) sug[n.p] += S; else down = S;
@@ -566,6 +576,8 @@ export class Tree {
   private out: Float32Array = new Float32Array(0);
   private sug: Float32Array = new Float32Array(0);
   private bare: Float32Array = new Float32Array(0);
+  /** Set on a copy of the tree that is run for the scan: what every joint made, passed down and carried in this step. */
+  private probe: { made: Float32Array; pass: Float32Array; sum: Float32Array } | null = null;
   /** Growing seasons that cambium lasts without sap. Bare wood of a conifer has little to live on. */
   private get starve() { return this.sp.conifer ? 0.35 : 1.1; }
 
@@ -743,8 +755,7 @@ export class Tree {
     const budQ = new Float32Array(N), tipQ = new Float32Array(N), slot = new Float32Array(N * SLOTS), heir = new Int8Array(N).fill(-1), free = new Float32Array(N), ahead = sp.internode * 2.2;
     // Auxin from the buds and leaves above holds the buds of a joint back. Where less comes down than the wood is used to, they are let go: below a cut, a pinched end or stripped leaves.
     const now = this.auxin(t), back = sp.backbud;
-    // Cytokinin comes up from the root tips and wakes buds. Cut roots send less of it, and a crown that lost its leaves leaves more for every bud that is left.
-    const cyt = clamp(d.rootMass / Math.max(0.4, Math.min(1, now[0] / Math.max(this.nodes[0].aux, 1e-3))), 0.5, 1.6);
+    const cyt = this.cytokinin(now);
     let fed = 0; // short shoots feed the tree without asking for growth
     for (let i = N - 1; i >= 0; i--) {
       const n = this.nodes[i], x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
@@ -832,6 +843,8 @@ export class Tree {
     this.index = null;
   }
   private made = 0;
+  /** Cytokinin comes up from the root tips and wakes buds. Cut roots send less of it, and a crown that lost its leaves leaves more for every bud that is left. */
+  private cytokinin(now: Float32Array) { return clamp(this.d.rootMass / Math.max(0.4, Math.min(1, now[0] / Math.max(this.nodes[0].aux, 1e-3))), 0.5, 1.6); }
 
   private E: Float32Array = new Float32Array(0);
   private vTip = new Float32Array(0);
@@ -1261,6 +1274,40 @@ export class Tree {
     if (lone.length) this.act({ k: 'pinch', ns: lone.slice(0, 400) });
     if (!c && !lone.length) return { ok: false, msg: 'The apprentice finds nothing to tidy.' };
     return { ok: true, msg: `The apprentice thinned ${c} stray shoots and trimmed the outline.` };
+  }
+
+  /* ---------- looking inside ---------- */
+
+  /** What goes on inside the tree, joint by joint. It is read from two copies, one that lays a step of wood and one that opens its buds: the tree itself is left as it is. */
+  scan(): Scan {
+    const N = this.nodes.length, t = this.t, sp = this.sp, d = this.d, ph = phaseOf(t), s = this.save();
+    const active = sp.tropical ? 1 : smooth(0.2, 0.32, ph) * smooth(0.86, 0.72, ph);
+    // In the resting season nothing moves. The scan then shows how the sap runs once the tree is in leaf, and says that it rests.
+    const a = Tree.load(s), pr = a.probe = { made: new Float32Array(N), pass: new Float32Array(N), sum: new Float32Array(N) }; a.thicken(active > 0 ? ph : 0.5);
+    const aux = new Float32Array(N * K), wood = new Float32Array(N * K), cam = new Float32Array(N * K), fill = new Float32Array(N), go = new Float32Array(N), up = new Float32Array(N), leaf = new Float32Array(N), src = new Float32Array(N), bud = new Float32Array(N);
+    const now = this.auxin(t), back = sp.backbud;
+    for (let i = N - 1; i >= 0; i--) {
+      const n = this.nodes[i], o = i * K; cam.set(n.cam, o);
+      if (n.state !== ALIVE || n.birth > t) continue;
+      const round = n.whole && n.area < ROUND;
+      for (let k = 0; k < K; k++) { aux[o + k] = round ? pr.sum[i] / K : a.sap[o + k]; wood[o + k] = a.out[o + k]; }
+      const hold = this.hold(n), lw = this.leaf(n, t); fill[i] = hold > 0 ? clamp(n.st / hold) : 0;
+      // Buds are let go where less auxin comes down than the wood is used to, in wood that has buds or can still make them.
+      if (n.aux > 0.3 && t > n.birth + n.ext && (n.lb > 0 || (back > 0.3 && t - n.birth > 1)) && !(sp.conifer && now[i] <= 0)) go[i] = clamp(1 - now[i] / n.aux);
+      leaf[i] = lw ? lw * smooth(0.06, 0.16, t - n.defol) : 0; src[i] = this.emit(n, t);
+      up[i] += leaf[i]; if (n.p >= 0) up[n.p] += up[i];
+    }
+    // The next flush, as it would open today.
+    const b = Tree.load(s); b.flush(sp.flushes.find((w) => w[0] > ph) ?? sp.flushes[0]);
+    for (let j = N; j < b.nodes.length; j++) { let i = b.nodes[j].p; while (i >= N) i = b.nodes[i].p; bud[i] += b.nodes[j].len; }
+    return { n: N, E: this.frames(), cam, aux, wood, up, leaf, src, made: pr.made, pass: pr.pass, fill, go, bud, light: Float32Array.from(this.nodes, (n) => n.q),
+      active, turgor: this.turgor, cyt: this.cytokinin(now), roots: clamp(d.store / ((d.body + SEED) * Math.max(d.rootMass, 0.05))), rootMass: d.rootMass, water: d.water };
+  }
+
+  /** One joint as a cut through it would show it. */
+  slice(id: number): Slice | null {
+    const n = this.byId(id); if (!n) return null;
+    return { id, state: n.state, order: n.order, age: this.t - n.birth, w: Array.from(n.w), cam: Array.from(n.cam), rings: Array.from(n.rings), lip: n.lip, rot: n.state === KNOT ? n.dry : 0, cut: n.cut >= 0, sealed: n.sealed, wired: n.wire >= 0, bite: n.bite };
   }
 
   /* ---------- saving ---------- */

@@ -5,7 +5,7 @@ import type { Req, Res, Snapshot } from './protocol.ts';
 import type { SavedTree } from '../sim/tree.ts';
 
 let tree: Tree | null = null;
-let now = 0, detail = 1;
+let now = 0, detail = 1, scanning = false;
 let before: SavedTree | null = null;
 let lapse: { tree: Tree; log: LogEntry[]; at: number } | null = null;
 /** Each tree as it was last drawn, so the next drawing can grow out of it. */
@@ -18,7 +18,7 @@ function snap(t: Tree, time: number, quality = 1, grow = false, keep = true): Sn
   let wounds = 0;
   for (let i = 0; i < mesh.ids.length; i++) if (mesh.seg[i * 8 + 7] & 16) wounds++;
   return {
-    mesh, data: structuredClone(t.d),
+    mesh, data: structuredClone(t.d), ...(scanning && keep && t === tree ? { scan: t.scan() } : {}),
     vitals: {
       t: time, phase: phaseOf(time), year: Math.floor(time) + 1, progress: t.progress, water: t.d.water, food: t.d.food, reserve: t.d.reserve, turgor: t.turgor, rootbound: t.rootbound, rootAge: t.d.rootAge,
       tips: t.nodes.filter((n) => n.tip).length, nodes: t.nodes.length, trunkR: Math.sqrt(t.nodes[0].area / Math.PI), height: mesh.box[4],
@@ -51,6 +51,8 @@ function handle(m: Req): Res {
     }
     case 'save': return { saved: tree!.save() };
     case 'review': return { review: review(tree!) };
+    case 'scan': scanning = m.on; return m.on ? { scan: tree!.scan() } : {};
+    case 'slice': return { slice: tree!.slice(m.n) };
     case 'lapseOpen': lapse = { tree: Tree.create(m.o), log: m.log, at: 0 }; return {};
     case 'lapse': {
       const l = lapse!; const target = Math.floor(m.t * STEPS_PER_YEAR);
