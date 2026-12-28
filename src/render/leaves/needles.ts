@@ -138,7 +138,7 @@ const open = (o: { short: number; close: number; from: number; to: number }) => 
     float st=mix(aData0.y,aData.y,uGrow), part=aLeaf.w, r1=aData.x, young=1.-smoothstep(${o.from.toFixed(2)},${o.to.toFixed(2)},st);
     if(part<1.5||part>3.5){ // a needle, or the sheath of a pair: about its foot on the shoot
       vec3 d=aFoot.xyz, q=p-vec3(0.,0.,aFoot.w); float al=dot(q,d); vec3 pe=q-al*d;
-      if(part<.5||part>3.5) q=pe*mix(.6,1.,1.-young)+d*al*mix(${o.short.toFixed(2)},1.,1.-young);
+      if(part<.5||part>3.5) q=(pe*mix(.6,1.,1.-young)+d*al*mix(${o.short.toFixed(2)},1.,1.-young))*smoothstep(-.5,0.,st); // below 0 a tuft is still in bud: only its spur shows
       // pressed to the shoot while young, then spreading; no two tufts spread alike, and the wind stirs every needle
       float a=acos(clamp(d.z,-1.,1.))*(${o.close.toFixed(2)}*young-.22*(r1-.5)*(1.-young))+.05*uWind*sin(uTime*3.1+fl+aLeaf.y*17.)*al;
       vec3 k=vec3(d.y,-d.x,0.); float kl=length(k);
@@ -189,8 +189,8 @@ const detail = (id: 'pine' | 'larch'): LeafDetail => ({
         float rr=fract(vQ.y+.08*vn2(vec2(vQ.x*8.,vQ.y),vec2(8.,999.))), ring=smoothstep(0.,.4,rr)*smoothstep(1.,.6,rr); float fb=vn2(vec2(vQ.x*14.,vQ.y*3.),vec2(14.,999.));
         lfH=vLeaf.x*k*(.05*ring+.04*fb); lfR=1.6; nIsWood=1.;
         nWood=mix(vec3(.2,.13,.08),vec3(.42,.31,.19),fb)*(.62+.38*mix(.7,ring,k));
-        // a candle is pale and soft before it turns to wood
-        nWood=mix(nWood,mix(vec3(.5,.52,.3),vec3(.7,.63,.45),fb)*(.8+.2*mix(.7,ring,k)),nYoung);
+${id === 'pine' ? `        // a candle is pale and soft before it turns to wood
+        nWood=mix(nWood,mix(vec3(.5,.52,.3),vec3(.7,.63,.45),fb)*(.8+.2*mix(.7,ring,k)),nYoung);` : ''}
       } else if(nP<3.5){ // bud: silvery scales with a fringe
         nS=nScales(vQ,7.); float k=1.-smoothstep(.12,.4,nFy);
         float hair=vn2(vec2(nS.y*9.+nS.w*20.,nS.z*2.5),vec2(999.));

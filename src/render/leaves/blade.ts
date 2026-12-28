@@ -11,7 +11,10 @@ import { Shape, frame, spline, type RGB } from './shape.ts';
  *
  * uv = place on the blade (across, along) in leaf lengths.
  * aLeaf = (along the lobe 0..1, across from its midrib in leaf lengths, the same as a share of the half width -1..1,
- * length of the lobe). On the stalk the last value is negative.
+ * length of the lobe). The last value is -1 on the stalk and -2 on the winter bud, where the first two are (along, around).
+ *
+ * A leaf whose season is below 0 is still a bud: blade and stalk are folded away to nothing and only the bud at its
+ * foot shows. From -1 to 0 the bud swells, then the leaf comes out of it and the scales are shed.
  */
 export type BladeId = 'maple' | 'elm' | 'ficus' | 'azalea' | 'cherry';
 
@@ -64,6 +67,13 @@ const SPECS: Record<BladeId, Spec> = {
   azalea: { w: 0.36, stalk: 0.07, y0: 0.02, lobes: simple({ width: 0.165, widest: 0.6, tip: 0.62, foot: 1.25 }), double: false, awn: 0, cup: -0.05, wave: 0.005, waveN: 5, lobeFold: 0, twist: 0.03, r0: 0.012, r1: 0.0095, stalk3: [0.24, 0.17, 0.08] },
   // Thin, drawn out into a long tail, every tooth ending in a bristle.
   cherry: { w: 0.54, stalk: 0.2, y0: 0.02, lobes: simple({ width: 0.25, widest: 0.44, tip: 0.9, foot: 0.7, point: [0.13, 0.17], teeth: 30, depth: 0.05 }), double: true, awn: 0.5, cup: 0.015, wave: 0.014, waveN: 6, lobeFold: 0, twist: 0.02, r0: 0.0095, r1: 0.0075, stalk3: [0.32, 0.09, 0.06] },
+};
+
+/** Winter buds of the trees that drop their leaves: length and half width in leaf lengths of a leaf just out, how pointed, and the colour of the scales and of their tips as they part. */
+const BUDS: Partial<Record<BladeId, { len: number; r: number; point: number; col: RGB; tip: RGB }>> = {
+  maple: { len: 0.3, r: 0.075, point: 0.75, col: [0.2, 0.028, 0.034], tip: [0.5, 0.2, 0.2] },
+  elm: { len: 0.4, r: 0.14, point: 1.1, col: [0.1, 0.055, 0.032], tip: [0.3, 0.3, 0.12] },
+  cherry: { len: 0.46, r: 0.11, point: 0.6, col: [0.15, 0.055, 0.032], tip: [0.3, 0.32, 0.12] },
 };
 
 /** Outline of one tooth as (place along it, how far it stands out). Teeth point forward: a long back, a short front. */
@@ -130,6 +140,15 @@ function blade(id: BladeId, o: { cols: number; teeth: keyof typeof TOOTH | 'none
     }
     if (last >= 0) s.band(last, b, o.stalkSides + 1); last = b;
   }
+  const bud = BUDS[id];
+  if (bud) { // an egg of scales at the foot, lying along the leaf to come
+    const R = Math.max(4, o.stalkSides + 1), N = o.stalkSides > 4 ? 8 : o.stalkSides > 3 ? 6 : 3; let prev = -1;
+    for (let j = 0; j <= N; j++) {
+      const v = j / N, r = Math.max(2e-4, bud.r * Math.sin(Math.PI * v ** bud.point) ** 0.85), b = s.count, slope = (Math.cos(Math.PI * v ** bud.point) * bud.r * 2.4) / bud.len;
+      for (let i = 0; i <= R; i++) { const a = i / R, cs = Math.cos(a * 6.2832), sn = Math.sin(a * 6.2832), nl = Math.hypot(1, slope); s.v(cs * r, sn * r + bud.r * 0.5, v * bud.len - 0.02, cs / nl, sn / nl, -slope / nl, a, v, [1, 1, 1], [v, a, 0, -2]); }
+      if (prev >= 0) s.band(prev, b, R + 1); prev = b;
+    }
+  }
   return s.geo();
 }
 
@@ -159,6 +178,9 @@ const pose = (id: BladeId) => { const m = POSE[id], zb = SPECS[id].stalk + SPECS
   void leafMorph(inout vec3 p,inout vec3 n,float fl){
     float r1=aData.x, r2=fract(r1*7.31), r3=fract(r1*13.7), r4=fract(r1*29.3), r5=fract(r1*53.9);
     float st=mix(aData0.y,aData.y,uGrow), dry=mix(aData0.w,aData.w,uGrow), young=1.-smoothstep(0.,.6,st), old=smoothstep(1.15,1.9,st), on=step(0.,aLeaf.w);
+    // a bud in winter, swelling towards spring; its scales are shed as the leaf comes out
+    if(aLeaf.w<-1.5){ p*=st<0.?1.+.35*smoothstep(-.6,0.,st):1.35*(1.-smoothstep(0.,.22,st)); return; }
+    p*=smoothstep(-.3,0.,st);
     float w1=(sin(uTime*2.1+fl)+.5*sin(uTime*5.3+fl*3.))*uWind*${f(m.wind)}, w2=sin(uTime*1.7+fl*2.)*uWind*${f(m.wind)};
     // folded along the midrib, like a book that is not quite open
     float fo=(${f(m.fold)}+${f(m.foldVar)}*(r2-.5)+${f(m.foldYoung)}*young+${f(m.foldOld)}*old*r3+.8*dry)*on*smoothstep(0.,.03,abs(p.x));
@@ -214,7 +236,7 @@ function veins(id: BladeId): LeafDetail {
   // relief taken from it would show the pixels; thinner than a pixel it fades instead of flickering.
   float bLine(float d,float w,float px){ return (1.-smoothstep(w*.35-px,w*1.3+px,abs(d)))*min(1.,w*2.2/px); }`,
     pre: /* glsl */ `
-      float bT=vLeaf.x, bX=vLeaf.y, bS=min(abs(vLeaf.z),1.), bL=abs(vLeaf.w), bOn=step(0.,vLeaf.w), ax=abs(bX), al=bT*bL;
+      float bT=vLeaf.x, bX=vLeaf.y, bS=min(abs(vLeaf.z),1.), bL=abs(vLeaf.w), bOn=step(0.,vLeaf.w), bBud=step(vLeaf.w,-1.5), ax=abs(bX), al=bT*bL;
       float px=max(length(vec2(dFdx(vQ.x),dFdy(vQ.x))),length(vec2(dFdx(vQ.y),dFdy(vQ.y))))+1e-6; // size of a pixel on the leaf
       float under=gl_FrontFacing?0.:1., bYoung=1.-smoothstep(.1,.7,vData.y), bFlush=1.-smoothstep(.04,.42,vData.y), bOld=smoothstep(1.,2.,vData.y);
       // midrib, slimmer towards the tip
@@ -275,7 +297,10 @@ function veins(id: BladeId): LeafDetail {
       float thin=bOn*max(side*kS,max(small,tiny*.6));
       lfT*=mix(1.,(1.-.45*midS)*(1.+.3*thin)*(1.+.35*bYoung)*(1.-.7*scorch),bOn); lfTC=mix(lfTC,vec3(1.55,1.5,1.05),thin*.6);
       // the stalk: round, with a shallow groove along its upper side
-      if(bOn<.5){ float gr=1.-smoothstep(0.,.07,min(vLeaf.y,1.-vLeaf.y)); col=mix(col,vec3(${f(st[0])},${f(st[1])},${f(st[2])}),.78-.3*vLeaf.x)*(.62+.2*mott-.2*gr); lfT*=.3; lfR=1.1; }`,
+      // the bud: overlapping scales, darker where one lies under the next, paler and greener at their tips as it swells
+      if(bBud>.5){ float sv=vLeaf.x*${f(id === 'cherry' ? 6 : 3.5)}, sa=vLeaf.y*${f(id === 'maple' ? 2 : 3)}+.5*floor(sv), sx=abs(fract(sa)-.5)*2., sy=fract(sv), sh=smoothstep(0.,.35,sy)*smoothstep(1.15,.55,sx+sy*.4);
+        col=mix(vec3(${(BUDS[id]?.col ?? [0, 0, 0]).map(f).join(',')})*(.45+.75*sh),vec3(${(BUDS[id]?.tip ?? [0, 0, 0]).map(f).join(',')}),smoothstep(-.7,.05,vData.y)*smoothstep(.35,1.,vLeaf.x)*(.35+.4*sh)); lfT=0.; lfR=${id === 'elm' ? '1.1' : '.55'}+.4*(1.-sh); lfAO=.7+.3*sh; lfH=.004*sh; }
+      else if(bOn<.5){ float gr=1.-smoothstep(0.,.07,min(vLeaf.y,1.-vLeaf.y)); col=mix(col,vec3(${f(st[0])},${f(st[1])},${f(st[2])}),.78-.3*vLeaf.x)*(.62+.2*mott-.2*gr); lfT*=.3; lfR=1.1; }`,
   };
 }
 
