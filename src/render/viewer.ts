@@ -207,7 +207,7 @@ export class Viewer {
   /** Foliage of one kind in its levels of detail. The finer levels get a smaller share at lower quality. */
   private foliage(kit: FoliageKit, l: TreeLook, parent: THREE.Object3D): Foliage {
     const sp = SPECIES[l.species], q = this.quality, colors = kit.kind === 'petal' ? this.petals(l) : undefined;
-    const base = leafMaterial(sp, this.u, { kind: kit.kind, tex: kit.tex, colors });
+    const base = leafMaterial(sp, this.u, { kind: kit.kind, tex: kit.tex, colors, detail: kit.detail });
     if (q === 'low') base.mat.alphaToCoverage = false; // Needs multisampling. Without it the edges turn white.
     const fine = (q === 'low' ? kit.fine.slice(0, 1) : kit.fine).map((f) => ({ geo: f.geo, px: f.px, budget: f.budget * (q === 'high' ? 1 : q === 'medium' ? 0.5 : 0.12), mat: leafMaterial(sp, this.u, { kind: kit.kind, colors, detail: f.detail }).mat }));
     return new Foliage(parent, [{ geo: kit.geo, px: 0, budget: Infinity, mat: base.mat }, ...fine], base.depth);
