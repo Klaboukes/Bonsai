@@ -845,13 +845,16 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
    * it needs around its middle line, it turns the leaf until it stands clear of every thicker branch near it, and lays it
    * along the bark instead of through it. A leaf whose foot lies in the wood is moved out to the bark. All three vectors
    * are changed in place. Returns the share of its size that is left: a leaf that cannot get clear is smaller, or gone.
+   *
+   * A flower is wider than a twig, so it is tested as a whole against all wood from minR up: `bloom` takes rings of points
+   * around its middle line, each (radius, height, room), and turns the flower until none of them touches. False if it cannot.
    */
-  const clearOf = (nodes: Node[], at: (i: number) => V3, R: Float32Array, live: Uint8Array) => {
-    const C = 0.3, cells = new Map<number, number[]>(), c = (v: number) => Math.floor(v / C) + 512, key = (x: number, y: number, z: number) => (x * 1024 + y) * 1024 + z;
+  const clearOf = (nodes: Node[], at: (i: number) => V3, R: Float32Array, live: Uint8Array, minR = 0.014, C = 0.3) => {
+    const cells = new Map<number, number[]>(), c = (v: number) => Math.floor(v / C) + 512, key = (x: number, y: number, z: number) => (x * 1024 + y) * 1024 + z;
     const A = new Float32Array(N * 7);
     for (let j = 0; j < N; j++) {
-      if (!live[j] || R[j] < 0.014) continue;
-      const a = at(nodes[j].p), b = at(j), r = R[j] * 1.12 + 0.005;
+      if (!live[j] || R[j] < minR) continue;
+      const a = at(nodes[j].p), b = at(j), r = R[j] * 1.12 + (minR < 0.014 ? 0.001 : 0.005);
       A.set([a[0], a[1], a[2], b[0] - a[0], b[1] - a[1], b[2] - a[2], r], j * 7);
       for (let x = c(Math.min(a[0], b[0]) - r); x <= c(Math.max(a[0], b[0]) + r); x++) for (let y = c(Math.min(a[1], b[1]) - r); y <= c(Math.max(a[1], b[1]) + r); y++) for (let z = c(Math.min(a[2], b[2]) - r); z <= c(Math.max(a[2], b[2]) + r); z++) { const k = key(x, y, z), l = cells.get(k); if (l) l.push(j); else cells.set(k, [j]); }
     }
@@ -866,7 +869,28 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       }
       return best;
     };
-    return (q: V3, f: V3, up: V3, reach: number, pad: number): number => {
+    const bloom = (q: V3, f: V3, up: V3, pts: number[][]): boolean => {
+      near.length = 0; let ext = 0; for (const [r, h, pad] of pts) ext = Math.max(ext, Math.hypot(r, h) + pad);
+      for (let x = c(q[0] - ext); x <= c(q[0] + ext); x++) for (let y = c(q[1] - ext); y <= c(q[1] + ext); y++) for (let z = c(q[2] - ext); z <= c(q[2] + ext); z++) { const l = cells.get(key(x, y, z)); if (l) for (const j of l) if (!near.includes(j)) near.push(j); }
+      // Only the wood within reach of the flower counts, wherever it turns.
+      let m = 0; for (const j of near) { const o = j * 7, ux = A[o + 3], uy = A[o + 4], uz = A[o + 5], wx = q[0] - A[o], wy = q[1] - A[o + 1], wz = q[2] - A[o + 2], g = clamp((wx * ux + wy * uy + wz * uz) / (ux * ux + uy * uy + uz * uz + 1e-12)); if (Math.hypot(wx - ux * g, wy - uy * g, wz - uz * g) < ext + A[o + 6]) near[m++] = j; } near.length = m;
+      if (!m) return true;
+      const w: V3 = [0, 0, 0];
+      for (let it = 0; it < 9; it++) {
+        const z = norm(f); let x = cross(up, z); if (Math.hypot(x[0], x[1], x[2]) < 0.05) x = cross([z[1], z[2], z[0]], z); x = norm(x); const y = cross(z, x);
+        let worst = 0, wh = 0;
+        for (const [r, h, pad] of pts) for (let k = 0; k < (r ? 6 : 1); k++) {
+          const a = k * 1.0472 + it * 0.37, cx = r * Math.cos(a), cy = r * Math.sin(a), pen = depth(q[0] + x[0] * cx + y[0] * cy + z[0] * h, q[1] + x[1] * cx + y[1] * cy + z[1] * h, q[2] + x[2] * cx + y[2] * cy + z[2] * h, pad);
+          if (pen > worst) { worst = pen; wh = h; w[0] = n3[0]; w[1] = n3[1]; w[2] = n3[2]; }
+        }
+        if (worst <= 0) return true;
+        if (it === 8) break;
+        const L = Math.max(wh, ext * 0.4), k = worst * 1.15 + 0.002, g = norm([z[0] * L + w[0] * k, z[1] * L + w[1] * k, z[2] * L + w[2] * k]);
+        f[0] = g[0]; f[1] = g[1]; f[2] = g[2];
+      }
+      return false;
+    };
+    const leaf = (q: V3, f: V3, up: V3, reach: number, pad: number): number => {
       near.length = 0;
       const e = pad + 0.01, x0 = c(Math.min(q[0], q[0] + f[0] * reach) - e), x1 = c(Math.max(q[0], q[0] + f[0] * reach) + e), y0 = c(Math.min(q[1], q[1] + f[1] * reach) - e), y1 = c(Math.max(q[1], q[1] + f[1] * reach) + e), z0 = c(Math.min(q[2], q[2] + f[2] * reach) - e), z1 = c(Math.max(q[2], q[2] + f[2] * reach) + e);
       for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) { const l = cells.get(key(x, y, z)); if (l) for (const j of l) if (!near.includes(j)) near.push(j); }
@@ -886,13 +910,15 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       for (const u of [1, 0.75, 0.45]) { const L = reach * u; if (depth(q[0] + f[0] * L, q[1] + f[1] * L, q[2] + f[2] * L, pad) < 0.004) return u; }
       return 0;
     };
+    return { leaf, bloom };
   };
   interface Sprays { m: Buf; d: Buf; key: number[] }
   const sprays = (): Sprays => ({ m: new Buf(), d: new Buf(), key: [] });
   /** Leaves and blossom of the tree at one moment. Every one carries a key, so the same leaf can be found again a moment later. */
   const foliage = (nodes: Node[], at: (i: number) => V3, live: Uint8Array, R: Float32Array, t: number, d: TreeData, L: Sprays, F: Sprays) => {
-  const clear = clearOf(nodes, at, R, live);
+  const clear = clearOf(nodes, at, R, live).leaf;
   const ph = phaseOf(t);
+  const bloom = sp.flower && t > 3.5 && ph > sp.flower.from - 0.01 && ph < sp.flower.to + 0.03 ? clearOf(nodes, at, R, live, 0, 0.1).bloom : null;
   let tips = 0;
   for (let i = 0; i < N; i++) if (live[i] && nodes[i].tip) tips++;
   const sizeK = lerp(1.08, sp.conifer ? 0.95 : 0.72, smooth(40, 480, tips)) * smooth(-0.1, 0.8, t / 2.5 + 0.35);
@@ -972,11 +998,19 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         const o0 = fl.from + h * (fl.to - fl.from) * 0.35, c0 = fl.to - (fl.to - fl.from) * (0.05 + 0.3 * h2);
         const op = smooth(o0, o0 + 0.03, ph) + smooth(c0, c0 + 0.02, ph);
         if (op < 0.04) continue;
-        const az = h * 6.283 + k * 2.1;
-        const f = norm([side[0] * Math.cos(az) + side2[0] * Math.sin(az) + out[0] * 0.5 + n.d[0] * 0.5, 0.55 + n.d[1] * 0.3 + (h2 - 0.4) * 0.8, side[2] * Math.cos(az) + side2[2] * Math.sin(az) + out[2] * 0.5 + n.d[2] * 0.5]);
-        const fs = (sp.id === 'cherry' ? 0.15 : 0.19) * (0.8 + 0.4 * h2) * (0.45 + 0.55 * Math.min(1, op)), fu: V3 = [side[0], side[1], side[2]];
-        const fq: V3 = [p[0], p[1], p[2]];
-        if (clear(fq, f, fu, fs * 0.5, fs * 0.42) < 0.4) continue;
+        // A flower stands out from its twig, on the bark; only at the tip may it lean on along the twig. Where it would
+        // touch wood it tries other sides of the twig, then a smaller size, and is left out if nothing fits.
+        const lean = n.tip ? 0.5 : 0.15, fu: V3 = [side[0], side[1], side[2]], fq: V3 = [0, 0, 0]; let f: V3 = [0, 1, 0], fs = 0, fits = false;
+        for (let tr = 0; tr < 6 && !fits; tr++) {
+          const az = h * 6.283 + k * 2.1 + tr * 1.9, ca = Math.cos(az), sa = Math.sin(az);
+          f = norm([side[0] * ca + side2[0] * sa + out[0] * 0.5 + n.d[0] * lean, 0.55 + n.d[1] * 0.6 * lean + (h2 - 0.4) * 0.8, side[2] * ca + side2[2] * sa + out[2] * 0.5 + n.d[2] * lean]);
+          fs = (sp.id === 'cherry' ? 0.15 : 0.19) * (0.8 + 0.4 * h2) * (0.45 + 0.55 * Math.min(1, op)) * (tr < 3 ? 1 : 0.72);
+          fq[0] = p[0]; fq[1] = p[1]; fq[2] = p[2]; fu[0] = side[0]; fu[1] = side[1]; fu[2] = side[2];
+          if (!n.tip) { const al = f[0] * n.d[0] + f[1] * n.d[1] + f[2] * n.d[2], rad = norm([f[0] - n.d[0] * al, f[1] - n.d[1] * al, f[2] - n.d[2] * al]), r = R[i] * 0.8; fq[0] += rad[0] * r; fq[1] += rad[1] * r; fq[2] += rad[2] * r; }
+          // The stalk, the heart and the ring of petals, as (radius, height, room).
+          fits = bloom!(fq, f, fu, (sp.id === 'cherry' ? [[0, 0.22, 0.03], [0, 0.52, 0.2], [0.36, 0.56, 0.14]] : [[0, 0.2, 0.15], [0.36, 0.27, 0.13], [0, 0.5, 0.06]]).map((v) => v.map((x) => x * fs)));
+        }
+        if (!fits) continue;
         put(F, i * 64 + k, fq, f, fu, fs, h2, op, i, 0);
       }
     }
