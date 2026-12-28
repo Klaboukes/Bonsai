@@ -4,7 +4,7 @@ import type { SpeciesId } from '../sim/species.ts';
 import type { LeafDetail } from './materials.ts';
 import { Shape } from './leaves/shape.ts';
 import { sprayFar, sprayLevels } from './leaves/juniper.ts';
-import { needleLevels, needleSpec } from './leaves/needles.ts';
+import { needleLevels } from './leaves/needles.ts';
 import { flowerLevels } from './leaves/flower.ts';
 import { bladeLevels } from './leaves/blade.ts';
 
@@ -13,35 +13,6 @@ import { bladeLevels } from './leaves/blade.ts';
  * Texture channels of a flower: r = shade, g = veins, b = special (stamens), a = outline.
  * The shapes themselves are in ./leaves, each with the finer ones the camera gets to see up close.
  */
-/** Needles as thin folded blades around a shoot. */
-function needles(o: { n: number; len: number; width: number; cone: number; spread: number; along: number; curve: number; pair: boolean; core?: boolean }): THREE.BufferGeometry {
-  const s = new Shape();
-  const total = o.n * (o.pair ? 2 : 1);
-  for (let k = 0; k < total; k++) {
-    const f = o.pair ? Math.floor(k / 2) : k;
-    const u = (f + 0.5) / o.n, az = f * 2.39996 + (o.pair ? (k % 2 ? 0.09 : -0.09) : 0);
-    const open = o.cone + o.spread * (1 - u) + (hash(k, 1) - 0.5) * 0.3 + (o.pair && k % 2 ? 0.1 : 0);
-    const z0 = u * o.along, L = o.len * (0.82 + 0.36 * hash(k, 2));
-    const d = new THREE.Vector3(Math.cos(az) * Math.sin(open), Math.sin(az) * Math.sin(open), Math.cos(open));
-    const w = new THREE.Vector3(-Math.sin(az), Math.cos(az), 0), nn = new THREE.Vector3().crossVectors(d, w).normalize();
-    const b = s.p.length / 3, M = 3, lum = 0.72 + 0.5 * hash(k, 3);
-    for (let j = 0; j <= M; j++) {
-      const t = j / M, ww = o.width * (j === M ? 0.12 : 1 - 0.25 * t);
-      const p = d.clone().multiplyScalar(L * t).addScaledVector(nn, -o.curve * L * t * t); p.z += z0; p.y += 0.05 * L * t * t;
-      const c: [number, number, number] = [lum * (0.8 + 0.35 * t), lum * (0.82 + 0.3 * t), lum * 0.85];
-      for (const e of [-1, 1]) { const n = nn.clone().addScaledVector(w, e * 0.75).normalize(); s.v(p.x + w.x * ww * e, p.y + w.y * ww * e, p.z + w.z * ww * e, n.x, n.y, n.z, 0, 0, c); }
-    }
-    for (let j = 0; j < M; j++) { const a = b + j * 2; s.i.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-  }
-  if (o.core) { // terminal bud
-    const b = s.p.length / 3, z1 = o.along + 0.14, R = 0.03;
-    for (let k = 0; k <= 4; k++) for (let j = 0; j < 6; j++) { const a = (j / 6) * 6.283, r = R * Math.sin(((k + 0.7) / 4.9) * Math.PI) ; s.v(Math.cos(a) * r, Math.sin(a) * r, lerpN(o.along * 0.6, z1, k / 4), Math.cos(a), Math.sin(a), 0.3, 0, 0, [3.2, 2.0, 1.9]); }
-    for (let k = 0; k < 4; k++) for (let j = 0; j < 6; j++) { const a = b + k * 6 + j, c = b + k * 6 + ((j + 1) % 6); s.i.push(a, c, a + 6, c, c + 6, a + 6); }
-  }
-  return s.geo();
-}
-const lerpN = (a: number, b: number, t: number) => a + (b - a) * t;
-
 /** A cupped five-petal flower facing +z. */
 function flowerGeo(kind: 'cherry' | 'azalea'): THREE.BufferGeometry {
   const s = new Shape(), n = 5;
@@ -79,8 +50,7 @@ export function foliageKit(id: SpeciesId, lod: number): FoliageKit {
   const key = id + lod; const got = kits.get(key); if (got) return got;
   let k: FoliageKit;
   if (id === 'juniper') k = { kind: 'spray', geo: sprayFar(lod), fine: sprayLevels(lod) };
-  else if (id === 'pine') k = { fine: needleLevels('pine', lod), kind: 'tuft', geo: needles(needleSpec('pine', lod)) };
-  else if (id === 'larch') k = { fine: needleLevels('larch', lod), kind: 'tuft', geo: needles(needleSpec('larch', lod)) };
+  else if (id === 'pine' || id === 'larch') k = { kind: 'tuft', ...needleLevels(id, lod) };
   else k = { kind: 'blade', ...bladeLevels(id, lod) };
   kits.set(key, k);
   return k;

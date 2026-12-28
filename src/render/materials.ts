@@ -10,6 +10,8 @@ export interface TreeUniforms {
   uState: THREE.IUniform<THREE.DataTexture>;
   uPulse: THREE.IUniform<number>;
   uSnow: THREE.IUniform<number>;
+  /** Time of year, 0..1 from midwinter. */
+  uPhase: THREE.IUniform<number>;
   /** 0 shows the tree as it was a moment ago, 1 as it is now; in between it grows. */
   uGrow: THREE.IUniform<number>;
   /** The old bark of this tree, its colour and height, and how it lifts the mesh: depth against its tile, and the level of detail that suits the mesh. */
@@ -21,7 +23,7 @@ export function makeTreeUniforms(): TreeUniforms {
   const tex = new THREE.DataTexture(new Uint8Array(STATE_W * STATE_H * 4), STATE_W, STATE_H, THREE.RGBAFormat);
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
   tex.needsUpdate = true;
-  return { uTime: { value: 0 }, uWind: { value: 0.5 }, uState: { value: tex }, uPulse: { value: 0 }, uSnow: { value: 0 }, uGrow: { value: 1 }, uBark: { value: null }, uLift: { value: new THREE.Vector3(0, 5) } };
+  return { uTime: { value: 0 }, uWind: { value: 0.5 }, uState: { value: tex }, uPulse: { value: 0 }, uSnow: { value: 0 }, uPhase: { value: 0.5 }, uGrow: { value: 1 }, uBark: { value: null }, uLift: { value: new THREE.Vector3(0, 5) } };
 }
 
 const STATE_VERT = `
@@ -184,7 +186,8 @@ float leafShadow(sampler2DShadow map,vec2 size,float intensity,float bias,float 
  *    and may set lfH (height, in units of the leaf), lfR (roughness factor), lfAO and lfDeep (how deep the green is).
  *  - `post` runs after it and may change col, lfT (how much light passes) and lfTC (its colour).
  *  - `vert` is for the vertex shader: `void leafMorph(inout vec3 p,inout vec3 n,float fl)`, which holds each leaf its own
- *    way. It may read aData (chance, season, node, dryness), aData0, aLeaf, uGrow, uTime and uWind; fl is the leaf's beat in the wind.
+ *    way. It may read aData (chance, season, node, dryness), aData0, aLeaf, uGrow, uTime, uWind and uPhase (the time of year), and
+ *    declare attributes of its own; fl is the leaf's beat in the wind.
  */
 export interface LeafDetail { key: string; pars: string; pre: string; post: string; vert?: string }
 export interface LeafLook { kind: 'blade' | 'spray' | 'tuft' | 'petal'; tex?: THREE.Texture; colors?: THREE.Color[]; detail?: LeafDetail }
@@ -201,7 +204,7 @@ export function leafMaterial(sp: Species, u: TreeUniforms, look: LeafLook): { ma
   // Every leaf grows from where and how big it was a moment ago (aMat0) to where it is: three.js reads its place from growMat instead of instanceMatrix.
   const patchVert = (vs: string) => vs.replace(/#include <(\w+)>/g, (m, n: string) => { const c = (THREE.ShaderChunk as Record<string, string>)[n]; return c && c.includes('instanceMatrix') ? c.replaceAll('instanceMatrix', 'growMat') : m; })
     .replace('#include <common>', `#include <common>
-      attribute vec4 aData; attribute vec4 aData0; attribute mat4 aMat0; uniform float uTime,uWind,uGrow;${det?.vert ? ` attribute vec4 aLeaf;${det.vert}` : ''}`)
+      attribute vec4 aData; attribute vec4 aData0; attribute mat4 aMat0; uniform float uTime,uWind,uGrow,uPhase;${det?.vert ? ` attribute vec4 aLeaf;${det.vert}` : ''}`)
     .replace('void main() {', `void main() {\n mat4 growMat=mat4(mix(aMat0[0],instanceMatrix[0],uGrow),mix(aMat0[1],instanceMatrix[1],uGrow),mix(aMat0[2],instanceMatrix[2],uGrow),mix(aMat0[3],instanceMatrix[3],uGrow)); ${BEAT}${det?.vert ? ' vec3 mP=position,mN=normal; leafMorph(mP,mN,fl);' : ''}`)
     .replace('#include <beginnormal_vertex>', det?.vert ? 'vec3 objectNormal=mN;' : '#include <beginnormal_vertex>')
     .replace('#include <begin_vertex>', det?.vert ? 'vec3 transformed=mP;' : `#include <begin_vertex>${FLUTTER}`);
@@ -215,7 +218,7 @@ export function leafMaterial(sp: Species, u: TreeUniforms, look: LeafLook): { ma
       vData=vec4(aData.x,mix(aData0.y,aData.y,uGrow),aData.z,mix(aData0.w,aData.w,uGrow)); vTint=aTint; vLP=position; vMark=readMark(aData.z); vUpN=normalize(mat3(growMat)*objectNormal).y;${det ? ' vLeaf=aLeaf; vQ=uv; vSc=length(growMat[2].xyz);' : ''}`)
       .replace('#include <shadowmap_vertex>', SHADOW_VERT);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform vec3 uSpring,uSummer,uAut[4],uPetal[3]; uniform float uTrans,uPulse,uSnow; varying vec4 vData; varying vec3 vTint; varying vec3 vLP; varying float vMark; varying float vUpN; ${NOISE}
+      uniform vec3 uSpring,uSummer,uAut[4],uPetal[3]; uniform float uTrans,uPulse,uSnow,uPhase; varying vec4 vData; varying vec3 vTint; varying vec3 vLP; varying float vMark; varying float vUpN; ${NOISE}
       float lfT; vec3 lfTC=${petal ? 'vec3(1.1,.9,.98)' : 'vec3(1.25,1.2,.62)'}; float lfH=0.,lfR=1.,lfAO=1.,lfDeep=1.;
       ${det ? `varying vec4 vLeaf; varying vec2 vQ; varying float vSc;
 ${det.pars}` : ''}`)

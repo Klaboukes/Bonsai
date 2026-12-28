@@ -160,7 +160,7 @@ export class Viewer {
   setTree(mesh: TreeMesh, look: TreeLook, growMs = 0) {
     const sp = SPECIES[look.species], lod = this.quality === 'low' ? 1 : 0;
     const key0 = [sp.id, look.flower, lod, look.seed].join(), fresh = this.speciesKey !== key0;
-    this.mesh = mesh; this.look = look;
+    this.mesh = mesh; this.look = look; this.u.uPhase.value = look.phase;
     if (fresh) {
       for (const o of [this.bark, this.wire]) if (o) { this.tree.remove(o); (o.material as THREE.Material).dispose(); o.geometry.dispose(); }
       this.scrap(this.leaves); this.scrap(this.flowers);
