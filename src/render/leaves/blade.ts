@@ -57,7 +57,7 @@ const SPECS: Record<BladeId, Spec> = {
       const hw = (t: number) => { const s = Math.min(1, Math.max(0, t)), a = 0.5; return W[k] * (s < a ? Math.sin(((s / a) * Math.PI) / 2) : (1 - (s - a) / (1 - a)) ** 1.45 * (1 + 0.5 * ((s - a) / (1 - a)))); };
       lobes.push({ ang, L: L[k], hw, teeth: T[k], depth: 0.3, from: 0.26, to: 0.9, clampL: Math.tan(Math.min(1.5, half(i - 1))), clampR: Math.tan(Math.min(1.5, half(i + 1))) });
     }
-    return { w: 1.2, stalk: 0.62, y0: 0.26, lobes, double: true, awn: 0.25, cup: 0.02, wave: 0.012, waveN: 9, lobeFold: 0.22, twist: 0.02, r0: 0.005, r1: 0.0036, stalk3: [0.42, 0.06, 0.06] };
+    return { w: 1.2, stalk: 0.52, y0: 0.26, lobes, double: true, awn: 0.25, cup: 0.02, wave: 0.012, waveN: 9, lobeFold: 0.22, twist: 0.02, r0: 0.005, r1: 0.0036, stalk3: [0.42, 0.06, 0.06] };
   })(),
   // Small and leathery, with blunt teeth and a lopsided foot.
   elm: { w: 0.56, stalk: 0.1, y0: 0.02, lobes: simple({ width: 0.262, widest: 0.44, tip: 0.72, foot: 0.62, teeth: 15, depth: 0.075, skew: 0.045 }), double: false, awn: 0, cup: 0.025, wave: 0.006, waveN: 13, lobeFold: 0, twist: 0.02, r0: 0.013, r1: 0.0095, stalk3: [0.2, 0.2, 0.07] },
@@ -79,6 +79,8 @@ const BUDS: Partial<Record<BladeId, { len: number; r: number; point: number; col
 /** Outline of one tooth as (place along it, how far it stands out). Teeth point forward: a long back, a short front. */
 const TOOTH = { fine2: [[0, 0], [0.3, 0.42], [0.4, 0.16], [0.8, 1]], fine: [[0, 0], [0.45, 0.5], [0.8, 1]], plain: [[0, 0], [0.75, 1]] };
 
+/** How far a stalk bows out on its way from the twig to the blade, in stalk lengths. */
+const BOW = 0.13;
 function blade(id: BladeId, o: { cols: number; teeth: keyof typeof TOOTH | 'none'; rows: number; stalkSides: number; stalkRings?: number }): THREE.BufferGeometry {
   const sp = SPECS[id], s = new Shape();
   const zb = sp.stalk + sp.y0; // where the lobes start
@@ -130,10 +132,11 @@ function blade(id: BladeId, o: { cols: number; teeth: keyof typeof TOOTH | 'none
     }
   });
   // The stalk: a slim round stem from the twig to the foot of the blade, swollen where it sits on the twig.
-  const pts = [0, 0.3, 0.65, 1].map((u) => new THREE.Vector3(0, 0, zb * u));
+  // It leaves the twig steeply and bends over towards the blade: a straight one looks like a pin stuck into the wood.
+  const pts = [0, 0.08, 0.2, 0.36, 0.55, 0.78, 1].map((u) => new THREE.Vector3(0, BOW * zb * 6.75 * u * (1 - u) * (1 - u), zb * u));
   const path = spline(pts), next = frame(path.dir(0)), rings = o.stalkRings ?? Math.max(3, Math.round(zb * 14)); let last = -1;
   for (let j = -1; j <= rings; j++) { // the first ring closes the foot
-    const u = Math.max(0, j) / rings, c = path.pos(u * path.n), t = path.dir(u * path.n), { e1, e2 } = next(t), r = j < 0 ? 1e-4 : sp.r0 + (sp.r1 - sp.r0) * u + sp.r0 * 0.4 * Math.exp(-u * zb / 0.02), b = s.count;
+    const u = Math.max(0, j) / rings, c = path.pos(u * path.n), t = path.dir(u * path.n), { e1, e2 } = next(t), r = j < 0 ? 1e-4 : sp.r0 + (sp.r1 - sp.r0) * u + sp.r0 * 0.9 * Math.exp(-u * zb / 0.03), b = s.count;
     for (let i = 0; i <= o.stalkSides; i++) {
       const a = i / o.stalkSides, cs = Math.cos(a * 6.2832), sn = Math.sin(a * 6.2832), nx = e1.x * cs + e2.x * sn, ny = e1.y * cs + e2.y * sn, nz = e1.z * cs + e2.z * sn;
       s.v(c.x + nx * r, c.y + ny * r * 0.85, c.z + nz * r, nx, ny, nz, a, u, [1, 1, 1], [u, a, 0, -1]);
