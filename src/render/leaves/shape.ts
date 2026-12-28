@@ -3,14 +3,15 @@ import * as THREE from 'three';
 export type RGB = [number, number, number];
 export type Quad = [number, number, number, number];
 
-/** Collects vertices for a leaf shape. `aTint` multiplies the colour; `aLeaf` is read by the fine detail of the closer levels. */
+/** Collects vertices for a leaf shape. `aTint` multiplies the colour; `aLeaf` is read by the detail shader; `aFoot` tells the vertex shader which part of the shape a point moves with. */
 export class Shape {
-  p: number[] = []; n: number[] = []; uv: number[] = []; t: number[] = []; l: number[] = []; i: number[] = [];
-  private fine = false;
+  p: number[] = []; n: number[] = []; uv: number[] = []; t: number[] = []; l: number[] = []; f: number[] = []; i: number[] = [];
+  private fine = false; private feet = false;
   get count() { return this.p.length / 3; }
-  v(x: number, y: number, z: number, nx: number, ny: number, nz: number, u = 0, v = 0, c: RGB = [1, 1, 1], leaf?: Quad) {
+  v(x: number, y: number, z: number, nx: number, ny: number, nz: number, u = 0, v = 0, c: RGB = [1, 1, 1], leaf?: Quad, foot?: Quad) {
     this.p.push(x, y, z); this.n.push(nx, ny, nz); this.uv.push(u, v); this.t.push(c[0], c[1], c[2]);
     if (leaf) { this.l.push(leaf[0], leaf[1], leaf[2], leaf[3]); this.fine = true; } else this.l.push(0, 0, 0, 0);
+    if (foot) { this.f.push(foot[0], foot[1], foot[2], foot[3]); this.feet = true; } else this.f.push(0, 0, 1, 0);
     return this.p.length / 3 - 1;
   }
   /** Two triangles between four corners given in order around the quad. */
@@ -24,6 +25,7 @@ export class Shape {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('aTint', new THREE.Float32BufferAttribute(this.t, 3));
     if (this.fine) g.setAttribute('aLeaf', new THREE.Float32BufferAttribute(this.l, 4));
+    if (this.feet) g.setAttribute('aFoot', new THREE.Float32BufferAttribute(this.f, 4));
     g.setIndex(this.i);
     return g;
   }

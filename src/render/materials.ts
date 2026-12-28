@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { NOISE } from './glsl.ts';
+import { grain } from './leaves/grain.ts';
 import { DEAD_RELIEF, cloudTable, type TreeBark } from './bark.ts';
 import type { Species } from '../sim/species.ts';
 
@@ -10,6 +11,8 @@ export interface TreeUniforms {
   uState: THREE.IUniform<THREE.DataTexture>;
   uPulse: THREE.IUniform<number>;
   uSnow: THREE.IUniform<number>;
+  /** Time of year, 0..1 from midwinter. */
+  uPhase: THREE.IUniform<number>;
   /** 0 shows the tree as it was a moment ago, 1 as it is now; in between it grows. */
   uGrow: THREE.IUniform<number>;
   /** The old bark of this tree, its colour and height, and how it lifts the mesh: depth against its tile, and the level of detail that suits the mesh. */
@@ -21,7 +24,7 @@ export function makeTreeUniforms(): TreeUniforms {
   const tex = new THREE.DataTexture(new Uint8Array(STATE_W * STATE_H * 4), STATE_W, STATE_H, THREE.RGBAFormat);
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
   tex.needsUpdate = true;
-  return { uTime: { value: 0 }, uWind: { value: 0.5 }, uState: { value: tex }, uPulse: { value: 0 }, uSnow: { value: 0 }, uGrow: { value: 1 }, uBark: { value: null }, uLift: { value: new THREE.Vector3(0, 5) } };
+  return { uTime: { value: 0 }, uWind: { value: 0.5 }, uState: { value: tex }, uPulse: { value: 0 }, uSnow: { value: 0 }, uPhase: { value: 0.5 }, uGrow: { value: 1 }, uBark: { value: null }, uLift: { value: new THREE.Vector3(0, 5) } };
 }
 
 const STATE_VERT = `
@@ -145,8 +148,10 @@ export function wireMaterial(u: TreeUniforms): THREE.MeshStandardMaterial {
 
 /* ---------- foliage ---------- */
 
+/** Every leaf moves in the wind at its own beat. Leaves that say how they are held (`vert` of their detail) bend; the others are only pushed about. */
+const BEAT = 'float fl=aData.x*6.283+growMat[3].x*2.+growMat[3].z*1.6;';
 const FLUTTER = `
-  float fl=aData.x*6.283+growMat[3].x*2.+growMat[3].z*1.6; float reachK=dot(position,position);
+  float reachK=dot(position,position);
   transformed.y+=(sin(uTime*2.1+fl)+.5*sin(uTime*5.3+fl*3.))*uWind*.055*reachK; transformed.x+=sin(uTime*1.7+fl*2.)*uWind*.04*reachK;`;
 
 /**
@@ -158,7 +163,7 @@ const SHADOW_VERT = THREE.ShaderChunk.shadowmap_vertex.replace('shadowWorldNorma
   '-normalize( vec3( directionalShadowMatrix[ i ][ 0 ][ 2 ], directionalShadowMatrix[ i ][ 1 ][ 2 ], directionalShadowMatrix[ i ][ 2 ][ 2 ] ) ) * ( directionalLightShadows[ i ].shadowNormalBias * 2.2 )');
 
 /** Shadows on foliage seen up close: an even blur, where the stock filter turns its few scattered samples into a stipple. */
-const SHADOW_FRAG = `#include <shadowmap_pars_fragment>
+const shadowFrag = (plain: boolean) => `#include <shadowmap_pars_fragment>
 #if defined( USE_SHADOWMAP ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_DIR_LIGHT_SHADOWS > 0
 float leafShadow(sampler2DShadow map,vec2 size,float intensity,float bias,float radius,vec4 c){
   c.xyz/=c.w;
@@ -169,8 +174,7 @@ float leafShadow(sampler2DShadow map,vec2 size,float intensity,float bias,float 
   #endif
   if(c.x<0.||c.x>1.||c.y<0.||c.y>1.||c.z>1.) return 1.;
   vec2 e=radius*.62/size; float s=0.;
-  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++) s+=texture(map,vec3(c.xy+vec2(x,y)*e,c.z));
-  return mix(1.,s/9.,intensity); }
+  ${plain ? 'for(int y=0;y<=1;y++)for(int x=0;x<=1;x++) s+=texture(map,vec3(c.xy+(vec2(x,y)-.5)*1.5*e,c.z));\n  return mix(1.,s/4.,intensity); }' : 'for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++) s+=texture(map,vec3(c.xy+vec2(x,y)*e,c.z));\n  return mix(1.,s/9.,intensity); }'}
 #else
   #define leafShadow getShadow
 #endif`;
@@ -179,10 +183,15 @@ float leafShadow(sampler2DShadow map,vec2 size,float intensity,float bias,float 
  * Fine detail drawn by the fragment shader on the closer levels of detail, so it stays sharp at any zoom.
  * Geometry for it carries `uv` and `aLeaf`, read as vQ and vLeaf; what they mean is up to the kind of leaf.
  *  - `pre` runs before the colour of the season: it must declare `vec4 tx` (r shade around .6, g veins, b special, a 1)
- *    and may set lfH (height, in units of the leaf), lfR (roughness factor) and lfAO.
+ *    and may set lfH (height, in units of the leaf), lfR (roughness factor), lfAO and lfDeep (how deep the green is).
  *  - `post` runs after it and may change col, lfT (how much light passes) and lfTC (its colour).
+ *  - `vert` is for the vertex shader: `void leafMorph(inout vec3 p,inout vec3 n,float fl)`, which holds each leaf its own
+ *    way. It may read aData (chance, season, node, dryness), aData0, aLeaf, uGrow, uTime, uWind and uPhase (the time of year), and
+ *    declare attributes of its own; fl is the leaf's beat in the wind.
+ *  - `plain` marks a look for leaves seen small: their shadows are looked up with four samples instead of nine.
+ *  All of them may read tGrain, the noise of leaves/grain.ts.
  */
-export interface LeafDetail { key: string; pars: string; pre: string; post: string }
+export interface LeafDetail { key: string; pars: string; pre: string; post: string; vert?: string; plain?: boolean }
 export interface LeafLook { kind: 'blade' | 'spray' | 'tuft' | 'petal'; tex?: THREE.Texture; colors?: THREE.Color[]; detail?: LeafDetail }
 
 export function leafMaterial(sp: Species, u: TreeUniforms, look: LeafLook): { mat: THREE.MeshStandardMaterial; depth: THREE.MeshDepthMaterial } {
@@ -190,28 +199,30 @@ export function leafMaterial(sp: Species, u: TreeUniforms, look: LeafLook): { ma
   const f = sp.foliage;
   const au = [0, 1, 2, 3].map((i) => new THREE.Vector3(...f.autumn[i % f.autumn.length]));
   const m = new THREE.MeshStandardMaterial({
-    roughness: petal ? 0.7 : { juniper: 0.7, pine: 0.5, ficus: 0.34, azalea: 0.55, maple: 0.62, elm: 0.52, cherry: 0.55, larch: 0.62 }[sp.id], metalness: 0, side: THREE.DoubleSide,
+    roughness: petal ? 0.7 : { juniper: 0.7, pine: 0.5, ficus: 0.34, azalea: 0.55, maple: 0.62, elm: 0.52, cherry: 0.55, larch: 0.62 }[sp.id], metalness: 0, side: look.kind === 'tuft' || look.kind === 'spray' ? THREE.FrontSide : THREE.DoubleSide, // needles and cords are closed shapes: their far sides need not be drawn
     map: look.tex ?? null, alphaTest: textured ? 0.42 : 0, alphaToCoverage: textured,
   });
   const petals = (look.colors ?? []).concat(Array(3).fill(new THREE.Color(1, 1, 1))).slice(0, 3).map((c) => new THREE.Vector3(c.r, c.g, c.b));
   // Every leaf grows from where and how big it was a moment ago (aMat0) to where it is: three.js reads its place from growMat instead of instanceMatrix.
   const patchVert = (vs: string) => vs.replace(/#include <(\w+)>/g, (m, n: string) => { const c = (THREE.ShaderChunk as Record<string, string>)[n]; return c && c.includes('instanceMatrix') ? c.replaceAll('instanceMatrix', 'growMat') : m; })
     .replace('#include <common>', `#include <common>
-      attribute vec4 aData; attribute vec4 aData0; attribute mat4 aMat0; uniform float uTime,uWind,uGrow;`)
-    .replace('void main() {', 'void main() {\n mat4 growMat=mat4(mix(aMat0[0],instanceMatrix[0],uGrow),mix(aMat0[1],instanceMatrix[1],uGrow),mix(aMat0[2],instanceMatrix[2],uGrow),mix(aMat0[3],instanceMatrix[3],uGrow));')
-    .replace('#include <begin_vertex>', `#include <begin_vertex>${FLUTTER}`);
+      attribute vec4 aData; attribute vec4 aData0; attribute mat4 aMat0; uniform float uTime,uWind,uGrow,uPhase;${det?.vert ? ` attribute vec4 aLeaf;${det.vert}` : ''}`)
+    .replace('void main() {', `void main() {\n mat4 growMat=mat4(mix(aMat0[0],instanceMatrix[0],uGrow),mix(aMat0[1],instanceMatrix[1],uGrow),mix(aMat0[2],instanceMatrix[2],uGrow),mix(aMat0[3],instanceMatrix[3],uGrow)); ${BEAT}${det?.vert ? ' vec3 mP=position,mN=normal; leafMorph(mP,mN,fl);' : ''}`)
+    .replace('#include <beginnormal_vertex>', det?.vert ? 'vec3 objectNormal=mN;' : '#include <beginnormal_vertex>')
+    .replace('#include <begin_vertex>', det?.vert ? 'vec3 transformed=mP;' : `#include <begin_vertex>${FLUTTER}`);
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u, {
       uSpring: { value: new THREE.Vector3(...f.spring) }, uSummer: { value: new THREE.Vector3(...f.summer) }, uAut: { value: au }, uPetal: { value: petals },
+      tGrain: { value: grain() },
       uTrans: { value: petal ? 0.75 : { juniper: 0.28, pine: 0.22, ficus: 0.42, azalea: 0.45, maple: 0.72, elm: 0.66, cherry: 0.8, larch: 0.55 }[sp.id] },
     });
-    s.vertexShader = patchVert(s.vertexShader).replace('attribute vec4 aData;', `attribute vec4 aData; attribute vec3 aTint; varying vec4 vData; varying vec3 vTint; varying vec3 vLP; varying float vUpN;${det ? ' attribute vec4 aLeaf; varying vec4 vLeaf; varying vec2 vQ; varying float vSc;' : ''}${STATE_VERT}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-      vData=vec4(aData.x,mix(aData0.y,aData.y,uGrow),aData.z,mix(aData0.w,aData.w,uGrow)); vTint=aTint; vLP=position; vMark=readMark(aData.z); vUpN=normalize(mat3(growMat)*normal).y;${det ? ' vLeaf=aLeaf; vQ=uv; vSc=length(growMat[2].xyz);' : ''}`)
+    s.vertexShader = patchVert(s.vertexShader).replace('attribute vec4 aData;', `attribute vec4 aData; attribute vec3 aTint; varying vec4 vData; varying vec3 vTint; varying vec3 vLP; varying float vUpN;${det ? `${det.vert ? '' : ' attribute vec4 aLeaf;'} varying vec4 vLeaf; varying vec2 vQ; varying float vSc;` : ''}${STATE_VERT}`)
+      .replace(det?.vert ? 'vec3 transformed=mP;' : '#include <begin_vertex>', `${det?.vert ? 'vec3 transformed=mP;' : '#include <begin_vertex>'}
+      vData=vec4(aData.x,mix(aData0.y,aData.y,uGrow),aData.z,mix(aData0.w,aData.w,uGrow)); vTint=aTint; vLP=position; vMark=readMark(aData.z); vUpN=normalize(mat3(growMat)*objectNormal).y;${det ? ' vLeaf=aLeaf; vQ=uv; vSc=length(growMat[2].xyz);' : ''}`)
       .replace('#include <shadowmap_vertex>', SHADOW_VERT);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform vec3 uSpring,uSummer,uAut[4],uPetal[3]; uniform float uTrans,uPulse,uSnow; varying vec4 vData; varying vec3 vTint; varying vec3 vLP; varying float vMark; varying float vUpN; ${NOISE}
-      float lfT; vec3 lfTC=${petal ? 'vec3(1.1,.9,.98)' : 'vec3(1.25,1.2,.62)'}; float lfH=0.,lfR=1.,lfAO=1.;
+      uniform vec3 uSpring,uSummer,uAut[4],uPetal[3]; uniform float uTrans,uPulse,uSnow,uPhase; uniform sampler2D tGrain; varying vec4 vData; varying vec3 vTint; varying vec3 vLP; varying float vMark; varying float vUpN; ${NOISE}
+      float lfT; vec3 lfTC=${petal ? 'vec3(1.1,.9,.98)' : 'vec3(1.25,1.2,.62)'}; float lfH=0.,lfR=1.,lfAO=1.,lfDeep=1.;
       ${det ? `varying vec4 vLeaf; varying vec2 vQ; varying float vSc;
 ${det.pars}` : ''}`)
       .replace('#include <map_fragment>', `
@@ -220,16 +231,17 @@ ${det.pars}` : ''}`)
       vec3 col=mix(uPetal[0],uPetal[1],smoothstep(.25,.75,vData.x)); col=mix(col,uPetal[2],tx.g*.75); col*=.82+.25*tx.r; col=mix(col,vec3(.75,.5,.14),tx.b); lfT=uTrans*(1.-tx.b);
       ` : `
       float sm=clamp(vData.y,0.,1.), at=clamp(vData.y-1.,0.,1.);
-      vec3 col=mix(uSpring,uSummer,smoothstep(.15,.95,sm));
+      vec3 col=mix(uSpring,uSummer,smoothstep(.15,.95,sm))*lfDeep;
       int ai=int(vData.x*3.99); vec3 ac=uAut[ai]; float edge=clamp(length(vLP.xz)*.8,0.,1.); at=clamp(at*1.7-.35*(1.-edge)-.3*tx.g,0.,1.);
-      vec3 yl=vec3(.62,.5,.1); col=mix(col,mix(yl,ac,smoothstep(.3,.9,at)),smoothstep(0.,.5,at));
+      vec3 yl=vec3(.62,.5,.1); col=mix(col,mix(yl,ac,smoothstep(.3,.9,at))*mix(1.,lfDeep,.7),smoothstep(0.,.5,at));
       col*=.72+.56*fract(vData.x*7.31); col=mix(col,col*vec3(1.18,1.02,.7),fract(vData.x*13.7)*.4);
       col*=vTint; col=mix(col,vec3(.34,.25,.12),smoothstep(.2,1.,vData.w)*(.4+.6*edge));
       ${textured ? 'col*=.62+.62*tx.r; col=mix(col,col*1.45+vec3(.035,.04,.012),tx.g*.55);' : ''}
-      lfT=uTrans*(1.-.5*vData.w)*(1.-.35*tx.g);`}
+      lfT=uTrans*(1.-.5*vData.w)*(1.-.35*tx.g*${det?.vert ? '0.' : '1.'});`}
       ${det ? det.post : ''}
-      float sn=uSnow*smoothstep(.2,.7,abs(vUpN)); col=mix(col,vec3(.86,.9,.96),sn*.85);
-      diffuseColor.rgb=col*lfAO;`)
+      // Snow lies in patches on the side that faces the sky, not as a wash over both sides.
+      float sn=0.; if(uSnow>.001){ sn=smoothstep(0.,.22,(gl_FrontFacing?vUpN:-vUpN)+.55*(fbm3(vLP*5.+vData.x*37.)-.5)+.2*(vn3(vLP*31.)-.5)-mix(1.1,.52,uSnow)); col=mix(col,vec3(.86,.9,.96),sn*.92); lfT*=1.-sn; }
+      diffuseColor.rgb=col*mix(lfAO,1.,sn*.6);`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
       // Light through the leaf: the far side glows in the leaf's own, warmer colour.
       void RE_Leaf(const in IncidentLight l,const in vec3 p,const in vec3 n,const in vec3 v,const in vec3 cn,const in PhysicalMaterial mt,inout ReflectedLight rl){
@@ -243,16 +255,18 @@ ${det.pars}` : ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(roughness*lfR,.06,1.);')
       // Relief from the height the detail gave, after Mikkelsen's bump mapping of unparametrised surfaces.
       .replace('#include <normal_fragment_maps>', `{ float h=lfH*vSc; vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition); vec3 r1=cross(sy,normal), r2=cross(normal,sx);
-        float dt=dot(sx,r1)*faceDirection; vec3 g=sign(dt)*(dFdx(h)*r1+dFdy(h)*r2); normal=normalize(abs(dt)*normal-g); }`);
+        float dt=dot(sx,r1)*faceDirection; vec3 g=sign(dt)*(dFdx(h)*r1+dFdy(h)*r2), nb=abs(dt)*normal-g; float l2=dot(nb,nb); if(l2>1e-16&&l2<1e16) normal=nb*inversesqrt(l2); }`)
+      // A part thinner than a pixel can have no usable slope at all: one such pixel must not come out as no number, or the blur of the lens spreads it over the picture.
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n if(any(isnan(gl_FragColor))||any(isinf(gl_FragColor))) gl_FragColor=vec4(0.,0.,0.,1.);');
     let lights = THREE.ShaderChunk.lights_fragment_begin;
-    if (det) { lights = lights.replace(/getShadow\( directionalShadowMap/g, 'leafShadow( directionalShadowMap'); s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', SHADOW_FRAG); }
+    if (det) { lights = lights.replace(/getShadow\( directionalShadowMap/g, 'leafShadow( directionalShadowMap'); s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', shadowFrag(!!det.plain)); }
     // Petals are thin enough to stay bright in each other's shade.
     if (petal) lights = lights.replace(/\? (getShadow|leafShadow)\(/g, '? .5+.5*$1(');
     s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', lights);
   };
-  m.customProgramCacheKey = () => 'leaf' + sp.id + look.kind + (det?.key ?? '');
+  m.customProgramCacheKey = () => 'leaf' + sp.id + look.kind + (det?.key ?? '') + (textured ? 't' : '');
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: look.tex ?? null, alphaTest: textured ? 0.42 : 0, side: THREE.DoubleSide });
   depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = patchVert(s.vertexShader); };
-  depth.customProgramCacheKey = () => 'leafdepth' + look.kind;
+  depth.customProgramCacheKey = () => 'leafdepth' + look.kind + (det?.vert ? det.key : '');
   return { mat: m, depth };
 }

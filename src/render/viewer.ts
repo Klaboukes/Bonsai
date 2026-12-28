@@ -8,7 +8,7 @@ import type { Ground, Pot } from '../sim/tree.ts';
 import { hash, smooth } from '../sim/math.ts';
 import { barkMaterial, growDepth, leafMaterial, makeTreeUniforms, wireMaterial, type TreeUniforms } from './materials.ts';
 import { treeBark, type TreeBark } from './bark.ts';
-import { flowerKit, foliageKit, type FoliageKit } from './foliage.ts';
+import { flowerKit, foliageKit, petalKit, type FoliageKit } from './foliage.ts';
 import { Foliage, type Instances } from './lod.ts';
 import { Table, standHeight, bakeBackdrop, buildPot, mood, potHeight, soilY, type LightId, type Mood, type PotGroup, type SceneId } from './stage.ts';
 
@@ -160,7 +160,7 @@ export class Viewer {
   setTree(mesh: TreeMesh, look: TreeLook, growMs = 0) {
     const sp = SPECIES[look.species], lod = this.quality === 'low' ? 1 : 0;
     const key0 = [sp.id, look.flower, lod, look.seed].join(), fresh = this.speciesKey !== key0;
-    this.mesh = mesh; this.look = look;
+    this.mesh = mesh; this.look = look; this.u.uPhase.value = look.phase;
     if (fresh) {
       for (const o of [this.bark, this.wire]) if (o) { this.tree.remove(o); (o.material as THREE.Material).dispose(); o.geometry.dispose(); }
       this.scrap(this.leaves); this.scrap(this.flowers);
@@ -207,7 +207,7 @@ export class Viewer {
   /** Foliage of one kind in its levels of detail. The finer levels get a smaller share at lower quality. */
   private foliage(kit: FoliageKit, l: TreeLook, parent: THREE.Object3D): Foliage {
     const sp = SPECIES[l.species], q = this.quality, colors = kit.kind === 'petal' ? this.petals(l) : undefined;
-    const base = leafMaterial(sp, this.u, { kind: kit.kind, tex: kit.tex, colors });
+    const base = leafMaterial(sp, this.u, { kind: kit.kind, tex: kit.tex, colors, detail: kit.detail });
     if (q === 'low') base.mat.alphaToCoverage = false; // Needs multisampling. Without it the edges turn white.
     const fine = (q === 'low' ? kit.fine.slice(0, 1) : kit.fine).map((f) => ({ geo: f.geo, px: f.px, budget: f.budget * (q === 'high' ? 1 : q === 'medium' ? 0.5 : 0.12), mat: leafMaterial(sp, this.u, { kind: kit.kind, colors, detail: f.detail }).mat }));
     return new Foliage(parent, [{ geo: kit.geo, px: 0, budget: Infinity, mat: base.mat }, ...fine], base.depth);
@@ -236,11 +236,10 @@ export class Viewer {
       const bd = !inside && Math.abs(x) < l.pot.size * 1.6 && Math.abs(z) < l.pot.size * 1.15;
       const s = petals ? 0.075 : sp.leafSize * (0.7 + 0.3 * hash(i, 3));
       o.position.set(x, inside ? soilY(l.pot, x, z) + 0.045 : bd ? top + 0.014 : top - standHeight(l.pot) + 0.014, z); o.rotation.set((hash(i, 4) - 0.5) * 0.5, hash(i, 5) * 6.283, (hash(i, 6) - 0.5) * 0.5 + (hash(i, 8) < 0.4 ? Math.PI : 0)); o.scale.setScalar(s); o.updateMatrix();
-      m.push(...o.matrix.elements); d.push(hash(i, 7), 2, 8191, petals ? 0 : 0.15 + 0.4 * hash(i, 9));
+      m.push(...o.matrix.elements); d.push(hash(i, 7), petals ? 1 : 2, 8191, petals ? 0 : 0.15 + 0.4 * hash(i, 9));
     }
     const data: Instances = { m: new Float32Array(m), data: new Float32Array(d), count: d.length / 4 };
-    let kit = foliageKit(sp.id, 1);
-    if (petals) { const g = new THREE.PlaneGeometry(1, 1, 2, 2); g.rotateX(-Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, 0.35 * (p.getX(i) ** 2 + p.getZ(i) ** 2)); kit = { kind: 'petal', geo: g, tex: flowerKit(l.species === 'cherry' ? 'cherry' : 'azalea', 1).tex, fine: [] }; }
+    const kit = petals ? petalKit() : foliageKit(sp.id, 1);
     (this.litter = this.foliage(kit, l, this.scene)).set(data);
   }
 

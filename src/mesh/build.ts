@@ -840,11 +840,85 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
   }
 
   /* ---- foliage ---- */
+  /**
+   * Keeps foliage out of the wood. Given where a leaf sits (q), where it points (f), its face (up), its length and the room
+   * it needs around its middle line, it turns the leaf until it stands clear of every thicker branch near it, and lays it
+   * along the bark instead of through it. A leaf whose foot lies in the wood is moved out to the bark. All three vectors
+   * are changed in place. Returns the share of its size that is left: a leaf that cannot get clear is smaller, or gone.
+   *
+   * A flower is wider than a twig, so it is tested as a whole against all wood from minR up: `bloom` takes rings of points
+   * around its middle line, each (radius, height, room), and turns the flower until none of them touches. False if it cannot.
+   */
+  const clearOf = (nodes: Node[], at: (i: number) => V3, R: Float32Array, live: Uint8Array, minR = 0.014, C = 0.3) => {
+    const cells = new Map<number, number[]>(), c = (v: number) => Math.floor(v / C) + 512, key = (x: number, y: number, z: number) => (x * 1024 + y) * 1024 + z;
+    const A = new Float32Array(N * 7);
+    for (let j = 0; j < N; j++) {
+      if (!live[j] || R[j] < minR) continue;
+      const a = at(nodes[j].p), b = at(j), r = R[j] * 1.12 + (minR < 0.014 ? 0.001 : 0.005);
+      A.set([a[0], a[1], a[2], b[0] - a[0], b[1] - a[1], b[2] - a[2], r], j * 7);
+      for (let x = c(Math.min(a[0], b[0]) - r); x <= c(Math.max(a[0], b[0]) + r); x++) for (let y = c(Math.min(a[1], b[1]) - r); y <= c(Math.max(a[1], b[1]) + r); y++) for (let z = c(Math.min(a[2], b[2]) - r); z <= c(Math.max(a[2], b[2]) + r); z++) { const k = key(x, y, z), l = cells.get(k); if (l) l.push(j); else cells.set(k, [j]); }
+    }
+    const near: number[] = [], n3: V3 = [0, 0, 0];
+    /** How deep the point lies in the wood, and in n3 the way out. */
+    const depth = (x: number, y: number, z: number, pad: number) => {
+      let best = 0;
+      for (const j of near) {
+        const o = j * 7, ux = A[o + 3], uy = A[o + 4], uz = A[o + 5], wx = x - A[o], wy = y - A[o + 1], wz = z - A[o + 2];
+        const f = clamp((wx * ux + wy * uy + wz * uz) / (ux * ux + uy * uy + uz * uz + 1e-12)), dx = wx - ux * f, dy = wy - uy * f, dz = wz - uz * f, dd = Math.hypot(dx, dy, dz), pen = A[o + 6] + pad - dd;
+        if (pen > best && dd > 1e-6) { best = pen; n3[0] = dx / dd; n3[1] = dy / dd; n3[2] = dz / dd; }
+      }
+      return best;
+    };
+    const bloom = (q: V3, f: V3, up: V3, pts: number[][]): boolean => {
+      near.length = 0; let ext = 0; for (const [r, h, pad] of pts) ext = Math.max(ext, Math.hypot(r, h) + pad);
+      for (let x = c(q[0] - ext); x <= c(q[0] + ext); x++) for (let y = c(q[1] - ext); y <= c(q[1] + ext); y++) for (let z = c(q[2] - ext); z <= c(q[2] + ext); z++) { const l = cells.get(key(x, y, z)); if (l) for (const j of l) if (!near.includes(j)) near.push(j); }
+      // Only the wood within reach of the flower counts, wherever it turns.
+      let m = 0; for (const j of near) { const o = j * 7, ux = A[o + 3], uy = A[o + 4], uz = A[o + 5], wx = q[0] - A[o], wy = q[1] - A[o + 1], wz = q[2] - A[o + 2], g = clamp((wx * ux + wy * uy + wz * uz) / (ux * ux + uy * uy + uz * uz + 1e-12)); if (Math.hypot(wx - ux * g, wy - uy * g, wz - uz * g) < ext + A[o + 6]) near[m++] = j; } near.length = m;
+      if (!m) return true;
+      const w: V3 = [0, 0, 0];
+      for (let it = 0; it < 9; it++) {
+        const z = norm(f); let x = cross(up, z); if (Math.hypot(x[0], x[1], x[2]) < 0.05) x = cross([z[1], z[2], z[0]], z); x = norm(x); const y = cross(z, x);
+        let worst = 0, wh = 0;
+        for (const [r, h, pad] of pts) for (let k = 0; k < (r ? 6 : 1); k++) {
+          const a = k * 1.0472 + it * 0.37, cx = r * Math.cos(a), cy = r * Math.sin(a), pen = depth(q[0] + x[0] * cx + y[0] * cy + z[0] * h, q[1] + x[1] * cx + y[1] * cy + z[1] * h, q[2] + x[2] * cx + y[2] * cy + z[2] * h, pad);
+          if (pen > worst) { worst = pen; wh = h; w[0] = n3[0]; w[1] = n3[1]; w[2] = n3[2]; }
+        }
+        if (worst <= 0) return true;
+        if (it === 8) break;
+        const L = Math.max(wh, ext * 0.4), k = worst * 1.15 + 0.002, g = norm([z[0] * L + w[0] * k, z[1] * L + w[1] * k, z[2] * L + w[2] * k]);
+        f[0] = g[0]; f[1] = g[1]; f[2] = g[2];
+      }
+      return false;
+    };
+    const leaf = (q: V3, f: V3, up: V3, reach: number, pad: number): number => {
+      near.length = 0;
+      const e = pad + 0.01, x0 = c(Math.min(q[0], q[0] + f[0] * reach) - e), x1 = c(Math.max(q[0], q[0] + f[0] * reach) + e), y0 = c(Math.min(q[1], q[1] + f[1] * reach) - e), y1 = c(Math.max(q[1], q[1] + f[1] * reach) + e), z0 = c(Math.min(q[2], q[2] + f[2] * reach) - e), z1 = c(Math.max(q[2], q[2] + f[2] * reach) + e);
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) { const l = cells.get(key(x, y, z)); if (l) for (const j of l) if (!near.includes(j)) near.push(j); }
+      if (!near.length) return 1;
+      for (let it = 0; it < 2; it++) { const pen = depth(q[0], q[1], q[2], 0); if (pen <= 0) break; q[0] += n3[0] * (pen + 0.002); q[1] += n3[1] * (pen + 0.002); q[2] += n3[2] * (pen + 0.002); }
+      for (let it = 0; it < 4; it++) {
+        let moved = false;
+        for (const u of [0.45, 0.75, 1]) {
+          const L = reach * u, pen = depth(q[0] + f[0] * L, q[1] + f[1] * L, q[2] + f[2] * L, pad);
+          if (pen <= 0) continue;
+          const k = pen * 1.08, g = norm([f[0] * L + n3[0] * k, f[1] * L + n3[1] * k, f[2] * L + n3[2] * k]), w = norm([up[0] * 0.4 + n3[0], up[1] * 0.4 + n3[1], up[2] * 0.4 + n3[2]]);
+          f[0] = g[0]; f[1] = g[1]; f[2] = g[2]; up[0] = w[0]; up[1] = w[1]; up[2] = w[2]; moved = true;
+        }
+        if (!moved) return 1;
+      }
+      // Still in the wood: as long as the part that is clear.
+      for (const u of [1, 0.75, 0.45]) { const L = reach * u; if (depth(q[0] + f[0] * L, q[1] + f[1] * L, q[2] + f[2] * L, pad) < 0.004) return u; }
+      return 0;
+    };
+    return { leaf, bloom };
+  };
   interface Sprays { m: Buf; d: Buf; key: number[] }
   const sprays = (): Sprays => ({ m: new Buf(), d: new Buf(), key: [] });
   /** Leaves and blossom of the tree at one moment. Every one carries a key, so the same leaf can be found again a moment later. */
-  const foliage = (nodes: Node[], at: (i: number) => V3, live: Uint8Array, t: number, d: TreeData, L: Sprays, F: Sprays) => {
+  const foliage = (nodes: Node[], at: (i: number) => V3, live: Uint8Array, R: Float32Array, t: number, d: TreeData, L: Sprays, F: Sprays) => {
+  const clear = clearOf(nodes, at, R, live).leaf;
   const ph = phaseOf(t);
+  const bloom = sp.flower && t > 3.5 && ph > sp.flower.from - 0.01 && ph < sp.flower.to + 0.03 ? clearOf(nodes, at, R, live, 0, 0.1).bloom : null;
   let tips = 0;
   for (let i = 0; i < N; i++) if (live[i] && nodes[i].tip) tips++;
   const sizeK = lerp(1.08, sp.conifer ? 0.95 : 0.72, smooth(40, 480, tips)) * smooth(-0.1, 0.8, t / 2.5 + 0.35);
@@ -873,27 +947,29 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     for (let k = 0; k < count; k++) {
       const h1 = hash(n.id, k * 7 + 1), h2 = hash(n.id, k * 7 + 2), h3 = hash(n.id, k * 7 + 3), h4 = hash(n.id, k * 7 + 4);
       // Season: how open, how coloured.
-      let grow = smooth(0.0, 0.13, age - 0.015 - h1 * 0.03), col: number;
+      let grow = smooth(0.0, 0.13, age - 0.015 - h1 * 0.03), col: number, bud = false;
       if (!sp.evergreen) {
         const op = open0 + h1 * 0.05;
-        if (ph < op || ph > 0.835 + h2 * 0.085) continue;
+        // Without its leaf a twig carries the bud of the next one: a season of -1, rising to 0 as it swells in spring.
+        if (ph < op || ph > 0.835 + h2 * 0.085) { if (sp.leafKind === 'blade' ? k > 1 || age < 0.12 : sp.leafKind !== 'tuft') continue; bud = true; }
         if (age > 0.6) grow = smooth(op, op + 0.1, ph);
         const turn = smooth(0.7 + h3 * 0.07, 0.8 + h3 * 0.06, ph);
-        col = Math.min(age > 0.6 ? smooth(op, op + 0.17, ph) : smooth(0, 0.2, age), 1) + turn;
+        col = bud ? (ph < op ? smooth(op - 0.06, op, ph) - 1 : -1) : Math.min(age > 0.6 ? smooth(op, op + 0.17, ph) : smooth(0, 0.2, age), 1) + turn;
       } else {
         const tint = sp.foliage.autumn.length > 1 ? smooth(0.72, 0.95, ph) + smooth(0.24, 0.1, ph) : 0;
         col = smooth(0, sp.tropical ? 0.12 : 0.28, age) + clamp(tint) * 0.55;
       }
       const since = t - n.defol;
-      if (since < 0.45) { const g = smooth(0.05 + h4 * 0.03, 0.16, since); if (g < 0.02) continue; grow *= g; col = Math.min(col, smooth(0.08, 0.3, since)); }
-      if (grow < 0.03) continue;
-      const sc = sp.leafSize * sizeK * (0.78 + 0.44 * h2) * (1 - 0.3 * n.fine) * (0.25 + 0.75 * grow) * (n.defol > 0 && since < 1 ? 0.8 : 1);
+      if (bud) grow = 0;
+      else { if (since < 0.45) { const g = smooth(0.05 + h4 * 0.03, 0.16, since); if (g < 0.02) continue; grow *= g; col = Math.min(col, smooth(0.08, 0.3, since)); } if (grow < 0.03) continue; }
+      // A larch rosette keeps its spur at full size and opens in the shader; other leaves grow as a whole.
+      const sc = sp.leafSize * sizeK * (0.78 + 0.44 * h2) * (1 - 0.3 * n.fine) * (sp.id === 'larch' ? 1 : 0.25 + 0.75 * grow) * (n.defol > 0 && since < 1 ? 0.8 : 1);
       const az = n.az + (k / Math.max(1, count)) * Math.PI * 2 + (h3 - 0.5) * 1.1;
       const radial: V3 = [side[0] * Math.cos(az) + side2[0] * Math.sin(az), side[1] * Math.cos(az) + side2[1] * Math.sin(az), side[2] * Math.cos(az) + side2[2] * Math.sin(az)];
-      let f: V3, up: V3, q: V3 = p;
+      let f: V3, up: V3, q: V3 = [p[0], p[1], p[2]];
       if (sp.leafKind === 'tuft') {
         f = n.tip && k === 0 ? norm([n.d[0], n.d[1] + 0.35, n.d[2]]) : norm([radial[0] + n.d[0] * 0.6, radial[1] + 0.8, radial[2] + n.d[2] * 0.6]);
-        up = side;
+        up = [side[0], side[1], side[2]];
         if (!n.tip && k) q = [lerp(b[0], p[0], h4), lerp(b[1], p[1], h4), lerp(b[2], p[2], h4)];
       } else if (sp.leafKind === 'spray') {
         const lift = n.tip && k === 0 ? 0 : 0.75;
@@ -908,7 +984,9 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         up = norm([out[0] * 0.45 + (h1 - 0.5) * 0.75, 1, out[2] * 0.45 + (h2 - 0.5) * 0.75]);
         if (count > 3 || k > 1) { const m = 1 - (k / count) * 0.75; q = [lerp(b[0], p[0], m), lerp(b[1], p[1], m), lerp(b[2], p[2], m)]; }
       }
-      put(L, i * 64 + k, q, f, up, sc, h4, col, i, clamp(dry * (0.6 + h1 * 0.8) + (n.q < 0.3 ? 0.15 : 0)));
+      const kind = sp.leafKind, fit = clear(q, f, up, sc * (bud ? 0.3 : kind === 'blade' ? 1.2 : 0.95), sc * (kind === 'blade' ? 0.1 : 0.14));
+      if (fit < 0.4) continue;
+      put(L, i * 64 + k, q, f, up, sc * fit, h4, col, i, clamp(dry * (0.6 + h1 * 0.8) + (n.q < 0.3 ? 0.15 : 0)));
     }
     // Blossom on tips and older spurs.
     const fl = sp.flower;
@@ -916,12 +994,24 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       const cl = n.tip ? (sp.id === 'cherry' ? 4 : 2) : sp.id === 'cherry' ? 2 : 1;
       for (let k = 0; k < cl; k++) {
         const h = hash(n.id, 500 + k), h2 = hash(n.id, 600 + k);
-        const o0 = fl.from + h * (fl.to - fl.from) * 0.35, c0 = fl.to - (fl.to - fl.from) * 0.22 * h2 + 0.02;
-        const op = smooth(o0, o0 + 0.03, ph) * smooth(c0 + 0.012, c0, ph);
+        // From 0, a closed bud, over 1, wide open, to 2, spent.
+        const o0 = fl.from + h * (fl.to - fl.from) * 0.35, c0 = fl.to - (fl.to - fl.from) * (0.05 + 0.3 * h2);
+        const op = smooth(o0, o0 + 0.03, ph) + smooth(c0, c0 + 0.02, ph);
         if (op < 0.04) continue;
-        const az = h * 6.283 + k * 2.1;
-        const f = norm([side[0] * Math.cos(az) + side2[0] * Math.sin(az) + out[0] * 0.5 + n.d[0] * 0.5, 0.55 + n.d[1] * 0.3 + (h2 - 0.4) * 0.8, side[2] * Math.cos(az) + side2[2] * Math.sin(az) + out[2] * 0.5 + n.d[2] * 0.5]);
-        put(F, i * 64 + k, p, f, side, (sp.id === 'cherry' ? 0.15 : 0.19) * (0.8 + 0.4 * h2) * (0.45 + 0.55 * op), h2, op, i, 0);
+        // A flower stands out from its twig, on the bark; only at the tip may it lean on along the twig. Where it would
+        // touch wood it tries other sides of the twig, then a smaller size, and is left out if nothing fits.
+        const lean = n.tip ? 0.5 : 0.15, fu: V3 = [side[0], side[1], side[2]], fq: V3 = [0, 0, 0]; let f: V3 = [0, 1, 0], fs = 0, fits = false;
+        for (let tr = 0; tr < 6 && !fits; tr++) {
+          const az = h * 6.283 + k * 2.1 + tr * 1.9, ca = Math.cos(az), sa = Math.sin(az);
+          f = norm([side[0] * ca + side2[0] * sa + out[0] * 0.5 + n.d[0] * lean, 0.55 + n.d[1] * 0.6 * lean + (h2 - 0.4) * 0.8, side[2] * ca + side2[2] * sa + out[2] * 0.5 + n.d[2] * lean]);
+          fs = (sp.id === 'cherry' ? 0.15 : 0.19) * (0.8 + 0.4 * h2) * (0.45 + 0.55 * Math.min(1, op)) * (tr < 3 ? 1 : 0.72);
+          fq[0] = p[0]; fq[1] = p[1]; fq[2] = p[2]; fu[0] = side[0]; fu[1] = side[1]; fu[2] = side[2];
+          if (!n.tip) { const al = f[0] * n.d[0] + f[1] * n.d[1] + f[2] * n.d[2], rad = norm([f[0] - n.d[0] * al, f[1] - n.d[1] * al, f[2] - n.d[2] * al]), r = R[i] * 0.8; fq[0] += rad[0] * r; fq[1] += rad[1] * r; fq[2] += rad[2] * r; }
+          // The stalk, the heart and the ring of petals, as (radius, height, room).
+          fits = bloom!(fq, f, fu, (sp.id === 'cherry' ? [[0, 0.22, 0.03], [0, 0.52, 0.2], [0.36, 0.56, 0.14]] : [[0, 0.2, 0.15], [0.36, 0.27, 0.13], [0, 0.5, 0.06]]).map((v) => v.map((x) => x * fs)));
+        }
+        if (!fits) continue;
+        put(F, i * 64 + k, fq, f, fu, fs, h2, op, i, 0);
       }
     }
   }
@@ -935,7 +1025,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
   }
   };
   const leaf = sprays(), bloom = sprays();
-  foliage(nodes, at, live, t, d, leaf, bloom);
+  foliage(nodes, at, live, rad, t, d, leaf, bloom);
   /** Pair every leaf with itself a moment ago. A new one grows from nothing; one that is gone drops towards the soil and dwindles. */
   const pair = (now: Sprays, then: Sprays | null) => {
     const m = now.m.done(), dt = now.d.done(), n = now.key.length;
@@ -960,7 +1050,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     return { m: M, data: D, count: total, m0: M0, data0: D0 };
   };
   let leafA: Sprays | null = null, bloomA: Sprays | null = null;
-  if (from) { leafA = sprays(); bloomA = sprays(); foliage(nodesA, atA, liveA, tA, dA, leafA, bloomA); }
+  if (from) { leafA = sprays(); bloomA = sprays(); foliage(nodesA, atA, liveA, radA, tA, dA, leafA, bloomA); }
 
   /* ---- wire ---- */
   const wp = new Buf(), wn = new Buf(), wi = new Buf(), wp0 = new Buf(); const widx: number[] = [];

@@ -7,7 +7,10 @@ const q = new URLSearchParams(location.search), g = (k: string, d: string) => q.
 const v = new Viewer(document.getElementById('c') as HTMLCanvasElement, g('q', 'high') as 'high');
 const tree = Tree.create({ species: g('sp', 'juniper') as 'juniper', style: g('style', 'informal') as 'informal', seed: +g('seed', '42'), start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: g('pot', 'oval') as 'oval', glaze: g('glaze', 'tokoname'), size: +g('size', '1') } });
 // grow=0.3 also builds where everything was 0.3 years earlier; g=0..1 shows a fixed moment between the two, loop=4 plays it every 4 seconds.
-const T = +g('t', '23.4'), span = +g('grow', '0');
+// spec=leaf (or spec=flower) shows single ones in a row instead of a tree, one for each stage in stages=0.1,0.5,1,1.6 (for flowers
+// 0 to 1 opens and 1 to 2 fades). face=1.2 turns their faces from the camera by that angle, dry=0.5 dries them, mag=2 enlarges them.
+const spec = q.get('spec');
+const T = spec ? 0.05 : +g('t', '23.4'), span = +g('grow', '0');
 let was: Was | undefined;
 if (span > 0) { tree.advanceTo(T - span); was = { t: T - span, nodes: tree.nodes.map((n) => ({ ...n, d: [n.d[0], n.d[1], n.d[2]] })), d: structuredClone(tree.d) }; }
 tree.advanceTo(T);
@@ -16,9 +19,20 @@ for (const a of JSON.parse(g('acts', '[]')) as Action[]) console.log(JSON.string
 // later=1.5 lets the tree grow on for that many years after the acts.
 if (q.get('later')) tree.advanceTo(T + +g('later', '0'));
 let last: ReturnType<typeof buildMesh> | undefined;
-const show = () => { const r = Math.sqrt(tree.nodes[0].area / Math.PI); const m = last = buildMesh(tree, Math.max(T, tree.t), g('q', 'high') === 'low' ? 0.75 : 1, was); if (q.get('bare')) m.leaves = m.flowers = { m: new Float32Array(0), data: new Float32Array(0), count: 0 }; v.setTree(m, { species: tree.d.species, pot: tree.d.pot, ground: tree.d.ground, seed: tree.d.seed, flower: tree.d.flower, water: 0.5, phase: phaseOf(tree.t), spin: 0, trunkR: r }, was ? 1e9 : 0); };
+const show = () => { const r = Math.sqrt(tree.nodes[0].area / Math.PI); const m = last = buildMesh(tree, Math.max(T, tree.t), g('q', 'high') === 'low' ? 0.75 : 1, was); if (q.get('bare') || spec) m.leaves = m.flowers = { m: new Float32Array(0), data: new Float32Array(0), count: 0 };
+  if (spec) {
+    const st = g('stages', '0.05,0.3,0.6,1,1.4,1.8').split(',').map(Number), sc = (spec === 'flower' ? (tree.d.species === 'cherry' ? 0.15 : 0.19) : tree.sp.leafSize) * +g('mag', '1'), M: number[] = [], D: number[] = [], o = new THREE.Object3D();
+    st.forEach((s, i) => {
+      // Tip up and a little outward, face to the camera; every one is turned a little differently, as on a twig.
+      o.position.set((i - (st.length - 1) / 2) * sc * +g('gap', '1.25'), 1.2, 0); o.rotation.set(0, 0, 0); o.rotateY(+g('face', '0') + (i % 2 ? 0.25 : -0.2)); o.rotateX(spec === 'flower' ? -0.25 : +g('tilt', '1') + 0.2 * Math.sin(i * 2.3)); o.rotateZ(spec === 'flower' ? i : 0.3 * Math.sin(i * 1.7)); o.scale.setScalar(sc * (spec === 'flower' ? 1 : 0.25 + 0.75 * Math.min(1, s / 0.6))); o.updateMatrix();
+      M.push(...o.matrix.elements); D.push((i * 0.618 + +g('rnd', '0.13')) % 1, s, 0, spec === 'flower' ? 0 : +g('dry', '0'));
+    });
+    const I = { m: new Float32Array(M), data: new Float32Array(D), count: st.length };
+    if (spec === 'flower') m.flowers = I; else m.leaves = I;
+  } v.setTree(m, { species: tree.d.species, pot: tree.d.pot, ground: tree.d.ground, seed: tree.d.seed, flower: tree.d.flower, water: 0.5, phase: q.get('ph') ? +g('ph', '0') : phaseOf(tree.t), spin: 0, trunkR: r }, was ? 1e9 : 0); };
 v.scenery = g('scene', 'garden') as 'garden'; v.light = g('light', 'morning') as 'morning';
 show(); v.frame(false, +g('close', '1'));
+if (spec) { const n = g('stages', '0.05,0.3,0.6,1,1.4,1.8').split(',').length, sc = (spec === 'flower' ? 0.19 : tree.sp.leafSize) * +g('mag', '1'), w = n * sc * +g('gap', '1.25'), D = +g('dist', '0') || (w / 2 / Math.tan((v.camera.fov * Math.PI) / 360) / v.camera.aspect) * 1.15 + sc, a = +g('az', '0.25'); const y = 1.2 + sc * +g('ty', spec === 'flower' ? '0.1' : '-0.55'); v.controls.target.set(0, y, 0); v.camera.position.set(Math.sin(a) * D, y + D * +g('el', '0.25'), Math.cos(a) * D); }
 if (q.get('at')) { const [x, y, z, d, az] = g('at', '').split(',').map(Number); v.controls.target.set(x, y, z); v.camera.position.set(x + Math.sin(az || 0) * d, y + d * 0.22, z + Math.cos(az || 0) * d); }
 // near=leaf,0.3,0.25,1 looks at one leaf (or near=flower,…): which one as a share of all of them, from how far, and from which side.
 if (q.get('near') && last) {
