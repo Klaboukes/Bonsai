@@ -12,7 +12,7 @@ export function things() {
   function box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, m: number) { const c: V3[] = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]; for (const [f, n] of [[[0, 3, 2, 1], [0, 0, -1]], [[4, 5, 6, 7], [0, 0, 1]], [[0, 1, 5, 4], [0, -1, 0]], [[3, 7, 6, 2], [0, 1, 0]], [[0, 4, 7, 3], [-1, 0, 0]], [[1, 2, 6, 5], [1, 0, 0]]] as [number[], V3][]) { const a = f.map((i) => put(c[i], n, m)); ix.push(a[0], a[1], a[2], a[0], a[2], a[3]); } }
   // Soil.
   const rings = 60, seg = 160, s0 = v.length / 7; for (let i = 0; i <= rings; i++) for (let j = 0; j <= seg; j++) { const [c, s] = round((j / seg) * TAU, 2.7), r = i / rings, x = c * r * 166, z = s * r * 108, e = 1.5, n = norm([soil(x - e, z) - soil(x + e, z), 2 * e, soil(x, z - e) - soil(x, z + e)]); put([x, soil(x, z), z], n, 1); } for (let i = 0; i < rings; i++) for (let j = 0; j < seg; j++) { const a = s0 + i * (seg + 1) + j, b = a + seg + 1; ix.push(a, a + 1, b, a + 1, b + 1, b); }
-  box(-262, TABLE - 10, -165, 262, TABLE + 6, 165, 3); { const a = [[-2600, TABLE - 10, -1500], [2600, TABLE - 10, -1500], [2600, TABLE - 10, 900], [-2600, TABLE - 10, 900]].map((p) => put(p as V3, [0, 1, 0], 2)); ix.push(a[0], a[2], a[1], a[0], a[3], a[2]); }
+  box(-262, TABLE - 10, -165, 262, TABLE + 6, 165, 3); { const a = [[-2600, TABLE - 10, -2600], [2600, TABLE - 10, -2600], [2600, TABLE - 10, 2600], [-2600, TABLE - 10, 2600]].map((p) => put(p as V3, [0, 1, 0], 2)); ix.push(a[0], a[2], a[1], a[0], a[3], a[2]); }
   return { v: Float32Array.from(v), ix: Uint32Array.from(ix) };
 }
 /** Tufts of moss: place, a number, and the slope they stand on. It leaves paths of bare soil. */
