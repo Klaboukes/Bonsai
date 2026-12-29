@@ -20,4 +20,4 @@ button, select { font: inherit; color: var(--ink); background: rgb(58 51 42 / .9
 input { accent-color: var(--lit); } input[type=range] { width: 100%; }
 :focus-visible { outline: 2px solid var(--lit); outline-offset: 2px; }
 .stop { position: fixed; inset: 40% 20px auto; text-align: center; }
-@media (max-width: 720px) { header { left: 16px; top: 14px; max-width: 55%; } h1 { font-size: 21px; } #count { left: 12px; bottom: 12px; padding: 9px 12px; font-size: 13px; } #fold { right: 12px; top: 14px; } #panel { right: 12px; left: 12px; width: auto; top: 60px; max-height: 60%; } }
+@media (max-width: 720px) { header { left: 16px; top: 14px; max-width: 55%; } h1 { font-size: 21px; } #count { left: 12px; bottom: 12px; padding: 9px 12px; font-size: 13px; } #fold { right: 12px; top: 14px; } #panel { right: 12px; left: 12px; width: auto; top: 92px; max-height: 56%; } }

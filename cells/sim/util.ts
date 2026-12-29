@@ -13,6 +13,7 @@ export const lerp3 = (a: V3, b: V3, t: number): V3 => [mix(a[0], b[0], t), mix(a
 /** Any direction square to `d`. */
 export const across = (d: V3): V3 => norm(cross(d, Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
 
+export const POT = { a: 168, b: 112, depth: 58 };
 /** The soil: a low mound in the pot. */
 export const soil = (x: number, z: number) => { const e = (x / 160) ** 2 + (z / 104) ** 2; return -6.5 * e + Math.sin(x * 0.07 + 1) * Math.cos(z * 0.09) * 0.7 * Math.min(1, e * 3); };
 
