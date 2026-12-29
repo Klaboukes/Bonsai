@@ -1080,8 +1080,8 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
   /** Leaves and blossom of the tree at one moment. Every one carries a key, so the same leaf can be found again a moment later. */
   const foliage = (nodes: Node[], at: (i: number) => V3, foot: (i: number) => V3, live: Uint8Array, R: Float32Array, t: number, d: TreeData, L: Sprays, F: Sprays) => {
   const clear = clearOf(nodes, at, foot, R, live, LEAFWOOD).leaf, pairs = sp.phyll === 'pairs' && sp.leafKind === 'blade';
-  const ph = phaseOf(t);
-  const bloom = sp.flower && t > 3.5 && ph > sp.flower.from - 0.01 && ph < sp.flower.to + 0.03 ? clearOf(nodes, at, foot, R, live, 0, 0.1).bloom : null;
+  const ph = phaseOf(t), late = ph - sp.fall;
+  const bloom = sp.flower && ph > sp.flower.from - 0.01 && ph < sp.flower.to + 0.03 ? clearOf(nodes, at, foot, R, live, 0, 0.1).bloom : null;
   let tips = 0;
   for (let i = 0; i < N; i++) if (live[i] && nodes[i].tip) tips++;
   const sizeK = lerp(1.08, sp.conifer ? 0.95 : 0.72, smooth(40, 480, tips)) * smooth(-0.1, 0.8, t / 2.5 + 0.35);
@@ -1099,15 +1099,16 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
   const turgor = tree.turgor, parch = smooth(0.12, 0, d.water) * 0.4, dry0 = clamp(1 - turgor) * 0.8 + parch;
   for (let i = 0; i < N; i++) {
     const n = nodes[i];
-    if (!live[i] || !tree.leafy(n, t)) continue;
+    const green = tree.leafy(n, t); if (!live[i] || !(green || (bloom && n.flo))) continue;
     const age = t - n.birth;
     const p = at(i), b = foot(i);
     const out = norm([p[0], 0.25, p[2]]);
     const cnt = n.tip ? sp.leavesPerTip : sp.leavesPerNode, dry = n.wet !== 1 ? (1 - clamp(turgor * n.wet, 0.15, 1)) * 0.8 + parch : dry0;
     let count = Math.floor(cnt) + (hash(n.id, 77) < cnt % 1 ? 1 : 0);
     if (sp.id === 'juniper') count = n.tip ? 3 : 2;
-    if (dry > 0.35) count = Math.ceil(count * (1.35 - dry));
-    const side = perp(n.d), side2 = cross(n.d, side);
+    if (dry > 0.35) count = Math.ceil(count * (1.35 - dry)); if (!green) count = 0;
+    // A strong shoot is long, thick and large in leaf, a weak one short, thin and small in leaf.
+    const vig = lerp(0.84, 1.1, smooth(0.15, 1, n.len / sp.internode)), side = perp(n.d), side2 = cross(n.d, side);
     for (let k = 0; k < count; k++) {
       const h1 = hash(n.id, k * 7 + 1), h2 = hash(n.id, k * 7 + 2), h3 = hash(n.id, k * 7 + 3), h4 = hash(n.id, k * 7 + 4);
       // Season: how open, how coloured.
@@ -1115,9 +1116,9 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       if (!sp.evergreen) {
         const op = open0 + h1 * 0.05;
         // Without its leaf a twig carries the bud of the next one: a season of -1, rising to 0 as it swells in spring.
-        if (ph < op || ph > 0.835 + h2 * 0.085) { if (sp.leafKind === 'blade' ? k > 1 || age < 0.12 : sp.leafKind !== 'tuft') continue; bud = true; }
+        if (ph < op || late > 0.835 + h2 * 0.085) { if (sp.leafKind === 'blade' ? k > 1 || age < 0.12 : sp.leafKind !== 'tuft') continue; bud = true; }
         if (age > 0.6) grow = smooth(op, op + 0.1, ph);
-        const turn = smooth(0.7 + h3 * 0.07, 0.8 + h3 * 0.06, ph);
+        const turn = smooth(0.7 + h3 * 0.07, 0.8 + h3 * 0.06, late);
         col = bud ? (ph < op ? smooth(op - 0.06, op, ph) - 1 : -1) : Math.min(age > 0.6 ? smooth(op, op + 0.17, ph) : smooth(0, 0.2, age), 1) + turn;
       } else {
         const tint = sp.foliage.autumn.length > 1 ? smooth(0.72, 0.95, ph) + smooth(0.24, 0.1, ph) : 0;
@@ -1127,7 +1128,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       if (bud) grow = 0;
       else { if (since < 0.45) { const g = smooth(0.05 + h4 * 0.03, 0.16, since); if (g < 0.02) continue; grow *= g; col = Math.min(col, smooth(0.08, 0.3, since)); } if (grow < 0.03) continue; }
       // A larch rosette keeps its spur at full size and opens in the shader; other leaves grow as a whole.
-      const sc = sp.leafSize * sizeK * (0.78 + 0.44 * h2) * (1 - 0.3 * n.fine) * (sp.id === 'larch' ? 1 : 0.25 + 0.75 * grow) * (n.defol > 0 && since < 1 ? 0.8 : 1);
+      const sc = sp.leafSize * sizeK * vig * (0.78 + 0.44 * h2) * (1 - 0.3 * n.fine) * (sp.id === 'larch' ? 1 : 0.25 + 0.75 * grow) * (n.defol > 0 && since < 1 ? 0.8 : 1);
       // Leaves in pairs stand opposite each other, and each pair a quarter turn from the last.
       const az = pairs ? n.az + (k >> 1) * 1.5708 + (k & 1) * Math.PI + (h3 - 0.5) * 0.5 : n.az + (k / Math.max(1, count)) * Math.PI * 2 + (h3 - 0.5) * 1.1;
       const radial: V3 = [side[0] * Math.cos(az) + side2[0] * Math.sin(az), side[1] * Math.cos(az) + side2[1] * Math.sin(az), side[2] * Math.cos(az) + side2[2] * Math.sin(az)];
@@ -1155,10 +1156,10 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       if (fit < 0.4) continue;
       put(L, i * 64 + k, q, f, up, sc * fit, h4, col, i, clamp(dry * (0.6 + h1 * 0.8) + (n.q < 0.3 ? 0.15 : 0)));
     }
-    // Blossom on tips and older spurs.
+    // Blossom, where a flower bud was made last summer.
     const fl = sp.flower;
-    if (fl && t > 3.5 && age > 0.35 && ph > fl.from - 0.01 && ph < fl.to + 0.03 && hash(n.id, Math.floor(t) + 300) < fl.density * (0.35 + 0.65 * n.q)) {
-      const cl = n.tip ? (sp.id === 'cherry' ? 4 : 2) : sp.id === 'cherry' ? 2 : 1;
+    if (fl && bloom && n.flo) {
+      const cl = sp.id === 'cherry' && n.tip ? 4 : 2;
       for (let k = 0; k < cl; k++) {
         const h = hash(n.id, 500 + k), h2 = hash(n.id, 600 + k);
         // From 0, a closed bud, over 1, wide open, to 2, spent.

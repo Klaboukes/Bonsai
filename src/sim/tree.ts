@@ -30,7 +30,11 @@ const TAU = Math.PI * 2;
  *  UPKEEP: the share of what it can hold that living tissue burns in a growing year, to stay alive. WOOD: the sugar in a volume of new wood. */
 /** Weight. LEAFLOAD: what the leaves of a joint weigh, in the measure of wood. SAG: how far wood gives in a year under a load. */
 const LEAFLOAD = 2e-6, SAG = 4e-4;
-const PHOTO = 5, STORE = 460, SEED = 8, UPKEEP = 0.9, WOOD = 9000;
+const PHOTO = 5, STORE = 460, SEED = 8, UPKEEP = 0.5, WOOD = 9000;
+/** What a unit of new leaf costs to build. A tree that drops its leaves pays for all of them every spring, an evergreen only for the new ones. */
+const LEAF = 0.24;
+/** Wood is built from what is left over: it takes no more than this share of the sugar passing by, and leaves a store that is emptier than SPARED alone. Buds, leaves and fine roots go before it. */
+const REST = 0.5, SPARED = 0.4;
 /** The share of the sugar passing a joint that goes into its store. */
 const FILL = 0.08;
 /** What the fine roots for a leaf cost, as a share of what that leaf makes in its light with its pores open. */
@@ -44,6 +48,15 @@ const SPARE = 2;
 const ROOTWOOD = 0.8, ROOT0 = 3e-6, ROOTCAP = 200, ROOTSPARE = 1.3, KEEP = { light: 0.8, normal: 0.65, radial: 0.5 };
 /** Roots are saved as text: six decimals are enough, and keep it short. */
 const fix = (x: number) => Math.round(x * 1e6) / 1e6, fix3 = (v: V3): V3 => [fix(v[0]), fix(v[1]), fix(v[2])];
+/** Living cells burn less when there is little to burn. */
+const lean = (full: number) => 0.4 + 0.6 * Math.min(1, full);
+/** Reaction wood. REACT: how much thicker the ring gets on the side that holds a level stem up. RIGHT: how far a leaning young trunk turns up again with it in a year. */
+const REACT = 1.3, RIGHT = 0.045;
+const COS = Array.from({ length: K }, (_, s) => Math.cos((s * TAU) / K)), SIN = Array.from({ length: K }, (_, s) => Math.sin((s * TAU) / K));
+/** BUDSET: when the flowers of the next year are laid down, late July. FLOWER: what a cluster of them costs to open. */
+const BUDSET = 0.56, FLOWER = 0.3;
+/** ROUSE: the time a bud needs to open once it is let go. HARDEN: the last day of the year on which one opens, late August. */
+const ROUSE = 0.065, HARDEN = 0.64;
 /** How fast wood gets used to the auxin that comes down through it, in growing years. */
 const HABIT = 1.5;
 
@@ -84,6 +97,7 @@ export interface Node {
   at: number;       // where along its parent the foot of a side shoot stands, as a share of that joint back from its end. 0 for wood that runs on from the end
   ba: number;       // where along the joint its own buds sit, in the same measure
   wet: number;      // the water that reaches its leaves, against what the roots as a whole lift (turgor): less than 1 above wood or roots that cannot bring what is asked, more above roots that are whole while others were cut
+  flo: number;      // 1 when it carries a flower bud, set the summer before it opens
   col: number;      // the collar of a side shoot: how far the wood at its foot has grown out since it began, its own and that of its parent around it
 }
 
@@ -142,6 +156,7 @@ export interface TreeData {
  
   pot: Pot; ground: Ground; roots: Root[]; wires: Wire[]; flower: number;
   mature: number; spin: number;
+  due: number;      // the step in which buds that were let go this summer open, 0 when none are waiting
 }
 
 const potVolume = (p: Pot) => {
@@ -197,7 +212,7 @@ export class Tree {
       durationMs: o.durationMs, relaxed: o.relaxed, step: 0, rng: r.s, nextId: 1, nextWire: 1,
       water: 0.9, food: 0.7, rootAge: 0, rootWork: 0.25, leafiness: 0, rootMass: 1, store: SEED, body: 0, reserve: 1,
       pot: o.pot, ground: { moss: 0.55, stone: 0, gravel: 'akadama' }, roots, wires: [], flower: Math.floor(r.next() * 3),
-      mature: LIFE_YEARS, spin: 0,
+      mature: LIFE_YEARS, spin: 0, due: 0,
     };
     const t = new Tree(d, [], []);
     t.nodes.push(t.make({ p: -1, d: norm([r.gauss() * 0.05, 1, r.gauss() * 0.05]), len: 0.075, birth: 0.05, ext: 0.12, order: 0, main: true, tip: true, lb: 0 }));
@@ -212,7 +227,7 @@ export class Tree {
   private make(o: Partial<Node> & { p: number; d: V3; len: number; birth: number }): Node {
     return {
       id: this.d.nextId++, ext: 0.08, area: 9e-5, order: 0, main: true, tip: false, lb: 0, az: 0, rank: 0, state: ALIVE, aux: 0, st: 0, grip: 0, bow: 0, q: 1, dim: 0,
-      cut: -1, sealed: false, lip: 0, wire: -1, bite: 0, fine: 0, defol: -99, w: new Float32Array(K).fill(Math.sqrt((o.area ?? 9e-5) / Math.PI)), cam: new Float32Array(K).fill(1), whole: true, rings: new Float32Array(0), seat: -1, dry: 0, at: 0, ba: 0, col: 0, wet: 1, ...o,
+      cut: -1, sealed: false, lip: 0, wire: -1, bite: 0, fine: 0, defol: -99, w: new Float32Array(K).fill(Math.sqrt((o.area ?? 9e-5) / Math.PI)), cam: new Float32Array(K).fill(1), whole: true, rings: new Float32Array(0), seat: -1, dry: 0, at: 0, ba: 0, col: 0, wet: 1, flo: 0, ...o,
     };
   }
 
@@ -376,7 +391,9 @@ export class Tree {
     this.vitals();
     // Flush at the start of each growth window.
     const prev = phaseOf(t - DT);
-    for (const w of sp.flushes) if (prev < w[0] && ph >= w[0]) this.flush(w);
+    if (sp.flower) this.blossom(prev, ph);
+    for (const w of sp.flushes) if (prev < w[0] && ph >= w[0]) { d.due = 0; this.flush(w); }
+    if (d.due && d.step >= d.due) { d.due = 0; this.flush([ph, sp.tropical ? ph + 0.16 : Math.min(ph + 0.16, HARDEN + 0.06)], true); }
     if (d.step % 2 === 0) this.thicken(ph);
     this.wires();
     if (prev > ph) this.winter();
@@ -395,6 +412,24 @@ export class Tree {
     }
   }
 
+  /** Flowers are made the summer before: in high summer a bud that has light, on a tree with something in store, turns into a flower bud. What is cut off after that takes next spring's flowers with it. Opening them costs sugar. */
+  private blossom(prev: number, ph: number) {
+    const sp = this.sp, fl = sp.flower!, t = this.t, past = (x: number) => prev < x && ph >= x;
+    if (past(BUDSET) && t > 2.6) {
+      const rich = smooth(0.25, 0.7, this.d.reserve), yr = Math.floor(t);
+      // An azalea ends its shoots in a flower. A cherry flowers from the sides, on short shoots and older wood rather than on the long shoots of the year.
+      for (const n of this.nodes) if (this.leafy(n) && (fl.beforeLeaves || n.tip) && hash(n.id, yr + 300) < fl.density * (0.3 + 0.7 * n.q) * rich * (fl.beforeLeaves && t - n.birth < 0.6 && n.len > 0.6 * sp.internode ? 0.3 : 1)) n.flo = 1;
+    }
+    if (past(fl.from)) { let c = 0; for (const n of this.nodes) if (n.flo && n.state === ALIVE) c++; this.d.store = Math.max(this.d.store * 0.4, this.d.store - c * FLOWER); }
+    if (past(fl.to + 0.03)) for (const n of this.nodes) n.flo = 0;
+  }
+
+  /** Buds that are let go in the growing season do not wait for the next flush: some weeks after a cut, a pinch or the loss of its leaves a tree opens them. Too late in the summer they stay shut until spring, since a new shoot could not harden before the frost. */
+  private rouse() {
+    const d = this.d, at = d.step + Math.round(ROUSE * STEPS_PER_YEAR), ph = phaseOf(at * DT), sp = this.sp;
+    if (!d.due && (sp.tropical || (ph > sp.flushes[0][0] + 0.08 && ph < HARDEN))) d.due = at;
+  }
+
   /** How long a full can of water lasts, in simulated years. */
   get waterYears() {
     const real = clamp(this.d.durationMs * 0.08, 6 * 60e3, 4 * 864e5);
@@ -407,7 +442,9 @@ export class Tree {
     if (cap) return;
     // A tree in leaf drinks faster than a bare one.
     const ph = phaseOf(this.t), sun = sp.tropical ? 0.8 : smooth(0.2, 0.32, ph) * smooth(0.86, 0.72, ph);
-    d.water = Math.max(0, d.water - (DT / this.waterYears) * (0.6 + 0.6 * sun));
+    // It loses water by its leaves, as far as their pores are open, and some straight from the soil. A small pot is dry sooner than a deep one.
+    const drink = clamp(d.leafiness / 1100, 0.1, 1.25) * sun * lerp(0.4, 1, this.turgor);
+    d.water = Math.max(0, d.water - (DT / this.waterYears) * (0.5 + 0.75 * drink) * clamp(Math.sqrt(2.6 / potVolume(d.pot)), 0.75, 1.5));
     d.food = Math.max(0, d.food - DT / (this.waterYears * 3.5));
     if (d.relaxed) { if (d.water < 0.35) d.water = 0.85; if (d.food < 0.2) d.food = 0.65; }
     d.rootAge += DT / clamp(potVolume(d.pot) / 2.2, 0.55, 1.7);
@@ -433,7 +470,9 @@ export class Tree {
 
   /** Which way the first strip of cambium of every joint faces. Wood carries its strips along as it grows and bends, without turning around its own heart. */
   frames(): Float32Array {
-    const N = this.nodes.length, E = new Float32Array(N * 3);
+    // It follows from the directions alone, and those are never changed in place: as long as they are the same ones, so is this.
+    const N = this.nodes.length, was = this.facing; if (was.E.length === N * 3) { let i = 0; while (i < N && was.d[i] === this.nodes[i].d) i++; if (i === N) return was.E; }
+    const E = new Float32Array(N * 3); this.facing = { d: this.nodes.map((n) => n.d), E };
     for (let i = 0; i < N; i++) {
       const n = this.nodes[i], b = n.d; let e: V3;
       if (n.p < 0) e = perp(b);
@@ -448,6 +487,7 @@ export class Tree {
     }
     return E;
   }
+  private facing: { d: V3[]; E: Float32Array } = { d: [], E: new Float32Array(0) };
   /** The strip of joint i that faces the way of v, as a number from 0 up to K. */
   strip(E: Float32Array, i: number, v: V3): number {
     const d = this.nodes[i].d, e: V3 = [E[i * 3], E[i * 3 + 1], E[i * 3 + 2]], f = cross(d, e);
@@ -476,18 +516,21 @@ export class Tree {
     return a;
   }
 
+  /** How hard the leaves work at this time of the year. */
+  private working(ph: number) { const sp = this.sp; return sp.tropical ? 0.8 : sp.evergreen ? smooth(0.12, 0.3, ph) * smooth(0.95, 0.76, ph) * 1.2 : smooth(0.2, 0.32, ph) * smooth(0.86, 0.72, ph) * 1.45; }
   /** Rings of wood. Auxin and sugar from the leaves run down through the living bark to the roots. Where the auxin passes, the cambium under it lays down wood, and it builds that wood from the sugar.
    *  So wood grows below the foliage that feeds it, and on that side: a branch thickens the trunk under its foot, and bark beside a dead strip swells into a vein.
    *  On the way every joint takes what its living cells burn and puts some in store. What reaches the roots keeps them, and the rest is stored there. */
   private thicken(ph: number) {
     const sp = this.sp, N = this.nodes.length, t = this.t, d = this.d;
-    const growing = sp.tropical ? 0.8 : smooth(0.2, 0.32, ph) * smooth(0.86, 0.72, ph) * 1.45;
+    // Leaves work as long as they are green: an evergreen also on mild days from late winter to the end of autumn. The cambium stops earlier, at the end of summer. What the leaves make after that fills the stores.
+    const growing = this.working(ph), swell = sp.tropical ? 0.8 : smooth(0.2, 0.32, ph) * smooth(0.82, 0.64, ph) * 1.65;
     // Wood is slow: it is laid down every other step, two steps' worth. In the resting season nothing moves at all.
     if (!(growing > 0)) return;
     const DT = 2 / STEPS_PER_YEAR;
     if (this.sap.length < N * K) { this.sap = new Float32Array(Math.ceil(N * 1.3) * K); this.out = new Float32Array(this.sap.length); this.sug = new Float32Array(this.sap.length / K); this.bare = new Float32Array(this.sap.length); }
     const flow = this.sap.fill(0, 0, N * K), grown = this.out.fill(0, 0, N * K), sug = this.sug.fill(0, 0, N), bare = this.bare.fill(0, 0, N * K), big = new Float32Array(N), tmp = new Float32Array(K), wt = new Float32Array(K);
-    const k = 1.02e-5 * sp.thicken * growing * (0.7 + 0.3 * d.food);
+    const k = 1.02e-5 * sp.thicken * swell * (0.7 + 0.3 * d.food);
     // What a unit of leaf makes in full light in this step: less with its pores half shut, and less in poor soil. Leaves that get less water than the rest shut theirs further.
     const T = this.turgor, pores = (w: number) => 0.1 + 0.9 * smooth(0.4, 0.95, clamp(T * w, 0.15, 1)), full = PHOTO * growing * DT * (0.7 + 0.3 * d.food), gain0 = full * pores(1), burn = UPKEEP * growing * DT, used = Math.min(1, HABIT * growing * DT);
     let held = 0, room = 0, down = 0, green = 0; const pr = this.probe;
@@ -496,7 +539,7 @@ export class Tree {
     for (let i = 0; i < N; i++) { const n = this.nodes[i]; ar[i] = n.area; if (n.order === 0 && n.birth <= t && n.state !== KNOT) { along[i] = (n.p >= 0 ? along[n.p] : 0) + n.len; whole = Math.max(whole, along[i]); } }
     const shape = POT_SHAPES.find((x) => x.id === d.pot.shape), stout = clamp(0.227 * Math.min(shape?.w ?? 2, shape?.d ?? 2) * d.pot.size, 0.2, 0.5);
     // The grain of some wood winds around the stem, and the sap follows the grain.
-    const wind = (sp.twist * K) / TAU, starve = this.starve, even = clamp(sp.weave * 0.6, 0.4, 0.7);
+    const E = this.frames(), push = sp.conifer ? -1 : 1, wind = (sp.twist * K) / TAU, starve = this.starve, even = clamp(sp.weave * 0.6, 0.4, 0.7);
     for (let i = N - 1; i >= 0; i--) {
       const n = this.nodes[i], o = i * K;
       if (n.birth > t) continue;
@@ -534,13 +577,15 @@ export class Tree {
           for (let s = 0; s < K; s++) tmp[s] = flow[o + s];
           for (let s = 0; s < K; s++) { const r = (s + 1) % K, x = m * Math.min(c[s], c[r]) * (tmp[s] - tmp[r]); flow[o + s] -= x; flow[o + r] += x; }
           for (let s = 0; s < K; s++) sum += flow[o + s];
+          // In wood that hardly shares its sap, bark that no branch feeds any more dies back in a strip, and the wood under it is laid bare. Some always lives on.
+          if (sp.sector > 0 && sum > 0 && live > 0.45 * K && n.area > 0.004) for (let s = 0; s < K; s++) if (c[s] > 0 && flow[o + s] * live < sp.sector * sum) { c[s] = Math.max(0, c[s] - DT * swell * 0.45); if (c[s] < 0.02) c[s] = 0; n.whole = false; }
         }
         // The living cells of the joint burn sugar to stay alive: from what passes, or else from their store.
-        const hold = live > 0 ? this.hold(n) : 0, keep = hold * burn;
+        const hold = live > 0 ? this.hold(n) : 0, keep = hold * burn * lean(hold > 0 ? n.st / hold : 0);
         if (S >= keep) S -= keep; else { n.st = Math.max(0, n.st - (keep - S)); S = 0; }
         // New wood is built from sugar. With too little at hand, less is laid.
         // Cambium with full stores behind it grows freely, and on an empty store it barely does.
-        let add = (sum + own) * k * DT * (1 + n.bite * 0.4) * slow * (hold > 0 ? 0.4 + 0.65 * Math.min(1, n.st / hold) : 1), cost = add * n.len * WOOD; const have = S + n.st * 0.5;
+        let add = (sum + own) * k * DT * (1 + n.bite * 0.4) * slow * (hold > 0 ? 0.4 + 0.65 * Math.min(1, n.st / hold) : 1), cost = add * n.len * WOOD; const have = S * REST + Math.max(0, n.st - hold * SPARED) * 0.5;
         if (cost > have) { add *= have / cost; cost = have; }
         if (cost > S) { n.st = Math.max(0, n.st - (cost - S)); S = 0; } else S -= cost;
         const a1 = Math.max(n.area + add, big[i] * 1.002);
@@ -551,7 +596,9 @@ export class Tree {
           if (live > 0) {
             // Part of the new wood goes on all around, the rest where the sap comes down. Thin wood grows evenly: the strips of a trunk only come apart as it gets thick.
             const ev = lerp(0.92, even, smooth(ROUND, 0.025, n.area));
-            for (let s = 0; s < K; s++) wt[s] = (sum + own > 0 ? flow[o + s] * (1 - ev) + ((own + sum * ev) * c[s]) / live : c[s]) * (1 - bare[o + s]);
+            // Leaning wood holds itself up with wood of another kind, laid thicker on one side: a conifer pushes from below, a broadleaf pulls from above. That is why the heart of a leaning trunk does not lie in its middle.
+            const lie = Math.sqrt(Math.max(0, 1 - n.d[1] * n.d[1])), react = REACT * lie * smooth(ROUND, 0.012, n.area), e0 = E[i * 3 + 1], e1 = n.d[2] * E[i * 3] - n.d[0] * E[i * 3 + 2];
+            for (let s = 0; s < K; s++) wt[s] = (sum + own > 0 ? flow[o + s] * (1 - ev) + ((own + sum * ev) * c[s]) / live : c[s]) * (1 - bare[o + s]) * (react > 0.01 && lie > 0.02 ? 1 + react * Math.max(0, (push * (e0 * COS[s] + e1 * SIN[s])) / lie) : 1);
             this.lay(n, a1 - n.area, wt, grown, o);
           }
           for (let s = 0; s < K; s++) tmp[s] = flow[o + s];
@@ -563,7 +610,7 @@ export class Tree {
         held += Math.min(n.st, hold); room += hold;
         n.aux += (sum - n.aux) * used; if (pr) { pr.sum[i] = sum; pr.pass[i] = S; }
         // Cambium that no sap reaches lives on what the wood has stored, for a while. A stub with no green above it dies back.
-        if (i > 0 && t > n.birth + n.ext) { if (sum > 0) n.dry = 0; else if ((n.dry += DT * growing) > starve) { n.state = DEAD; n.tip = false; n.lb = 0; n.st = 0; n.cam.fill(0); n.whole = false; } }
+        if (i > 0 && t > n.birth + n.ext) { if (sum > 0) n.dry = 0; else if ((n.dry += DT * growing) > starve) this.die(n); }
         if (n.p >= 0) sug[n.p] += S; else down = S;
         if (n.p >= 0 && sum > 0) {
           const po = n.p * K;
@@ -588,7 +635,7 @@ export class Tree {
     }
     // The roots come last. They burn their share, and their fine tips, which live a season, are grown anew for the leaves there are: that takes a good part of what the leaves make.
     // What is left is stored, no more than there is room for.
-    const rootHold = (room + SEED) * d.rootMass, need = rootHold * burn + ROOTS * green * PHOTO * growing * DT, have = d.store + down;
+    const rootHold = (room + SEED) * d.rootMass, need = rootHold * burn * lean(d.store / rootHold) + ROOTS * green * PHOTO * growing * DT, have = d.store + down;
     d.store = Math.min(rootHold, Math.max(0, have - need));
     d.body = room; d.reserve = (held + d.store) / (room + rootHold);
     // The trunk evens out above a fork, so that it tapers instead of stepping down.
@@ -604,7 +651,7 @@ export class Tree {
       let g = 0, tot = 0;
       for (let s = 0; s < K; s++) { let x = 1; if (n.seat >= 0) { let dd = Math.abs(s - n.seat); dd = Math.min(dd, K - dd); x = Math.max(0, 1 - dd / 1.5); } g += grown[po + s] * x; tot += x; }
       // Over a hollow the roll has further to go: down into it before it can meet.
-      n.lip = Math.min(1, n.lip + (HEAL * (n.sealed ? 2 : 1) * g) / tot / (Math.sqrt(n.area / Math.PI) + 0.7 * n.dry));
+      n.lip = Math.min(1, n.lip + (HEAL * sp.callus * (n.sealed ? 2 : 1) * g) / tot / (Math.sqrt(n.area / Math.PI) + 0.7 * n.dry));
     }
     let all = 0; for (let s = 0; s < K; s++) all += flow[s];
     d.leafiness = all;
@@ -751,7 +798,9 @@ export class Tree {
   private winter() {
     const N = this.nodes.length, t = this.t, sp = this.sp;
     const size = new Uint16Array(N), light = new Float32Array(N);
-    const doomed: number[] = [], now = this.auxin(t);
+    /** A tree that has little left gives up more of its weakest twigs, and never the ones in full light. */
+    const poor = Math.min(0.7, sp.shade * (1 + 2.5 * smooth(0.4, 0.05, this.d.reserve)));
+    const doomed: number[] = [], starved: number[] = [], now = this.auxin(t);
     // The year's wood is finished: where it ends is a ring from now on.
     for (const n of this.nodes) if (n.state === ALIVE && n.birth <= t && n.rings.length < K * 64) { const r = new Float32Array(n.rings.length + K); r.set(n.rings); r.set(n.w, n.rings.length); n.rings = r; }
     for (let i = N - 1; i >= 0; i--) {
@@ -762,9 +811,9 @@ export class Tree {
       if (n.tip) light[i] = Math.max(light[i], n.q);
       if (n.p >= 0) { size[n.p] = Math.min(65000, size[n.p] + size[i]); light[n.p] = Math.max(light[n.p], light[i]); }
       if (n.state === ALIVE && n.order > 0 && t - n.birth > 1.5) {
-        n.dim = light[i] < 0.2 ? n.dim + 1 : 0;
-        const r = Math.sqrt(n.area / Math.PI);
-        if (n.dim >= 2 && r < 0.05 && !n.main) doomed.push(n.id);
+        // A twig whose light does not pay for its leaves is let go after two winters, from the fork outward. Stout wood holds out longer on what it has stored, and stands dead for a while.
+        n.dim = light[i] < poor ? n.dim + 1 : 0;
+        const stout = n.area >= 0.0078; if (n.dim >= (stout ? 5 : 2) && this.nodes[n.p].dim < (stout ? 4 : 1)) (stout ? starved : doomed).push(n.id);
       }
       // Sleeping buds last longest at the joints between years, where the scales of an end bud left them.
       if (n.lb > 0 && t - n.birth > Math.max(3, sp.spurs) && now[i] > n.aux * 0.95 && hash(n.id, 5) > sp.backbud * (n.rank === 0 || n.rank === 1 ? 1 : 0.4)) n.lb = 0;
@@ -775,12 +824,33 @@ export class Tree {
       const n = this.nodes[i], p = i * 3, B = this.base;
       if (n.state === ALIVE && n.order > 0 && n.wire < 0 && n.area < SMOTHER && t > n.birth + n.ext && W.over(i, B[p], B[p + 1], B[p + 2], P[i * 3], P[i * 3 + 1], P[i * 3 + 2], n.tip, n.tip && t - n.birth > 3 ? 0.025 : 0)) doomed.push(n.id);
     }
-    for (const id of doomed) { const i = this.idx(id); if (i > 0) this.remove(i); }
+    for (const id of starved) { const i = this.idx(id); if (i > 0) { const m = this.subtree(i); for (let j = i; j < this.nodes.length; j++) if (m[j] && this.nodes[j].state === ALIVE) this.die(this.nodes[j]); } }
+    for (const id of doomed) { const i = this.idx(id); if (i > 0) { const p = this.nodes[i].p, led = this.nodes[i].main && this.nodes[p].state === ALIVE; this.remove(i); if (led) this.promote(p, false); } }
+    this.fuse();
     this.decay();
     this.sag();
     this.apart();
     this.delve();
   }
+
+  /** A twig that gained a few millimetres a year is a row of tiny joints. Where nothing stands on such a row, two of them become one: the wood stays where it is, and of the buds that sleep on it the outer ones are kept. */
+  private fuse() {
+    const N = this.nodes, t = this.t, kids = new Uint8Array(N.length), most = this.sp.internode * 1.1, gone = new Uint8Array(N.length);
+    for (const n of N) if (n.p >= 0 && kids[n.p] < 9) kids[n.p]++;
+    let any = false;
+    for (let i = 2; i < N.length; i++) {
+      const c = N[i], p = N[c.p]; if (!p || p.p < 1 || !c.main || c.order === 0 || kids[c.p] !== 1 || p.state !== ALIVE || c.state !== ALIVE || p.wire >= 0 || c.wire >= 0 || p.cut >= 0 || p.bite > 0 || t - c.birth < 1.6 || p.area > 1.1e-3 || !p.whole || !c.whole || p.area > c.area * 1.35) continue;
+      const v: V3 = [p.d[0] * p.len + c.d[0] * c.len, p.d[1] * p.len + c.d[1] * c.len, p.d[2] * p.len + c.d[2] * c.len], l = len(v); if (l > most || dot(p.d, c.d) < 0.86) continue;
+      // The outer joint stays, and reaches back to where the inner one began. What stands on it keeps its place.
+      const k = c.len / l; for (const q of N) if (q.p === i && q.at) q.at *= k;
+      if (c.lb) c.ba *= k; else if (p.lb) { c.lb = p.lb; c.az = p.az; c.ba = Math.min(0.95, 1 - (1 - p.ba) * (p.len / l)); }
+      c.d = norm(v); c.len = l; c.st += p.st; c.main = p.main; c.seat = p.seat; c.at = p.at; c.col = p.col; c.order = p.order; gone[c.p] = 1; kids[c.p] = 9; c.p = p.p; any = true;
+    }
+    if (!any) return;
+    const map = new Int32Array(N.length), out: Node[] = []; N.forEach((n, i) => { map[i] = out.length; if (!gone[i]) out.push(n); }); for (const n of out) if (n.p >= 0) n.p = map[n.p];
+    this.nodes = out; this.index = null;
+  }
+  private die(n: Node) { n.state = DEAD; n.tip = false; n.lb = 0; n.st = 0; n.cam.fill(0); n.whole = false; }
 
   /** Bare wood that stays wet rots. Behind the face of a wound that has stood open for more than a year the wood goes, a little deeper each winter: a hollow, as wide as what the roll of new wood has not yet covered.
    *  Paste keeps water out, resin does too in a conifer, and once the roll has closed over the face the rot stops. A small wound has closed before it begins. */
@@ -791,7 +861,7 @@ export class Tree {
       const q = this.nodes[n.p], r = Math.sqrt(n.area / Math.PI); if (r < 0.012) continue;
       // Not through the far side of the wood it sits in.
       const deep = n.seat >= 0 ? Math.min(r * 1.3, q.w[Math.round(n.seat) % K] * 0.6) : r;
-      n.dry = Math.min(deep, n.dry + r * (this.sp.conifer ? 0.1 : 0.35) * (n.sealed ? 0.3 : 1));
+      n.dry = Math.min(deep, n.dry + r * this.sp.rot * (n.sealed ? 0.3 : 1));
     }
   }
 
@@ -811,6 +881,8 @@ export class Tree {
       if (k.state === ALIVE && k.wire < 0 && m[i] > 0 && t > k.birth + k.ext && !potOut(this.d.pot, P[o], P[o + 1] - 0.03, P[o + 2])) {
         // How far out its load hangs from where the joint begins, and how it turns the joint: down on that side.
         const hx = mx[i] / m[i] - B[o], hz = mz[i] / m[i] - B[o + 2], h = Math.hypot(hx, hz), r2 = k.area / Math.PI;
+        // A young trunk that leans turns itself up again with the wood it lays, as long as that is much against what it has.
+        if (k.order === 0 && k.d[1] < 0.995 && k.rings.length) { const y = k.rings.length - 2 * K; let was = 0; if (y < 0) was = 9e-5; else { for (let s = 0; s < K; s++) was += k.rings[y + s] ** 2; was *= Math.PI / K; } const lie = Math.hypot(k.d[0], k.d[2]), up = RIGHT * clamp(1 - was / k.area) * lie * (k.len / 0.1) / (1 + r2 / 0.0025); w[o] += (k.d[2] / lie) * -up; w[o + 2] += (k.d[0] / lie) * up; }
         if (h > 1e-4) { const a = (Math.min(0.05, (SAG * m[i] * h * k.len) / (r2 * r2)) - k.bow) * 0.5; if (a > 0) { k.bow += a; w[o] += (hz / h) * a; w[o + 2] -= (hx / h) * a; } }
       }
       const a = Math.hypot(w[o], w[o + 1], w[o + 2]); if (a > 1e-5) k.d = norm(rot(k.d, [w[o] / a, w[o + 1] / a, w[o + 2] / a], a));
@@ -886,14 +958,17 @@ export class Tree {
   }
   private apical(order: number, age: number) { return order === 0 ? lerp(this.sp.apical[0], this.sp.apical[1], age) : order === 1 ? 0.53 : 0.5; }
 
-  private flush(win: [number, number]) {
+  /** Open buds. With loosed, only those that were let go since the last flush. */
+  private flush(win: [number, number], loosed = false) {
     const d = this.d, sp = this.sp, N = this.nodes.length, t = this.t;
     const P = this.computePos(t + 1);
     const S = shadeGrid(this, P), W = woodGrid(this, P);
     this.E = this.frames();
     const trunkLen = new Float32Array(N);
     const Qs = new Float32Array(N);
-    const age = clamp(t / LIFE_YEARS);
+    // A tree ages by its size: the more tips share what the roots send up, the shorter their shoots, and the less its leader is ahead of the rest. Cut back hard, an old tree grows like a young one again.
+    let ends = 0; for (const n of this.nodes) if (n.tip && n.state === ALIVE) ends++;
+    const age = this.grown = smooth(40, 900, ends);
     let topY = 0;
     /** The joint of the trunk that each branch hangs from. */
     const foot = new Int32Array(N);
@@ -913,16 +988,16 @@ export class Tree {
       const n = this.nodes[i], x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
       if (n.state === ALIVE) {
         const go = n.aux > 0.3 && t > n.birth + n.ext ? clamp(1 - now[i] / n.aux) : 0;
-        n.q = S.at(x, y, z);
+        n.q = S.at(x, y, z); const shut = loosed && go < 0.15;
         const room = this.room(P, i, reach); free[i] = clamp(0.05 + room * 1.4);
-        if (n.tip) {
-          // An end bud that faces wood has nowhere to go and gets next to nothing.
+        if (n.tip && !shut) {
+          // An end bud that faces wood has nowhere to go and gets next to nothing. Sap favours what points up: a shoot that hangs down grows weakly, and one that is raised gains strength.
           const far = room * (n.order > 0 && W.hit(x, y, z, x + n.d[0] * ahead, y + n.d[1] * ahead, z + n.d[2] * ahead) ? 0.05 : 1);
-          Qs[i] += tipQ[i] = n.q * (1 + go * 2) * (0.03 + 0.97 * far);
+          Qs[i] += tipQ[i] = n.q * lerp(0.7, 1.08, 0.5 + 0.5 * n.d[1]) * (1 + go * 2) * (0.03 + 0.97 * far);
         }
         // Bark that has lost the shoots above it makes new buds, in species that can: elm, ficus and azalea in wood of any age, others less as it grows old, pine and juniper not at all.
         if (go > 0.2 && back > 0.3 && t - n.birth > 1 && !n.lb && hash(n.id, d.step) < back * go * (back > 0.8 ? 1 : lerp(1, 0.35, smooth(3, 14, t - n.birth)))) this.rebud(n, sp.phyll === 'whorl' ? 0b1001 << Math.floor(hash(n.id, 8) * 2) : 3);
-        if (n.lb > 0) {
+        if (n.lb > 0 && !shut) {
           if (sp.spurs > 4 && !n.tip && this.leafy(n)) fed += n.q * 0.2;
           const young = t - n.birth < 2.4 ? 1 : 0;
           // The foot of the trunk, long in the shade of all above it, opens no buds.
@@ -948,8 +1023,8 @@ export class Tree {
       if (n.p >= 0) Qs[n.p] += Qs[i];
     }
     // What the buds ask for, by the light and room they have. The roots limit it: new shoots are built with the water and food a pot of roots takes up.
-    const first = win === sp.flushes[0], scale = first ? 1 : 0.6;
-    const cap = 850 * this.potCap * Math.min(1, d.rootMass / 0.9) * this.soil * lerp(1, 0.55, smooth(9, 20, t)) * clamp((NODE_CAP - N) / NODE_CAP * 2.5, 0.04, 1);
+    const first = win === sp.flushes[0], scale = first ? 1 : loosed ? 0.35 + 0.55 * clamp((win[1] - win[0]) / 0.16) : 0.6; this.creep = first ? sp.creep * smooth(0, 0.5, d.reserve) : 0;
+    const cap = 850 * this.potCap * Math.min(1, d.rootMass / 0.9) * this.soil * clamp((NODE_CAP - N) / NODE_CAP * 2.5, 0.04, 1);
     const want = (Qs[0] + fed) * (sp.conifer ? 1.95 : 2.35) * sp.vigour + 7 * smooth(0, 1, t);
     const ask = Math.min(cap, want) * (0.65 + 0.35 * d.food) * smooth(0, 0.22, d.water + 0.05);
     const v = new Float32Array(N);
@@ -960,9 +1035,10 @@ export class Tree {
     // With stores well filled every bud opens as strongly as light and roots allow. A branch that could not fill its own opens weakly, whatever the trunk holds.
     const sweet = new Float32Array(N), least = clamp(3 / (ask + 1e-6)), force = (i: number) => Math.max(least, smooth(0.04, 0.55, sweet[i])) * scale;
     for (let i = 0; i < N; i++) { const n = this.nodes[i], below = n.p >= 0 ? sweet[n.p] : clamp(d.store / ((d.body + SEED) * Math.max(d.rootMass, 0.05))), hold = this.hold(n); sweet[i] = n.state === ALIVE && hold > 0 ? lerp(below, clamp(n.st / hold), 0.12) : below; }
-    // Buds too weak to open leave their share to stronger ones, the weakest first.
-    for (const least of [0.2, 0.4, 0.6, 0.8]) {
-      const bar = least * (sp.spurs > 4 ? 1.8 : 1);
+    // Buds too weak to open leave their share to stronger ones, the weakest first and never more than a third of them at once: of many that are equally weak some do open.
+    for (let pass = 1, bar = 0; pass <= 12; pass++) {
+      const got: number[] = []; for (let i = 0; i < N; i++) if (budQ[i] > 0) for (let b = i * SLOTS; b < (i + 1) * SLOTS; b++) if (slot[b] > 0) got.push((this.vBud[i] * force(i) * slot[b]) / budQ[i]);
+      if (!got.length) break; got.sort((a, b) => a - b); bar = Math.min(Math.min(1, pass * 0.25) * 0.8 * (sp.spurs > 4 ? 1.8 : 1), got[Math.floor(got.length * 0.35)] + 1e-9); if (got[0] >= bar) { if (pass > 3) break; continue; }
       for (let i = 0; i < N; i++) if (budQ[i] > 0) {
         const all = budQ[i]; let left = 0;
         for (let b = i * SLOTS; b < (i + 1) * SLOTS; b++) if ((this.vBud[i] * force(i) * slot[b]) / all < bar) slot[b] = 0; else left += slot[b];
@@ -972,29 +1048,41 @@ export class Tree {
     }
     const span = (win[1] - win[0]);
     const led = new Uint8Array(N); for (const n of this.nodes) if (n.p >= 0 && n.main) led[n.p] = 1;
-    this.made = 0;
+    this.made = 0; const loose = (i: number) => { const n = this.nodes[i]; return n.aux > 0.3 && t > n.birth + n.ext ? clamp(1 - now[i] / n.aux) : 0; };
     for (let i = 0; i < N; i++) {
       const n = this.nodes[i];
       if (n.state !== ALIVE) continue;
       // A leader in half shade stretches for the light: its end bud opens every spring while there is room, if only for one joint, and as surely as the sap is sweet. In full light it has to earn its growth like any other bud.
-      if (n.tip && this.vTip[i] > 0) this.sprout(i, Math.max(this.vTip[i] * force(i) * free[i], first && n.order === 0 && n.q > 0.25 && n.q < 0.75 && free[i] > 0.6 ? force(i) : 0), true, heir[i], span, S, W, P, trunkLen[i]);
+      if (n.tip && this.vTip[i] > 0) {
+        const v = Math.max(this.vTip[i] * force(i) * free[i], first && n.order === 0 && n.q > 0.25 && n.q < 0.75 && free[i] > 0.6 ? force(i) : 0), h = heir[i], go = loose(i);
+        // Where buds stand in pairs, the two beside a lost end bud are equals: as a rule both open, and the shoot forks. Of other trees a slow twig in the light forks now and then too: that is how a crown gets finer as it ages.
+        if (this.sprout(i, v, true, h, span, S, W, P, trunkLen[i], go) && n.lb) {
+          const even = sp.phyll === 'pairs' && h >= 0, b = even ? 1 - h : [0, 1, 2, 3, 4].find((q) => n.lb & (1 << q))!;
+          if (n.lb & (1 << b) && hash(n.id, 9) < (even ? 0.6 : v < 1 ? 0.3 * n.q : 0)) { this.twin = true; if (this.sprout(i, v * 0.9, false, b, span, S, W, P, trunkLen[i], go)) { n.lb &= ~(1 << b); slot[i * SLOTS + b] = 0; } this.twin = false; }
+        }
+      }
       let next = !n.tip && n.cut >= 0 && !led[i]; // the first to open below a cut leader carries the line on
       if (n.lb > 0 && this.vBud[i] > 0) for (let b = 0; b < SLOTS; b++) {
         const w = slot[i * SLOTS + b]; if (!(n.lb & (1 << b)) || w <= 0) continue;
-        if (this.sprout(i, ((this.vBud[i] * force(i) * w) / budQ[i]) * (0.7 + 0.6 * this.rng.next()), false, b, span, S, W, P, trunkLen[i], next)) { n.lb &= ~(1 << b); next = false; }
+        if (this.sprout(i, ((this.vBud[i] * force(i) * w) / budQ[i]) * (0.7 + 0.6 * this.rng.next()), false, b, span, S, W, P, trunkLen[i], loose(i), next)) { n.lb &= ~(1 << b); next = false; }
       } else if (first && n.lb > 0 && sp.wild > 0 && t - n.birth > 4 && n.q > 0.35 && this.rng.next() < sp.wild * n.q * d.reserve * cyt) {
         // Now and then a sleeping bud in old bark wakes without a cause.
         const b = Math.floor(this.rng.next() * SLOTS), k = [0, 1, 2, 3, 4].map((q) => (b + q) % SLOTS).find((q) => n.lb & (1 << q))!;
-        if (this.sprout(i, 2 + this.rng.next() * 3, false, k, span, S, W, P, trunkLen[i])) n.lb &= ~(1 << k);
+        if (this.sprout(i, 2 + this.rng.next() * 3, false, k, span, S, W, P, trunkLen[i], 0.5)) n.lb &= ~(1 << k);
       }
     }
-    // Opening buds is paid from the stores: the first flush of the year most, later ones, which the new leaves feed, less.
-    const paid = (first ? 0.45 : 0.25) * clamp(this.made / (ask * scale + 1)); let held = 0;
+    // Opening buds is paid from the stores, for as much leaf as comes out. Later flushes are fed in part by the leaves that are out already.
+    let due = 0, purse = d.store, held = 0;
+    for (let i = 0; i < this.nodes.length; i++) { const n = this.nodes[i]; if (i >= N) due += n.tip ? 1.5 : 0.6; else { if (first && !sp.evergreen) due += this.leaf(n, t); if (Qs[i] > 0) purse += n.st; } }
+    const paid = Math.min(0.6, (due * LEAF * (first ? 1 : 0.6)) / (purse + 1e-9));
     for (let i = 0; i < this.nodes.length; i++) { const n = this.nodes[i]; if (i < N && Qs[i] > 0) n.st *= 1 - paid; if (n.state === ALIVE) held += n.st; n.fine *= 0.9; }
     d.store *= 1 - paid; d.reserve = clamp((held + d.store) / (d.body + (d.body + SEED) * d.rootMass + 1e-9));
     this.index = null;
   }
   private made = 0;
+  private creep = 0; private twin = false;
+  /** How old the tree is by the number of its living ends, 0 to 1. */
+  private grown = 0;
   /** Cytokinin comes up from the root tips and wakes buds. Cut roots send less of it, and a crown that lost its leaves leaves more for every bud that is left. */
   private cytokinin(now: Float32Array) { return clamp(this.d.rootMass / Math.max(0.4, Math.min(1, now[0] / Math.max(this.nodes[0].aux, 1e-3))), 0.5, 1.6); }
 
@@ -1045,7 +1133,8 @@ export class Tree {
   /** Which side bud takes over from an end bud that is lost, or -1 when the end bud itself grows on. */
   private relay(i: number, slot: Float32Array): number {
     const n = this.nodes[i]; let best = -1, top = 0;
-    if (n.fine < 0.9 && hash(n.id, 3) >= this.sp.relay[0]) return -1;
+    // A flower at the end of a shoot ends it, as on an azalea. A cherry flowers beside its end bud, which grows on.
+    if (n.fine < 0.9 && !(n.flo && !this.sp.flower?.beforeLeaves) && hash(n.id, 3) >= this.sp.relay[0]) return -1;
     for (let b = 0; b < SLOTS; b++) if (n.lb & (1 << b) && slot[i * SLOTS + b] > top) { top = slot[i * SLOTS + b]; best = b; }
     return best;
   }
@@ -1061,15 +1150,18 @@ export class Tree {
   private joint(u: number) { return u < 0.5 ? lerp(0.85, 1.15, u * 2) : lerp(1.15, this.sp.close, u * 2 - 1); }
 
   /** Grow a shoot: on from the end bud (b is then the side bud that relays it, or -1), or out of side bud b. An heir takes the place of a leader that was cut. */
-  private sprout(i: number, v: number, apical: boolean, b: number, span: number, S: Shade, W: Wood, P: Float32Array, s0: number, heir = false): boolean {
+  private sprout(i: number, v: number, apical: boolean, b: number, span: number, S: Shade, W: Wood, P: Float32Array, s0: number, free: number, heir = false): boolean {
     const sp = this.sp, r = this.rng, from = this.nodes[i], d = this.d;
-    let n = Math.floor(v + r.next() * 0.6);
+    let n = Math.floor(v + r.next() * 0.6), short = false;
+    // An end bud that gets little still opens when it stands in the light: a short shoot, a few millimetres a year.
+    if (n < 1 && (apical || this.twin) && from.q > sp.shade * 1.3 && r.next() < Math.max(this.creep, 0.7 * free) * v ** 0.3) { n = 1; short = true; }
     // Where a species has short shoots, a weak bud stays one.
-    if (n < 1 || (!apical && !heir && n < 2 && sp.spurs > 4)) return false;
+    if (n < 1 || (!apical && !heir && !this.twin && n < 2 && sp.spurs > 4)) return false;
     const on = apical || heir, order = on ? from.order : from.order + 1;
     const lead = order === 0;
-    // An old tree makes short shoots.
-    n = Math.min(n, lead ? sp.maxMetamers : Math.max(apical ? 1 : 2, Math.round(lerp(sp.maxMetamers - order, 1, 0.85 * smooth(3, 11, this.t)))));
+    // The more ends a tree has, the shorter its shoots. A bud that was let go is not held to that.
+    const aged = this.grown * (1 - free);
+    n = Math.min(n, lead ? Math.max(1, Math.round(sp.maxMetamers * (1 - (sp.conifer ? 0.4 : 0.8) * aged))) : Math.max(apical ? 1 : 2, Math.round(lerp(sp.maxMetamers - order, 1, 0.85 * aged))));
     if (this.nodes.length + n > NODE_MAX) return false;
     if (from.fine > 0.3) n = Math.min(n, 2);
     const strong = clamp(v / 4, 0, 1), old = !on && this.t - from.birth > 2.5;
@@ -1092,7 +1184,7 @@ export class Tree {
     let x = P[i * 3] - from.d[0] * back, y = P[i * 3 + 1] - from.d[1] * back, z = P[i * 3 + 2] - from.d[2] * back;
     const stepT = (span * 0.55) / n;
     for (let k = 0; k < n; k++) {
-      const l = sp.internode * (0.5 + 0.5 * strong) * (0.8 + 0.4 * r.next()) * (order > 2 ? 0.72 : 1) * (from.fine > 0.3 ? 0.6 : 1) * (lead ? 1 : lerp(1, 0.66, smooth(5, 16, this.t))) * this.joint(n > 1 ? k / (n - 1) : 0.75) + (k ? 0 : deep);
+      const l = sp.internode * (0.5 + 0.5 * strong) * (0.8 + 0.4 * r.next()) * (order > 2 ? 0.72 : 1) * (from.fine > 0.3 ? 0.6 : 1) * (lead ? 1 : lerp(1, 0.66, aged)) * (short ? 0.45 : 1) * this.joint(n > 1 ? k / (n - 1) : 0.75) + (k ? 0 : deep);
       const g = S.grad(x, y, z);
       const jitter: V3 = [r.gauss() * sp.wander, r.gauss() * sp.wander * 0.8, r.gauss() * sp.wander];
       if (heir && k === 0) dir = norm(add(dir, mul(jitter, 0.3)));
@@ -1124,7 +1216,7 @@ export class Tree {
       const az = sp.phyll === 'pairs' ? (fresh ? 0 : prev + Math.PI / 2) + r.gauss() * 0.12 : sp.phyll === 'ranks' ? (fresh ? 0 : prev + (lead ? 1.1 : 0)) + r.gauss() * 0.15 : prev + 2.39996;
       this.nodes.push(this.make({
         p: parent, d: dir, len: l, birth: this.t + k * stepT, ext: Math.max(0.05, stepT * 2.2), order, main: on || k > 0,
-        tip: false, lb: this.budsAt(k === n - 1), az: az % (Math.PI * 2), rank: n > 1 ? k / (n - 1) : 1, fine: from.fine * 0.8, seat: fresh ? this.strip(this.E, i, aim) : -1, at: fresh ? off : 0,
+        tip: false, lb: this.budsAt(k === n - 1), az: az % (Math.PI * 2), rank: n > 1 ? k / (n - 1) : 1, fine: from.fine * 0.8, area: Math.PI * (sp.twig * lerp(0.85, 1.15, strong)) ** 2, seat: fresh ? this.strip(this.E, i, aim) : -1, at: fresh ? off : 0,
       }));
       W.add(x, y, z, x + dir[0] * l, y + dir[1] * l, z + dir[2] * l, berth(order));
       parent = this.nodes.length - 1; made++;
@@ -1191,11 +1283,12 @@ export class Tree {
   }
 
   /** After a leader is cut, the strongest side shoot near the top continues its line. */
-  private promote(p: number) {
+  private promote(p: number, cut = true) {
     let best = -1, score = 0;
     this.nodes.forEach((n, i) => {
       if (n.p === p && !n.main && n.state === ALIVE) { const s = n.area * (1 + n.d[1]); if (s > score) { score = s; best = i; } }
     });
+    if (best < 0 && !cut) return;
     if (best < 0) { // no fork here yet: the next bud to break becomes the leader
       if (this.sp.backbud > 0.1 && !this.nodes[p].lb && this.t - this.nodes[p].birth > 1) this.rebud(this.nodes[p], this.budsAt(true)); else if (this.sp.backbud > 0.1 || this.nodes[p].lb > 0) this.nodes[p].lb ||= this.budsAt(true);
       return;
@@ -1282,7 +1375,9 @@ export class Tree {
         const leftGreen = this.nodes.some((n, j) => !m[j] && this.leafy(n) && n.state === ALIVE);
         if (sp.conifer && !leftGreen && this.nodes[i].state === ALIVE)
           return { ok: false, msg: `${sp.name} cannot regrow from bare wood. Leave some green below the cut.` };
-        const dead = this.nodes[i].state !== ALIVE, share = this.cutAt(i);
+        const dead = this.nodes[i].state !== ALIVE, cut = this.nodes[i].area / this.nodes[0].area, ph = phaseOf(this.t), share = this.cutAt(i); if (!dead) this.rouse();
+        // Before the leaves are out the roots of some trees press sap up the wood, with the sugar of the stores in it, and a cut then runs for days.
+        if (!dead && sp.bleeds && cut > 0.01 && ph > 0.1 && ph < 0.24) { d.store *= 1 - Math.min(0.35, cut * 0.8 + 0.02); return { ok: true, warn: true, msg: 'The sap is rising, and the cut bleeds. Next time cut after leaf fall, or once the leaves are out.' }; }
         // What it costs the tree follows by itself: the leaves that are gone make no sugar, and what the cut wood had in store went with it.
         if (!dead && share > 0.45) return { ok: true, warn: true, msg: 'A heavy cut. Give the tree a season to recover.' };
         return { ok: true };
@@ -1302,10 +1397,10 @@ export class Tree {
             this.remove(c);
             const k = this.byId(keep)!;
             k.tip = true; k.lb ||= this.budsAt(true); k.rank = 1; k.fine = 1;
-          } else { n.fine = 1; n.lb ||= this.budsAt(true); }
+          } else { n.fine = 1; n.lb ||= this.budsAt(true); if (!sp.flower?.beforeLeaves) n.flo = 0; } // the end bud goes, and a flower that sat in it
           done++;
         }
-        if (!done) return { ok: false, msg: 'No growing tips here to pinch.' };
+        if (!done) return { ok: false, msg: 'No growing tips here to pinch.' }; this.rouse();
         return { ok: true };
       }
       case 'defoliate': {
@@ -1315,9 +1410,9 @@ export class Tree {
         const set = new Set(a.ns); let c = 0;
         // The new leaves are paid from the store of the wood they stand on, and until they are out the joint makes no sugar.
         let due = 0;
-        for (const n of this.nodes) if (this.leafy(n) && set.has(n.id)) { const x = 0.3 * this.leaf(n, this.t), own = Math.min(n.st, x); n.st -= own; due += x - own; n.defol = this.t; n.fine = Math.max(n.fine, 0.6); c++; }
+        for (const n of this.nodes) if (this.leafy(n) && set.has(n.id)) { const x = LEAF * this.leaf(n, this.t), own = Math.min(n.st, x); n.st -= own; due += x - own; n.defol = this.t; n.fine = Math.max(n.fine, 0.6); c++; }
         d.store = Math.max(0, d.store - due);
-        if (!c) return { ok: false, msg: 'No leaves here.' };
+        if (!c) return { ok: false, msg: 'No leaves here.' }; this.rouse();
         return season === 'autumn' ? { ok: true, warn: true, msg: 'Late in the year for this. New leaves may not harden in time.' } : { ok: true };
       }
       case 'wire': {
@@ -1453,7 +1548,7 @@ export class Tree {
   /** What goes on inside the tree, joint by joint. It is read from two copies, one that lays a step of wood and one that opens its buds: the tree itself is left as it is. */
   scan(): Scan {
     const N = this.nodes.length, t = this.t, sp = this.sp, d = this.d, ph = phaseOf(t), s = this.save();
-    const active = sp.tropical ? 1 : smooth(0.2, 0.32, ph) * smooth(0.86, 0.72, ph);
+    const active = sp.tropical ? 1 : clamp(this.working(ph));
     // In the resting season nothing moves. The scan then shows how the sap runs once the tree is in leaf, and says that it rests.
     const a = Tree.load(s), pr = a.probe = { made: new Float32Array(N), pass: new Float32Array(N), sum: new Float32Array(N) }; a.thicken(active > 0 ? ph : 0.5);
     const aux = new Float32Array(N * K), wood = new Float32Array(N * K), cam = new Float32Array(N * K), fill = new Float32Array(N), go = new Float32Array(N), up = new Float32Array(N), leaf = new Float32Array(N), src = new Float32Array(N), bud = new Float32Array(N);
@@ -1500,14 +1595,14 @@ export class Tree {
 
 /** n: the joints, F numbers each. r: their rings, K numbers for every winter of every joint, in the same order. */
 export interface SavedTree { d: TreeData; n: Float32Array; r: Float32Array; log: LogEntry[] }
-const F = 36 + 2 * K;
+const F = 37 + 2 * K;
 function packNodes(nodes: Node[]): { n: Float32Array; r: Float32Array } {
   let years = 0; for (const n of nodes) years += n.rings.length;
   const a = new Float32Array(nodes.length * F), r = new Float32Array(years); let at = 0;
   nodes.forEach((n, i) => {
     a.set([n.id, n.p, n.d[0], n.d[1], n.d[2], n.len, n.birth, n.ext, n.area, n.order, n.main ? 1 : 0, n.tip ? 1 : 0, n.lb, n.az, n.state, n.aux, n.q, n.dim,
       n.cut, n.sealed ? 1 : 0, n.seat, n.lip, n.wire, n.bite, n.fine, n.defol, n.rank, n.dry, n.rings.length / K], i * F);
-    a.set(n.w, i * F + 29); a.set(n.cam, i * F + 29 + K); a[i * F + 29 + 2 * K] = n.st; a[i * F + 30 + 2 * K] = n.grip; a[i * F + 31 + 2 * K] = n.bow; a[i * F + 32 + 2 * K] = n.at; a[i * F + 33 + 2 * K] = n.ba; a[i * F + 34 + 2 * K] = n.col; a[i * F + 35 + 2 * K] = n.wet; r.set(n.rings, at); at += n.rings.length;
+    a.set(n.w, i * F + 29); a.set(n.cam, i * F + 29 + K); a[i * F + 29 + 2 * K] = n.st; a[i * F + 30 + 2 * K] = n.grip; a[i * F + 31 + 2 * K] = n.bow; a[i * F + 32 + 2 * K] = n.at; a[i * F + 33 + 2 * K] = n.ba; a[i * F + 34 + 2 * K] = n.col; a[i * F + 35 + 2 * K] = n.wet; a[i * F + 36 + 2 * K] = n.flo; r.set(n.rings, at); at += n.rings.length;
   });
   return { n: a, r };
 }
@@ -1521,7 +1616,7 @@ function unpackNodes(a: Float32Array, r: Float32Array): Node[] {
     const years = a[o + 28] * K, cam = a.slice(o + 29 + K, o + 29 + 2 * K);
     out.push({
       id: a[o], p: a[o + 1], d: [a[o + 2], a[o + 3], a[o + 4]], len: a[o + 5], birth: a[o + 6], ext: a[o + 7], area: a[o + 8], order: a[o + 9],
-      main: a[o + 10] === 1, tip: a[o + 11] === 1, lb: a[o + 12], az: a[o + 13], state: a[o + 14], aux: a[o + 15], st: a[o + 29 + 2 * K], grip: a[o + 30 + 2 * K], bow: a[o + 31 + 2 * K], at: a[o + 32 + 2 * K], ba: a[o + 33 + 2 * K], col: a[o + 34 + 2 * K], wet: a[o + 35 + 2 * K], q: a[o + 16], dim: a[o + 17],
+      main: a[o + 10] === 1, tip: a[o + 11] === 1, lb: a[o + 12], az: a[o + 13], state: a[o + 14], aux: a[o + 15], st: a[o + 29 + 2 * K], grip: a[o + 30 + 2 * K], bow: a[o + 31 + 2 * K], at: a[o + 32 + 2 * K], ba: a[o + 33 + 2 * K], col: a[o + 34 + 2 * K], wet: a[o + 35 + 2 * K], flo: a[o + 36 + 2 * K], q: a[o + 16], dim: a[o + 17],
       cut: a[o + 18], sealed: a[o + 19] === 1, seat: a[o + 20], lip: a[o + 21], wire: a[o + 22], bite: a[o + 23], fine: a[o + 24], defol: a[o + 25], rank: a[o + 26], dry: a[o + 27],
       w: a.slice(o + 29, o + 29 + K), cam, whole: cam.every((x) => x === 1), rings: r.slice(at, at + years),
     });

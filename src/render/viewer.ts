@@ -261,7 +261,7 @@ export class Viewer {
   private fallen(l: TreeLook, able: boolean) {
     const sp = SPECIES[l.species], ph = l.phase;
     const petals = l.species === 'cherry' ? smooth(0.26, 0.3, ph) * smooth(0.44, 0.36, ph) : l.species === 'azalea' ? 0.35 * smooth(0.46, 0.51, ph) * smooth(0.62, 0.56, ph) : 0;
-    const dead = able && !sp.evergreen ? smooth(0.82, 0.9, ph) + smooth(0.14, 0.02, ph) * 0.5 : 0;
+    const dead = able && !sp.evergreen ? smooth(0.82, 0.9, ph - sp.fall) + smooth(0.14, 0.02, ph) * 0.5 : 0;
     const full = Math.min(1, (this.mesh!.ids.length) / 900);
     const amount = Math.max(petals, Math.min(1, dead)), count = Math.floor(amount * full * (petals ? 260 : 150));
     const key = `${petals > 0}${Math.floor(count / 6)}${this.potKey}`;
