@@ -31,8 +31,8 @@ const usable = (id: G.ToolId, species: string) => { const s = SPECIES[species as
 function suits(id: G.ToolId, species: string, p: number): 'good' | 'poor' | null {
   const s = SPECIES[species as keyof typeof SPECIES];
   if (s.tropical) return null;
-  if (id === 'prune') return p < 0.21 || p > 0.86 ? 'good' : null;
-  if (id === 'pinch') return s.id === 'pine' ? (p > 0.4 && p < 0.55 ? 'good' : null) : p > 0.27 && p < 0.66 ? 'good' : p < 0.2 || p > 0.8 ? 'poor' : null;
+  if (id === 'prune') { const [a, b] = s.cut; return (a < b ? p > a && p < b : p > a || p < b) ? 'good' : s.bleeds && p > 0.1 && p < 0.24 ? 'poor' : null; }
+  if (id === 'pinch') return s.id === 'pine' ? (p > 0.4 && p < 0.55 ? 'good' : null) : s.flower && p > 0.56 ? 'poor' : p > 0.27 && p < 0.6 ? 'good' : p < 0.2 || p > 0.8 ? 'poor' : null;
   if (id === 'defoliate') return p > 0.4 && p < 0.52 ? 'good' : 'poor';
   if (id === 'wire') return s.conifer ? (p < 0.2 || p > 0.78 ? 'good' : null) : p < 0.2 || p > 0.88 ? 'good' : null;
   return null;
