@@ -12,9 +12,11 @@ export class Keeper {
   tree: Tree; plan: Design; pads: Pad[]; long: number; fed: [number, number][] = [];
   constructor(tree: Tree, style?: Style) {
     this.tree = tree; this.plan = design(tree.gen, tree.seed, style); this.pads = this.plan.pads; this.long = (this.plan.trunk.length - 1) * STEP;
-    tree.guide = (t, s) => this.hold(t, s.role, s.pad); tree.stout = this.plan.stout; tree.least = (s) => (s.role === 'limb' || this.pads[s.pad]?.kind !== 'stem' ? this.pads[s.pad]?.low : undefined) ?? -0.35;
-    tree.bent = (move) => { for (const p of this.pads) if (p.taken && p.shoot >= 0 && p.kind !== 'stem') p.line = p.line.map((q, i) => move(p.shoot, i * STEP, q)); };
+    tree.guide = (t, s) => this.hold(t, s.role, s.pad); tree.stout = this.plan.stout; tree.strong = (p) => (this.pads[p]?.kind === 'jin' ? 1.1 : 0.6); tree.least = (s) => (s.role === 'limb' || this.pads[s.pad]?.kind !== 'stem' ? this.pads[s.pad]?.low : undefined) ?? -0.35;
+    tree.bent = (move) => { for (const p of this.pads) { const h = p.host >= 0 && this.pads[p.host].kind === 'cloud' ? this.pads[p.host].shoot : -1; if (p.taken && p.shoot >= 0 && p.kind !== 'stem') p.line = p.line.map((q, i) => move(p.shoot, i * STEP, q)); else if (!p.taken && h >= 0) p.line = p.line.map((q) => move(h, p.from, q)); } };
   }
+  /** A limb that carries boughs is chosen for like a stem, but nothing else is taken off it. */
+  private bears(h: number) { return this.pads[h].kind === 'cloud' && this.pads.some((p) => p.host === h); }
   /** The line of a stem: the trunk (-1) or a second one. */
   private stem(host: number) { return host < 0 ? this.plan.trunk : this.pads[host].line; }
   private shootOf(host: number) { return host < 0 ? 0 : this.pads[host].shoot; }
@@ -27,13 +29,15 @@ export class Keeper {
     const p = this.pads[pad], q: V3 = [t.x, t.y, t.z];
     if (role === 'trunk' || (role === 'limb' && p?.kind === 'stem')) { const l = role === 'trunk' ? this.plan.trunk : p.line, n = nearest(l, q), k = n.i + 2; if (k >= l.length) { t.todo = Math.min(t.todo, 3); return null; } return { d: norm(sub(l[k], q)), hold: 0.9 }; }
     if (pad === FEED) return { d: norm([t.d[0] * 0.5, 0.75, t.d[2] * 0.5 - 0.3]), hold: 0.3 };
-    if (role === 'limb') { const n = nearest(p.line, q), k = Math.min(p.line.length - 1, n.i + 2); if (n.i >= p.line.length - 2) { if (t.lead) t.todo = Math.min(t.todo, 5); return null; } return { d: norm(sub(p.line[k], q)), hold: 0.8 }; }
+    if (role === 'limb') { const l = p.line, i = Math.max(nearest(l, q).i, Math.floor(t.s / STEP * 0.72)), k = Math.min(l.length - 1, i + 2); if (i >= l.length - 2) { t.todo = Math.min(t.todo, 5); return null; } return { d: norm(sub(p.line[k], q)), hold: 0.8 }; }
     if (pad >= this.pads.length) { const c = this.top(pad), o = sub(q, c.at), f = Math.min(1, Math.hypot(o[0], o[2]) / c.a); return { d: norm([t.d[0] + o[0] / c.a, clamp((c.at[1] + c.b * Math.sqrt(1 - f * f) - t.y) / 22, -0.25, 1), t.d[2] + o[2] / c.a]), hold: 0.34 }; }
     if (!p) return null;
     // Twigs fan out from the limb, to its side and ahead, and rise a little: so each has air around it.
     const n = nearest(p.line, q), c = p.line[n.i], o = sub(q, c), a = p.line[Math.min(p.line.length - 1, n.i + 1)], b = p.line[Math.max(0, n.i - 1)], run = norm([a[0] - b[0], 0, a[2] - b[2]]), side: V3 = [-run[2], 0, run[0]], s = dot(o, side) + dot(t.d, side) * 6 > 0 ? 1 : -1, f = Math.min(1, Math.hypot(o[0], o[2]) / this.width(p, n.i)), roof = c[1] + p.high * (1 - f * f * 0.8) * 0.85;
     return { d: norm([t.d[0] * 1.3 + side[0] * s * 0.45 + run[0] * 0.35, clamp((roof - t.y) / 24, -0.18, 0.62), t.d[2] * 1.3 + side[2] * s * 0.45 + run[2] * 0.35]), hold: 0.4 };
   }
+  /** Has a limb come to the end of its line? */
+  private there(p: Pad, q: Tip) { return Math.max(nearest(p.line, [q.x, q.y, q.z]).i, Math.floor(q.s / STEP * 0.72)) >= p.line.length - 2; }
   private width(p: Pad, i: number) { const u = i / (p.line.length - 1); return p.wide * (0.35 + 0.65 * Math.sin(clamp(0.12 + u * 0.78) * Math.PI) ** 0.8); }
   /** How far a point lies out of the shape: up to 1 is inside. */
   out(pad: number, q: V3) {
@@ -46,45 +50,58 @@ export class Keeper {
   }
 
   tick() {
-    const s = this.tree.season, n = s + 1 / 48; if (s < 0.14 && n >= 0.14) { this.trim(1 + this.loose); this.dead(); this.choose(); this.open(); this.renew(); } for (const w of this.tree.gen.leaf.kind === 'needle' ? [0.66] : [0.4, 0.52, 0.66]) if (s < w && n >= w) this.trim(1.1 + this.loose * 2); if (s < 0.44 && n >= 0.44) this.pinch();
+    const s = this.tree.season, n = s + 1 / 48; if (s < 0.14 && n >= 0.14) { this.trim(1 + this.loose); this.dead(); this.choose(); this.open(); this.renew(); this.clean(); } for (const w of this.tree.gen.leaf.kind === 'needle' ? [0.66] : [0.4, 0.52, 0.66]) if (s < w && n >= w) this.trim(1.1 + this.loose * 2); if (s < 0.44 && n >= 0.44) this.pinch();
   }
 
   /** In late winter: which buds on a stem may become a limb, and which shoots there have had their time. */
   private choose() {
     const t = this.tree, out: { id: number; at: number }[] = []; for (const x of t.shoots) if (x.role === 'limb' && !x.dead && this.pads[x.pad]) { this.pads[x.pad].shoot = x.id; this.pads[x.pad].taken = true; }
+    // A limb with hardly a living end left on it comes off, and a bud near its place gets the chance.
+    const ends = new Uint16Array(t.shoots.length); for (let i = t.shoots.length - 1; i > 0; i--) { const x = t.shoots[i]; if (x.dead) continue; if (!t.tips[x.tip].dead) ends[i]++; if (x.parent >= 0 && x.role !== 'root') ends[x.parent] = Math.min(60000, ends[x.parent] + ends[i]); } for (const p of this.pads) if (p.kind === 'cloud' && p.taken && p.shoot >= 0 && !t.shoots[p.shoot].dead && t.t - p.made > 6 && ends[p.shoot] < 2) out.push({ id: p.shoot, at: 0 }); if (out.length) { t.cut(out); out.length = 0; }
     const wait = new Set(t.buds.filter((b) => !b.dead && b.pick >= 0).map((b) => b.pick)); for (const [k, p] of this.pads.entries()) if (p.taken && p.shoot < 0 && !wait.has(k)) p.taken = false; const first = Math.min(...this.pads.filter((p) => p.host < 0 && p.kind === 'cloud').map((p) => p.from));
     for (let h = -1; h < this.pads.length; h++) {
-      if (h >= 0 && (this.pads[h].kind !== 'stem' || !this.pads[h].taken)) continue; const id = this.shootOf(h), stem = t.shoots[id], line = this.stem(h), long = (line.length - 1) * STEP; if (!stem || stem.dead) { if (h >= 0) { this.pads[h].taken = false; this.pads[h].shoot = -1; } continue; }
-      const tip = t.tips[stem.tip]; if (!tip.dead && nearest(line, [tip.x, tip.y, tip.z]).i >= line.length - 2) { tip.lead = 0; tip.dead = true; } else if (!tip.dead) tip.lead = h < 0 ? 1 : 1.5;
+      const bough = h >= 0 && this.bears(h); if (h >= 0 && ((this.pads[h].kind !== 'stem' && !bough) || !this.pads[h].taken || this.pads[h].shoot < 0)) continue; const id = this.shootOf(h), stem = t.shoots[id], line = this.stem(h), long = (line.length - 1) * STEP; if (!stem || stem.dead) { if (h >= 0) { this.pads[h].taken = false; this.pads[h].shoot = -1; } continue; }
+      const tip = t.tips[stem.tip]; if (!bough) if (!tip.dead && nearest(line, [tip.x, tip.y, tip.z]).i >= line.length - 2) { tip.lead = 0; tip.dead = true; } else if (!tip.dead) tip.lead = h < 0 ? 1 : 1.5;
       for (const [k, p] of this.pads.entries()) {
         if (p.host !== h) continue; if (p.taken && p.shoot >= 0 && t.shoots[p.shoot].dead && p.kind !== 'jin') { p.taken = false; p.shoot = -1; } if (p.taken || (stem.len < p.from + 6 && !tip.dead) || stem.len < p.from - 12) continue;
-        const want = norm(sub(p.line[Math.min(4, p.line.length - 1)], p.line[0])), lie = norm([want[0], 0, want[2]]), score = (s: number, d: V3) => Math.abs(s - p.from) / 9 + (1 - dot(norm([d[0], 0, d[2]]), lie)) * 1.6; let b = 0.8, bud = null as (typeof t.buds)[0] | null, sh = -1;
+        const want = norm(sub(p.line[Math.min(4, p.line.length - 1)], p.line[0])), lie = norm([want[0], 0, want[2]]), score = (s: number, d: V3) => Math.abs(s - p.from) / 9 + (1 - dot(norm([d[0], 0, d[2]]), lie)) * (p.kind === 'jin' ? 4 : 1.6); let b = 0.8, foot: V3 | null = null, bud = null as (typeof t.buds)[0] | null, sh = -1;
         for (const x of t.buds) if (x.shoot === id && !x.dead && x.pick < 0) { const e = score(x.s, t.nrm(x.cell)); if (e < b) { b = e; bud = x; } }
         for (const x of t.shoots) if (x.parent === id && !x.dead && x.role === 'twig' && x.pad !== FEED && x.tip >= 0 && !t.tips[x.tip].dead) { const q = t.tips[x.tip], a = this.on(line, x.s0), e = score(x.s0, sub([q.x, q.y, q.z], a)) - 0.35; if (e < b) { b = e; bud = null; sh = x.id; } }
-        if (sh >= 0) { const x = t.shoots[sh]; x.role = 'limb'; for (const y of t.shoots) if (under(t, y.id, sh)) y.pad = k; t.tips[x.tip].lead = 0.6; p.taken = true; p.shoot = sh; p.made = t.t; } else if (bud) { bud.pick = k; p.taken = true; p.made = t.t; }
+        if (sh >= 0) { const x = t.shoots[sh]; x.role = 'limb'; for (const y of t.shoots) if (under(t, y.id, sh)) y.pad = k; t.tips[x.tip].lead = p.kind === 'jin' ? 1.1 : 0.6; p.taken = true; p.shoot = sh; p.made = t.t; foot = t.footOf(sh) as V3 | null; } else if (bud) { bud.pick = k; p.taken = true; p.made = t.t; foot = t.pos(bud.cell); }
         // Nothing there: a notch in the bark above the place wakes a bud.
-        else if (stem.len > p.from + 24 || tip.dead) { const q = t.notch(id, p.from, lie); if (q) { q.pick = k; p.taken = true; p.made = t.t; } }
+        else if (stem.len > p.from + 24 || tip.dead) { const q = t.notch(id, p.from, lie); if (q) { q.pick = k; p.taken = true; p.made = t.t; foot = t.pos(q.cell); } }
+        // The limb it stands on is never quite where it was planned: a bough begins where its bud is.
+        if (bough && foot) { const e = sub(foot, p.line[0]); p.line = p.line.map((q) => [q[0] + e[0], q[1] + e[1], q[2] + e[2]]); }
       }
       // Shoots on a stem that are no limb feed it for some years, and then go. At the top they are the crown. A few behind the foot stay longer.
-      for (const x of t.shoots) if (x.parent === id && !x.dead && x.role === 'twig') {
+      if (!bough) for (const x of t.shoots) if (x.parent === id && !x.dead && x.role === 'twig') {
         if (x.s0 > long * 0.86) { if (x.pad < this.pads.length) for (const y of t.shoots) if (under(t, y.id, x.id)) y.pad = this.crown(h); continue; }
         if (x.pad === FEED) { if (t.t > this.fed.find((f) => f[0] === x.id)![1]) out.push({ id: x.id, at: 0 }); continue; }
         const q = t.tips[x.tip]; if (h < 0 && this.fed.length < 3 && t.t > 1.5 && t.t < 5 && x.s0 > 14 && x.s0 < first * 0.85 && !q.dead && q.z < 2 && !this.fed.some((f) => Math.abs(t.shoots[f[0]].s0 - x.s0) < 9)) { this.fed.push([x.id, 8.3 + this.fed.length * 1.7]); for (const y of t.shoots) if (under(t, y.id, x.id)) y.pad = FEED; q.lead = 0.45; continue; }
         if (t.t - x.born > (x.s0 < first * 0.85 ? 0.7 : 1.7)) out.push({ id: x.id, at: 0 });
       }
     }
-    for (const x of t.shoots) if (x.role === 'limb' && !x.dead) { const p = this.pads[x.pad]; p.shoot = x.id; const q = t.tips[x.tip]; if (p.kind !== 'stem' && !q.dead && nearest(p.line, [q.x, q.y, q.z]).i >= p.line.length - 2) q.lead = 0; }
+    for (const x of t.shoots) if (x.role === 'limb' && !x.dead) { const p = this.pads[x.pad]; p.shoot = x.id; const q = t.tips[x.tip]; if (p.kind !== 'stem' && !q.dead && this.there(p, q)) q.lead = 0; }
     t.cut(out);
   }
+  /** A stub beyond the last living side shoot only frays and dries: it comes off, so that the wound closes around that shoot. */
+  private clean() {
+    const t = this.tree, last = new Map<number, number>(), out: { id: number; at: number }[] = [], see = (sh: number, s: number) => last.set(sh, Math.max(last.get(sh) ?? 0, s)); for (const b of t.buds) if (!b.dead) see(b.shoot, b.s); for (const x of t.shoots) if (!x.dead && x.parent >= 0 && x.role !== 'root') see(x.parent, x.s0);
+    for (const x of t.shoots) { if (x.dead || x.role === 'root' || !t.tips[x.tip]?.dead || this.pads[x.pad]?.kind === 'jin') continue; const s = last.get(x.id); if (s === undefined) { if (x.role === 'twig') out.push({ id: x.id, at: 0 }); } else if (x.len > s + 7 && (x.role === 'twig' || s > x.len * 0.6)) out.push({ id: x.id, at: s + 2.6 }); } t.cut(out);
+  }
   /** A limb meant as deadwood is left to grow stout, and then it is ringed and dies. */
-  private dead() { const t = this.tree; for (const p of this.pads) if (p.kind === 'jin' && p.taken && p.shoot >= 0 && !t.shoots[p.shoot].dead && t.t - p.made > 6.5) { const x = t.shoots[p.shoot]; t.bare(p.shoot, Math.min(x.len, (p.line.length - 1) * STEP)); } }
+  private dead() {
+    const t = this.tree; for (const p of this.pads) if (p.kind === 'jin' && p.taken && p.shoot >= 0) { const x = t.shoots[p.shoot]; if (!x.dead) { if (t.t - p.made > 7.5) t.bare(p.shoot, Math.min(x.len, (p.line.length - 1) * STEP)); }
+      else if (!x.dry) continue; // Somebody sawed it off.
+      else if (t.gen.leaf.kind !== 'needle') { if (p.made < 0) t.hollow(p.shoot, false); else if (t.t - p.made > 10.5) { t.hollow(p.shoot, true); p.made = -1; } } else if (p.strip) t.strip(p.shoot, p.strip, 1.2, p.turn); }
+  }
   /** Cut back to the last bud or side shoot inside the shape. */
   /** Pines are cut more loosely: they get their shape from pinching. */
   private get loose() { return this.tree.gen.leaf.kind === 'needle' ? 0.12 : 0; }
   private trim(slack: number) {
     const t = this.tree, needle = t.gen.leaf.kind === 'needle', A = needle ? t.axes() : null, wake: [number, number][] = [], inside = new Map<number, number>(), out: { id: number; at: number }[] = []; const mark = (sh: number, s: number, p: V3) => { const x = t.shoots[sh]; if (x.role === 'root') return; const o = this.where(sh, p); if (o < slack) inside.set(sh, Math.max(inside.get(sh) ?? -1, s)); };
     for (const b of t.buds) mark(b.shoot, b.s, t.pos(b.cell)); for (const x of t.shoots) if (!x.dead && x.parent >= 0 && x.role !== 'root') { const f = t.footOf(x.id); if (f) mark(x.parent, x.s0, f); }
-    for (const x of t.shoots) { if (x.dead || x.role === 'root' || x.role === 'trunk') continue; const q = t.tips[x.tip]; if (q.dead) continue; if (x.role === 'limb') { const p = this.pads[x.pad]; if (p.kind === 'stem' || nearest(p.line, [q.x, q.y, q.z]).i < p.line.length - 2) continue; } if (this.where(x.id, [q.x, q.y, q.z]) < slack) continue; const s = inside.get(x.id); if (!needle || (s !== undefined && x.role !== 'limb')) { out.push({ id: x.id, at: s === undefined ? 0 : s + 0.8 }); continue; }
+    for (const x of t.shoots) { if (x.dead || x.role === 'root' || x.role === 'trunk') continue; const q = t.tips[x.tip]; if (q.dead) continue; if (x.role === 'limb') { const p = this.pads[x.pad]; if (p.kind === 'stem' || !this.there(p, q)) continue; } if (this.where(x.id, [q.x, q.y, q.z]) < slack) continue; const s = inside.get(x.id); if (!needle || (s !== undefined && x.role !== 'limb')) { out.push({ id: x.id, at: s === undefined ? 0 : s + 0.8 }); continue; }
       // A pine has no buds along its wood. It is cut where it leaves the shape, among needles, and makes new ones there.
       let e = 0; for (let j = A!.off[x.id]; j < A!.off[x.id + 1]; j++) if (A!.n[j] && this.where(x.id, A!.at(j)) < slack) e = (j - A!.off[x.id] + 1) * A!.step; const at = Math.min(e - 5, x.len - 4); if (at < 7) { if (x.role !== 'limb') out.push({ id: x.id, at: 0 }); } else { out.push({ id: x.id, at }); wake.push([x.id, at]); } }
     t.cut(out); for (const [i, s] of wake) t.induce(i, s, 2);
@@ -109,7 +126,12 @@ export class Keeper {
   }
   /** When the twigs get too many, the oldest are cut back to a fork close to the limb, and young wood takes over from there. */
   private renew() {
-    const t = this.tree, most = t.gen.leaf.kind === 'needle' ? 120000 : 150000; if (t.thin < most) return; const n = t.shoots.length, size = new Float32Array(n), low = new Float32Array(n).fill(1e9), out: { id: number; at: number }[] = [];
+    const t = this.tree, most = t.gen.leaf.kind === 'needle' ? 120000 : 150000; if (t.t > 8 && t.gen.leaf.kind !== 'needle') {
+      // Where an old branch of many forks stands beside a young one, the young one takes over: a third of such places a year. Else the ends get into knots.
+      const N = t.shoots.length, deep = new Uint8Array(N), by = new Map<number, number[]>(), out: { id: number; at: number }[] = [], year = Math.floor(t.t); for (let i = N - 1; i > 0; i--) { const s = t.shoots[i]; if (s.dead || s.role !== 'twig' || s.pad < 0 || s.pad === FEED) continue; if (s.parent >= 0) deep[s.parent] = Math.max(deep[s.parent], deep[i] + 1); const l = by.get(s.parent); if (l) l.push(i); else by.set(s.parent, [i]); }
+      for (const [p, l] of by) if ((p + year) % 3 === 0) { const o = l.reduce((a, b) => (deep[b] > deep[a] ? b : a)); if (deep[o] >= 6 && l.some((i) => i !== o && deep[i] < 4 && Math.abs(t.shoots[i].s0 - t.shoots[o].s0) < 9)) out.push({ id: o, at: 0 }); } t.cut(out);
+    }
+    if (t.thin < most) return; const n = t.shoots.length, size = new Float32Array(n), low = new Float32Array(n).fill(1e9), out: { id: number; at: number }[] = [];
     for (let i = 0; i < t.n; i++) if (t.st[i] === 1 && t.shoot[i] >= 0) size[t.shoot[i]]++; for (let i = n - 1; i > 0; i--) { const s = t.shoots[i]; if (!s.dead && s.parent >= 0) { size[s.parent] += size[i]; if (s.s0 > 3) low[s.parent] = Math.min(low[s.parent], s.s0); } } for (const b of t.buds) if (b.s > 3) low[b.shoot] = Math.min(low[b.shoot], b.s);
     let over = t.thin - most * 0.93; for (const s of t.shoots.filter((s) => !s.dead && s.role === 'twig' && s.order >= 2 && s.order <= 4 && t.t - s.born > 5).sort((a, b) => a.born - b.born)) { if (over <= 0) break; if (low[s.id] > s.len * 0.5) continue; out.push({ id: s.id, at: low[s.id] + 1 }); over -= size[s.id] * 0.75; }
     t.cut(out);
@@ -119,7 +141,7 @@ export class Keeper {
     const t = this.tree; if (t.t < 5) return; const out: { id: number; at: number }[] = [];
     if (t.gen.leaf.kind === 'needle') { for (const x of t.shoots) { if (x.dead || x.role !== 'twig' || x.pad === FEED) continue; const q = t.tips[x.tip]; if (q.dead || q.s - q.from < 13) continue; out.push({ id: x.id, at: q.from + 11 }); } t.cut(out); for (const e of out) t.induce(e.id, e.at, 2 + ((e.id * 7) % 2)); return; }
     const nodes = new Map<number, number[]>(); for (const b of t.buds) if (t.t - b.born < 0.4) (nodes.get(b.shoot) ?? nodes.set(b.shoot, []).get(b.shoot)!).push(b.s);
-    for (const [id, s] of nodes) { const x = t.shoots[id], q = t.tips[x.tip]; if (x.role !== 'twig' || x.pad === FEED || q.dead) continue; const u = [...new Set(s.map((v) => Math.round(v * 4) / 4))].sort((a, b) => a - b), keep = t.gen.whorl === 2 ? 1 : 4; if (u.length > keep) out.push({ id, at: u[keep - 1] + 0.9 }); }
+    for (const [id, s] of nodes) { const x = t.shoots[id], q = t.tips[x.tip]; if (x.role !== 'twig' || x.pad === FEED || q.dead || this.where(id, [q.x, q.y, q.z]) < 0.5) continue; const u = [...new Set(s.map((v) => Math.round(v * 4) / 4))].sort((a, b) => a - b), keep = t.gen.whorl === 2 ? 1 : 4; if (u.length > keep) out.push({ id, at: u[keep - 1] + 0.9 }); }
     t.cut(out);
   }
 }

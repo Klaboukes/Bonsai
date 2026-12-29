@@ -19,7 +19,7 @@ What is still open after the work on storms, mould, stores and trunks (December 
 
 ## To try: wood laid by cells
 
-`cells/` holds an experiment that grows a whole tree from single cells, without a skeleton or a mesh (`cells/README.md`). It is good at the shape of wood: the flare at the foot, collars, rings and closing wounds follow from a few rules, and it can be cut anywhere. It has no water, weather, pests, wire or bending under weight, it is slow with age, and old limbs show torn bark close up. So it should not replace the model of the game. The idea is to join the two:
+`cells/` holds an experiment that grows a whole tree from single cells, without a skeleton or a mesh (`cells/README.md`). It is good at the shape of wood: the flare at the foot, collars, rings and closing wounds follow from a few rules, and it can be cut anywhere. It has no water, weather, pests or wire, it is slow with age, and old limbs show torn bark close up; `cells/notes.md` lists what is still open. So it should not replace the model of the game. The idea is to join the two:
 
 - **The game's simulation stays the organism.** It decides how much sap, sugar and water reaches each part, as now.
 - **A sheet of cells lays the wood** on the trunk, the main limbs and the surface roots, fed by those flows. Twigs and leaves stay as they are.

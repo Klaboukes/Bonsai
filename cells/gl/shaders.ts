@@ -27,8 +27,11 @@ void main(){ vec3 N=normalize(n); int kd=int(b.y*255.+.5); bool torn=kd>=8; kd&=
   float crack=sqrt(oldy)*bk.w*max(torn?1.:0.,.7*(1.-smoothstep(.1,.34,bark))); c=mix(c,deep,crack*.85); c*=.86+.28*b.x;
   float patchy=fbm3(p*.055+3.), stain=fbm3(p*vec3(.05,.016,.05)+30.); c=mix(c,c*vec3(1.16,1.1,1.0)+.012,smoothstep(.45,.7,patchy)*oldy*.8); c*=mix(1.,.66+.5*smoothstep(.3,.62,stain),oldy); float moss=smoothstep(.56,.75,fbm3(p*vec3(.04,.03,.04)+9.))*smoothstep(70.,4.,p.y)*oldy*smoothstep(-.3,.5,N.y+.35); c=mix(c,vec3(.13,.2,.045)*(.7+.6*b.x),moss*.65);
   float lichen=smoothstep(.68,.72,fbm3(p*.11+40.)+.3*(fbm3(p*.9+11.)-.5))*oldy; c=mix(c,vec3(.46,.49,.4)*(.8+.3*b.x),lichen*.4);
-  if(root&&kd==0){ c=mix(vec3(.62,.5,.34),c*vec3(.74,.7,.66)*(.8+.45*fbm3(p*vec3(.3,.9,.3))),smoothstep(1.,6.,age)); }
-  if(kd==1){ float r=length(vec2(b.x,0.)); c=mix(vec3(.5,.36,.22),mix(vec3(.3,.26,.21),vec3(.44,.41,.36),smoothstep(3.,9.,age)),smoothstep(0.,2.,age))*(.8+.14*sin(b.z*60.)+.1*b.x); }
+  // What of a root lies above the soil has bark like the stem.
+  if(root&&kd==0){ vec3 bare=c; c=mix(vec3(.62,.5,.34),c*vec3(.74,.7,.66)*(.8+.45*fbm3(p*vec3(.3,.9,.3))),smoothstep(1.,6.,age)); c=mix(c,bare,smoothstep(-9.,-3.5,p.y)*smoothstep(3.,8.,age)); }
+  if(kd==1){ float r=length(vec2(b.x,0.)); c=mix(vec3(.5,.36,.22),mix(vec3(.3,.26,.21),mix(vec3(.34,.3,.25),vec3(.44,.41,.36),bk.z),smoothstep(3.,9.,age)),smoothstep(0.,2.,age))*(.8+.14*sin(b.z*60.)+.1*b.x); }
+  if(kd==1&&a.x*2.<.55) c=mix(old,vec3(.2,.13,.08),.6)*(.6+.35*b.x);
+  if(kd==1&&root) c=vec3(.085,.055,.032)*(.7+.6*b.x);
   if(kd==2) c=vec3(.25,.14,.07)*(.7+.6*b.x); if(kd==3){ c=root?vec3(.8,.72,.52):mix(shootc*1.1,young*1.25,.5); }
   vec3 L=c; if(lens==1){ L= kd==1?vec3(.75,.6,.42): root?mix(vec3(.75,.45,.2),vec3(.9,.75,.5),b.x): kd==3?vec3(.95,.85,.3): mix(mix(vec3(.25,.5,.16),vec3(.5,.7,.25),b.x),mix(vec3(.55,.28,.14),vec3(.78,.5,.3),b.x),smoothstep(.2,3.,age)); }
   if(lens==2){ float f=b.z; L=f<.02?vec3(.05,.06,.1):mix(mix(vec3(.05,.12,.4),vec3(.1,.75,.65),smoothstep(.05,.4,f)),mix(vec3(.95,.8,.2),vec3(1.,.25,.1),smoothstep(.7,1.,f)),smoothstep(.35,.7,f)); }
@@ -51,6 +54,8 @@ void main(){
   if(kd==3){ float v=q.y*hv; off+=G*v-N*v*v*.35/(wide*size.y*255./16.); } else off+=G*q.y*hv;
   vec3 P=p+N*skin+off; vN=normalize(N*cos(s)+T*sin(s)*(K>.004?1.:0.)+(kd==3?G*q.y*.8:vec3(0))); vG=G; vQ=q; vP=P;
   float bark=clamp(cork/bk.x,0.,1.), oldy=smoothstep(2.,14.,age+bark*11.), crack=torn?oldy*bk.w:0.; vec3 L=tint.rgb*tint.rgb;
+  // Seen from within, through a hole: the dry wall of a hollow, not the back of the bark.
+  if(kd==0&&dot(N,eye-p)<-.3*length(eye-p)){ vN=-vN; L=vec3(.16,.115,.075)*(.7+.6*b.x); }
   vC=L; vM=vec4(a.w,cork,oldy,root?1.:0.); vI=vec4(b.x,crack,b.z,wide); vK=kd; if(clip.w<1e8&&past(p)>0.) {gl_Position=vec4(2,2,2,1);return;}
   gl_Position=VP*vec4(P+normalize(eye-P)*push,1.);
 }`;
@@ -61,7 +66,7 @@ void main(){ float r=dot(vQ,vQ); if(body>0.){ vec2 e=pow(abs(vQ),vec2(3.)); r=e.
   if(body>0.){ N=normalize(N+T*vQ.x*abs(vQ.x)*1.1*body+G*vQ.y*abs(vQ.y)*vQ.y*vQ.y*1.4*body); c*=1.-.45*smoothstep(.55,1.,r); }
   o0=vec4(sqrt(clamp(c,0.,1.)),(body>0.?2.:1.)/8.); o1=vec4(N,.78); o2=vec4(0.,vM.x,.25,lens==2?vI.z*.8:0.); }`;
 export const cellAddFS = HEAD + NOISE + `in vec3 vN, vP, vC, vG; in vec2 vQ; in vec4 vM; flat in vec4 vI; flat in int vK; uniform float near; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;` + RELIEF + `
-void main(){ float r=dot(vQ,vQ); if(r>1.) discard; float w=(1.-r); w*=w; w=mix(w,w*w*w*w,near)*(1.+2.2*vI.y)+1e-4; vec3 G=normalize(vG); float oldy=vM.z*(1.-vM.w*.4), h=vM.y+relief(vP,G,vK==0?oldy:vK==1?.8:.1)-near*r*.1*(.4+oldy); vec3 c=vC*(1.+relief(vP*1.7,G,1.)*.9*mix(.35,1.,oldy));
+void main(){ float r=dot(vQ,vQ); if(r>1.) discard; float w=(1.-r); w*=w; w=mix(w,w*w*w*w,near)*(1.+2.2*vI.y)+1e-4; vec3 G=normalize(vG); float oldy=vM.z*(1.-vM.w*.4), h=vM.y+relief(vP,G,vK==0?oldy:vK==1?.8:.1)-near*r*.1*(.4+oldy); vec3 c=vC*(1.+relief(vP*1.7,G,1.)*.9*mix(.35,1.,oldy)); if(vK==1){ vec3 s=vP-G*dot(vP,G)*.93; float f=n3(s*1.5)*.6+n3(s*3.7+5.)*.4; c*=.5+f; h+=(f-.5)*.5; } // The grain of bare wood.
   o0=vec4(normalize(vN)*w,w); o1=vec4(c*w,vM.x*w); o2=vec4(h*w,mix(.55,.88,oldy)*w,(vK==3?.5:.2)*w,vI.z*w); }`;
 export const shadeFS = HEAD + `in vec2 vQ; void main(){ if(dot(vQ,vQ)>.8) discard; }`;
 

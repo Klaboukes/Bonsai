@@ -6,12 +6,14 @@ export const STEP = 6;
 /** A limb, as a line of points, and the cloud of leaves around it. */
 export interface Pad {
   line: V3[]; wide: number; high: number;
-  /** How far up its stem it begins, and which stem that is: -1 the trunk, else the pad that is a second trunk. */
+  /** How far up its stem it begins, and which stem that is: -1 the trunk, else the pad that is a second trunk, or for a bough its limb. */
   from: number; host: number;
-  /** cloud: a limb with foliage. stem: a second trunk. jin: a limb that is let die, and stands as bare wood. */
+  /** cloud: a limb with foliage, or a bough, a side branch of such a limb. stem: a second trunk. jin: a limb that is let die, and stands as bare wood. */
   kind: 'cloud' | 'stem' | 'jin';
   /** How steep its limb may end up, down (below 0) or up. */
   low: number; taken: boolean; shoot: number; made: number;
+  /** Below a dead limb: how far down the stem the bark dies with it (0: not), and how far that turns around the stem. */
+  strip: number; turn: number;
 }
 export const STYLES = { informal: 'Informal upright', slanting: 'Slanting', twin: 'Twin trunk', broom: 'Broom', literati: 'Literati', windswept: 'Windswept', cascade: 'Semi-cascade' } as const;
 export type Style = keyof typeof STYLES;
@@ -44,7 +46,7 @@ export function design(g: Genome, seed: number, wish?: Style): Design {
   const on = (l: V3[], s: number): V3 => { const i = clamp(s / STEP, 0, l.length - 1.001), k = i | 0, w = i - k; return [mix(l[k][0], l[k + 1][0], w), mix(l[k][1], l[k + 1][1], w), mix(l[k][2], l[k + 1][2], w)]; };
   /** A limb: it leaves rising, as young wood does, and turns at every place where it was once cut back. */
   const limb = (host: number, stem: V3[], from: number, az: number, long: number, rise: number, low: number, wide: number, high: number, kind: Pad['kind'] = 'cloud') => {
-    const w = turns(r, clamp(34 / long, 0.18, 0.5), 0.9, 0.5), line = walk(on(stem, from), long, (u) => { const [a, b] = w(u), z = az + a * smooth(0, 0.2, u), up = mix(rise * 1.2, rise * 0.75, u) + b * 0.4; return [Math.cos(z), Math.tan(clamp(up, -1.2, 1.35)), -Math.sin(z)]; }); pads.push({ line, wide, high, from, host, kind, low, taken: false, shoot: -1, made: 0 });
+    const w = turns(r, clamp(34 / long, 0.18, 0.5), 0.9, 0.5), line = walk(on(stem, from), long, (u) => { const [a, b] = w(u), z = az + a * smooth(0, 0.2, u), up = mix(rise * 1.2, rise * 0.75, u) + b * 0.4; return [Math.cos(z), Math.tan(clamp(up, -1.2, 1.35)), -Math.sin(z)]; }); pads.push({ line, wide, high, from, host, kind, low, taken: false, shoot: -1, made: 0, strip: 0, turn: 0 });
   };
   /** Left, right, back, and round again, closer together towards the top; a limb to the front only high up. */
   const dress = (host: number, stem: V3[], n: number, a: number, b: number, size: number, o: { one?: number; rise?: number } = {}) => {
@@ -59,10 +61,18 @@ export function design(g: Genome, seed: number, wish?: Style): Design {
   else if (style === 'cascade') { dress(-1, trunk, 9, 0.28, 0.97, H * 0.27, { rise: 0.45 }); limb(-1, trunk, len * 0.2, hand > 0 ? Math.PI * 0.9 : 0.1 * Math.PI, H * 0.3, 1.1, 0.75, H * 0.13, H * 0.1); }
   else if (style === 'twin') {
     // The second trunk leaves low down and keeps by the first: a little shorter, thinner, and leaning the other way.
-    const l2 = len * r.range(0.6, 0.7), w2 = turns(r, 0.25, 0.86, 0.4); pads.push({ line: walk(on(trunk, 16), l2, (u) => { const [a, b] = w2(u); return [-hand * (mix(1.3, 0.3, smooth(0, 0.4, u)) + a * 0.7), 1, b * 0.7 + mix(0.55, 0.12, smooth(0, 0.4, u))]; }), wide: H * 0.12, high: H * 0.12, from: 16, host: -1, kind: 'stem', low: 9, taken: false, shoot: -1, made: 0 });
+    const l2 = len * r.range(0.6, 0.7), w2 = turns(r, 0.25, 0.86, 0.4); pads.push({ line: walk(on(trunk, 16), l2, (u) => { const [a, b] = w2(u); return [-hand * (mix(1.3, 0.3, smooth(0, 0.4, u)) + a * 0.7), 1, b * 0.7 + mix(0.55, 0.12, smooth(0, 0.4, u))]; }), wide: H * 0.12, high: H * 0.12, from: 16, host: -1, kind: 'stem', low: 9, taken: false, shoot: -1, made: 0, strip: 0, turn: 0 });
     dress(-1, trunk, 8, 0.36, 0.92, H * 0.42); dress(0, pads[0].line, 6, 0.36, 0.92, H * 0.3);
   } else dress(-1, trunk, f.branches, style === 'slanting' ? 0.27 : 0.25, 0.93, f.spread * H * 0.92);
   // Deadwood: a limb that was once there, below the living ones.
-  if (needle || r.next() < 0.25) { const n = needle ? (r.next() < 0.5 ? 2 : 1) : 1; for (let i = 0; i < n; i++) limb(-1, trunk, len * (i ? r.range(0.5, 0.7) : r.range(0.14, 0.24)), r.range(0, TAU), H * r.range(0.13, 0.2), r.range(0.1, 0.7), -9, 14, 12, 'jin'); }
+  if (needle || r.next() < 0.4) { const n = needle ? (r.next() < 0.5 ? 2 : 1) : 1; for (let i = 0; i < n; i++) limb(-1, trunk, len * (i ? r.range(0.5, 0.7) : r.range(0.14, 0.24)), -Math.PI * r.range(0.22, 0.78), H * r.range(0.17, 0.27), r.range(0.1, 0.7), -9, 14, 12, 'jin'); if (needle && r.next() < 0.55) { const p = pads[pads.length - 1]; p.strip = Math.max(30, p.from * r.range(0.6, 0.95)); p.turn = r.range(-0.9, 0.9); } }
+  // Boughs: a limb carries side branches, left and right by turns, the longest nearest to the trunk. They spread the twigs into a fan; without them all of them crowd at its end.
+  for (const [k, p] of [...pads.entries()]) {
+    const l = (p.line.length - 1) * STEP; if (p.kind !== 'cloud' || l < 52) continue; let s = l * 0.3, side = r.next() < 0.5 ? 1 : -1;
+    while (s < l * 0.88) {
+      const i = Math.min(p.line.length - 2, Math.round(s / STEP)), a = p.line[Math.max(0, i - 1)], b = p.line[Math.min(p.line.length - 1, i + 2)], az = Math.atan2(-(b[2] - a[2]), b[0] - a[0]) + side * r.range(0.75, 1.05), rise = clamp((b[1] - a[1]) / Math.max(1, Math.hypot(b[0] - a[0], b[2] - a[2])), -0.3, 0.8) * 0.5 + 0.16, long = clamp((l - s) * 0.62 + 10, 20, 74) * r.range(0.85, 1.12);
+      const n = pads.length; limb(k, p.line, s, az, long, rise, Math.min(p.low + 0.1, 0.6), long * 0.4 + (needle ? 13 : 8), Math.min(p.high, long * 0.3 + 12)); pads[n].from = s; s += r.range(17, 25) + l * 0.03; side = -side;
+    }
+  }
   return { style, trunk, pads, crown, stout, years };
 }
