@@ -42,14 +42,14 @@ The **keeper** (`sim/keeper.ts`) is the gardener. It holds young tips towards a 
 ## Where things are
 
 - `sim/tree.ts`: the tree. `cambium()` is the life of the sheet, `flush()` the spring, `cut()` a cut. `sim/genome.ts`: what sets species apart. `sim/leaf.ts`: a leaf. `sim/light.ts`: shade. `sim/state.ts`: a whole tree as bytes.
-- `sim/pack.ts`: what goes to the screen. `gl/`: WebGL2 without a library. Cells are drawn as bent patches that blend into each other. The picture gets finer while nothing moves.
-- `worker.ts` grows the tree beside the page, `main.ts` is the page.
+- `sim/pack.ts`: what goes to the screen. `sim/coarse.ts`: from afar one wide patch stands for some cells that lie together, and what is out of view is left out. The tree itself knows nothing of that. `gl/`: WebGL2 without a library. Cells are drawn as bent patches that blend into each other. The picture gets finer while nothing moves, and then drawing stops: leaves do not wave.
+- `worker.ts` grows the tree beside the page, `sorter.ts` puts its cells in order for the painter beside that, `main.ts` is the page.
 - `tools/grow.ts` saves trees of given ages, `shot.mjs` takes pictures, `stats.ts`, `census.ts`, `flow.ts`, `neck.ts`, `profile.ts` and `loose.ts` measure. Each says at its top how to use it.
 
 ## Known to be weak
 
-- It gets slow with age, because every cell looks around for itself. A maple as fast as it can takes about 25 seconds to 15 years, 45 to 20, and close to three minutes to 30 (that last one measured with two others growing beside it). By then it has some 420,000 living cells and a million of wood.
-- Turning a tree at 1600 by 900 ran at 26 frames a second for a maple of 14 years and 14 for a pine of 30, on the machine it was made on.
+- It gets slow with age, because every cell looks around for itself. Outside a browser, a maple as fast as it can takes about 25 seconds to 15 years, 45 to 20, and close to three minutes to 30 (that last one measured with two others growing beside it). By then it has some 420,000 living cells and a million of wood. On the page it takes longer: Chrome runs the same code about three times slower, and why has not been found out.
+- Turning a tree at 1600 by 900 runs at 87 frames a second for a maple of 14 years and 65 for a pine of 30, on the machine it was made on. No phone has been tried.
 - Old twigs of middling thickness that grow into each other can leave ragged bark, seen close up in winter.
 - Limbs do not bend under their own weight, and roots do not feel the pot as more than a wall.
 - Pads look alike from tree to tree, because the keeper has one idea of a shape for each species.

@@ -11,25 +11,17 @@ float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n2(p);p=p*2.03+17.;a
 float fbm3(vec3 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*n3(p);p=p*2.03+17.;a*=.5;}return s;}
 vec3 hsv(float h,float s,float v){return v*mix(vec3(1),clamp(abs(fract(h+vec3(1,2./3.,1./3.))*6.-3.)-1.,0.,1.),s);}
 `;
-const FRAMEBLOCK = `uniform mat4 VP; uniform vec3 eye; uniform vec4 clip; uniform int lens; uniform float time,sunk; uniform vec2 mid[48];
+const FRAMEBLOCK = `uniform mat4 VP; uniform vec3 eye; uniform vec4 clip; uniform int lens; uniform float sunk; uniform vec2 mid[48];
 // A cut follows the middle of the trunk, which stands every 10 mm in mid: how far a place lies in front of it.
 float past(vec3 p){ float k=clamp((p.y+60.)/10.,0.,46.99); int i=int(k); vec2 m=mix(mid[i],mid[i+1],k-float(i)); return dot(p-vec3(m.x,0.,m.y),clip.xyz)-clip.w; }
 // Rain and years wash the soil away from the foot of the tree, and its upper roots come to light.
 float worn(vec2 p){ return sunk*exp(-dot(p,p)/3000.); }
 `;
 
-/** A cell of the sheet: a small patch, bent as the stem is bent under it. MODE 0 depth and colour, 1 adding up, 2 shadow. */
-export const cellVS = HEAD + NOISE + FRAMEBLOCK + `
-layout(location=0) in vec2 q; layout(location=1) in vec3 p; layout(location=2) in vec3 n; layout(location=3) in vec3 g; layout(location=4) in float k; layout(location=5) in vec4 a; layout(location=6) in vec4 b;
-uniform vec3 young, old, deep, shootc; uniform vec4 bk; uniform float push, body;
-out vec3 vN, vP, vC, vG; out vec2 vQ; out vec4 vM; flat out vec4 vI; flat out int vK;
-void main(){
-  vec3 N=normalize(n), G=normalize(g-N*dot(g,N)), T=cross(G,N); int kd=int(b.y*255.+.5); bool root=kd>=4; kd&=3; float wide=a.x*2., cork=a.y*6., age=a.z*a.z*60.;
-  float hu=wide*1.12, hv=1.9*.92; if(kd==1){hu=.62;hv=.62;} if(kd==2){hu=.62;hv=.62;} if(kd==3){hu=wide*.95;hv=wide*1.1;}
-  float K=max(k,0.); K=K/(1.+K*cork); hu*=1.+k*cork*.8; if(body>.0){hu*=mix(1.,.5,body);hv*=mix(1.,.56,body);}
-  float s=clamp(q.x*hu*K,-1.45,1.45), R=K>.004?1./K:0.; vec3 off=K>.004?T*sin(s)*R+N*(cos(s)-1.)*R:T*q.x*hu;
-  if(kd==3){ float v=q.y*hv; off+=G*v-N*v*v*.35/wide; } else off+=G*q.y*hv;
-  vec3 P=p+N*cork+off; vN=normalize(N*cos(s)+T*sin(s)*(K>.004?1.:0.)+(kd==3?G*q.y*.8:vec3(0))); vG=G; vQ=q; vP=P;
+/** The colour of every cell, worked out once when the tree or the lens changes, and kept beside it: it is the same all over a cell, and costly to find. */
+export const tintVS = HEAD + NOISE + `
+layout(location=1) in vec3 p; layout(location=2) in vec3 n; layout(location=5) in vec4 a; layout(location=6) in vec4 b; uniform vec3 young, old, deep, shootc; uniform vec4 bk; uniform int lens; flat out uint tint;
+void main(){ vec3 N=normalize(n); int kd=int(b.y*255.+.5); bool root=kd>=4; kd&=3; float cork=a.y*6., age=a.z*a.z*60.;
   // Colour: a green or red shoot turns to bark in some years; in cracks lies young cork.
   float bark=clamp(cork/bk.x,0.,1.), woody=smoothstep(.35,2.6,age), oldy=smoothstep(2.,14.,age+cork*5.); vec3 c=mix(shootc,young,smoothstep(.1,.7,age)); c=mix(c,mix(young,old,oldy),woody);
   float crack=oldy*bk.w*(1.-smoothstep(.12,.55,bark)); c=mix(c,deep,crack*.85); c*=.86+.28*b.x; 
@@ -41,6 +33,24 @@ void main(){
   vec3 L=c; if(lens==1){ L= kd==1?vec3(.75,.6,.42): root?mix(vec3(.75,.45,.2),vec3(.9,.75,.5),b.x): kd==3?vec3(.95,.85,.3): mix(mix(vec3(.25,.5,.16),vec3(.5,.7,.25),b.x),mix(vec3(.55,.28,.14),vec3(.78,.5,.3),b.x),smoothstep(.2,3.,age)); }
   if(lens==2){ float f=b.z; L=f<.02?vec3(.05,.06,.1):mix(mix(vec3(.05,.12,.4),vec3(.1,.75,.65),smoothstep(.05,.4,f)),mix(vec3(.95,.8,.2),vec3(1.,.25,.1),smoothstep(.7,1.,f)),smoothstep(.35,.7,f)); }
   if(lens==3) L=mix(vec3(.95,.9,.35),mix(vec3(.2,.6,.4),vec3(.2,.1,.4),smoothstep(5.,30.,age)),smoothstep(.0,5.,age)); if(lens==4) L=hsv(b.w*.996,.62,.8)*(.75+.35*b.x);
+  uvec3 e=uvec3(sqrt(clamp(L,0.,1.))*255.+.5); tint=e.x|e.y<<8|e.z<<16; gl_Position=vec4(2,2,2,1); gl_PointSize=1.;
+}`;
+export const noFS = HEAD + `void main(){}`;
+
+/** A cell of the sheet: a small patch, bent as the stem is bent under it. MODE 0 depth and colour, 1 adding up, 2 shadow. */
+export const cellVS = HEAD + NOISE + FRAMEBLOCK + `
+layout(location=0) in vec2 q; layout(location=1) in vec3 p; layout(location=2) in vec3 n; layout(location=3) in vec3 g; layout(location=4) in float k; layout(location=5) in vec4 a; layout(location=6) in vec4 b; layout(location=7) in vec4 tint; layout(location=8) in vec2 size;
+uniform vec4 bk; uniform float push, body;
+out vec3 vN, vP, vC, vG; out vec2 vQ; out vec4 vM; flat out vec4 vI; flat out int vK;
+void main(){
+  vec3 N=normalize(n), G=normalize(g-N*dot(g,N)), T=cross(G,N); int kd=int(b.y*255.+.5); bool root=kd>=4; kd&=3; float wide=a.x*2., cork=a.y*6., age=a.z*a.z*60.;
+  float hu=wide*1.12, hv=1.9*.92; if(kd==1){hu=.62;hv=.62;} if(kd==2){hu=.62;hv=.62;} if(kd==3){hu=wide*.95;hv=wide*1.1;}
+  hu*=size.x*255./16.; hv*=size.y*255./16.;
+  float K=max(k,0.); K=K/(1.+K*cork); hu*=1.+k*cork*.8; if(body>.0){hu*=mix(1.,.5,body);hv*=mix(1.,.56,body);}
+  float s=clamp(q.x*hu*K,-1.45,1.45), R=K>.004?1./K:0.; vec3 off=K>.004?T*sin(s)*R+N*(cos(s)-1.)*R:T*q.x*hu;
+  if(kd==3){ float v=q.y*hv; off+=G*v-N*v*v*.35/(wide*size.y*255./16.); } else off+=G*q.y*hv;
+  vec3 P=p+N*cork+off; vN=normalize(N*cos(s)+T*sin(s)*(K>.004?1.:0.)+(kd==3?G*q.y*.8:vec3(0))); vG=G; vQ=q; vP=P;
+  float bark=clamp(cork/bk.x,0.,1.), oldy=smoothstep(2.,14.,age+cork*5.), crack=oldy*bk.w*(1.-smoothstep(.12,.55,bark)); vec3 L=tint.rgb*tint.rgb;
   vC=L; vM=vec4(a.w,cork,oldy,root?1.:0.); vI=vec4(b.x,crack,b.z,wide); vK=kd; if(clip.w<1e8&&past(p)>0.) {gl_Position=vec4(2,2,2,1);return;}
   gl_Position=VP*vec4(P+normalize(eye-P)*push,1.);
 }`;
@@ -59,14 +69,14 @@ export const shadeFS = HEAD + `in vec2 vQ; void main(){ if(dot(vQ,vQ)>.8) discar
 // The first two leaves of a maple (e.x = 2) are drawn as plain straps.
 export const leafVS = HEAD + NOISE + FRAMEBLOCK + `
 layout(location=0) in vec2 q; layout(location=1) in vec3 p; layout(location=2) in vec3 d; layout(location=3) in vec3 up; layout(location=4) in vec4 s; layout(location=5) in vec4 h; layout(location=6) in vec2 e;
-uniform vec4 frame; uniform float droop, wind; uniform vec3 green[3], autumn[4], spring; uniform int nautumn;
+uniform vec4 frame; uniform float droop; uniform vec3 green[3], autumn[4], spring; uniform int nautumn;
 out vec3 vN,vT,vP,vC,vC2; out vec2 vU; out vec4 vM; flat out float vF;
 void main(){
   float size=s.x, hue=h.x, lit=h.y, old=h.z, fall=h.w; bool down=e.x>.5&&e.x<1.5; vec3 D=normalize(d); float hang=down?0.:droop*(.7+.6*h1(hue*91.)); vec3 stalk=p+D*s.y*.55+normalize(D+vec3(0,.15-hang*.3,0))*s.y*.45;
   vec3 A=normalize(D*vec3(1,.45,1)+vec3(0,-hang*(.5+.7*h1(hue*17.)),0)+.35*(vec3(h1(hue*3.1),h1(hue*5.3),h1(hue*7.7))-.5)); vec3 U=normalize(up-A*dot(up,A)), S=cross(A,U);
   vec2 l=frame.xy+(q*.5+.5)*frame.z; if(e.x>1.5&&nautumn>3) l=vec2(q.x*.13,(q.y*.5+.5)*.97); vec2 lu=(l-frame.xy)/frame.z; float curl=.25+.5*h1(hue*43.)+(down?.8:0.)+fall*.35, f=mix(1.35,0.,smoothstep(0.,.35,old)); float x=l.x,y=l.y, rr=length(l);
   float z=-curl*rr*rr*.42+abs(x)*(.18+f*.9)*(1.-rr*.3)+.035*sin(x*14.+hue*30.)*rr+.03*sin(y*11.+hue*50.); vec3 dzx=vec3(1.,0.,-curl*.84*x+sign(x)*(.18+f*.9)*(1.-rr*.3)+.035*14.*cos(x*14.+hue*30.)*rr), dzy=vec3(0.,1.,-curl*.84*y+.33*cos(y*11.+hue*50.));
-  x*=mix(.45,1.,smoothstep(0.,.35,old)); float sw=sin(time*1.7+p.x*.03+p.y*.02+hue*6.)*wind*(down?0.:1.); vec3 P=stalk+(S*x+A*y+U*(z+sw*.06*rr))*size; vN=normalize(cross(S*dzx.x+U*dzx.z,A*dzy.y+U*dzy.z)); if(dot(vN,U)<0.)vN=-vN; vT=S; if(down) P.y-=worn(p.xz); vP=P; vU=(vec2(mod(s.z,4.),floor(s.z/4.))+lu)/vec2(4.,2.); vF=fall;
+  x*=mix(.45,1.,smoothstep(0.,.35,old)); vec3 P=stalk+(S*x+A*y+U*z)*size; vN=normalize(cross(S*dzx.x+U*dzx.z,A*dzy.y+U*dzy.z)); if(dot(vN,U)<0.)vN=-vN; vT=S; if(down) P.y-=worn(p.xz); vP=P; vU=(vec2(mod(s.z,4.),floor(s.z/4.))+lu)/vec2(4.,2.); vF=fall;
   int gi=int(hue*2.999); vec3 g=green[gi]*(.85+.3*h1(hue*77.)); g=mix(g*vec3(1.25,1.12,1.),g*.85,smoothstep(.2,.9,lit)*.0+.4); g=mix(mix(spring,g,.35),g,smoothstep(.1,.55,old)); if(e.x>1.5) g=mix(g,vec3(.25,.42,.1),.6); int ai=int(h1(hue*31.)*float(nautumn)-.001); vec3 au=mix(autumn[ai],autumn[int(h1(floor(p.x*.02)+floor(p.y*.025)*7.+floor(p.z*.02)*13.)*float(nautumn)-.001)],.5);
   if(down) au=mix(au,vec3(.3,.13,.05),.25+.4*h1(hue*5.)); vC=g; vC2=au; vM=vec4(lit,hue,old,down?1.:0.); if((down&&sunk<0.)||(clip.w<1e8&&past(p)>0.)) {gl_Position=vec4(2,2,2,1);return;} gl_Position=VP*vec4(P,1.);
 }`;
@@ -80,9 +90,9 @@ export const leafShadeFS = HEAD + `in vec2 vU; uniform sampler2D t0; void main()
 /** Needles in pairs, and the stalks of broad leaves: thin three-sided blades. */
 export const stalkVS = HEAD + NOISE + FRAMEBLOCK + `
 layout(location=0) in vec3 q; layout(location=1) in vec3 p; layout(location=2) in vec3 d; layout(location=3) in vec3 up; layout(location=4) in vec4 s; layout(location=5) in vec4 h; layout(location=6) in vec2 e;
-uniform int needle; uniform float droop,wind; uniform vec3 green[3],autumn[4],spring,stalkc; out vec3 vN,vP,vC; out vec4 vM; out vec2 vU;
+uniform int needle; uniform float droop; uniform vec3 green[3],autumn[4],spring,stalkc; out vec3 vN,vP,vC; out vec4 vM; out vec2 vU;
 void main(){ float hue=h.x; vec3 D=normalize(d),U=normalize(up-D*dot(up,D)),S=cross(D,U); bool down=e.x>.5&&e.x<1.5; float u=q.y, side=q.z; vec3 P,N; vec3 c; float w;
-  if(needle==1){ float a=e.y, sp=(.05+.07*h1(hue*9.))*(side*2.-1.); vec3 X=S*cos(a)+U*sin(a), A=normalize(D+X*sp), Y=cross(A,X); w=.42*(1.-.75*smoothstep(.82,1.,u)); float len=s.x*(.86+.28*h1(hue*33.+side)); vec3 bend=(U*.10+vec3(0,.12,0))*u*u*len*(h1(hue*51.)*1.2-.1); P=p+A*u*len+bend+sin(time*1.6+hue*6.+p.x*.03)*wind*S*u*u*.4; N=X*cos(q.x*6.2831853)+Y*sin(q.x*6.2831853); P+=N*w; int gi=int(hue*2.999); c=green[gi]*(.8+.4*h1(hue*77.)); c=mix(mix(spring,c,.4),c,smoothstep(.1,.9,h.z)); c=mix(c,autumn[0],h.w*.95); c=mix(c*vec3(1.6,1.5,1.2),c,smoothstep(0.,.12,u)); }
+  if(needle==1){ float a=e.y, sp=(.05+.07*h1(hue*9.))*(side*2.-1.); vec3 X=S*cos(a)+U*sin(a), A=normalize(D+X*sp), Y=cross(A,X); w=.42*(1.-.75*smoothstep(.82,1.,u)); float len=s.x*(.86+.28*h1(hue*33.+side)); vec3 bend=(U*.10+vec3(0,.12,0))*u*u*len*(h1(hue*51.)*1.2-.1); P=p+A*u*len+bend; N=X*cos(q.x*6.2831853)+Y*sin(q.x*6.2831853); P+=N*w; int gi=int(hue*2.999); c=green[gi]*(.8+.4*h1(hue*77.)); c=mix(mix(spring,c,.4),c,smoothstep(.1,.9,h.z)); c=mix(c,autumn[0],h.w*.95); c=mix(c*vec3(1.6,1.5,1.2),c,smoothstep(0.,.12,u)); }
   else { float hang=down?0.:droop*(.7+.6*h1(hue*91.)); w=mix(.34,.2,u)*sqrt(clamp(s.x/22.,.15,1.2)); vec3 m=p+D*s.y*.55, z=m+normalize(D+vec3(0,.15-hang*.3,0))*s.y*.45; P=mix(p,z,u)+(m-(p+z)*.5)*4.*u*(1.-u)*.5; N=S*cos(q.x*6.2831853)+U*sin(q.x*6.2831853); P+=N*w; c=mix(stalkc,vec3(.4,.05,.04),h.w); if(side>.5) P=vec3(1e5); if(down) P.y-=worn(p.xz); }
   vN=N; vP=P; vC=c; vM=vec4(h.y,hue,h.z,u); vU=vec2(q.x,u); if((down&&sunk<0.)||(clip.w<1e8&&past(p)>0.)) {gl_Position=vec4(2,2,2,1);return;} gl_Position=VP*vec4(P,1.); }`;
 export const stalkFS = HEAD + NOISE + `in vec3 vN,vP,vC; in vec4 vM; in vec2 vU; uniform int needle,lens; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; void main(){ vec3 c=vC; if(needle==1){ float files=abs(fract(vU.x*9.)-.5)*2., rows=fract(vU.y*46.+floor(vU.x*9.)*.37); c*=.88+.2*smoothstep(.2,.6,files); if(lens==1){ c=mix(vec3(.2,.45,.2),vec3(.4,.65,.25),h2(vec2(floor(vU.x*9.),floor(vU.y*46.+floor(vU.x*9.)*.37)+vM.y*91.))); c*=smoothstep(0.,.25,files)*smoothstep(0.,.12,rows)*.7+.3; } } o0=vec4(sqrt(c),4./8.); o1=vec4(normalize(vN),.45); o2=vec4(needle==1?.45:.3,vM.x,.5,0.); }`;
