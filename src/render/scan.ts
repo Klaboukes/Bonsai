@@ -50,7 +50,7 @@ export function fillScan(tex: THREE.DataTexture, mesh: TreeMesh, s: Scan | null,
  *  A strand is as bright as the leaves at its end make it. Under the foot it goes on into the roots, which are joints of their own without strips, tied to the strips of the foot by their seat: it takes a root under its strip and ends in a fine root there.
  *  Under the water lens a strand whose leaves get less water than the rest (wet) is dimmer and slower: above a wire that bites, bark that was stripped, or roots that were cut.
  *  buds: the joints that are singled out, as points. */
-export function strands(mesh: TreeMesh, s: Scan, lens: LensId, pot: { r: number; h: number }): { veins: THREE.BufferGeometry; buds: THREE.BufferGeometry } {
+export function strands(mesh: TreeMesh, s: Scan, lens: LensId, pot: { h: number }): { veins: THREE.BufferGeometry; buds: THREE.BufferGeometry } {
   const N = s.n, seg = mesh.seg, par = mesh.parent, live = new Uint8Array(N), kid = new Uint8Array(N), along = new Float32Array(N), TAU = Math.PI * 2;
   // A side shoot begins at its foot, on the axis of its parent and anywhere along it. len: a joint. run: from the foot of its shoot to its end. up: from the foot of a side shoot to the end of its parent.
   // turn: how far from its foot a side shoot is clear of the wood of its parent, so that its strands run by its own grain. home: how far up the parent from that foot they lie in the grain of the parent, which is fall below where the shoot came out of it.

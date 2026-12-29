@@ -122,6 +122,8 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
   /** Which way the strips of cambium of every joint face, and which joints are not simply round and whole. */
   const SE = tree.frames(), lump = new Uint8Array(N);
   for (let i = 0; i < N; i++) { const n = nodes[i], r = Math.sqrt(n.area / Math.PI); for (let k = 0; k < K; k++) if (Math.abs(n.w[k] / r - 1) > 0.02 || (n.state === ALIVE && n.cam[k] < 0.999)) lump[i] = 1; }
+  /** Width of the wood under every strip against the mean of its joint, as the skin shows it. */
+  const wide = new Float32Array(N * K); for (let i = 0; i < N; i++) { const n = nodes[i], r = Math.sqrt(n.area / Math.PI); for (let k = 0; k < K; k++) wide[i * K + k] = n.w[k] / r; }
   /** One of K numbers around a stem, read at any place between them. */
   const sec = (a: Float32Array, o: number, x: number) => { const k = Math.floor(x) % K; return cat(a[o + ((k + K - 1) % K)], a[o + k], a[o + ((k + 1) % K)], a[o + ((k + 2) % K)], x - Math.floor(x)); };
   /** The stretches around joint i where the cambium is gone, as start and width in strips. A strip that is partly dead has lost the side that faces its deader neighbour. */
@@ -166,8 +168,8 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       for (let h = 0; h < 2; h++) {
         const i = h ? q.nb : q.node, g = h ? q.nf : 1 - q.nf; if (g <= 0) continue;
         if (!lump[i]) { m += g; edge += g * 4; continue; }
-        const n = nodes[i], x = stripAt(i, th, ex, ey, ez, fx, fy, fz);
-        m += (g * sec(n.w, 0, x)) / Math.sqrt(n.area / Math.PI); edge += g * bareAt(i, x);
+        const x = stripAt(i, th, ex, ey, ez, fx, fy, fz);
+        m += g * sec(wide, i * K, x); edge += g * bareAt(i, x);
       }
       r *= 1 + (m - 1) * smooth(0.006, 0.02, q.r);
       if (edge < 1.5) {
@@ -798,14 +800,32 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       const pn = nodes[n0.p], lp = pn.len * tree.extension(pn, t), back = Math.max(0, Math.min(lp * 0.8, rad[i] * 1.8 + 0.002) - n0.at * lp); pts[0] = [pts[0][0] - pn.d[0] * back, pts[0][1] - pn.d[1] * back, pts[0][2] - pn.d[2] * back];
       if (from) { const pa = nodesA[n0.p], la = pa.len * tree.extension(pa, tA), bk = Math.max(0, Math.min(la * 0.8, radA[i] * 1.8 + 0.002) - nodesA[i].at * la); ptsA[0] = [ptsA[0][0] - pa.d[0] * bk, ptsA[0][1] - pa.d[1] * bk, ptsA[0][2] - pa.d[2] * bk]; }
     }
+    // The same holds for its width: below a stout branch the wood is wider, but it narrows over a length that suits its thickness, not from one joint to the next.
+    const along = [0]; for (let k = 1; k < pts.length; k++) along.push(along[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1], pts[k][2] - pts[k - 1][2]));
+    /** Rows of n numbers for every joint of the chain, each the mean over the wood around it. ok says which may count for which. */
+    const even = (A: ArrayLike<number>, n: number, ok?: (i: number, j: number, k: number) => boolean): number[][] => { const out: number[][] = Array.from({ length: n }, () => []); for (let i = 0; i < chain.length; i++) { const r = rad[chain[i]], w = r * 1.8 * smooth(0.02, 0.05, r), x = along[i + 1]; for (let k = 0; k < n; k++) { let m = 0, g = 0; for (const way of [-1, 1]) for (let j = way < 0 ? i : i + 1; j >= 0 && j < chain.length; j += way) { const h = 1 - Math.abs(along[j + 1] - x) / Math.max(w, 1e-6); if (h <= 0) break; if (j !== i && ok && !ok(i, j, k)) break; m += A[j * n + k] * h; g += h; } out[k].push(m / g); } } return out; };
+    if (rad[i] > 0.02) {
+      const own = (c: number) => nodes[c].state === ALIVE, W = new Float32Array(chain.length * K); chain.forEach((c, j) => W.set(nodes[c].w, j * K));
+      const to = even(W, K, (a, b, k) => own(chain[a]) && own(chain[b]) && nodes[chain[a]].cam[k] > 0.5 === nodes[chain[b]].cam[k] > 0.5);
+      chain.forEach((c, j) => { let q = 0; for (let k = 0; k < K; k++) q += to[k][j] ** 2; q = Math.sqrt(q / K); for (let k = 0; k < K; k++) { wide[c * K + k] = to[k][j] / q; if (Math.abs(wide[c * K + k] - 1) > 0.02) lump[c] = 1; } });
+    }
     // Smooth the radii so the wood tapers instead of stepping.
     const taper = (R: Float32Array) => {
-      let rs = chain.map((c) => R[c]);
+      let rs = even(chain.map((c) => R[c]), 1)[0];
       for (let it = 0; it < 3; it++) rs = rs.map((r, k) => (rs[Math.max(0, k - 1)] + 2 * r + rs[Math.min(rs.length - 1, k + 1)]) / 4);
       for (let k = 1; k < rs.length; k++) rs[k] = Math.min(rs[k], rs[k - 1]);
       return rs;
     };
-    pts.splice(0, pts.length, ...bends(pts, rad)); if (from) ptsA.splice(0, ptsA.length, ...bends(ptsA, radA));
+    // Thick wood has grown over the bends that are shorter than it is wide: its line is the mean over about its own thickness to both sides. Rings that followed every joint would cut through each other and leave a ledge around the trunk.
+    const grown = (P: V3[], R: Float32Array): V3[] => {
+      const L = [0]; for (let k = 1; k < P.length; k++) L.push(L[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1], P[k][2] - P[k - 1][2])); const end = L[P.length - 1];
+      return P.map((p, k) => {
+        const r = k ? R[chain[k - 1]] : 0, w = Math.min(r * 1.6 * smooth(0.02, 0.05, r), L[k], end - L[k]); if (w < 1e-4) return p; const m: V3 = [0, 0, 0]; let n = 0;
+        for (let q = -8; q <= 8; q++) { const x = L[k] + (q / 8) * w, g = 9 - Math.abs(q); let j = k; while (j > 0 && L[j] > x) j--; while (j < P.length - 2 && L[j + 1] < x) j++; const u = clamp((x - L[j]) / Math.max(1e-9, L[j + 1] - L[j])); for (let c = 0; c < 3; c++) m[c] += lerp(P[j][c], P[j + 1][c], u) * g; n += g; }
+        const d = m.map((v, c) => v / n - p[c]), l = Math.hypot(d[0], d[1], d[2]), g = l > r * 0.45 ? (r * 0.45) / l : 1; return p.map((v, c) => v + d[c] * g) as V3;
+      });
+    };
+    pts.splice(0, pts.length, ...grown(bends(pts, rad), rad)); if (from) ptsA.splice(0, ptsA.length, ...grown(bends(ptsA, radA), radA));
     chain.forEach((c, k) => { heart[c] = pts[k + 1]; heartA[c] = ptsA[k + 1]; });
     const rs = taper(rad), rsA = from ? taper(radA) : rs;
     const rp: number[] = [rs[0], ...rs], rpA: number[] = [rsA[0], ...rsA];
@@ -1103,7 +1123,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     const age = t - n.birth;
     const p = at(i), b = foot(i);
     const out = norm([p[0], 0.25, p[2]]);
-    const cnt = n.tip ? sp.leavesPerTip : sp.leavesPerNode, dry = n.wet !== 1 ? (1 - clamp(turgor * n.wet, 0.15, 1)) * 0.8 + parch : dry0, limp = t - frost < 0.075 && Math.abs(n.defol - frost) < 0.015, spoilt = limp ? 1 : d.pest > 0.02 ? 0.7 * tree.eaten(n) : 0;
+    const cnt = n.tip ? sp.leavesPerTip : sp.leavesPerNode, dry = n.wet !== 1 ? (1 - clamp(turgor * n.wet, 0.15, 1)) * 0.8 + parch : dry0, limp = t - frost < 0.075 && Math.abs(n.defol - frost) < 0.015, spoilt = limp ? 1 : d.pest > 0.02 ? 0.7 * tree.eaten(n) : 0, spots = d.mould > 0.02 ? d.mould * (1.35 - 0.7 * n.q) : 0;
     let count = Math.floor(cnt) + (hash(n.id, 77) < cnt % 1 ? 1 : 0);
     if (sp.id === 'juniper') count = n.tip ? 3 : 2;
     if (dry > 0.35) count = Math.ceil(count * (1.35 - dry)); if (!green) count = 0;
@@ -1124,7 +1144,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         const tint = sp.foliage.autumn.length > 1 ? smooth(0.72, 0.95, ph) + smooth(0.24, 0.1, ph) : 0;
         col = smooth(0, sp.tropical ? 0.12 : 0.28, age) + clamp(tint) * 0.55;
       }
-      // Leaves that a frost has killed hang on for some weeks, limp and brown.
+      // Leaves that a frost has killed hang on for some weeks, limp and black: above 1 the dryness of a leaf says how black.
       const since = t - n.defol;
       if (bud) grow = 0;
       else { if (since < 0.45 && !limp) { const g = smooth(0.05 + h4 * 0.03, 0.16, since); if (g < 0.02) continue; grow *= g; col = Math.min(col, smooth(0.08, 0.3, since)); } if (grow < 0.03) continue; }
@@ -1155,7 +1175,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       }
       const kind = sp.leafKind, fit = clear(q, f, up, sc * (bud ? 0.3 : kind === 'blade' ? 1.2 : 0.95), sc * (kind === 'blade' ? 0.1 : 0.14));
       if (fit < 0.4) continue;
-      put(L, i * 64 + k, q, f, up, sc * fit, h4, col, i, clamp((dry + spoilt) * (0.6 + h1 * 0.8) + (n.q < 0.3 ? 0.15 : 0)));
+      put(L, i * 64 + k, q, f, up, sc * fit, h4, col, i, limp ? 1.7 + 0.3 * h1 : clamp((dry + spoilt) * (0.6 + h1 * 0.8) + (n.q < 0.3 ? 0.15 : 0) + (h2 < spots * 0.8 ? 0.4 + 0.5 * h3 : 0)));
     }
     // Blossom, where a flower bud was made last summer.
     const fl = sp.flower;

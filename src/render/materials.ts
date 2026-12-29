@@ -249,8 +249,9 @@ ${det.pars}` : ''}`)
       col*=.72+.56*fract(vData.x*7.31); col=mix(col,col*vec3(1.18,1.02,.7),fract(vData.x*13.7)*.4);
       col*=vTint; col=mix(col,vec3(.34,.25,.12),smoothstep(.2,1.,vData.w)*(.4+.6*edge));
       ${textured ? 'col*=.62+.62*tx.r; col=mix(col,col*1.45+vec3(.035,.04,.012),tx.g*.55);' : ''}
-      lfT=uTrans*(1.-.5*vData.w)*(1.-.35*tx.g*${det?.vert ? '0.' : '1.'});`}
+      lfT=uTrans*(1.-.5*min(1.,vData.w))*(1.-.35*tx.g*${det?.vert ? '0.' : '1.'});`}
       ${det ? det.post : ''}
+      ${petal ? '' : 'float iced=smoothstep(1.,1.7,vData.w); col=mix(col,vec3(.045,.036,.026)*(.7+.6*fract(vData.x*7.31)),.93*iced); lfT*=1.-.9*iced;'}
       // Snow lies in patches on the side that faces the sky, not as a wash over both sides.
       float sn=0.; if(uSnow>.001){ sn=smoothstep(0.,.22,(gl_FrontFacing?vUpN:-vUpN)+.55*(fbm3(vLP*5.+vData.x*37.)-.5)+.2*(vn3(vLP*31.)-.5)-mix(1.1,.52,uSnow)); col=mix(col,vec3(.86,.9,.96),sn*.92); lfT*=1.-sn; }
       diffuseColor.rgb=col*mix(lfAO,1.,sn*.6);`)

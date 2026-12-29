@@ -180,7 +180,7 @@ const f = (x: number) => x.toFixed(4);
 const pose = (id: BladeId) => { const m = POSE[id], zb = SPECS[id].stalk + SPECS[id].y0; return /* glsl */ `
   void leafMorph(inout vec3 p,inout vec3 n,float fl){
     float r1=aData.x, r2=fract(r1*7.31), r3=fract(r1*13.7), r4=fract(r1*29.3), r5=fract(r1*53.9);
-    float st=mix(aData0.y,aData.y,uGrow), dry=mix(aData0.w,aData.w,uGrow), young=1.-smoothstep(0.,.6,st), old=smoothstep(1.15,1.9,st), on=step(0.,aLeaf.w);
+    float st=mix(aData0.y,aData.y,uGrow), dry=min(1.,mix(aData0.w,aData.w,uGrow)), young=1.-smoothstep(0.,.6,st), old=smoothstep(1.15,1.9,st), on=step(0.,aLeaf.w);
     // a bud in winter, swelling towards spring; its scales are shed as the leaf comes out
     if(aLeaf.w<-1.5){ p*=st<0.?1.+.35*smoothstep(-.6,0.,st):1.35*(1.-smoothstep(0.,.22,st)); return; }
     p*=smoothstep(-.3,0.,st);
@@ -302,7 +302,7 @@ function veins(id: BladeId, lv: number): LeafDetail {
       // what a season leaves behind: specks with a yellow halo, and a rim scorched brown on a leaf that went dry
       float late=smoothstep(1.05,1.8,vData.y), worn=bOn*(late+.25*step(.7,fract(vData.x*91.7)));
       ${lv ? '' : '/*'}{ vec4 sp=texture2D(tGrain,(vQ*11.+vData.x*31.+.6*vec2(mott,blot))/16.); float pk=step(1.-.035-.1*late,sp.a)*worn, sr=max(0.,.42-.5*sp.b)+.12*(mott-.5); col=mix(col,col*vec3(1.4,1.2,.5),pk*(1.-smoothstep(.08,.4,sr))*.5); col=mix(col,vec3(.13,.075,.035),pk*(1.-smoothstep(.02,.1+.12*fract(sp.a*31.),sr))*.8); }${lv ? '' : '*/'}
-      float scorch=bOn*smoothstep(.0,.2,bS*.55+bT*.6+.5*(mott-.5)+.4*(blot-.5)-1.62+max(vData.w*1.7,bOld*.6*step(.5,fract(vData.x*37.3))));
+      float scorch=bOn*smoothstep(.0,.2,bS*.55+bT*.6+.5*(mott-.5)+.4*(blot-.5)-1.62+max(min(vData.w,1.)*1.7,bOld*.6*step(.5,fract(vData.x*37.3))));
       col=mix(col,mix(vec3(.2,.12,.05),vec3(.36,.25,.12),mott),scorch*.9);
       // the underside is paler and dull, the upper side has a sheen that the cells and veins break up
       col=mix(col,col*vec3(.86,.96,.84)+vec3(.018,.032,.016),under*bOn*${f(v.pale)});
