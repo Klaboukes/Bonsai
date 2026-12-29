@@ -62,8 +62,8 @@ export function TreePage({ id }: { id: string }) {
   if (G.lapse.value) return <Lapse />;
   if (panel.value === 'photo') return <Photo close={() => { panel.value = null; }} />;
   const tip = t === 'pinch' && sp.id === 'pine' ? DECANDLE.hint : t === 'look' ? (G.lens.value ? 'Choose a tool, or select wood to look at it closely.' : 'Choose a tool. Dragging still turns the tree.') : TOOLS.find((x) => x.id === t)!.hint;
-  const dry = v.water < 0.25, hungry = v.food < 0.2, weak = v.reserve < 0.3, limp = v.turgor < 0.6, crowded = v.rootbound > 0.95, fit = t === 'look' ? null : suits(t, sp.id, v.phase);
-  const state = dry ? 'Needs water' : hungry ? 'Needs food' : limp ? 'Roots cannot keep up' : weak ? 'Low on reserves' : crowded ? 'Ready to repot' : 'Healthy', when = `${G.seasonName(v.phase)}, year ${v.year}`;
+  const dry = v.water < 0.25, hungry = v.food < 0.2, weak = v.reserve < 0.3, limp = v.turgor < 0.6, crowded = v.rootbound > 0.95, eaten = v.pest > 0.1, bad = v.omen === 'frost' || v.omen === 'cold', fit = t === 'look' ? null : suits(t, sp.id, v.phase);
+  const state = dry ? 'Needs water' : hungry ? 'Needs food' : v.omen === 'frost' ? 'Frost is on its way' : v.omen === 'cold' ? 'Hard frost is on its way' : v.hurt && v.t - v.hurt / 48 < 0.15 ? (v.hurtBy === 2 ? 'Roots harmed by frost' : 'Young leaves lost to frost') : eaten ? `${sp.pest.name} on the leaves` : limp ? 'Roots cannot keep up' : weak ? 'Low on reserves' : crowded ? 'Ready to repot' : v.omen === 'heat' ? 'Hot and dry' : 'Healthy', when = `${G.seasonName(v.phase)}, year ${v.year}`;
   const item = (icon: string, label: string, run: () => void, off = false) => <button type="button" disabled={off} onClick={() => { setOpen(null); run(); }}><Icon n={icon} s={20} />{label}</button>;
   const act = (id: string, label: string, run: () => void, call = false, why = '') => <button type="button" title={why || undefined} onClick={run}><Icon n={id} s={24} /><span>{label}</span>{call && <i class="dot need" role="img" aria-label={why} />}</button>;
   return <>
@@ -71,7 +71,7 @@ export function TreePage({ id }: { id: string }) {
       <Link class="iconbtn" to="/garden" aria-label="Back to the garden"><Icon n="back" /></Link>
       {naming ? <input class="name-edit" value={r.name} maxLength={40} autofocus aria-label="Tree name" onBlur={(e) => { G.renameActive(e.currentTarget.value); setNaming(false); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setNaming(false); }} />
         : <div class="about"><button type="button" aria-expanded={open === 'about'} onClick={() => setOpen(open === 'about' ? null : 'about')}><h1>{r.name}</h1><span>{r.paused ? `${when}, resting` : when}{weak && !dry && !hungry ? '. Low on reserves' : ''}</span></button>
-          {open === 'about' && <section class="sheet" aria-label="Condition"><p><b>{state}</b><br />{sp.name}, {v.progress >= 1 ? 'mature' : r.paused ? 'resting' : `${G.span(G.remaining(r))} to maturity`}</p>
+          {open === 'about' && <section class="sheet" aria-label="Condition"><p><b>{state}</b><br />{sp.name}, {v.progress >= 1 ? 'mature' : r.paused ? 'resting' : `${G.span(G.remaining(r))} to maturity`}{v.shelter ? ', under cover' : ''}</p>
             <Meter name="Water" value={v.water} low={dry} note={v.water > 0.8 ? 'Moist' : v.water > 0.35 ? 'Good' : v.water > 0.12 ? 'Drying' : 'Dry'} />
             <Meter name="Food" value={v.food} low={hungry} note={v.food > 0.5 ? 'Fed' : v.food > 0.2 ? 'Low' : 'Hungry'} />
             <Meter name="Reserves" value={v.reserve} low={weak} note={v.reserve > 0.7 ? 'Full' : v.reserve > 0.3 ? 'Part used' : 'Low'} />
@@ -81,7 +81,8 @@ export function TreePage({ id }: { id: string }) {
       <div class="menu"><button type="button" class="iconbtn" aria-label="Menu" title="Menu" aria-expanded={open === 'menu'} onClick={() => setOpen(open === 'menu' ? null : 'menu')}><Icon n="more" /></button>
         {open === 'menu' && <div class="sheet">
           {item('review', "Teacher's view", () => { panel.value = 'review'; })}
-          {item('tidy', 'Ask the apprentice to tidy', () => void G.act({ k: 'tidy' }))}<hr />
+          {item('tidy', 'Ask the apprentice to tidy', () => void G.act({ k: 'tidy' }))}
+          {item('shelter', v.shelter ? 'Put it in the open' : 'Bring it under cover', () => void G.act({ k: 'shelter', on: !v.shelter }))}<hr />
           {item('camera', 'Photograph', () => { void G.look(null); panel.value = 'photo'; })}
           {item('lapse', 'Replay growth', () => void G.playLapse(), v.t - r.saved.d.start < 0.4)}
           {item('scene', 'Place and light', () => { panel.value = 'scene'; })}
@@ -97,6 +98,8 @@ export function TreePage({ id }: { id: string }) {
       {!shaping.value ? <div class="dock" role="toolbar" aria-label="Care">
         {act('water', 'Water', () => void G.act({ k: 'water' }), dry, 'The tree is thirsty')}
         {act('feed', 'Feed', () => void G.act({ k: 'feed' }), hungry, 'The tree is hungry')}
+        {(v.shelter || v.omen) && act('shelter', v.shelter ? 'Open air' : 'Shelter', () => void G.act({ k: 'shelter', on: !v.shelter }), bad, bad ? 'Frost is on its way' : '')}
+        {eaten && act('wash', 'Rinse', () => void G.act({ k: 'wash' }), v.pest > 0.25, `${sp.pest.name} on the leaves`)}
         {act('prune', 'Shape', () => { shaping.value = true; })}
         {act('repot', 'Repot', () => { panel.value = 'repot'; }, crowded, 'The roots are crowded')}</div>
         : <div class="dock shaping"><div class="tools" role="toolbar" aria-label="Shaping tools"><button type="button" class="done" onClick={() => { G.tool.value = 'look'; shaping.value = false; }}><Icon n="back" s={24} /><span>Done</span></button>

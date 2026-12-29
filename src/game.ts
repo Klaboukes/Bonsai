@@ -106,7 +106,15 @@ export function seasonName(p: number): string {
 let sim: Sim | null = null, last: Snapshot | null = null, timer = 0, lastSave = 0, lastSync = 0, opened = 0, paceRun = 0, drawn = 0, buildMs = 300;
 const sleep = (ms: number) => new Promise<void>((f) => setTimeout(f, ms));
 const replace = (r: TreeRecord) => { trees.value = trees.value.map((t) => (t.id === r.id ? r : t)); };
-function accept(s: Snapshot, frame: boolean | 'jump' = false, growMs = 0) { drawn++; last = s; vitals.value = s.vitals; data.value = s.data; show(s, frame, growMs); reaim(); if (probe.value) void inspect(probe.value.slice.id); }
+/** The weather speaks up once: before a frost, while there is time to bring the tree in, and after one that did harm. */
+let harmed = 0, warned = '';
+function forecast(v: Vitals) {
+  if (v.hurt > harmed) { harmed = v.hurt; toast(v.hurtBy === 2 ? 'A hard frost went through the pot and killed part of the roots. Go easy on this tree until summer.' : 'A late frost took part of the young leaves. The buds behind them open in a few weeks.', { warn: true, ms: 12000 }); }
+  if (v.omen === warned) return; warned = v.omen;
+  if (v.omen === 'frost') toast('A late frost is on its way. Young leaves do not stand it. Bring the tree under cover.', { warn: true, ms: 12000 });
+  else if (v.omen === 'cold') toast('Hard frost is on its way. Roots in a pot freeze before anything else. Bring the tree under cover.', { warn: true, ms: 12000 });
+}
+function accept(s: Snapshot, frame: boolean | 'jump' = false, growMs = 0) { forecast(s.vitals); drawn++; last = s; vitals.value = s.vitals; data.value = s.data; show(s, frame, growMs); reaim(); if (probe.value) void inspect(probe.value.slice.id); }
 
 /** Look inside the tree through a lens, or with null see it as it is. */
 export async function look(l: LensId | null) {
@@ -127,7 +135,7 @@ let reaim = () => {};
 export async function openTree(id: string): Promise<boolean> {
   await loadTrees(); const r = trees.value.find((t) => t.id === id); if (!r) return false;
   await closeTree(); const me = ++opened; busy.value = true; active.value = r; tool.value = 'look';
-  sim = new Sim(); const s = sim;
+  sim = new Sim(); const s = sim; harmed = r.saved.d.hurt; warned = '';
   try {
     await s.ask({ k: 'load', s: r.saved }); const t = simNow(r);
     if (!r.paused && t < r.anchor.sim + (Date.now() - r.anchor.real) * rateOf(r) - 0.02) { r.anchor = { real: Date.now(), sim: t }; }
@@ -173,7 +181,7 @@ export async function closeTree() {
 export function pauseActive(p: boolean) { const r = active.value; if (!r) return; const n = { ...r, anchor: { real: Date.now(), sim: simNow(r) }, paused: p }; active.value = n; replace(n); void saveActive(); }
 export function renameActive(name: string) { const r = active.value; if (!r) return; const n = { ...r, name: name.trim().slice(0, 40) || r.name }; active.value = n; replace(n); void saveActive(); }
 
-const SOUND: Partial<Record<Action['k'], () => void>> = { water: sound.water, feed: sound.soil, prune: sound.snip, pinch: sound.pinch, defoliate: sound.pinch, wire: sound.wire, unwire: sound.wire, jin: sound.strip, shari: sound.strip, repot: sound.soil, tidy: sound.snip };
+const SOUND: Partial<Record<Action['k'], () => void>> = { water: sound.water, feed: sound.soil, prune: sound.snip, pinch: sound.pinch, defoliate: sound.pinch, wire: sound.wire, unwire: sound.wire, jin: sound.strip, shari: sound.strip, repot: sound.soil, tidy: sound.snip, wash: sound.water, shelter: sound.soil };
 const UNDO: Partial<Record<Action['k'], string>> = { prune: 'Branch removed.', pinch: 'Shoots shortened.', defoliate: 'Leaves removed.', jin: '', shari: 'Bark stripped.', bend: 'Bend set. Let the wire hold it.', wire: 'Wired. Now drag the branch to bend it.', repot: '', tidy: '' };
 export async function act(a: Action): Promise<boolean> {
   const s = sim; if (!s || !active.value) return false;
