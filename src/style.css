@@ -374,6 +374,7 @@ dialog[open] { animation: rise .28s var(--ease); }
     .top { padding: 8px 8px 44px; }
   .top h1 { font-size: 22px; }
   .about > button { padding: 5px 6px; }
+  .about .sheet { width: min(324px, calc(100vw - 76px)); }
   .deck { left: 8px; right: 8px; bottom: max(10px, env(safe-area-inset-bottom)); }
   .shaping { width: 100%; }
   .planting { flex-wrap: wrap; width: 100%; max-width: 480px; }

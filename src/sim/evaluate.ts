@@ -77,9 +77,11 @@ export function review(tree: Tree): Review {
   const overall = marks.reduce((s, m) => s + m.score * w[m.id], 0) / marks.reduce((s, m) => s + w[m.id], 0);
   const p = phaseOf(t), adv: string[] = [];
   if (d.water < 0.3) adv.push('The soil is dry. Water first.');
-  if (tree.omen === 'frost' || tree.omen === 'cold') adv.push('Frost is on its way. Bring the tree under cover.');
-  else if (d.shelter && !tree.omen && p > 0.37 && p < 0.86 && tree.weather().sun < 0.4) adv.push('The danger of frost is past. Put the tree back in the open, for the light.');
+  if (d.rot > 0.15) adv.push('The roots rot in soil that stays wet. Water less, and repot into fresh soil.');
+  if (tree.omen && tree.omen !== 'heat') adv.push(`${{ frost: 'Frost', cold: 'Hard frost', snow: 'Wet snow', storm: 'A storm' }[tree.omen]} is on its way. Bring the tree under cover.`);
+  else if (d.shelter && !tree.omen && p > 0.37 && p < 0.86 && tree.weather().sun < 0.4) adv.push('The danger is past. Put the tree back in the open, for the light.');
   if (d.pest > 0.1) adv.push(`${sp.pest.name} are feeding on the leaves. Rinse them off, and look again in a few weeks.`);
+  if (d.mould > 0.1) adv.push(`${sp.mould.name} is on the leaves. It needs still, damp air: ${d.shelter ? 'put the tree back in the open.' : 'thin the crown, so the wind can dry it.'}`);
   if (d.food < 0.25) adv.push('Feed the tree. Growth is slowing.');
   for (const x of d.wires) if (x.bite > 0) { adv.push('Wire is cutting into the bark. Remove it now.'); break; } else if (x.set >= 1) { adv.push('A wired branch has set. The wire can come off.'); break; }
   if (tree.rootbound > 0.95) adv.push(sp.tropical || (p > 0.12 && p < 0.34) ? 'The pot is full of roots and the season is right: repot.' : 'The pot is full of roots. Plan to repot in early spring.');

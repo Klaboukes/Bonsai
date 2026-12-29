@@ -37,10 +37,10 @@ export function check(s: SavedTree) {
   if (!Object.hasOwn(SPECIES, d.species)) bad('species');
   if (!STYLES.some((x) => x.id === d.style)) bad('style');
   if (d.aim !== '' && !STYLES.some((x) => x.id === d.aim)) bad('aim');
-  const nums = ['seed', 'start', 'durationMs', 'step', 'rng', 'nextId', 'nextWire', 'water', 'food', 'rootAge', 'rootWork', 'leafiness', 'rootMass', 'store', 'body', 'reserve', 'flower', 'mature', 'spin', 'due', 'shelter', 'dark', 'pest', 'foe', 'hurt', 'hurtBy'] as const;
+  const nums = ['seed', 'start', 'durationMs', 'step', 'rng', 'nextId', 'nextWire', 'water', 'food', 'rootAge', 'rootWork', 'leafiness', 'rootMass', 'store', 'body', 'reserve', 'flower', 'mature', 'spin', 'due', 'shelter', 'dark', 'pest', 'foe', 'mould', 'damp', 'rot', 'hurt', 'hurtBy'] as const;
   for (const k of nums) if (typeof d[k] !== 'number' || !Number.isFinite(d[k])) bad(k);
-  if (d.durationMs < 6e4 || d.step < 0 || d.step > 1e5 || d.due < 0 || d.due > d.step + 48 || !(d.hurt >= 0 && d.hurt <= d.step) || ![0, 1, 2].includes(d.hurtBy)) bad('time');
-  if (![0, 1].includes(d.shelter) || !(d.dark >= 0 && d.dark <= 2) || !(d.pest >= 0 && d.pest <= 1) || !(d.foe >= 0 && d.foe <= 2)) bad('season');
+  if (d.durationMs < 6e4 || d.step < 0 || d.step > 1e5 || d.due < 0 || d.due > d.step + 48 || !(d.hurt >= 0 && d.hurt <= d.step) || ![0, 1, 2, 3, 4].includes(d.hurtBy)) bad('time');
+  if (![0, 1].includes(d.shelter) || !(d.dark >= 0 && d.dark <= 2) || !(d.pest >= 0 && d.pest <= 1) || !(d.foe >= 0 && d.foe <= 2) || ![d.mould, d.damp, d.rot].every((x) => x >= 0 && x <= 1)) bad('season');
   if (!(d.rootMass >= 0 && d.rootMass <= 1) || !(d.store >= 0 && d.store < 1e5) || !(d.body >= 0 && d.body < 1e5) || !(d.reserve >= 0 && d.reserve <= 1) || !(d.leafiness >= 0 && d.leafiness < 1e6)) bad('stores');
   if (!d.pot || !POT_SHAPES.some((x) => x.id === d.pot.shape) || !GLAZES.some((x) => x.id === d.pot.glaze) || !(d.pot.size >= 0.5 && d.pot.size <= 1.6)) bad('pot');
   if (!d.ground || !(d.ground.moss >= 0 && d.ground.moss <= 1) || ![0, 1, 2, 3].includes(d.ground.stone) || !['akadama', 'kiryu', 'dark'].includes(d.ground.gravel)) bad('ground');

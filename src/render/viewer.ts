@@ -234,7 +234,7 @@ export class Viewer {
       const vm = veinMaterial(u), bm = budMaterial(u); this.veins = new THREE.Mesh(new THREE.BufferGeometry(), vm); this.buds = new THREE.Points(new THREE.BufferGeometry(), bm); this.veins.onBeforeRender = px(vm); this.buds.onBeforeRender = px(bm);
       for (const o of [this.veins, this.buds]) { o.frustumCulled = false; o.renderOrder = 8; this.tree.add(o); }
     }
-    const g = strands(this.mesh, s, this.lens!, { r: Math.min(sh.w, sh.d) * p.size * 0.4, h });
+    const g = strands(this.mesh, s, this.lens!, { h });
     this.veins.geometry.dispose(); this.buds.geometry.dispose(); this.veins.geometry = g.veins; this.buds.geometry = g.buds; this.veins.visible = true; this.buds.visible = g.buds.getAttribute('position').count > 0;
   }
   private petals(l: TreeLook): THREE.Color[] {

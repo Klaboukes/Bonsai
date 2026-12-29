@@ -1,4 +1,4 @@
-import type { Action, Result, SavedTree, Scan, Slice, TreeData } from '../sim/tree.ts';
+import type { Action, Result, SavedTree, Scan, Slice, Tree, TreeData } from '../sim/tree.ts';
 import type { TreeMesh } from '../mesh/build.ts';
 import type { Review } from '../sim/evaluate.ts';
 import type { V3 } from '../sim/math.ts';
@@ -7,8 +7,8 @@ export interface CreateOpts { species: TreeData['species']; /** how a sapling wa
 export interface Vitals {
   t: number; phase: number; year: number; progress: number; water: number; food: number; reserve: number; turgor: number; rootbound: number; rootAge: number;
   tips: number; nodes: number; trunkR: number; height: number; wires: { id: number; set: number; bite: number; root: number }[]; wounds: number; canUndo: boolean;
-  /** Under cover, what the weather is about to do, the share of foliage pests have, and when a frost last harmed it (a step, 0 for never) and what that took. */
-  shelter: boolean; omen: '' | 'frost' | 'cold' | 'heat'; pest: number; hurt: number; hurtBy: number;
+  /** Under cover, what the weather is about to do, the share of foliage that pests and mould have, how much of the roots rots and how short of air the soil is, and when the weather last harmed it (a step, 0 for never) and what that took. */
+  shelter: boolean; omen: Tree['omen']; pest: number; mould: number; rot: number; sour: number; hurt: number; hurtBy: number;
 }
 /** scan: the inside of the tree as it is drawn here, while the player is looking inside. */
 export interface Snapshot { mesh: TreeMesh; vitals: Vitals; data: TreeData; scan?: Scan }

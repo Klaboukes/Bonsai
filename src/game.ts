@@ -106,13 +106,15 @@ export function seasonName(p: number): string {
 let sim: Sim | null = null, last: Snapshot | null = null, timer = 0, lastSave = 0, lastSync = 0, opened = 0, paceRun = 0, drawn = 0, buildMs = 300;
 const sleep = (ms: number) => new Promise<void>((f) => setTimeout(f, ms));
 const replace = (r: TreeRecord) => { trees.value = trees.value.map((t) => (t.id === r.id ? r : t)); };
-/** The weather speaks up once: before a frost, while there is time to bring the tree in, and after one that did harm. */
-let harmed = 0, warned = '';
+/** The weather speaks up once: before a frost, snow or a storm, while there is time to bring the tree in, and after one that did harm. So does rot, which cannot be seen from above. */
+const COMING: Record<string, string> = { frost: 'A late frost is on its way. Young leaves do not stand it. Bring the tree under cover.', cold: 'Hard frost is on its way. Roots in a pot freeze before anything else. Bring the tree under cover.', snow: 'Wet snow is on its way, more than some branches can carry. Bring the tree under cover.', storm: 'A storm is on its way, and some branches may not hold. Bring the tree under cover.' };
+const HARM = ['', 'A late frost took part of the young leaves. The buds behind them open in a few weeks.', 'A hard frost went through the pot and killed part of the roots. Go easy on this tree until summer.', 'Wood broke under the snow. Seal the torn end, or rot gets in.', 'Wood broke in the storm. Seal the torn end, or rot gets in.'];
+let harmed = 0, warned = '', rotted = false;
 function forecast(v: Vitals) {
-  if (v.hurt > harmed) { harmed = v.hurt; toast(v.hurtBy === 2 ? 'A hard frost went through the pot and killed part of the roots. Go easy on this tree until summer.' : 'A late frost took part of the young leaves. The buds behind them open in a few weeks.', { warn: true, ms: 12000 }); }
+  if (v.hurt > harmed) { harmed = v.hurt; toast(HARM[v.hurtBy], { warn: true, ms: 12000 }); }
+  if (v.rot > 0.15 !== rotted) { rotted = !rotted; if (rotted) toast('The roots have stood wet for too long and begin to rot. Let the soil dry between waterings, or repot into fresh soil.', { warn: true, ms: 12000 }); }
   if (v.omen === warned) return; warned = v.omen;
-  if (v.omen === 'frost') toast('A late frost is on its way. Young leaves do not stand it. Bring the tree under cover.', { warn: true, ms: 12000 });
-  else if (v.omen === 'cold') toast('Hard frost is on its way. Roots in a pot freeze before anything else. Bring the tree under cover.', { warn: true, ms: 12000 });
+  if (COMING[v.omen]) toast(COMING[v.omen], { warn: true, ms: 12000 });
 }
 function accept(s: Snapshot, frame: boolean | 'jump' = false, growMs = 0) { forecast(s.vitals); drawn++; last = s; vitals.value = s.vitals; data.value = s.data; show(s, frame, growMs); reaim(); if (probe.value) void inspect(probe.value.slice.id); }
 
@@ -135,7 +137,7 @@ let reaim = () => {};
 export async function openTree(id: string): Promise<boolean> {
   await loadTrees(); const r = trees.value.find((t) => t.id === id); if (!r) return false;
   await closeTree(); const me = ++opened; busy.value = true; active.value = r; tool.value = 'look';
-  sim = new Sim(); const s = sim; harmed = r.saved.d.hurt; warned = '';
+  sim = new Sim(); const s = sim; harmed = r.saved.d.hurt; warned = ''; rotted = r.saved.d.rot > 0.15;
   try {
     await s.ask({ k: 'load', s: r.saved }); const t = simNow(r);
     if (!r.paused && t < r.anchor.sim + (Date.now() - r.anchor.real) * rateOf(r) - 0.02) { r.anchor = { real: Date.now(), sim: t }; }

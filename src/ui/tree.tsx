@@ -16,7 +16,7 @@ import { Inside, Probe } from './inside.tsx';
 type Panel = null | 'review' | 'scene' | 'settings' | 'repot' | 'photo' | 'account';
 
 const TOOLS: { id: G.ToolId; name: string; group: number; hint: string }[] = [
-  { id: 'look', name: 'Look', group: 0, hint: 'Drag to turn, scroll to move closer. Double-click any branch to step up to it.' },
+  { id: 'look', name: 'Look', group: 0, hint: matchMedia('(pointer: coarse)').matches ? 'Drag to turn, pinch with two fingers to move closer. Double-tap any branch to step up to it.' : 'Drag to turn, scroll to move closer. Double-click any branch to step up to it.' },
   { id: 'prune', name: 'Prune', group: 1, hint: 'Point at a branch. Everything in red will be removed.' },
   { id: 'pinch', name: 'Pinch', group: 1, hint: 'Brush over growing tips to shorten them. The twigs below divide.' },
   { id: 'wire', name: 'Wire', group: 1, hint: 'Click a branch to wire it, then drag the wired branch to bend it. Click it again to remove the wire.' },
@@ -26,6 +26,8 @@ const TOOLS: { id: G.ToolId; name: string; group: number; hint: string }[] = [
   { id: 'seal', name: 'Seal', group: 2, hint: 'Cover a pruning wound with paste so it closes faster.' },
 ];
 const DECANDLE = { name: 'Decandle', hint: 'Brush over the candles in early summer. Short needles and new inner buds follow.' };
+/** On a touch screen the same is done with fingers. */
+const TOUCH = matchMedia('(pointer: coarse)').matches;
 const usable = (id: G.ToolId, species: string) => { const s = SPECIES[species as keyof typeof SPECIES]; return !((id === 'jin' || id === 'shari') && s.tropical) && !(id === 'defoliate' && s.conifer); };
 /** Which part of the year suits a tool, by species. Anything else still works, at a price. */
 function suits(id: G.ToolId, species: string, p: number): 'good' | 'poor' | null {
@@ -62,8 +64,8 @@ export function TreePage({ id }: { id: string }) {
   if (G.lapse.value) return <Lapse />;
   if (panel.value === 'photo') return <Photo close={() => { panel.value = null; }} />;
   const tip = t === 'pinch' && sp.id === 'pine' ? DECANDLE.hint : t === 'look' ? (G.lens.value ? 'Choose a tool, or select wood to look at it closely.' : 'Choose a tool. Dragging still turns the tree.') : TOOLS.find((x) => x.id === t)!.hint;
-  const dry = v.water < 0.25, hungry = v.food < 0.2, weak = v.reserve < 0.3, limp = v.turgor < 0.6, crowded = v.rootbound > 0.95, eaten = v.pest > 0.1, bad = v.omen === 'frost' || v.omen === 'cold', fit = t === 'look' ? null : suits(t, sp.id, v.phase);
-  const state = dry ? 'Needs water' : hungry ? 'Needs food' : v.omen === 'frost' ? 'Frost is on its way' : v.omen === 'cold' ? 'Hard frost is on its way' : v.hurt && v.t - v.hurt / 48 < 0.15 ? (v.hurtBy === 2 ? 'Roots harmed by frost' : 'Young leaves lost to frost') : eaten ? `${sp.pest.name} on the leaves` : limp ? 'Roots cannot keep up' : weak ? 'Low on reserves' : crowded ? 'Ready to repot' : v.omen === 'heat' ? 'Hot and dry' : 'Healthy', when = `${G.seasonName(v.phase)}, year ${v.year}`;
+  const dry = v.water < 0.25, hungry = v.food < 0.2, weak = v.reserve < 0.3, limp = v.turgor < 0.6, crowded = v.rootbound > 0.95, eaten = v.pest > 0.1, mould = v.mould > 0.1, rot = v.rot > 0.15, bad = !!v.omen && v.omen !== 'heat', fit = t === 'look' ? null : suits(t, sp.id, v.phase);
+  const state = dry ? 'Needs water' : hungry ? 'Needs food' : bad ? COMING[v.omen] : v.hurt && v.t - v.hurt / 48 < 0.15 ? HARM[v.hurtBy] : rot ? 'Roots rot in wet soil' : eaten ? `${sp.pest.name} on the leaves` : mould ? `${sp.mould.name} on the leaves` : limp ? 'Roots cannot keep up' : weak ? 'Low on reserves' : crowded ? 'Ready to repot' : v.omen === 'heat' ? 'Hot and dry' : 'Healthy', when = `${G.seasonName(v.phase)}, year ${v.year}`;
   const item = (icon: string, label: string, run: () => void, off = false) => <button type="button" disabled={off} onClick={() => { setOpen(null); run(); }}><Icon n={icon} s={20} />{label}</button>;
   const act = (id: string, label: string, run: () => void, call = false, why = '') => <button type="button" title={why || undefined} onClick={run}><Icon n={id} s={24} /><span>{label}</span>{call && <i class="dot need" role="img" aria-label={why} />}</button>;
   return <>
@@ -75,7 +77,7 @@ export function TreePage({ id }: { id: string }) {
             <Meter name="Water" value={v.water} low={dry} note={v.water > 0.8 ? 'Moist' : v.water > 0.35 ? 'Good' : v.water > 0.12 ? 'Drying' : 'Dry'} />
             <Meter name="Food" value={v.food} low={hungry} note={v.food > 0.5 ? 'Fed' : v.food > 0.2 ? 'Low' : 'Hungry'} />
             <Meter name="Reserves" value={v.reserve} low={weak} note={v.reserve > 0.7 ? 'Full' : v.reserve > 0.3 ? 'Part used' : 'Low'} />
-            <Meter name="Roots" value={v.rootbound} low={crowded} note={crowded ? 'Repot' : v.rootbound > 0.6 ? 'Filling' : 'Roomy'} />
+            <Meter name="Roots" value={v.rootbound} low={crowded || rot} note={rot ? 'Rotting' : crowded ? 'Repot' : v.rootbound > 0.6 ? 'Filling' : 'Roomy'} />
             <button type="button" class="rename" onClick={() => { setOpen(null); setNaming(true); }}>Rename</button></section>}</div>}
       <IconButton icon="inside" label={G.lens.value ? 'Stop looking inside' : 'Look inside'} on={!!G.lens.value} onClick={() => void G.look(G.lens.value ? null : 'sugar')} />
       <div class="menu"><button type="button" class="iconbtn" aria-label="Menu" title="Menu" aria-expanded={open === 'menu'} onClick={() => setOpen(open === 'menu' ? null : 'menu')}><Icon n="more" /></button>
@@ -98,10 +100,10 @@ export function TreePage({ id }: { id: string }) {
       {!shaping.value ? <div class="dock" role="toolbar" aria-label="Care">
         {act('water', 'Water', () => void G.act({ k: 'water' }), dry, 'The tree is thirsty')}
         {act('feed', 'Feed', () => void G.act({ k: 'feed' }), hungry, 'The tree is hungry')}
-        {(v.shelter || v.omen) && act('shelter', v.shelter ? 'Open air' : 'Shelter', () => void G.act({ k: 'shelter', on: !v.shelter }), bad, bad ? 'Frost is on its way' : '')}
+        {(v.shelter || v.omen) && act('shelter', v.shelter ? 'Open air' : 'Shelter', () => void G.act({ k: 'shelter', on: !v.shelter }), bad || (mould && v.shelter), bad ? COMING[v.omen] : mould ? 'It needs moving air' : '')}
         {eaten && act('wash', 'Rinse', () => void G.act({ k: 'wash' }), v.pest > 0.25, `${sp.pest.name} on the leaves`)}
         {act('prune', 'Shape', () => { shaping.value = true; })}
-        {act('repot', 'Repot', () => { panel.value = 'repot'; }, crowded, 'The roots are crowded')}</div>
+        {act('repot', 'Repot', () => { panel.value = 'repot'; }, crowded || rot, rot ? 'The roots are rotting' : 'The roots are crowded')}</div>
         : <div class="dock shaping"><div class="tools" role="toolbar" aria-label="Shaping tools"><button type="button" class="done" onClick={() => { G.tool.value = 'look'; shaping.value = false; }}><Icon n="back" s={24} /><span>Done</span></button>
           {TOOLS.filter((x) => x.id !== 'look' && usable(x.id, sp.id)).map((x) => <button type="button" aria-pressed={t === x.id} class={t === x.id ? 'on' : ''} onClick={() => { G.tool.value = t === x.id ? 'look' : x.id; }}><Icon n={x.id} s={24} /><span>{x.id === 'pinch' && sp.id === 'pine' ? DECANDLE.name : x.name}</span>{suits(x.id, sp.id, v.phase) === 'good' && <i class="dot" role="img" aria-label="Good season for this" title="Good season for this" />}</button>)}</div>
           <p aria-live="polite">{fit === 'good' && 'In season. '}{fit === 'poor' && <strong>Not the season for it. </strong>}{tip}{t === 'defoliate' && <button type="button" class="inline" onClick={() => void G.act({ k: 'defoliate', ns: Array.from(viewer!.mesh!.ids) })}>Take every leaf</button>}</p></div>}
@@ -114,8 +116,9 @@ export function TreePage({ id }: { id: string }) {
   </>;
 }
 
+const COMING: Record<string, string> = { frost: 'Frost is on its way', cold: 'Hard frost is on its way', snow: 'Wet snow is on its way', storm: 'A storm is on its way' }, HARM = ['', 'Young leaves lost to frost', 'Roots harmed by frost', 'Wood broken by snow', 'Wood broken by the storm'];
 function FirstSteps() {
-  const steps = ['Drag to turn the tree, scroll to move closer. Double-click a branch to step up to it.', 'Water when the soil looks pale. A red dot on a button means the tree needs it.', 'Seasons matter. Under Shape, a green dot means the time is right for that tool.', 'Free growth thickens the trunk. Pruning refines the twigs. Decide which this year needs.'];
+  const steps = [TOUCH ? 'Drag to turn the tree, pinch with two fingers to move closer. Double-tap a branch to step up to it.' : 'Drag to turn the tree, scroll to move closer. Double-click a branch to step up to it.', 'Water when the soil looks pale. A red dot on a button means the tree needs it.', 'Seasons matter. Under Shape, a green dot means the time is right for that tool.', 'Free growth thickens the trunk. Pruning refines the twigs. Decide which this year needs.'];
   const [i, set] = useState(0);
   return <aside class="first"><p>{steps[i]}</p><Button kind="quiet" onClick={() => { if (i < steps.length - 1) set(i + 1); else G.setSettings({ hints: false }); }}>{i < steps.length - 1 ? 'Next' : 'Begin'}</Button></aside>;
 }

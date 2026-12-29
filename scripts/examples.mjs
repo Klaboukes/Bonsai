@@ -26,7 +26,10 @@ for (const e of LIST.filter((x) => !only.length || only.includes(x.id))) {
       if (y % 4 === 3) { t.advanceTo(y + 0.05); t.apply({ k: 'repot', pot: e.pot, roots: 'radial' }); }
       if (y > 7 && (e.free ? y % 6 === 0 : y % 2)) { t.advanceTo(y + 0.13); t.apply({ k: 'tidy' }); }
       if (e.pinch && y > 9 && y % 3) { t.advanceTo(y + (e.species === 'pine' ? 0.27 : 0.2)); t.apply({ k: 'pinch', ns: t.nodes.filter((n) => n.tip && (n.id * 7 + y) % 5 < 2).map((n) => n.id) }); }
-      if (e.dead && y === 13) { const k = kids(), P = t.computePos(t.t), low = t.nodes.map((n, i) => i).filter((i) => t.nodes[i].order === 1 && !t.nodes[i].main && k[i] > 20 && k[i] < 160).sort((a, c) => P[a * 3 + 1] - P[c * 3 + 1]); for (const i of [low[1], low[4]].filter((x) => x !== undefined).map((x) => t.nodes[x].id)) t.apply({ k: 'jin', n: i }); const trunk = t.nodes.filter((n) => n.order === 0).slice(0, 14); for (const n of trunk) t.apply({ k: 'shari', n: n.id, az: 0.9 + n.id * 0.004 }); }
+      if (e.dead && y === 13) { const k = kids(), P = t.computePos(t.t), low = t.nodes.map((n, i) => i).filter((i) => t.nodes[i].order === 1 && !t.nodes[i].main && k[i] > 20 && k[i] < 160).sort((a, c) => P[a * 3 + 1] - P[c * 3 + 1]); for (const i of [low[1], low[4]].filter((x) => x !== undefined).map((x) => t.nodes[x].id)) t.apply({ k: 'jin', n: i }); const trunk = t.nodes.filter((n) => n.order === 0).slice(0, 14); const on = new Set(trunk.map((n) => n.id)), k2 = kids();
+        // The bark comes off on the side in view that feeds the least: a branch with bare wood all around its foot dries out.
+        const costs = (az) => t.nodes.reduce((m, n, i) => (n.order === 1 && !n.main && n.state === 0 && on.has(t.nodes[n.p].id) ? m + k2[i] * Math.max(0, Math.cos(Math.atan2(n.d[2], n.d[0]) - az) - 0.2) : m), 0), az = Array.from({ length: 12 }, (_, q) => 0.5 + q * 0.2).sort((a, c) => costs(a) - costs(c))[0];
+        for (const n of trunk) t.apply({ k: 'shari', n: n.id, az: az + n.id * 0.004 }); }
     }
     t.advanceTo(e.t); t.apply({ k: 'ground', g: { moss: 0.75, stone: e.dead || e.style === 'slanting' ? 1 : 0, gravel: 'akadama' } });
     const v = bonsai.viewer; v.scenery = e.scene ?? 'garden'; v.light = e.light ?? 'morning'; const m = buildMesh(t, e.t, 1), ph = (e.t + 0.17) % 1;

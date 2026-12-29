@@ -14,6 +14,8 @@ export function clash(t: Tree): { into: number[]; at: number[] } {
       if (j === i || R[j] < R[i] * 1.2 || N[j].p === i || N[i].p === j) continue;
       // The stem a side shoot stands on runs on past its foot: that is the same fork still.
       if (!N[i].main && N[j].main && N[j].p > 0 && N[N[j].p].main && N[N[j].p].p === N[i].p) continue;
+      // Nor does a trunk that thickens over the first joint of its own branch: within its own thickness of the fork they share, two stems are one.
+      const up = (k: number) => { const m = new Map<number, number>(); let l = 0; for (; k >= 0; k = N[k].p) { m.set(k, l); l += N[k].len; } return m; }, ui = up(i), uj = up(j); let run = 0; for (const [k, l] of ui) if (uj.has(k)) { run = l; break; } if (run < R[j] * 1.15 + R[i]) continue;
       const g = gap(i, j), before = far(i, j);
       if (g < -0.05 * R[j] && before > 0.004) { into.push(i); break; }
       if (N[i].tip && Math.abs(g) < 0.02 && before > g + 0.3 * N[i].len) { at.push(i); break; }
