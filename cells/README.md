@@ -4,7 +4,7 @@ An experiment, apart from the game. There is no model of a tree here: no skeleto
 
 ![A maple from seed to 30 years, an elm of 14, and a pine of 30 and of 14](trees.jpg)
 
-Nothing is shared with the game's code. Only the botany in its notes was used.
+Nothing is shared with the game's code. Only the botany in its notes was used. `notes.md` has what was learned on the way.
 
 ## Running it
 
