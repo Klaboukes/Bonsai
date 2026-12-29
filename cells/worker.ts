@@ -1,7 +1,8 @@
 import { GENOMES } from './sim/genome.ts';
 import { Keeper } from './sim/keeper.ts';
 import { KINDS, TILE, growLeaf, paintLeaf } from './sim/leaf.ts';
-import { core, pack, slab } from './sim/pack.ts';
+import type { Sorted } from './sim/coarse.ts';
+import { type Packed, core, pack, slab } from './sim/pack.ts';
 import { load, save } from './sim/state.ts';
 import { LIVE, STEPS, Tree } from './sim/tree.ts';
 import type { V3 } from './sim/util.ts';
@@ -17,7 +18,11 @@ export type Ask =
   | { k: 'cut'; from: V3; dir: V3 };
 let tree: Tree | null = null, keeper: Keeper | null = null, speed = 0, until = 0, busy = false, plane: Extract<Ask, { k: 'slab' }> | null = null, debt = 0, species = 'maple';
 const send = (m: object, t: Transferable[] = []) => (self as unknown as Worker).postMessage(m, t);
-const show = () => { if (!tree) return; const f = pack(tree); send({ k: 'frame', f, wood: tree.wood.n }, [f.cells, f.leaves.buffer]); if (plane) cutaway(); };
+/** One picture at a time is with the sorter. What happens meanwhile is shown after it, and only then does the page hear that the tree rests. */
+const sorter = new Worker(new URL('./sorter.ts', import.meta.url), { type: 'module' }); let out: { of: Tree; rest: Packed['rest'] } | null = null, again = false, resting = false;
+const show = () => { if (!tree) return; if (out) { again = true; return; } const { kinds, rest } = pack(tree); out = { of: tree, rest }; sorter.postMessage(kinds, kinds.map((c) => c.f.buffer)); if (plane) cutaway(); };
+sorter.onmessage = (e: MessageEvent<Sorted>) => { const o = out!; out = null; if (o.of === tree) send({ k: 'frame', f: { ...e.data, ...o.rest } }, [e.data.cells, e.data.parts.buffer, o.rest.leaves.buffer]); if (again) { again = false; show(); } else if (resting) { resting = false; send({ k: 'rest' }); } };
+sorter.onerror = (e) => { throw new Error('sorter: ' + e.message); };
 const cutaway = () => { if (!tree || !plane) return; const { mid, r } = core(tree), s = slab(tree, plane.d, plane.n, plane.half, mid); send({ k: 'slab', data: s.data, n: s.n, mid, r }, [s.data.buffer]); };
 function leaves(species: string) {
   const g = GENOMES[species]; if (g.leaf.kind === 'needle') { send({ k: 'leaves', species, a: null, b: null, cells: g.leaf.cells }); return; }
@@ -26,17 +31,17 @@ function leaves(species: string) {
 let last = performance.now(), shown = 0;
 /** Grows for a moment, shows what there is, and lets messages in. */
 function loop() {
-  if (!tree || !speed || tree.t >= until - 1e-6) { busy = false; if (tree) { show(); send({ k: 'rest' }); } return; }
+  if (!tree || !speed || tree.t >= until - 1e-6) { busy = false; if (tree) { resting = true; show(); } return; }
   const t0 = performance.now(); debt = Math.min(debt + ((t0 - last) / 1000) * speed * STEPS, 60); last = t0;
   while (debt >= 1 && tree.t < until - 1e-6 && performance.now() - t0 < 220) { keeper?.tick(); tree.tick(); debt--; }
-  if (performance.now() - shown > (tree.living > 60000 ? 260 : 60)) { show(); shown = performance.now(); } setTimeout(loop, 8);
+  if (!out && performance.now() - shown > (tree.living > 60000 ? 260 : 60)) { show(); shown = performance.now(); } setTimeout(loop, 8);
 }
 self.onmessage = (e: MessageEvent<Ask>) => {
   const m = e.data;
   if (m.k === 'seed') { species = m.species; tree = new Tree(GENOMES[m.species], m.seed); keeper = m.keep ? new Keeper(tree) : null; plane = null; leaves(m.species); show(); }
   if (m.k === 'open') { const s = load(new Uint8Array(m.bytes)); tree = s.tree; keeper = s.keeper; species = s.species; plane = null; leaves(species); show(); }
   if (m.k === 'save' && tree) { const b = save(species, tree, keeper); send({ k: 'saved', bytes: b.buffer, species, t: tree.t }, [b.buffer]); }
-  if (m.k === 'run') { speed = m.speed; until = m.until; if (!busy) { busy = true; last = performance.now(); debt = 0; loop(); } }
+  if (m.k === 'run') { speed = m.speed; until = m.until; resting = false; if (!busy) { busy = true; last = performance.now(); debt = 0; loop(); } }
   if (m.k === 'slab') { plane = m.half > 0 ? m : null; cutaway(); }
   if (m.k === 'cut' && tree) {
     const c = tree.c; let best = -1, b = 1e9; for (let i = 0; i < tree.n; i++) { if (tree.st[i] !== LIVE || tree.root[i]) continue; const x = c.x[i] - m.from[0], y = c.y[i] - m.from[1], z = c.z[i] - m.from[2], a = x * m.dir[0] + y * m.dir[1] + z * m.dir[2], d = Math.sqrt(Math.max(0, x * x + y * y + z * z - a * a)); if (d < 2.2 && a + d * 20 < b) { b = a + d * 20; best = i; } }

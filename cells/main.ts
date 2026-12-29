@@ -12,7 +12,7 @@ let painter: Painter; try { painter = new Painter(canvas); } catch (e) { ui.inne
 const SPEEDS = [['Slow', 0.04], ['Steady', 0.35], ['Fast', 1.5], ['As fast as it can', 1000]] as const, LAST = 60;
 const LENSES = ['As it looks', 'Cells', 'Auxin', 'Age', 'Shoots'] as const, SAYS = ['', 'Every patch is one living cell. Green ones are young skin, brown ones cambium under bark.', 'The signal that leaves send down to the roots. Where much passes, more wood is laid.', 'Yellow cells were laid this year, dark blue ones decades ago.', 'Each colour is the offspring of one growing tip.'];
 const state = { species: q.get('sp') ?? 'maple', seed: +(q.get('seed') ?? 1), keep: q.get('keep') !== '0', speed: 1, playing: true, until: +(q.get('t') ?? LAST), cutting: false, slice: 0, sliceY: 40, sliceA: 0 };
-const cam = { yaw: +(q.get('yaw') ?? 0.12), pitch: +(q.get('pitch') ?? 0.1), dist: +(q.get('dist') ?? 40), at: [0, 6, 0] as V3, free: q.has('dist') }, look: Look = { lens: +(q.get('lens') ?? 0), clip: null, soil: q.get('soil') !== '0', wind: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 0.6, blur: 0.004 };
+const cam = { yaw: +(q.get('yaw') ?? 0.12), pitch: +(q.get('pitch') ?? 0.1), dist: +(q.get('dist') ?? 40), at: [0, 6, 0] as V3, free: q.has('dist') }, look: Look = { lens: +(q.get('lens') ?? 0), clip: null, soil: q.get('soil') !== '0', blur: 0.004 };
 let resting = false, busy = true, stats: Frame['stats'] | null = null, leafCells = 0;
 
 /* ---------- the panel ---------- */
@@ -73,10 +73,10 @@ function mood(t: number): Mood {
 }
 const mixv = (a: V3, b: V3, t: number): V3 => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 const fix: Partial<Record<'x' | 'y' | 'z', number>> = {}; for (const k of ['x', 'y', 'z'] as const) if (q.has(k)) fix[k] = +q.get(k)!;
-function frame(now: number) {
+function frame() {
   requestAnimationFrame(frame); const d = Math.min(devicePixelRatio, 1.5); painter.size(Math.max(2, Math.round(innerWidth * d)), Math.max(2, Math.round(innerHeight * d)));
   if (stats && !cam.free) { const big = Math.max(stats.top * 1.05 + 5, stats.wide * 1.35), tall = Math.max(1, 0.95 / (innerWidth / innerHeight)), want = Math.max(26, big * 3.0 + smooth(20, 120, big) * 190) * tall, at: V3 = [0, mix(stats.top * 0.45 + 1, stats.top * 0.5 - 14, smooth(20, 200, big)), 0], e = q.has('bare') ? 1 : 0.12; if (Math.abs(want - cam.dist) > 0.002 * want) { cam.dist = mix(cam.dist, want, e); cam.at = mixv(cam.at, at, e); } }
-  if ('y' in fix) cam.at = [fix.x ?? 0, fix.y ?? 0, fix.z ?? 0]; painter.draw({ eye: eyeOf(), at: cam.at, fov: FOV }, mood(stats?.t ?? 0.3), look, now / 1000);
+  if ('y' in fix) cam.at = [fix.x ?? 0, fix.y ?? 0, fix.z ?? 0]; painter.draw({ eye: eyeOf(), at: cam.at, fov: FOV }, mood(stats?.t ?? 0.3), look);
 }
 requestAnimationFrame(frame);
 const begin = async () => { if (!q.has('open')) { sow(); return; } const b = await (await fetch(q.get('open')!)).blob(), bytes = await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); ask({ k: 'open', bytes }, [bytes]); state.until = +(q.get('t') ?? 0); run(); }; void begin();
