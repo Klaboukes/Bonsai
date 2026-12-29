@@ -2,11 +2,11 @@
 
 What was learned while building the experiment, that the code does not say by itself. `README.md` says how it works; this says how to check a change, why some rules are there, and what the one-trunk test in `ROADMAP.md` can expect. Nothing here is about the model of the game: `docs/notes.md` is.
 
-Last brought up to date on 29 December 2026, after the work on shape, bark and age.
+Last brought up to date on 29 December 2026, after the work on twigs, deadwood and scales.
 
 ## How to check a change
 
-- `node cells/tools/check.ts` first, about a minute. It grows a maple, an elm and a pine to 8.5 years, cuts a limb, and follows the wound for three years. Then `npx tsc -p cells`: the type check of the project skips this folder, and so do its tests.
+- `node cells/tools/check.ts` first. It grows a maple, an elm and a pine to 8.5 years, cuts a limb, and follows the wound for three years; then a cascade, and the deadwood. Each part can be asked for by name (`maple`, `elm`, `pine`, `cascade`, `deadwood`), and the five run well side by side: about a minute then. Then `npx tsc -p cells`: the type check of the project skips this folder, and so do its tests.
 - `node cells/tools/try.mjs out-dir` uses the page, with `npx vite cells` running.
 - Much of what goes wrong shows late: rags of bark between twigs, loose wood, a pine that runs away. After a change to `cambium()`, `flush()` or the keeper, grow to 14 and to 22 years at least, and look.
 - Grow once, look often: `tools/grow.ts` puts a tree away at given ages, and `tools/shot.mjs` opens it from any side. The files are gzipped.
@@ -15,6 +15,10 @@ Last brought up to date on 29 December 2026, after the work on shape, bark and a
 - Follow the living cells beside the number of tips, year by year (`tools/stats.ts`). Cells that rise while the tips do not are tissue out of control. `tools/census.ts` says which.
 - `tools/flow.ts` counts how much auxin reaches the collar: about 90% on a sound tree. What gets stuck shows where the sheet is torn.
 - To compare pictures with those before a change, unpack the old version somewhere (`git archive HEAD cells`), serve it on another port, open the same saved tree in both and subtract. Compare the first picture as well as the finished one: while something moves, coarser patches are drawn.
+- **Compare with the version on GitHub, not with your own of an hour ago,** and at 15 and 22 years, on several seeds: `tools/compare.ts` grows the same tree with two versions of this folder. A crown that had lost half its ends passed every check and looked well on the pictures; only the count beside the old version showed it.
+- `tools/torn.ts` counts torn bark on saved trees. A count and a picture do not always agree: let the picture decide.
+- A check can be wrong too. When one fails on a tree that looks sound, measure the thing in a second way before changing the tree for it.
+- One seed proves little: a cut that kills one tree spares the next. Three to five seeds, side by side, cost no more time than one.
 - Several old trees at once slow down everything else. The time limits in the tests of the project fail then, without a fault in them.
 
 ## Why some rules are there
@@ -32,8 +36,21 @@ Last brought up to date on 29 December 2026, after the work on shape, bark and a
 - **Roots have to slide along the pot.** Turning them back gently was not enough: they went through the wall and stood outside as white specks.
 - **Saving must be exact** or the tree that is opened again becomes another one. Nothing is rounded, and the light, the free places and what each cell remembers of its neighbours go along. `check.ts` compares the tree with one that was never put away.
 - **The page numbers its questions.** The worker may still be busy with the tree before; an answer with an older number is dropped, and of several trees asked for in a row only the last is grown.
+- **A limb has side branches of its own** (boughs, pads with a `host`). With limbs alone, all twigs of a limb crowded at its end, in a fist. A bough hangs on its limb in the design, so its line is shifted to where the bud really sat.
+- **How far a limb has come is measured along its line, not to its end** (`there()`). A tip that had missed the end of its line circled it for years; one limb got 1,155 mm long.
+- **Shoot length is paid for in ends** (`stretch`, `least`). Longer shoots undo the fists at the ends of limbs. But a tree that makes them too long carries three times the twig in its seventh year, takes nearly twice as long to grow, and later lacks the sugar for its buds: one maple had 286 tips at 15 years where it had 1,048 before. With `stretch` at 34 and `least` at 5 for the maple (46 and 4.5 for the elm) the twigs still spread, and it keeps about 600. Look at the count of tips at 15 and 22 years after a change there, not only at a young tree.
+- **An old twig is replaced, not cut back.** Cutting much-forked twigs back to thick wood kept them fine but left the tree sparse. Now one is let go only where a young neighbour can take its place.
+- **Dead wood is grown over slowly** (`lay` below 0, or `root` on a bare cell). At the speed of a fresh wound, a stripped trunk was closed within a summer. A hollow closes even so, and the keeper opens its mouth once a year.
+- **A hollow needs a wall.** Wood taken out from under living bark left the bark hanging in the air. So a hollow is lined with bare cells, and `fell()` spares wood under living bark as deep as the stem needs.
+- **A scale has one thickness and one colour** (`tone`). It starts at one cell and spreads by distance, and `skin` is evened out only within it. Evened out over all neighbours, as for a furrow, its edge was gone.
 - **A lip stops where the bark of another shoot lies** (`laid`), also when that shoot is a stranger to it. Else two sheets come to lie on each other.
-- **Every cut gets a face**, also a small one. An open end of a twig is a tube, and its rim flares out into a rag.
+- **Every cut gets a face**, also a small one. An open end of a twig is a tube, and its rim flares out into a rag. The face is never as wide as the stem it lies in (0.62 of its radius): a wound that goes halfway round does not close. A small face dries brown (`wide` below 0.55), or a winter crown is full of white dots.
+- **Whether bark covers a piece of bare wood is judged along the wood's own normal**, not the bark's. Bark beside a cut passed for bark above it, the face was thrown away as grown over, and an open edge stayed. On a pine of 8 years this took torn edges from 2,125 to 1,463; on elm and maple it changed little.
+- **Bark at a rim with no wood behind it looks straight through for the other side of its stem** (`beyond()`). With another side, the missing core is filled with wood; without one it is a rag, and falls.
+- **A lip that comes to an edge rolls around it.** Two sheets that lie back to back in a flat twig otherwise keep a sharp, fringed edge.
+- **Do not mend torn bark once a year.** Four versions were tried: a disc of dead wood over the hole, a flood of it (it looked like popcorn, and once ran on without end), faces on open wood, and an edge rolled round. None was as good as seeing to it in the growing step. What helped was to ask of each torn edge which rule had last let it be, and what had last died there. Most had seen nothing die at all.
+- **How thin a shoot is, is asked of the shoot, not of a cell** (`fine`). The flat side of a thin twig is as straight as a trunk, so the bark of thin limbs grew thick scales, with edges that looked torn.
+- **The foot is measured by its outline.** The axis of the trunk does not run through the middle of the foot, and the mean distance to it said the foot of an elm was thinner than the stem when it was a fifth wider. `outline()` in `check.ts`.
 - **A crack may be one cell wide and no more** (`along`, `side`, `slant`). When a torn cell only made its neighbours tear sooner, cracks bred sideways until half the bark was torn. Now about a third is.
 - **Displacement follows `skin`**, the thickness of the bark evened out over the neighbours, not `bark`. Else every patch at a crack stands up by its own edge.
 - **A limb is cut inside the shape, and a pine only among its needles**, where it is given new buds (`induce`). A pine makes few on old wood, so nearly every cut on bare wood cost a branch for good.
@@ -47,6 +64,24 @@ Last brought up to date on 29 December 2026, after the work on shape, bark and a
 - **Gathering has a worker of its own** (`sorter.ts`). For an old pine it takes three quarters of a second, and growth would wait for it. The page hears that the tree rests only after its last picture.
 - **Nothing moves unless something happens.** Leaves that wave force the whole picture to be drawn again and again, and keep it from getting finer.
 - **Nothing in the shaders may follow a `//`.** Many of them are one long line, and a comment swallows the rest of it.
+
+## Still open
+
+In the order of what would gain most. The views are for `tools/shot.mjs`, behind `;;`.
+
+1. **Torn bark close up**, on thin limbs and in forks. `tools/torn.ts` gave 1,321 tears on 58,559 cells of stem for elm 5 of 30 years, 1,609 on 46,782 for maple 5 (informal) of 22, and 3,552 on 149,937 for pine 7 of 30.
+   - *Where:* on elm and maple most sit at the foot of a dead side shoot, then at the end of a dead stem. On a pine three in four sit at the end of a dead stem. So the next thing to look at is what is left where a side shoot was cut or died, not the forks of living limbs.
+   - *What is known:* no single step is the cause. Switching off the keeper's cuts, the sagging, or the rule for strangers each changed little; opening the crown less took off about 15%. Of the torn edges, some four in ten were cells made in the very last step: the lips do grow, and what they make dies again, mostly shut in between two sheets of a flat twig (`merged`, `buried`). A lip that rolls round an edge makes few cells, and a sixth to a third of those die like that.
+   - *Not tried:* keeping a thin twig round while it is young, so that no flat blade comes about; closing the foot of a dead shoot at once with a face as wide as its own stem.
+   - *Look at* maple 5 informal of 22.72 years, `dist=170&x=-160&y=85&z=0&yaw=0`; elm 8 of 18.55, `dist=300&x=0&y=170&z=0&yaw=0`; elm 5 of 30.55, `dist=300&x=-90&y=120&z=0&yaw=0`.
+2. **Thin crowns.** Since the twigs were spread out, maples and elms carry a fifth to two fifths fewer leaves at 15 to 22 years: maple 5 has 1,245 at 15 years where it had 2,115, elm 5 has 2,570 where it had 3,826. At 30 years the number of ends on a maple is about what it was, and pine 7 has twice as many as before. All trees still lose ends after their twentieth year. The knobs are `stretch`, `least`, `wake` and `pot` in `genome.ts`, and `renew()` and `open()` in the keeper. More boughs, or a higher `pot` later in life, have not been tried.
+3. **Roots and foot.** The surface roots of maple and elm are smoother and greyer than the trunk, and some end as blunt toes. A maple's foot hardly flares.
+4. **Hollows** are lined with round grains, like a honeycomb. The bare cells of the wall would have to be drawn flatter and darker, or the wall made smoother.
+5. **Twigs** are thick and blunt, with little between a twig and a limb. A cell cannot be thinner than it is, so this is for the drawing (a narrower dome, a tapering skin) more than for the growing.
+6. **A trunk sawn off low** (at 31 mm, at 8 years) died in one of three trees, before and after the last round, but not in the same one. Why is not known.
+7. **Speed.** Chrome grows a tree about three times slower than Node does, with the same code. Why is not known. No phone has been tried, and Firefox only for a look.
+8. **Small things a reviewer saw**, not looked at again since: a dead limb on pine 4 that is only a thin stub, the strip on pine 12 as a flat grey patch, a lump at the foot of the windswept elm 2, green dots on the bark of pine 1 at 30 years, a shoot of pine 4 bent into a loop, white scraps on old pines.
+9. **What it does not have at all:** water, weather, pests, wire. The one-trunk test below comes first, since it decides whether any of this gets into the game.
 
 ## For the one-trunk test
 
