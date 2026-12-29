@@ -22,7 +22,7 @@ function snap(t: Tree, time: number, quality = 1, grow = false, keep = true): Sn
     vitals: {
       t: time, phase: phaseOf(time), year: Math.floor(time) + 1, progress: t.progress, water: t.d.water, food: t.d.food, reserve: t.d.reserve, turgor: t.turgor, rootbound: t.rootbound, rootAge: t.d.rootAge,
       tips: t.nodes.filter((n) => n.tip).length, nodes: t.nodes.length, trunkR: Math.sqrt(t.nodes[0].area / Math.PI), height: mesh.box[4],
-      wires: t.d.wires.map((w) => ({ id: w.id, set: w.set, bite: w.bite, root: w.root })), wounds, canUndo: !!before,
+      wires: t.d.wires.map((w) => ({ id: w.id, set: w.set, bite: w.bite, root: w.root })), wounds, canUndo: !!before, shelter: !!t.d.shelter, omen: t.omen, pest: t.d.pest, hurt: t.d.hurt, hurtBy: t.d.hurtBy,
     },
   };
 }

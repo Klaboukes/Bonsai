@@ -8,8 +8,9 @@ const q = new URLSearchParams(location.search), g = (k: string, d: string) => q.
 const v = new Viewer(document.getElementById('c') as HTMLCanvasElement, g('q', 'high') as 'high');
 // ex=elm shows that nursery example as it was saved, instead of growing a tree.
 const ex = q.get('ex');
-const tree = ex ? Tree.load(await unpack(new Uint8Array(await (await fetch(`/server/examples/${ex}.bonsai`)).arrayBuffer()))) : Tree.create({ species: g('sp', 'juniper') as 'juniper', style: g('style', 'informal') as 'informal', seed: +g('seed', '42'), start: g('start', 'seed') as 'seed', durationMs: 36e5, relaxed: true, pot: { shape: g('pot', 'oval') as 'oval', glaze: g('glaze', 'tokoname'), size: +g('size', '1') } });
+const tree = ex ? Tree.load(await unpack(new Uint8Array(await (await fetch(`/server/examples/${ex}.bonsai`)).arrayBuffer()))) : Tree.create({ species: g('sp', 'juniper') as 'juniper', style: g('style', 'informal') as 'informal', seed: +g('seed', '42'), start: g('start', 'seed') as 'seed', durationMs: 36e5, relaxed: g('alone', '') !== '1', pot: { shape: g('pot', 'oval') as 'oval', glaze: g('glaze', 'tokoname'), size: +g('size', '1') } });
 tree.keeper = g('keep', '') === '1';
+// alone=1 grows a tree without its caretaker: frost and pests reach it, and it has to be watered with acts. pest=0.6 puts that many pests on its leaves.
 // grow=0.3 also builds where everything was 0.3 years earlier; g=0..1 shows a fixed moment between the two, loop=4 plays it every 4 seconds.
 // spec=leaf (or spec=flower) shows single ones in a row instead of a tree, one for each stage in stages=0.1,0.5,1,1.6 (for flowers
 // 0 to 1 opens and 1 to 2 fades). face=1.2 turns their faces from the camera by that angle, dry=0.5 dries them, mag=2 enlarges them.
@@ -18,7 +19,7 @@ const T = spec ? 0.05 : ex ? tree.t : +g('t', '23.4'), span = +g('grow', '0');
 let was: Was | undefined;
 if (span > 0) { tree.advanceTo(T - span); was = { t: T - span, nodes: tree.nodes.map((n) => ({ ...n, d: [n.d[0], n.d[1], n.d[2]] })), d: structuredClone(tree.d) }; }
 tree.advanceTo(T);
-tree.d.ground.stone = +g('stone', '0');
+tree.d.ground.stone = +g('stone', '0'); if (q.get('pest')) tree.d.pest = +g('pest', '0');
 for (const a of JSON.parse(g('acts', '[]')) as Action[]) console.log(JSON.stringify(tree.apply(a)));
 // lop=1.2 cuts the roots on that side of the trunk, an angle around it, back to their first joint with a fifth of their fine roots. No root work in the game does that: it is for seeing one side go short of water.
 if (q.get('lop')) { const R = tree.d.roots, a = +g('lop', '0'), top = R.map((_, j) => { let i = j; while (R[i].p >= 0) i = R[i].p; return i; }), map: number[] = [], out: typeof R = []; let lost = 0;
