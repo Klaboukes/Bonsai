@@ -1,0 +1,6 @@
+// The trunk from below the soil upward: width, how much of it is living, bare or missing, and the flow that passes. node tools/profile.ts file.tree ...
+import { readFileSync } from 'node:fs'; import { gunzipSync } from 'node:zlib'; import { load } from '../sim/state.ts';
+for (const f of process.argv.slice(2)) { const b = gunzipSync(readFileSync(f)), t = load(b).tree, c = t.c; console.log(f.split('/').pop());
+  for (let y = -10; y < 46; y += 4) { let n = 0, mx = 0, mz = 0, live = 0, bare = 0, fl = 0; const id: number[] = []; for (let i = 0; i < t.n; i++) if (t.st[i] && t.shoot[i] >= 0 && t.shoots[t.shoot[i]].order === 0 && c.y[i] >= y && c.y[i] < y + 4) { id.push(i); mx += c.x[i]; mz += c.z[i]; n++; if (t.st[i] === 1) live++; if (t.st[i] === 2) bare++; }
+    if (!n) continue; mx /= n; mz /= n; const sec = new Float32Array(12); const cnt = new Int32Array(12); for (const i of id) { const a = Math.floor((Math.atan2(c.z[i] - mz, c.x[i] - mx) / Math.PI + 1) * 6) % 12; sec[a] += Math.hypot(c.x[i] - mx, c.z[i] - mz); cnt[a]++; } const r = [...sec].map((v, k) => (cnt[k] ? v / cnt[k] : 0)); const R = r.reduce((a, b) => a + b) / 12;
+    console.log(`y ${y}`.padEnd(6), 'cells', n, 'of', Math.round((2 * Math.PI * R * 4) / 1.33), 'live', live, 'bare', bare, 'r', R.toFixed(1), '|', r.map((v) => v.toFixed(0)).join(' ')); } }

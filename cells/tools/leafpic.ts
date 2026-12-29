@@ -1,0 +1,5 @@
+// node cells/tools/leafpic.ts out.ppm [species]   A picture of the leaves alone.
+import { writeFileSync } from 'node:fs'; import { GENOMES } from '../sim/genome.ts'; import { TILE, growLeaf, paintLeaf } from '../sim/leaf.ts';
+const g = GENOMES[process.argv[3] ?? 'maple'], W = TILE * 2, a = new Uint8Array(W * TILE * 4), b = new Uint8Array(W * TILE * 4), t0 = performance.now(); for (let i = 0; i < 2; i++) { const l = growLeaf(g, i + 1); console.log(l.n, 'cells', l.divisions, 'divisions', Math.round(performance.now() - t0), 'ms'); paintLeaf(l, g.leaf.kind, a, b, i * TILE, 0, W); }
+const o = Buffer.alloc(W * TILE * 3); for (let y = 0; y < TILE; y++) for (let x = 0; x < W; x++) { const s = ((TILE - 1 - y) * W + x) * 4, d = (y * W + x) * 3, k = a[s + 3] / 255, l = 0.6 + (b[s] - 128) / 200 + (b[s + 1] - 128) / 260, v = a[s + 1] / 255, w = a[s + 2] / 255; const c = [70 + 70 * v, 120 + 60 * v, 40 + 40 * v]; for (let q = 0; q < 3; q++) o[d + q] = Math.max(0, Math.min(255, (c[q] * (0.8 + a[s] / 640) * (1 - w * 0.25) * l * 1.5) * k + 235 * (1 - k))); }
+writeFileSync(process.argv[2], Buffer.concat([Buffer.from(`P6 ${W} ${TILE} 255\n`), o]));

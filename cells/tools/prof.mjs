@@ -1,0 +1,2 @@
+// node cells/tools/prof.mjs file.cpuprofile   Where the time went (after node --cpu-prof tools/stats.ts).
+import { readFileSync } from 'node:fs'; const p = JSON.parse(readFileSync(process.argv[2])), self = {}, by = {}; p.samples.forEach((s, i) => (self[s] = (self[s] ?? 0) + p.timeDeltas[i])); for (const n of p.nodes) { const k = n.callFrame.functionName + ':' + (n.callFrame.lineNumber + 1); by[k] = (by[k] ?? 0) + (self[n.id] ?? 0); } console.log(Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([a, b]) => a + ' ' + Math.round(b / 1000) + ' ms').join('\n'));

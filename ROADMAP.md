@@ -17,6 +17,15 @@ What is still open after the work on storms, mould, stores and trunks (December 
 - **Roots cut on one side hardly show in the crown.** Water mixes sideways on its way up, so the branches above the cut barely notice. Whether it mixes too much has not been judged against real trees.
 - **Roots are round.** They have no strips of cambium as the wood above them has, so a root cannot be alive on one side and dead on the other.
 
+## To try: wood laid by cells
+
+`cells/` holds an experiment that grows a whole tree from single cells, without a skeleton or a mesh (`cells/README.md`). It is good at the shape of wood: the flare at the foot, collars, rings and closing wounds follow from a few rules, and it can be cut anywhere. It has no water, weather, pests, wire or bending under weight, it is slow with age, and old limbs show torn bark close up. So it should not replace the model of the game. The idea is to join the two:
+
+- **The game's simulation stays the organism.** It decides how much sap, sugar and water reaches each part, as now.
+- **A sheet of cells lays the wood** on the trunk, the main limbs and the surface roots, fed by those flows. Twigs and leaves stay as they are.
+- **First a small test, in `cells/` and apart from the game:** one trunk with a few cut branches, grown both ways from the same flows and shown side by side.
+- **What the test has to answer:** whether the wood looks better than what the game draws now, whether the seam where cells meet an ordinary branch can be hidden, and how long it takes to grow and to draw. If one of these fails, the experiment stays an experiment.
+
 ## Still to check
 
 - **A real phone.** The pages were only looked at in Chrome at 375 wide: touch, speed and the double tap are untested on a device. The card of the cross-section covers the lower part of the tree there.
