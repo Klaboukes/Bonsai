@@ -2,17 +2,19 @@
 
 What was learned while building the tree, that the code does not say by itself. `CLAUDE.md` holds the rules; this holds how to check a change, why some numbers are what they are, and what is still open. Add to it after a piece of work, and take out what is no longer true.
 
-Last brought up to date on 29 December 2026, after the work on growth in later life, the year of a tree and the differences between species.
+Last brought up to date on 29 December 2026, after the work on weather, pests, evergreens and the shape of old crowns.
 
 ## How to check a change
 
 ### Growth
 
-- `node scripts/shoots.ts <species> [style] [year] [seeds]` counts shoots that run into other wood. As it stands, "into" per tree at 23 years, for seeds 3, 42 and 77: pine 0, cherry 2 to 4, juniper 1 to 4, larch 4 to 8, maple 5 to 10, elm 5 to 11, azalea 1, ficus 7 to 10, on 3100 to 5200 joints. A change to growth should not raise these.
+- `node scripts/shoots.ts <species> [style] [year] [seeds]` counts shoots that run into other wood. As it stands, "into" per tree at 23 years, for seeds 3, 42 and 77: pine 0 to 1, cherry 1 to 4, juniper 2 to 5, larch 5 to 9, maple 3 to 5, elm 5 to 7, azalea 2 to 4, ficus 7 to 10, on 2700 to 4800 joints. One tree of a seed says little: slanting pines give 0 or 1 on most seeds and 6 on one. A change to growth should not raise these.
 - To compare with the tree before a change, put a copy of the old `src/sim` somewhere (`git worktree`, or `git show` into a folder) and point `SIM` at it: `SIM=file:///C:/path/src/sim node scripts/shoots.ts elm`. The same trick works in any script that imports `Tree` from an address.
 - Look at size as well as clashes: trunk radius, the number of joints, the height of the top and `reserve` at a few ages, for the same seed before and after.
 - Count the new joints of each year up to the last one. A mature tree left alone should make 200 to 500 a year. Before, trees stood still from about year 14 (12 to 60 a year) while everything else looked fine. The tests in "a year in a tree" guard this and the rest of the calendar.
 - Look at the trees bare in winter as well (`t=23.85&bare=1`): spikes, gaps and stubs hide under leaves.
+- Most trees are followed with their caretaker (`relaxed`), and then no frost and few pests reach them. For the weather, grow one without, and set `d.water` and `d.food` back up every few steps, or it only dies of thirst. In the lab that is `alone=1`; `pest=0.6` puts pests on the leaves.
+- In winter `fuse()` joins short joints, so a shoot can later stand on older wood than it grew from. Count what opens on old wood before the winter.
 - Judge a technique by the same tree twice, one untouched, both followed to autumn and to the next one.
 - After a change to the skeleton, the node fields or `d.roots`: regrow the nursery examples with `node scripts/examples.mjs` and look at their pictures. Until then the server's showcase test fails with "Tree data is invalid".
 
@@ -36,7 +38,8 @@ Last brought up to date on 29 December 2026, after the work on growth in later l
 - `at=` and `look=` from closer than about 1 put the camera inside the wood of an old trunk.
 - `scripts/shot.mjs` draws three views at once, so its frame times are rough. Time with `scripts/bench.mjs`, one view after another.
 - The Pages version has no script to serve it. Build it and serve `dist-pages` under `/Bonsai/` with any static server, then watch that nothing asks for `/api`.
-- All tests take about two and a half minutes; the simulation tests are nearly all of that.
+- All tests take about two and a half minutes; the simulation tests are nearly all of that. Split by name (`-t`) over five runs at the same time they take 80 seconds. More than five gains nothing, and slow tests then run into their time limits: run a test that fails on time alone before believing it.
+- `scripts/examples.mjs` takes names, so two runs can share the work. With more beside it the page is too slow to open.
 
 ## Why some numbers are what they are
 
@@ -44,6 +47,11 @@ Last brought up to date on 29 December 2026, after the work on growth in later l
 - **`LEAF = 0.24`.** Every new leaf costs sugar, so a tree that drops its leaves pays for all of them each spring. It dips to about 0.6 of its stores and is full again by September. An evergreen pays for new leaves only.
 - **`REST` and `SPARED`.** Wood may use at most half of the sugar that passes, and of the stores only what lies above 40%. Without that, girth ate the next spring.
 - **Age is counted in tips (`grown`), not in years.** Shoots get shorter because many ends share the sap. A tree cut back hard therefore grows long shoots again: 6 to 8 cm in the first year on elm, ficus and larch.
+- **`cost` and `larder` in the species.** Needles that stay for years are dear to build (4 times a maple leaf) and hold part of the stores. A pine pinched three times a year therefore goes into winter with about 0.75 to 0.8 of its stores, against 0.96 left alone, and lays 7% less girth in four years. It stays at that level and does not run down further.
+- **`SWAY = 16` and `BRANCH = 0.7`, in `room()`.** Height follows the girth of the foot to the power 1/3, and a branch the length of its trunk. Without the first a cherry stood 2.5 high on a stem as thin as a shoot in its fifth year, and that first leader stayed as a bare spike above the crown for life. Without the second a branch of a ficus grew as long as the tree is high; now it stays at 0.55 to 0.75. An old leader of a broadleaf forks more often as well, and its joints get shorter.
+- **An evergreen conifer opens no buds on wood that has been bare for more than a year.** Before, a pine cut hard shot from wood of seven years.
+- **The weather is a `hash` of seed and year (`weather.ts`).** It takes no draw from the `Rng` and is not saved. A late frost comes in one spring in four. January is cold enough to hurt the roots of a maple in one winter in five, for a larch hardly ever.
+- **Pests: 16 for how fast they grow, 34 for what is eaten, 45 and 3 for what eats them.** Tried over 600 summers each: a strong tree peaks at 0.14 in a middling year and at 0.38 in the worst of ten, a weak one at 0.43 and 0.49. Under cover nothing eats them and they reach 0.5 to 0.9. They take sugar and auxin both: with sugar alone an outbreak on a strong tree left no trace in the ring.
 - **`creep` in the species.** Weak end buds in the light open as one short joint. Without it a full crown stopped dividing. `fuse()` joins rows of such joints again, or a tree runs to 8000 of them.
 - **Buds are dropped a third at a time in `flush()`.** After a loss of all leaves every bud is equally weak, and dropping all the weak ones at once left a stripped maple bare.
 - **`ROUSE = 0.065` and `HARDEN = 0.64`.** Buds that are let go open three to four weeks later, and none after late August.
@@ -67,7 +75,7 @@ Last brought up to date on 29 December 2026, after the work on growth in later l
 ### Not checked
 
 - Firefox, which is the browser the owner uses. Everything was looked at in Chrome.
-- The phone layout. The card of the cross-section covers the lower part of the tree there.
+- The phone layout, apart from the bar under the tree. The card of the cross-section covers the lower part of the tree there.
 - The slower pulses of a thirsty strand, seen moving. The data and the shader say they are slower.
 
 ### In the strands
@@ -85,8 +93,11 @@ Last brought up to date on 29 December 2026, after the work on growth in later l
 - Roots have no strips: a root is round, and feeds the strip it stands under.
 - `rootWork` is still a number beside the roots. The review reads it for the nebari, and the mesh for how high the roots stand at the trunk.
 - `born()` is used in the cross-section and the strands. The face of a knot in the mesh still shows the branch's own rings from its heart.
-- Evergreens stand near full stores all year once they are grown, so light work costs them little that shows in `reserve`. Real ones are more sensitive to being pinched again and again.
-- Frost, pests and mould do not exist, and one summer is like another.
-- A cherry or ficus nobody prunes can keep a thin leader above its crown.
-- A wide low branch of an elm or ficus left alone can grow longer than the tree is high.
+- A pine that is pinched again and again settles at lower stores. A real one would in the end lose branches.
+- A juniper is short of sugar in its fifth to tenth spring (0.32 to 0.45 of its stores), since its needles cost what they do.
+- Mould and root rot do not exist. Each species has one pest, and nothing passes from one tree to another.
+- Wind and snow do not break branches.
+- Frosted leaves are drawn limp and brown for four weeks, but they are not black, and the shoots that die are gone at once.
+- A single shoot can still stand 0.2 to 0.4 above the crown of a ficus nobody prunes. It is young growth, not the old spike.
+- An azalea has 2 to 4 shoots that run into other wood, where it had 1.
 - A cut of the roots on one side hardly shows in the crown, because of the sideways mixing. Whether that is too much mixing has not been judged against real trees.

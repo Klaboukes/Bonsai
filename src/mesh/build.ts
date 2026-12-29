@@ -1,5 +1,5 @@
 import { clamp, cross, dot, hash, lerp, noise3, norm, perp, smooth, type V3 } from '../sim/math.ts';
-import { JIN, ALIVE, DEAD, KNOT, K, collarOf, phaseOf, type Node, type Tree, type TreeData } from '../sim/tree.ts';
+import { JIN, ALIVE, DEAD, KNOT, K, collarOf, phaseOf, STEPS_PER_YEAR, type Node, type Tree, type TreeData } from '../sim/tree.ts';
 
 /** The tree as it stood a moment ago. A mesh built with it also says where every point was then, so the picture can grow from one into the other. */
 export interface Was { t: number; nodes: Node[]; d: TreeData }
@@ -1096,14 +1096,14 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
   };
   const open0 = sp.flushes[0][0] + 0.015;
   // Leaves wilt when the roots cannot lift the water they lose, or when the wood below them cannot bring it.
-  const turgor = tree.turgor, parch = smooth(0.12, 0, d.water) * 0.4, dry0 = clamp(1 - turgor) * 0.8 + parch;
+  const turgor = tree.turgor, parch = smooth(0.12, 0, d.water) * 0.4, dry0 = clamp(1 - turgor) * 0.8 + parch, frost = d.hurtBy === 1 ? d.hurt / STEPS_PER_YEAR : -99;
   for (let i = 0; i < N; i++) {
     const n = nodes[i];
     const green = tree.leafy(n, t); if (!live[i] || !(green || (bloom && n.flo))) continue;
     const age = t - n.birth;
     const p = at(i), b = foot(i);
     const out = norm([p[0], 0.25, p[2]]);
-    const cnt = n.tip ? sp.leavesPerTip : sp.leavesPerNode, dry = n.wet !== 1 ? (1 - clamp(turgor * n.wet, 0.15, 1)) * 0.8 + parch : dry0;
+    const cnt = n.tip ? sp.leavesPerTip : sp.leavesPerNode, dry = n.wet !== 1 ? (1 - clamp(turgor * n.wet, 0.15, 1)) * 0.8 + parch : dry0, limp = t - frost < 0.075 && Math.abs(n.defol - frost) < 0.015, spoilt = limp ? 1 : d.pest > 0.02 ? 0.7 * tree.eaten(n) : 0;
     let count = Math.floor(cnt) + (hash(n.id, 77) < cnt % 1 ? 1 : 0);
     if (sp.id === 'juniper') count = n.tip ? 3 : 2;
     if (dry > 0.35) count = Math.ceil(count * (1.35 - dry)); if (!green) count = 0;
@@ -1124,9 +1124,10 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         const tint = sp.foliage.autumn.length > 1 ? smooth(0.72, 0.95, ph) + smooth(0.24, 0.1, ph) : 0;
         col = smooth(0, sp.tropical ? 0.12 : 0.28, age) + clamp(tint) * 0.55;
       }
+      // Leaves that a frost has killed hang on for some weeks, limp and brown.
       const since = t - n.defol;
       if (bud) grow = 0;
-      else { if (since < 0.45) { const g = smooth(0.05 + h4 * 0.03, 0.16, since); if (g < 0.02) continue; grow *= g; col = Math.min(col, smooth(0.08, 0.3, since)); } if (grow < 0.03) continue; }
+      else { if (since < 0.45 && !limp) { const g = smooth(0.05 + h4 * 0.03, 0.16, since); if (g < 0.02) continue; grow *= g; col = Math.min(col, smooth(0.08, 0.3, since)); } if (grow < 0.03) continue; }
       // A larch rosette keeps its spur at full size and opens in the shader; other leaves grow as a whole.
       const sc = sp.leafSize * sizeK * vig * (0.78 + 0.44 * h2) * (1 - 0.3 * n.fine) * (sp.id === 'larch' ? 1 : 0.25 + 0.75 * grow) * (n.defol > 0 && since < 1 ? 0.8 : 1);
       // Leaves in pairs stand opposite each other, and each pair a quarter turn from the last.
@@ -1154,7 +1155,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       }
       const kind = sp.leafKind, fit = clear(q, f, up, sc * (bud ? 0.3 : kind === 'blade' ? 1.2 : 0.95), sc * (kind === 'blade' ? 0.1 : 0.14));
       if (fit < 0.4) continue;
-      put(L, i * 64 + k, q, f, up, sc * fit, h4, col, i, clamp(dry * (0.6 + h1 * 0.8) + (n.q < 0.3 ? 0.15 : 0)));
+      put(L, i * 64 + k, q, f, up, sc * fit, h4, col, i, clamp((dry + spoilt) * (0.6 + h1 * 0.8) + (n.q < 0.3 ? 0.15 : 0)));
     }
     // Blossom, where a flower bud was made last summer.
     const fl = sp.flower;
