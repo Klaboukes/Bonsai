@@ -1,0 +1,45 @@
+import { GENOMES } from './sim/genome.ts';
+import { Keeper } from './sim/keeper.ts';
+import { KINDS, TILE, growLeaf, paintLeaf } from './sim/leaf.ts';
+import { core, pack, slab } from './sim/pack.ts';
+import { load, save } from './sim/state.ts';
+import { LIVE, STEPS, Tree } from './sim/tree.ts';
+import type { V3 } from './sim/util.ts';
+
+export type Ask =
+  | { k: 'seed'; species: string; seed: number; keep: boolean }
+  | { k: 'open'; bytes: ArrayBuffer }
+  | { k: 'save' }
+  /** Years a second, and where to stop. */
+  | { k: 'run'; speed: number; until: number }
+  | { k: 'slab'; d: number; n: V3; half: number }
+  /** A cut where a line of sight meets the tree. */
+  | { k: 'cut'; from: V3; dir: V3 };
+let tree: Tree | null = null, keeper: Keeper | null = null, speed = 0, until = 0, busy = false, plane: Extract<Ask, { k: 'slab' }> | null = null, debt = 0, species = 'maple';
+const send = (m: object, t: Transferable[] = []) => (self as unknown as Worker).postMessage(m, t);
+const show = () => { if (!tree) return; const f = pack(tree); send({ k: 'frame', f, wood: tree.wood.n }, [f.cells, f.leaves.buffer]); if (plane) cutaway(); };
+const cutaway = () => { if (!tree || !plane) return; const { mid, r } = core(tree), s = slab(tree, plane.d, plane.n, plane.half, mid); send({ k: 'slab', data: s.data, n: s.n, mid, r }, [s.data.buffer]); };
+function leaves(species: string) {
+  const g = GENOMES[species]; if (g.leaf.kind === 'needle') { send({ k: 'leaves', species, a: null, b: null, cells: g.leaf.cells }); return; }
+  const w = TILE * 4, a = new Uint8Array(w * TILE * 2 * 4), b = new Uint8Array(w * TILE * 2 * 4); let cells = 0; for (let i = 0; i < KINDS; i++) { const l = growLeaf(g, i + 1); cells += l.n; paintLeaf(l, g.leaf.kind, a, b, (i % 4) * TILE, (i >> 2) * TILE, w); } send({ k: 'leaves', species, a, b, cells: Math.round(cells / KINDS) }, [a.buffer, b.buffer]);
+}
+let last = performance.now(), shown = 0;
+/** Grows for a moment, shows what there is, and lets messages in. */
+function loop() {
+  if (!tree || !speed || tree.t >= until - 1e-6) { busy = false; if (tree) { show(); send({ k: 'rest' }); } return; }
+  const t0 = performance.now(); debt = Math.min(debt + ((t0 - last) / 1000) * speed * STEPS, 60); last = t0;
+  while (debt >= 1 && tree.t < until - 1e-6 && performance.now() - t0 < 220) { keeper?.tick(); tree.tick(); debt--; }
+  if (performance.now() - shown > (tree.living > 60000 ? 260 : 60)) { show(); shown = performance.now(); } setTimeout(loop, 8);
+}
+self.onmessage = (e: MessageEvent<Ask>) => {
+  const m = e.data;
+  if (m.k === 'seed') { species = m.species; tree = new Tree(GENOMES[m.species], m.seed); keeper = m.keep ? new Keeper(tree) : null; plane = null; leaves(m.species); show(); }
+  if (m.k === 'open') { const s = load(new Uint8Array(m.bytes)); tree = s.tree; keeper = s.keeper; species = s.species; plane = null; leaves(species); show(); }
+  if (m.k === 'save' && tree) { const b = save(species, tree, keeper); send({ k: 'saved', bytes: b.buffer, species, t: tree.t }, [b.buffer]); }
+  if (m.k === 'run') { speed = m.speed; until = m.until; if (!busy) { busy = true; last = performance.now(); debt = 0; loop(); } }
+  if (m.k === 'slab') { plane = m.half > 0 ? m : null; cutaway(); }
+  if (m.k === 'cut' && tree) {
+    const c = tree.c; let best = -1, b = 1e9; for (let i = 0; i < tree.n; i++) { if (tree.st[i] !== LIVE || tree.root[i]) continue; const x = c.x[i] - m.from[0], y = c.y[i] - m.from[1], z = c.z[i] - m.from[2], a = x * m.dir[0] + y * m.dir[1] + z * m.dir[2], d = Math.sqrt(Math.max(0, x * x + y * y + z * z - a * a)); if (d < 2.2 && a + d * 20 < b) { b = a + d * 20; best = i; } }
+    if (best >= 0) { const sh = tree.shoot[best]; tree.cut([{ id: sh, at: sh === 0 ? Math.max(30, c.s[best]) : c.s[best] < 6 ? 0 : c.s[best] }]); show(); } send({ k: 'cut', done: best >= 0 });
+  }
+};

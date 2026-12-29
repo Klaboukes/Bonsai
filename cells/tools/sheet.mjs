@@ -1,0 +1,3 @@
+// Puts pictures side by side in one. node tools/sheet.mjs out.png columns width height a.png b.png ...
+import { chromium } from 'playwright-core'; import { readFileSync } from 'node:fs'; const [out, c, w, h, ...f] = process.argv.slice(2), b = await chromium.launch({ channel: 'chrome' }), p = await b.newPage({ viewport: { width: c * w, height: h * Math.ceil(f.length / c) } });
+await p.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(${c},${w}px)">${f.map((x) => `<img style="width:${w}px;height:${h}px;object-fit:contain" src="data:image/png;base64,${readFileSync(x).toString('base64')}">`).join('')}`); await p.screenshot({ path: out }); await b.close();

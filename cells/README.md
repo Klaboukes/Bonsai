@@ -1,0 +1,55 @@
+# A tree of cells
+
+An experiment, apart from the game. There is no model of a tree here: no skeleton, no branches as tubes, no mesh. There are cells. A seed starts with a few dozen; they divide, pass signals to their neighbours, lay wood and die, and a tree is what comes of it.
+
+![A maple from seed to 30 years, an elm of 14, and a pine of 30 and of 14](trees.jpg)
+
+Nothing is shared with the game's code. Only the botany in its notes was used.
+
+## Running it
+
+From the root of the project:
+
+| Command | What it does |
+| --- | --- |
+| `npx vite cells` | The page, on http://localhost:5190 |
+| `npx vite build cells` | A static copy in `cells/dist` |
+| `node cells/tools/check.ts` | Does the tree still live as it should? About a minute |
+| `node cells/tools/try.mjs out-dir` | Uses the running page as a visitor would, and keeps pictures |
+
+Drag to turn, scroll to come closer, right-drag to move, double-click to go back. The page takes `?sp=maple|elm|pine`, `seed=`, `t=` (grow to that age and stop, in years; the seed is sown at 0.2) and `keep=0` (no keeper). It needs WebGL2.
+
+## What a cell does
+
+- **The living tree is one closed sheet of cells**, from the tips of the twigs to the tips of the roots: the cambium with its skin. Everything inside it is wood that those cells left behind.
+- **Growing tips** cut off daughters at their sides. That is how shoots and roots get longer. A tip also sets leaves and buds in the spiral or the pairs of its species.
+- **Auxin** is made in leaves and handed from cell to cell towards the collar, where stem meets root. A cell lays wood by what passes through it. So a trunk is as thick as its crown asks for, and nobody tells it how thick.
+- **A cell that finds a gap beside it divides.** That keeps the sheet closed as the stem gets wider. A cell that gets shut in between two stems becomes wood: that is how a branch grows into the trunk.
+- **A wound** is bare wood without cells. The cells at its edge creep over it, year after year.
+- **Strain** makes the cells near the foot lay more wood, which gives the trunk its taper and its surface roots.
+- **Sugar** is earned by leaves by their area and their light, and burnt by thin twigs. In spring what is left is shared over the buds. Buds in the dark get nothing, and are let go.
+- **Leaves** are tissue too, in the flat: a sheet that grows by division, with veins where auxin has worn a path.
+
+The **keeper** (`sim/keeper.ts`) is the gardener. It holds young tips towards a shape, and cuts what grows out of it. It lays no cell. Without it the tree grows as it likes.
+
+## Where it is not literally true
+
+- One cell on the screen stands for a packet of real ones: 0.7 by 1.9 mm. Real cambium cells are some tens of micrometres wide, and a tree has far too many of them.
+- Each species has eight leaves that really grew from cells. The leaves on the tree are copies of those, turned, sized and coloured one by one. "Cells in leaves" counts the copies. Pine needles are drawn by a formula.
+- A growing tip is one thing in the simulation, drawn as a dome of cells.
+- The pattern of the bark within a cell, the pot, the soil and the moss are formulas. The soil sinks a little around the foot over the years, so that the surface roots show.
+
+## Where things are
+
+- `sim/tree.ts`: the tree. `cambium()` is the life of the sheet, `flush()` the spring, `cut()` a cut. `sim/genome.ts`: what sets species apart. `sim/leaf.ts`: a leaf. `sim/light.ts`: shade. `sim/state.ts`: a whole tree as bytes.
+- `sim/pack.ts`: what goes to the screen. `gl/`: WebGL2 without a library. Cells are drawn as bent patches that blend into each other. The picture gets finer while nothing moves.
+- `worker.ts` grows the tree beside the page, `main.ts` is the page.
+- `tools/grow.ts` saves trees of given ages, `shot.mjs` takes pictures, `stats.ts`, `census.ts`, `flow.ts`, `neck.ts`, `profile.ts` and `loose.ts` measure. Each says at its top how to use it.
+
+## Known to be weak
+
+- It gets slow with age, because every cell looks around for itself. A maple as fast as it can takes about 25 seconds to 15 years, 45 to 20, and close to three minutes to 30 (that last one measured with two others growing beside it). By then it has some 420,000 living cells and a million of wood.
+- Turning a tree at 1600 by 900 ran at 26 frames a second for a maple of 14 years and 14 for a pine of 30, on the machine it was made on.
+- Old twigs of middling thickness that grow into each other can leave ragged bark, seen close up in winter.
+- Limbs do not bend under their own weight, and roots do not feel the pot as more than a wall.
+- Pads look alike from tree to tree, because the keeper has one idea of a shape for each species.

@@ -1,0 +1,16 @@
+// node cells/tools/check.ts   Does the tree still live as it should? About a minute. The page itself is tried by tools/try.mjs.
+import { GENOMES } from '../sim/genome.ts'; import { Keeper } from '../sim/keeper.ts'; import { growLeaf } from '../sim/leaf.ts'; import { load, save } from '../sim/state.ts'; import { BARE, LIVE, Tree } from '../sim/tree.ts';
+let failed = 0; const check = (name: string, ok: boolean, note = '') => { if (!ok) failed++; console.log(ok ? 'ok  ' : 'FAIL', name, note); };
+const grow = (t: Tree, k: Keeper | null, to: number) => { while (t.t < to - 1e-6) { k?.tick(); t.tick(); } }, print = (t: Tree) => { let h = 7; for (let i = 0; i < t.n; i++) if (t.st[i]) h = (Math.imul(h, 31) + Math.round(t.c.x[i] * 1000) + Math.round(t.c.y[i] * 1000) * 7 + t.st[i]) | 0; return h; };
+const sound = (t: Tree) => { let bad = 0; for (let i = 0; i < t.n; i++) if (t.st[i] === LIVE && !Number.isFinite(t.c.x[i] + t.c.y[i] + t.c.z[i] + t.c.nx[i] + t.c.flux[i] + t.c.bark[i])) bad++; return bad; };
+/** Mean width of the trunk between two heights. */
+const width = (t: Tree, a: number, b: number) => { const c = t.c, id: number[] = []; let x = 0, z = 0, r = 0; for (let i = 0; i < t.n; i++) if (t.st[i] === LIVE && t.shoots[t.shoot[i]].order === 0 && c.y[i] >= a && c.y[i] < b) { id.push(i); x += c.x[i]; z += c.z[i]; } for (const i of id) r += Math.hypot(c.x[i] - x / id.length, c.z[i] - z / id.length); return r / id.length; };
+for (const [sp, g] of Object.entries(GENOMES)) {
+  const make = () => { const t = new Tree(g, 4); return [t, new Keeper(t)] as const; }, [a, ka] = make(), [b, kb] = make(); grow(a, ka, 4.5); grow(b, kb, 4.5); check(`${sp}: the same seed grows the same tree`, print(a) === print(b) && a.living > 3000, `${a.living} cells`);
+  const s = load(save(sp, a, ka)); check(`${sp}: put away and taken out again it is the same`, print(s.tree) === print(a)); grow(s.tree, s.keeper, 5.5); check(`${sp}: and it grows on`, s.tree.living > a.living, `${a.living} to ${s.tree.living}`);
+  a.watch = { made: 0, home: 0, stuck: 0, lost: 0, at: [] }; grow(a, ka, 8.55); const w = a.watch; check(`${sp}: auxin from the leaves reaches the collar`, w.home > w.made * 0.75 && w.home < w.made * 1.3, `${((100 * w.home) / w.made).toFixed(0)}%`); check(`${sp}: every cell has a sound place`, sound(a) === 0);
+  check(`${sp}: the foot of the trunk keeps up with the stem above it, within a tenth`, width(a, 2, 10) > 0.9 * width(a, 30, 45), `${width(a, 2, 10).toFixed(1)} and ${width(a, 30, 45).toFixed(1)} mm`);
+  const limb = a.shoots.filter((x) => x.role === 'limb' && !x.dead).sort((x, y) => y.len - x.len)[0], n0 = a.living, scar = () => { let n = 0; for (let i = 0; i < a.n; i++) if (a.st[i] === BARE && a.c.born[i] === Math.fround(when) && a.shoot[i] === limb.id) n++; return n; }, when = a.t; a.cut([{ id: limb.id, at: 0 }]); const open = scar(); check(`${sp}: a cut takes a limb and leaves bare wood`, a.living < n0 && open > 3, `${n0} to ${a.living} cells, ${open} bare`); grow(a, null, 11.55); check(`${sp}: living cells creep over the wound in three years`, scar() < open * 0.9, `${open} to ${scar()} bare cells`);
+  if (g.leaf.kind !== 'needle') { const l = growLeaf(g, 1); check(`${sp}: a leaf grows from division`, l.n > g.leaf.cells * 0.7, `${l.n} cells`); }
+}
+process.exit(failed ? 1 : 0);
