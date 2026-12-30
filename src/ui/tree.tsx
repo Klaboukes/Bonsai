@@ -58,7 +58,7 @@ export function TreePage({ id }: { id: string }) {
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input,textarea,dialog') || e.metaKey || e.ctrlKey) return;
       const n = Number(e.key); if (n >= 1 && n <= TOOLS.length) { const t = TOOLS[n - 1], a = G.active.value; if (a && !G.lapse.value && panel.value !== 'photo' && usable(t.id, a.origin.species)) { G.tool.value = t.id; shaping.value = t.id !== 'look'; } }
-      else if (e.key === 'Escape') { if (G.lapse.value) G.closeLapse(); else if (panel.value === 'photo') panel.value = null; else if (G.shoot.value !== null) G.shoot.value = null; else if (G.tool.value !== 'look') G.tool.value = 'look'; else if (G.probe.value) void G.inspect(null); else if (G.lens.value) void G.look(null); else shaping.value = false; }
+      else if (e.key === 'Escape') { if (G.lapse.value) G.closeLapse(); else if (panel.value === 'photo') panel.value = null; else if (G.gearMenu.value) G.gearMenu.value = null; else if (G.shoot.value !== null) G.shoot.value = null; else if (G.tool.value !== 'look') G.tool.value = 'look'; else if (G.probe.value) void G.inspect(null); else if (G.lens.value) void G.look(null); else shaping.value = false; }
       else if (e.key === 'i' && !G.lapse.value && panel.value !== 'photo') void G.look(G.lens.value ? null : 'sugar');
       else if (e.key === 'f') viewer?.frame(); else if (e.key === 'w') void G.act({ k: 'water' }); else if (e.key === 'e') void G.act({ k: 'feed' }); else if (e.key === 'u') void G.undo();
     };
@@ -158,7 +158,7 @@ function GearMenu() {
 /** The first joint of the shoot that joint id is on, where its own foot stands. Nothing for the trunk. */
 function footOf(id: number): number | null { const m = viewer?.mesh; let i = m ? m.ids.indexOf(id) : -1; if (!m || i < 0) return null; while (m.seg[i * 8 + 7] & 32 && m.parent[i] > 0) i = m.parent[i]; return m.parent[i] >= 0 && !(m.seg[i * 8 + 7] & 32) ? m.ids[i] : null; }
 const DO: Partial<Record<G.ToolId, string>> = { jin: 'Make jin', shari: 'Strip here', moss: 'Bind moss here', tie: 'Tie it here', graft: 'Tie them together', wall: 'Put it here' };
-function CutMenu() { const m = G.confirmCut.value; if (!m) return null; return <div class="pop" style={popAt(m)}>{G.note.value && G.tool.value !== 'wall' && <p>{G.note.value.text}</p>}<Button kind="main" icon={G.tool.value} onClick={m.go}>{DO[G.tool.value] ?? 'Cut here'}</Button><Button kind="quiet" onClick={() => { G.confirmCut.value = null; G.unshow(); }}>{G.tool.value === 'shari' ? 'Done' : 'Cancel'}</Button></div>; }
+function CutMenu() { const m = G.confirmCut.value; if (!m) return null; return <div class="pop" style={popAt(m)}><Button kind="main" icon={G.tool.value} onClick={m.go}>{DO[G.tool.value] ?? 'Cut here'}</Button><Button kind="quiet" onClick={() => { G.confirmCut.value = null; G.unshow(); }}>{G.tool.value === 'shari' ? 'Done' : 'Cancel'}</Button></div>; }
 function Brush() { const b = G.brushAt.value; return b ? <div class="brush" style={{ left: `${b.x}px`, top: `${b.y}px`, width: `${G.BRUSH * 2}px`, height: `${G.BRUSH * 2}px` }} /> : null; }
 
 export function ReviewBody({ r }: { r: Review }) {

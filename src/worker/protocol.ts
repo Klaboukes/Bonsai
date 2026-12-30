@@ -20,8 +20,8 @@ export type Req =
   | { k: 'act'; a: Action }
   | { k: 'undo' }
   | { k: 'preview'; n: number; m: number; axis: V3; a: number }
-  /** what an action would do, on a copy: the tree as it would stand, or why it cannot be done */
-  | { k: 'try'; a: Action }
+  /** what an action would do, on a copy: whether it can be done, and with mesh the tree as it would stand. Drawing takes far longer than knowing */
+  | { k: 'try'; a: Action; mesh?: boolean }
   /** which side shoots a strip of bark would cost */
   | { k: 'strip'; n: number; az: number }
   /** cut off what stands above rooted moss. The new tree comes back in saved, this one in snap */

@@ -167,7 +167,7 @@ function pace() {
   const step = 1 / 48 / rateOf(r), wait = THREE.MathUtils.clamp(step * 0.7, 2000, 60000), left = viewer?.growing ?? 0;
   timer = window.setTimeout(async () => {
     const a = active.value, s = sim; if (!a || !s || run !== paceRun) return;
-    if (!a.paused && !s.busy && !dragging && !bent && !document.hidden && !hold.value) {
+    if (!a.paused && !s.busy && !dragging && !bent && !potting && !document.hidden && !hold.value) {
       try {
         const t0 = performance.now(), seen = drawn, q = await s.ask({ k: 'advance', t: simNow(a), mesh: true, grow: true }); buildMs += (performance.now() - t0 - buildMs) * 0.5;
         const rest = viewer?.growing ?? 0; if (rest > 0) await sleep(rest);
@@ -232,7 +232,12 @@ export async function plant(name: string, o: CreateOpts): Promise<string | null>
 /** A branch that has rooted in moss becomes a tree of its own in the garden. The new tree is stored before the old one is saved without it, so the branch is always in one of the two. */
 export async function plantLayer(n: number): Promise<string | null> {
   const s = sim, r = active.value; if (!s || !r) return null; if (garden.value.length >= MAX_TREES) { toast(`Your garden holds ${MAX_TREES} trees. Release one to make room for this branch.`, { warn: true }); return null; }
-  const q = await s.ask({ k: 'sever', n, pot: { ...r.saved.d.pot, shape: r.saved.d.pot.shape === 'cascade' ? 'round' : r.saved.d.pot.shape, size: 0.65 } }); if (sim !== s) return null;
+  potting = true; try { return await cutOff(s, r, n); } finally { potting = false; }
+}
+async function cutOff(s: Sim, r: TreeRecord, n: number): Promise<string | null> {
+  // The pot goes by how far the branch reaches from its new foot.
+  const m = viewer!.mesh!, at = m.ids.indexOf(n), up = new Uint8Array(m.ids.length); let far = 0; if (at >= 0) up[at] = 1; for (let i = Math.max(1, at + 1); i < up.length; i++) if (m.parent[i] >= 0 && up[m.parent[i]]) { up[i] = 1; const a = i * 8, b = at * 8, g = m.seg; far = Math.max(far, Math.hypot(g[a + 3] - g[b], g[a + 4] - g[b + 1], g[a + 5] - g[b + 2])); }
+  const q = await s.ask({ k: 'sever', n, pot: { ...r.saved.d.pot, shape: r.saved.d.pot.shape === 'cascade' ? 'round' : r.saved.d.pot.shape, size: +Math.min(0.9, Math.max(0.5, 0.35 + 0.25 * far)).toFixed(2) } }); if (sim !== s) return null;
   if (!q.result!.ok || !q.saved) { accept(q.snap!); if (q.result!.msg) toast(q.result!.msg, { warn: true }); return null; }
   const d = q.saved.d, now = Date.now(), young: TreeRecord = {
     id: crypto.randomUUID(), name: `Branch of ${r.name}`.slice(0, 40), owner: user.value, created: now, anchor: { real: now, sim: Math.max(d.step / 48, simNow(r)) }, paused: r.paused, origin: { species: d.species, style: d.start ? d.style : undefined, seed: d.seed, start: d.start ? 'sapling' : 'seed', durationMs: d.durationMs, relaxed: d.relaxed, pot: d.pot },
@@ -363,7 +368,8 @@ export function closeLapse() { lapseRun++; lapseSim?.close(); lapseSim = null; l
 
 /* ---------- hands on the tree ---------- */
 
-let dragging = false, bent = false;
+/** While one of these is on, time stands still for the picture: a drag, a shoot bent on trial, a branch on its way to a pot of its own. */
+let dragging = false, bent = false, potting = false;
 /** Stop showing what a tool would do. */
 export let unshow = () => {};
 function attachTools(v: Viewer) {
@@ -401,13 +407,13 @@ function attachTools(v: Viewer) {
   const foresee = async (): Promise<void> => {
     const s = sim, a = aim; if (!s || !a || a.az === undefined || asking || (cost && cost.id === a.id && Math.abs(Math.atan2(Math.sin(cost.az - a.az), Math.cos(cost.az - a.az))) < 0.12)) return; asking = true;
     try { const q = await s.ask({ k: 'strip', n: a.id, az: a.az }); if (sim !== s || tool.value !== 'shari' || !aim) return; if (aim.id === a.id) { cost = { id: a.id, az: a.az, lost: q.lost ?? [] }; const n = cost.lost.length; note.value = !q.result!.ok ? (q.result!.msg ? { text: q.result!.msg, warn: true } : null) : n ? { text: n === 1 ? 'The branch in red would lose the living bark at its foot, and dry out.' : `The ${n} branches in red would lose the living bark at their foot, and dry out.`, warn: true } : null; const i = mesh().ids.indexOf(a.id); if (i >= 0) paint('shari', i, a.id); } }
-    catch (e) { console.error(e); } finally { asking = false; } if (aim) void foresee();
+    catch (e) { console.error(e); return; } finally { asking = false; } if (aim) void foresee();
   };
   /** Bend a shoot to other wood on trial, once the pointer rests there. */
   let waiting = 0, tried = '';
   const attempt = (a: Action & { k: 'graft' }) => {
     const key = `${a.n},${a.m}`; if (key === tried) return; tried = key; clearTimeout(waiting); note.value = null; waiting = window.setTimeout(async () => {
-      const s = sim; if (!s) return; try { const q = await s.ask({ k: 'try', a }); if (sim !== s || tried !== key || tool.value !== 'graft') return; note.value = q.result!.ok ? { text: 'It reaches. Tied here, the two can grow together.' } : { text: q.result!.msg ?? 'That does not work here.', warn: true }; if (q.snap) { show(q.snap); bent = true; const i = mesh().ids.indexOf(a.m); if (i >= 0) paint('graft', i, a.m); } else if (bent) { bent = false; if (last) show(last); const i = mesh().ids.indexOf(a.m); if (i >= 0) paint('graft', i, a.m); } } catch (e) { console.error(e); }
+      const s = sim, off = () => sim !== s || tried !== key || tool.value !== 'graft'; if (!s) return; try { let q = await s.ask({ k: 'try', a }); if (off()) return; note.value = q.result!.ok ? { text: 'It reaches. Tied here, the two can grow together.' } : { text: q.result!.msg ?? 'That does not work here.', warn: true }; if (q.result!.ok) { q = await s.ask({ k: 'try', a, mesh: true }); if (off()) return; } if (q.snap) { show(q.snap); bent = true; const i = mesh().ids.indexOf(a.m); if (i >= 0) paint('graft', i, a.m); } else if (bent) { bent = false; if (last) show(last); const i = mesh().ids.indexOf(a.m); if (i >= 0) paint('graft', i, a.m); } } catch (e) { console.error(e); }
     }, 140);
   };
   /** The screen goes to the side of the tree the pointer is on, clear of the crown and a little higher than it. */
@@ -473,7 +479,7 @@ function attachTools(v: Viewer) {
     if (touch && tool.value === 'wall') { const w = screen(e.clientX, e.clientY); place(w); confirmCut.value = { x: e.clientX, y: e.clientY, go: () => { confirmCut.value = null; wipe(); void act({ k: 'wall', wall: w }); } }; return; }
     if (touch && (tool.value === 'shari' || tool.value === 'moss' || tool.value === 'tie' || (tool.value === 'graft' && shoot.value !== null))) {
       const t = tool.value, h = hover(e.clientX, e.clientY); if (!h) { confirmCut.value = null; return; } const az = aim?.az ?? 0, x = e.clientX, y = e.clientY, n = shoot.value;
-      confirmCut.value = { x, y, go: () => { if (t === 'shari') { const id = h.id; void act({ k: 'shari', n: id, az }).then(() => { if (tool.value !== 'shari' || !confirmCut.value) return; aim = { id, x, y, az }; cost = null; const i = mesh().ids.indexOf(id); if (i >= 0) paint('shari', i, id); void foresee(); }); return; } bent = false; confirmCut.value = null; shoot.value = null; wipe(); void act(t === 'moss' ? { k: 'moss', n: h.id, on: true, ring: true } : t === 'tie' ? { k: 'tie', n: h.id, on: true } : { k: 'graft', n: n!, m: h.id }); } }; return;
+      confirmCut.value = { x, y, go: () => { if (t === 'shari') { const id = h.id; void act({ k: 'shari', n: id, az }).then(() => { if (tool.value !== 'shari' || !confirmCut.value) return; aim = { id, x, y, az }; cost = null; const i = mesh().ids.indexOf(id); if (i >= 0) paint('shari', i, id); void foresee(); }); return; } aim = null; bent = false; confirmCut.value = null; shoot.value = null; wipe(); void act(t === 'moss' ? { k: 'moss', n: h.id, on: true, ring: true } : t === 'tie' ? { k: 'tie', n: h.id, on: true } : { k: 'graft', n: n!, m: h.id }); } }; return;
     }
     if (touch && (tool.value === 'prune' || tool.value === 'jin')) { const h = hover(e.clientX, e.clientY); touchPick = h?.id ?? null; confirmCut.value = h ? { x: e.clientX, y: e.clientY, go: () => { const n = touchPick; confirmCut.value = null; v.mark(null); if (n !== null) void act({ k: tool.value === 'jin' ? 'jin' : 'prune', n }); } } : null; return; }
     use(e.clientX, e.clientY);
