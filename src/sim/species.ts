@@ -34,8 +34,8 @@ export interface Species {
   maxMetamers: number;
   /** Growth windows as calendar phases (0 = 1 January). */
   flushes: [number, number][];
-  /** Apical control for a young and for an old tree. Above 0.5 favours the leader. */
-  apical: [number, number];
+  /** How hard the stronger stream of auxin at a fork holds the weaker one down. At 1 every end gets the same for the light it has, and the tree is a bush; the higher, the more its leader is ahead. */
+  hold: number;
   photo: number;
   /** The light below which a twig cannot pay for its own leaves, as a share of full light. Low in trees that stand shade. */
   shade: number;
@@ -122,7 +122,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     ...D, id: 'juniper', react: -0.75, sapwood: 0.06, weave: 0.2, sector: 0.05, leafKind: 'spray', name: 'Shimpaku Juniper', latin: 'Juniperus chinensis', native: '真柏', difficulty: 1,
     blurb: 'Soft green pads over twisting, sinuous wood. The classic canvas for wire and for bleached deadwood.',
     conifer: true, evergreen: true, phyll: 'spiral', buds: [-0.7, 1.9], relay: [0, 0], side: [1, 0.6], spurs: 2.9, branchAngle: 0.88, internode: 0.105, maxMetamers: 7,
-    flushes: [[0.24, 0.44], [0.5, 0.66]], apical: [0.56, 0.47], photo: 0.28, shade: 0.3, creep: 0.6, plagio: 0.42, gravi: 0.06, wander: 0.24,
+    flushes: [[0.24, 0.44], [0.5, 0.66]], hold: 1.3, photo: 0.28, shade: 0.3, creep: 0.6, plagio: 0.42, gravi: 0.06, wander: 0.24,
     thicken: 0.5, vigour: 0.85, draw: 2.2, backbud: 0.12, setYears: 1.1, callus: 0.5, rot: 0.04, cut: [0.86, 0.21], twig: 0.0048, leafYears: 1.7, cost: 3, larder: 0.3, frost: 0.08, hardy: 0.75, pest: { name: 'Spider mites', dry: true }, mould: { name: 'Tip blight', takes: 0.8 }, supple: 1.1, snow: 0.55, leafSize: 0.3,
     leavesPerNode: 1, leavesPerTip: 2, flute: 0.8, twist: 1.5, swing: 1, foot: 1.1, repotYears: 4, deadwood: 1,
     foliage: { spring: [0.36, 0.5, 0.2], summer: [0.2, 0.36, 0.17], autumn: [[0.24, 0.34, 0.17]] },
@@ -138,8 +138,8 @@ export const SPECIES: Record<SpeciesId, Species> = {
     ...D, id: 'pine', react: -0.75, weave: 0.3, leafKind: 'tuft', name: 'Japanese Black Pine', latin: 'Pinus thunbergii', native: '黒松', difficulty: 3,
     blurb: 'Rugged plated bark and upright candles. Powerful, slow to refine, and the measure of a grower.',
     conifer: true, evergreen: true, phyll: 'whorl', rows: 0.08, buds: [0, 1.2], relay: [0, 0.6], side: [0.7, 0.4], spurs: 2.9, wild: 0.002, branchAngle: 1.1, internode: 0.12, maxMetamers: 6,
-    flushes: [[0.24, 0.42]], apical: [0.58, 0.49], photo: 0.2, shade: 0.32, creep: 0.75, plagio: 0.4, gravi: 0.14, wander: 0.16,
-    thicken: 0.9, vigour: 1, draw: 0.9, backbud: 0.22, setYears: 1.2, callus: 0.7, rot: 0.08, cut: [0.78, 0.16], twig: 0.008, leafYears: 1.9, cost: 4.2, larder: 0.35, frost: 0.2, hardy: 0.72, pest: { name: 'Needle scale', dry: true }, mould: { name: 'Needle cast', takes: 0.9 }, supple: 1, snow: 1.4, leafSize: 0.36,
+    flushes: [[0.24, 0.42]], hold: 1.5, photo: 0.2, shade: 0.32, creep: 0.75, plagio: 0.4, gravi: 0.14, wander: 0.16,
+    thicken: 0.9, vigour: 1, draw: 0.9, backbud: 0.22, setYears: 1.2, callus: 0.7, rot: 0.08, cut: [0.78, 0.16], twig: 0.008, leafYears: 2.8, cost: 4.2, larder: 0.35, frost: 0.2, hardy: 0.72, pest: { name: 'Needle scale', dry: true }, mould: { name: 'Needle cast', takes: 0.9 }, supple: 1, snow: 1.4, leafSize: 0.36,
     leavesPerNode: 0.55, leavesPerTip: 1, flute: 0.25, repotYears: 4, deadwood: 0.7, swing: 0.55, foot: 0.9, plates: 1,
     foliage: { spring: [0.4, 0.54, 0.22], summer: [0.15, 0.29, 0.13], autumn: [[0.17, 0.29, 0.13]] },
     tips: {
@@ -154,7 +154,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     ...D, id: 'maple', name: 'Japanese Maple', latin: 'Acer palmatum', native: '紅葉', difficulty: 2,
     blurb: 'Bright spring leaves, burning autumn colour, and a fine bare silhouette through the winter.',
     phyll: 'pairs', buds: [0.15, 2.5], relay: [0.95, 0.52], side: [0.6, 0.5], close: 0.6, wild: 0.004, branchAngle: 0.85, internode: 0.125, maxMetamers: 5,
-    flushes: [[0.22, 0.38], [0.45, 0.55]], apical: [0.54, 0.455], photo: 0.32, shade: 0.18, creep: 0.45, plagio: 0.36, gravi: 0.1, wander: 0.2,
+    flushes: [[0.22, 0.38], [0.45, 0.55]], hold: 1.35, photo: 0.32, shade: 0.18, creep: 0.45, plagio: 0.36, gravi: 0.1, wander: 0.2,
     thicken: 0.8, vigour: 0.85, draw: 1.8, backbud: 0.6, setYears: 0.45, callus: 1, rot: 0.36, cut: [0.86, 0.09], twig: 0.0053, bleeds: true, frost: 0.85, hardy: 0.62, pest: { name: 'Aphids', dry: false }, mould: { name: 'Leaf blight', takes: 1 }, supple: 1, leafSize: 0.225,
     leavesPerNode: 2, leavesPerTip: 4, flute: 0.35, swing: 0.9, foot: 1,
     foliage: { spring: [0.52, 0.62, 0.2], summer: [0.17, 0.31, 0.085], autumn: [[0.78, 0.12, 0.05], [0.86, 0.3, 0.06], [0.62, 0.05, 0.06], [0.9, 0.48, 0.1]] },
@@ -170,7 +170,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     ...D, id: 'elm', name: 'Chinese Elm', latin: 'Ulmus parvifolia', native: '楡', difficulty: 1,
     blurb: 'Tiny leaves, a fine web of twigs and flaking bark. Generous, quick and very forgiving.',
     phyll: 'ranks', buds: [0.25, 2.3], relay: [0.95, 0.35], side: [0.8, 0.6], close: 0.68, wild: 0.012, branchAngle: 0.82, internode: 0.085, maxMetamers: 7,
-    flushes: [[0.22, 0.38], [0.42, 0.54], [0.58, 0.68]], apical: [0.525, 0.45], photo: 0.3, shade: 0.22, creep: 0.5, plagio: 0.32, gravi: 0.06, wander: 0.32,
+    flushes: [[0.22, 0.38], [0.42, 0.54], [0.58, 0.68]], hold: 1.3, photo: 0.3, shade: 0.22, creep: 0.5, plagio: 0.32, gravi: 0.06, wander: 0.32,
     thicken: 0.62, vigour: 0.9, draw: 2.3, backbud: 0.9, setYears: 0.4, callus: 1.05, rot: 0.3, cut: [0.86, 0.21], twig: 0.0047, fall: 0.03, frost: 0.55, hardy: 0.62, pest: { name: 'Aphids', dry: false }, mould: { name: 'Black spot', takes: 0.8 }, supple: 1.15, leafSize: 0.135,
     leavesPerNode: 4, leavesPerTip: 9, flute: 0.4, swing: 0.7, foot: 1,
     foliage: { spring: [0.46, 0.6, 0.2], summer: [0.22, 0.38, 0.13], autumn: [[0.8, 0.58, 0.14], [0.72, 0.42, 0.12]] },
@@ -186,7 +186,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     ...D, id: 'ficus', sapwood: 0.06, weave: 1.2, name: 'Ficus', latin: 'Ficus microcarpa', native: '榕樹', difficulty: 1,
     blurb: 'A tropical that never sleeps. Smooth pale bark, glossy leaves and a flaring, rooted base.',
     evergreen: true, tropical: true, phyll: 'spiral', buds: [0.25, 1.9], relay: [0, 0.4], side: [1.1, 0.5], wild: 0.008, branchAngle: 0.8, internode: 0.105, maxMetamers: 6,
-    flushes: [[0.1, 0.26], [0.36, 0.52], [0.62, 0.78]], apical: [0.51, 0.44], photo: 0.36, shade: 0.2, creep: 0.45, plagio: 0.3, gravi: 0.04, wander: 0.24,
+    flushes: [[0.1, 0.26], [0.36, 0.52], [0.62, 0.78]], hold: 1.2, photo: 0.36, shade: 0.2, creep: 0.45, plagio: 0.3, gravi: 0.04, wander: 0.24,
     thicken: 0.6, vigour: 0.85, draw: 1.45, backbud: 0.95, setYears: 0.4, callus: 1.4, rot: 0.2, cut: [0, 1], twig: 0.0065, leafYears: 1.1, cost: 2, larder: 0.15, frost: 0, hardy: 1, pest: { name: 'Scale insects', dry: true }, mould: { name: 'Leaf spot', takes: 0.55 }, supple: 1, leafSize: 0.19,
     leavesPerNode: 2, leavesPerTip: 5, flute: 0.6, repotYears: 2.5, deadwood: 0, swing: 0.7, foot: 1.2,
     foliage: { spring: [0.38, 0.55, 0.16], summer: [0.13, 0.32, 0.09], autumn: [[0.15, 0.33, 0.1]] },
@@ -202,7 +202,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     ...D, id: 'azalea', name: 'Satsuki Azalea', latin: 'Rhododendron indicum', native: '皐月', difficulty: 2,
     blurb: 'Covered in blossom at the start of summer. Strong at the base rather than at the top.',
     evergreen: true, phyll: 'whorl', buds: [0.75, 1.6], relay: [0.85, 0.7], side: [1, 0.6], close: 0.45, wild: 0.025, branchAngle: 0.92, internode: 0.11, maxMetamers: 5,
-    flushes: [[0.24, 0.38], [0.5, 0.6]], apical: [0.5, 0.43], photo: 0.34, shade: 0.2, creep: 0.45, plagio: 0.36, gravi: 0.08, wander: 0.26,
+    flushes: [[0.24, 0.38], [0.5, 0.6]], hold: 1.05, photo: 0.34, shade: 0.2, creep: 0.45, plagio: 0.36, gravi: 0.08, wander: 0.26,
     thicken: 0.35, vigour: 0.75, draw: 2, backbud: 0.85, setYears: 0.6, callus: 0.9, rot: 0.35, cut: [0.48, 0.56], twig: 0.0055, leafYears: 1.2, cost: 2.2, larder: 0.2, frost: 0.45, hardy: 0.52, pest: { name: 'Lace bugs', dry: true }, mould: { name: 'Leaf gall', takes: 1 }, supple: 1.1, snow: 0.6, leafSize: 0.17,
     leavesPerNode: 2, leavesPerTip: 6, flute: 0.3, deadwood: 0.1, swing: 0.9, foot: 1,
     foliage: { spring: [0.42, 0.56, 0.2], summer: [0.17, 0.33, 0.12], autumn: [[0.3, 0.33, 0.12], [0.42, 0.24, 0.12]] },
@@ -219,7 +219,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     ...D, id: 'cherry', spur: 0.5, sapwood: 0.055, weave: 0.6, name: 'Flowering Cherry', latin: 'Prunus serrulata', native: '桜', difficulty: 2,
     blurb: 'A few days of blossom on bare wood each spring. Grown for a moment that does not last.',
     phyll: 'spiral', buds: [0.45, 3.7], relay: [0, 0.5], side: [1, 0.6], close: 0.7, spurs: 10, wild: 0.002, branchAngle: 0.68, internode: 0.12, maxMetamers: 6,
-    flushes: [[0.27, 0.42], [0.48, 0.56]], apical: [0.525, 0.455], photo: 0.32, shade: 0.3, creep: 0.35, plagio: 0.25, gravi: 0.1, wander: 0.24,
+    flushes: [[0.27, 0.42], [0.48, 0.56]], hold: 1.35, photo: 0.32, shade: 0.3, creep: 0.35, plagio: 0.25, gravi: 0.1, wander: 0.24,
     thicken: 0.95, vigour: 1, draw: 1.1, backbud: 0.5, setYears: 0.55, callus: 0.7, rot: 0.5, cut: [0.3, 0.52], twig: 0.006, fall: -0.05, frost: 0.5, hardy: 0.68, pest: { name: 'Aphids', dry: false }, mould: { name: 'Shot hole', takes: 1.1 }, supple: 0.9, leafSize: 0.2,
     leavesPerNode: 2, leavesPerTip: 5, flute: 0.25, swing: 0.5, foot: 0.85,
     foliage: { spring: [0.5, 0.5, 0.2], summer: [0.22, 0.38, 0.12], autumn: [[0.84, 0.38, 0.1], [0.72, 0.18, 0.08], [0.88, 0.58, 0.16]] },
@@ -236,7 +236,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     ...D, id: 'larch', react: -0.75, spur: 0.5, sapwood: 0.045, weave: 0.4, leafKind: 'tuft', name: 'European Larch', latin: 'Larix decidua', native: '落葉松', difficulty: 2,
     blurb: 'The conifer that lets go. Fresh green tufts in spring, molten gold in autumn, bare in winter.',
     conifer: true, phyll: 'spiral', buds: [0.4, 3.6], relay: [0, 0.5], side: [0.7, 0.7], spurs: 12, wild: 0.02, branchAngle: 1.05, internode: 0.095, maxMetamers: 8,
-    flushes: [[0.21, 0.4], [0.44, 0.54]], apical: [0.59, 0.51], photo: 0.2, shade: 0.32, creep: 0.35, plagio: 0.52, gravi: 0.03, wander: 0.18,
+    flushes: [[0.21, 0.4], [0.44, 0.54]], hold: 1.6, photo: 0.2, shade: 0.32, creep: 0.35, plagio: 0.52, gravi: 0.03, wander: 0.18,
     thicken: 0.95, vigour: 0.9, draw: 1.05, backbud: 0.5, setYears: 0.8, callus: 0.75, rot: 0.12, cut: [0.86, 0.2], twig: 0.0055, frost: 0.5, hardy: 0.88, pest: { name: 'Woolly aphids', dry: false }, mould: { name: 'Needle cast', takes: 0.85 }, supple: 1.15, leafSize: 0.15,
     leavesPerNode: 1.4, leavesPerTip: 1, flute: 0.2, deadwood: 0.8, swing: 0.55, foot: 0.9, plates: 1,
     foliage: { spring: [0.48, 0.64, 0.24], summer: [0.27, 0.45, 0.2], autumn: [[0.88, 0.62, 0.12], [0.84, 0.5, 0.1]] },
