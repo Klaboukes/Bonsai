@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { ALIVE, KNOT, Tree } from '../src/sim/tree.ts';
+import { Body, closing } from '../src/sim/body.ts';
+import type { SpeciesId } from '../src/sim/species.ts';
+import { buildMesh } from '../src/mesh/build.ts';
+import { look } from '../scripts/body.ts';
+
+const grow = (species: SpeciesId, t: number, seed = 42, living = true, keeper = true) => { const x = Tree.create({ species, style: 'informal', seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 } }); x.keeper = keeper; x.living = x.heeds = living; x.advanceTo(t); return x; };
+const volume = (b: Body) => { const s = b.s, X = s.x; let v = 0; for (let h = 0; h < s.nf * 3; h += 3) { const i = s.org[h] * 3, j = s.org[h + 1] * 3, k = s.org[h + 2] * 3; if (i < 0) continue; v += (X[i] * (X[j + 1] * X[k + 2] - X[j + 2] * X[k + 1]) + X[i + 1] * (X[j + 2] * X[k] - X[j] * X[k + 2]) + X[i + 2] * (X[j] * X[k + 1] - X[j + 1] * X[k])) / 6; } return v; };
+const longest = (b: Body) => { const s = b.s, X = s.x; let m = 0; for (let h = 0; h < s.nf * 3; h++) if (s.org[h] >= 0) { const i = s.org[h] * 3, j = s.to(h) * 3; m = Math.max(m, Math.hypot(X[i] - X[j], X[i + 1] - X[j + 1], X[i + 2] - X[j + 2])); } return m; };
+/** The thickest side branch on the trunk that the sheet has taken in. */
+const limb = (t: Tree) => { const ax = new Set(t.axis(0)); let best = -1; t.nodes.forEach((n, i) => { if (i && !ax.has(i) && ax.has(n.p) && t.skin!.has(n.id) && (best < 0 || n.area > t.nodes[best].area)) best = i; }); return best; };
+
+describe('the sheet of living bark', () => {
+  it.each(['maple', 'pine', 'juniper', 'elm'] as const)('of a young %s is closed, holds the wood of its joints and brings all auxin down', (id) => {
+    const t = grow(id, 7.5), b = t.skin!; expect(b.s.faults()).toEqual([]); expect(Math.abs(b.down / b.made - 1)).toBeLessThan(0.02); expect(longest(b)).toBeLessThan(0.06);
+    let want = t.nodes[0].area * 0.24; for (const l of b.limbs) if (l) { const n = t.byId(l.id)!; want += n.area * n.len * l.u1; } expect(volume(b) / want).toBeGreaterThan(0.7); expect(volume(b) / want).toBeLessThan(1.5);
+  }, 120_000);
+  it('goes on the same after a save and load', () => { const a = grow('elm', 7.3), c = Tree.load(a.save()); c.keeper = true; a.advanceTo(8.1); c.advanceTo(8.1); const x = a.skin!.save(), y = c.skin!.save(); expect(x.s.nv).toBe(y.s.nv); expect(Buffer.compare(Buffer.from(x.s.f.buffer), Buffer.from(y.s.f.buffer))).toBe(0); expect(Buffer.compare(Buffer.from(x.s.i.buffer), Buffer.from(y.s.i.buffer))).toBe(0); }, 120_000);
+  it('closes a cut with bare wood, and living bark creeps over that', () => {
+    const t = grow('elm', 8.3), n = t.nodes[limb(t)], id = n.id; expect(t.apply({ k: 'prune', n: id }).ok).toBe(true); const b = t.skin!; expect(t.byId(id)!.state).toBe(KNOT); expect(b.s.faults()).toEqual([]); expect(b.has(id)).toBe(false);
+    const open = b.bareness(id); expect(open).toBeGreaterThan(0.6); t.advanceTo(12.3); expect(b.s.faults()).toEqual([]); expect(b.bareness(id)).toBeLessThan(open * 0.6);
+  }, 120_000);
+  it.each([['pine', 0.8], ['elm', 0.9]] as const)('closes a wound of a %s from its sides, and ends level with the stem', (id0, shut) => {
+    const t = grow(id0, 10.3), n = t.nodes[limb(t)], id = n.id, up = t.nodes[n.p].id; expect(closing(t, id)).toBe(null); t.apply({ k: 'prune', n: id }); const b = t.skin!, g = b.faces.get(id)!, f = { r: g.r, c: [...g.c], n: [...g.n] }; expect(closing(t, id)!.done).toBeLessThan(0.02);
+    let sides = 0, ends = 0; for (let y = 11.3; y < 13.4; y++) { t.advanceTo(y); const c = closing(t, id)!; sides += c.sides; ends += c.ends; } expect(sides).toBeGreaterThan(ends); t.advanceTo(18.3); expect(closing(t, id)?.done ?? 1).toBeGreaterThan(shut); /* A cut as wide as the trunk under it closes slowly at the end where no sap comes down past it: the elm stands at 0.92 after eight years, and still gains */ if (id0 === 'pine') return; // Three cells are left on its scar by then, too few to measure.
+    // How far out the scar stands, against the bark of the stem around it.
+    const s = b.s, l = b.limbOf(up)!, on: number[] = [], off: number[] = []; for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0) continue; const p = [0, 1, 2].map((k) => s.x[v * 3 + k] - f.c[k]), h = p[0] * f.n[0] + p[1] * f.n[1] + p[2] * f.n[2], q = Math.sqrt(Math.max(0, p[0] ** 2 + p[1] ** 2 + p[2] ** 2 - h * h)) / f.r; if (Math.abs(h) > 2 * f.r + 0.1 || q > 2.2) continue; const w = [0, 1, 2].map((k) => s.x[v * 3 + k] - l.B[k]), u = w[0] * l.d[0] + w[1] * l.d[1] + w[2] * l.d[2], o = w.map((x, k) => x - l.d[k] * u), rho = Math.hypot(...o); if ((o[0] * f.n[0] + o[1] * f.n[1] + o[2] * f.n[2]) / rho < 0.3) continue; if (q < 0.9) on.push(rho); else if (q > 1.5) off.push(rho); }
+    const mid = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]; expect(on.length).toBeGreaterThan(5); expect((mid(on) - mid(off)) / f.r).toBeLessThan(0.3); /* the collar is left, and stands out for some years */
+  }, 150_000);
+  it.each(['maple', 'pine'] as const)('of a grown %s does not run through itself, and sap runs through nearly all of it', (id) => {
+    const t = grow(id, 13.4), b = t.skin!, s = b.s; let on = 0, all = 0; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v]) { all++; if (s.fl[v] > 0) on++; } expect(s.verts).toBeGreaterThan(7000); expect(on / all).toBeGreaterThan(0.8); expect(look(t, b).hits).toBeLessThan(5);
+  }, 240_000);
+  it('keeps its sole down at the roots, and lets nowhere pass more sap than the tree sends', () => {
+    const P = Body.prototype as unknown as { stream: (...a: unknown[]) => { made: number } }, was = P.stream; let most = 0;
+    P.stream = function (this: Body, ...a: unknown[]) { const r = was.apply(this, a), way = a[1] as Float32Array, s = this.s; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v]) most = Math.max(most, Math.hypot(way[v * 3], way[v * 3 + 1], way[v * 3 + 2]) / r.made); return r; };
+    try { const t = grow('larch', 16), s = t.skin!.s; let low = 0; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v] && s.x[v * 3 + 1] < -0.2399) low++; expect(low).toBeGreaterThan(5); expect(most).toBeGreaterThan(0.05); expect(most).toBeLessThan(1.2); } finally { P.stream = was; }
+  }, 240_000);
+  it('stays bare where bark was stripped', () => {
+    const t = grow('juniper', 9.3), n = t.nodes[t.axis(0)[2]]; expect(t.apply({ k: 'shari', n: n.id, az: 0.6 }).ok).toBe(true); const b = t.skin!, m = b.measure(t).get(n.id)!, k = m.live.indexOf(Math.min(...m.live)), w = m.w[k], far = (k + 4) % 8, wf = m.w[far]; expect(m.live[k]).toBeLessThan(0.3);
+    t.advanceTo(12.3); const q = b.measure(t).get(n.id)!; expect(q.live[k]).toBeLessThan(0.3); expect(q.w[far] - wf).toBeGreaterThan(3 * (q.w[k] - w)); expect(b.s.faults()).toEqual([]);
+  }, 120_000);
+  it('goes along with a bend without tearing', () => {
+    const t = grow('maple', 8.6), i = limb(t), n = t.nodes[i], m = t.nodes.find((q) => q.p === i && q.main)!, b = t.skin!, X = b.s.x.slice(), was = longest(b); expect(t.apply({ k: 'wire', n: n.id }).ok).toBe(true); expect(t.apply({ k: 'bend', n: n.id, m: m.id, axis: [0, 0, 1], a: 0.35 }).ok).toBe(true);
+    let far = 0; for (let v = 0; v < b.s.nv * 3; v++) far = Math.max(far, Math.abs(b.s.x[v] - X[v])); expect(far).toBeGreaterThan(0.02); expect(longest(b)).toBeLessThan(was * 1.6); expect(b.s.faults()).toEqual([]);
+  }, 120_000);
+  it('is drawn with finite numbers, and leaves the tree as it was', () => {
+    const t = grow('elm', 7.5), was = t.skin!.save(), m = buildMesh(t, 7.5, 1); for (const a of [m.bark.pos, m.bark.nor, m.bark.uv, m.bark.data, m.bark.join, m.bark.rep]) expect(a.every(Number.isFinite)).toBe(true); const n = m.bark.pos.length / 3; expect(m.bark.index.every((i) => i < n)).toBe(true);
+    expect(Buffer.compare(Buffer.from(was.s.f.buffer), Buffer.from(t.skin!.save().s.f.buffer))).toBe(0);
+  }, 120_000);
+  it('can begin on a tree that stood without one', () => { const t = grow('elm', 9, 42, false); t.living = true; t.advanceTo(10.1); const b = t.skin!; expect(b.s.faults()).toEqual([]); expect(Math.abs(b.down / b.made - 1)).toBeLessThan(0.02); expect(b.limbs.filter((l) => l).length).toBeGreaterThan(35); }, 120_000);
+  it('leaves a healthy tree that heeds it in balance, and tells it how far a wound has closed', () => {
+    /* without a gardener: one other choice of it takes off a third of the tree */ const t = grow('elm', 9.4, 42, true, false), u = grow('elm', 9.4, 42, false, false), wet = t.nodes.filter((n) => n.state === ALIVE && n.tip).map((n) => n.wet).sort((a, b) => a - b), wood = (x: Tree) => x.nodes.reduce((m, n) => m + n.area * n.len, 0);
+    expect(wet[wet.length >> 1]).toBeGreaterThan(0.99); expect(wood(t) / wood(u)).toBeGreaterThan(0.9); expect(wood(t) / wood(u)).toBeLessThan(1.1);
+    const id = t.nodes[limb(t)].id; expect(t.apply({ k: 'prune', n: id }).ok).toBe(true); const b = t.skin!, open = b.bareness(id); t.advanceTo(12.4); const n = t.byId(id)!, now = b.bareness(id); expect(now).toBeLessThan(open); if (now > 0) expect(n.lip).toBeLessThan(1); expect(n.lip).toBeGreaterThan(0.1);
+  }, 150_000);
+  it('does not grow through itself where stems stand close', () => { const t = grow('elm', 7.2); for (let y = 7.4; y < 9.3; y += 0.3) { t.advanceTo(y); expect(look(t, t.skin!, true).hits).toBe(0); } }, 240_000);
+  it('is strained less below a stake', () => {
+    // On the trunk under the tie. The branches are no measure: the keeper cuts other ones on a tree that is tied.
+    const pull = (tie: boolean) => { const t = grow('pine', 9), ax = t.axis(0).filter((i) => t.nodes[i].state === ALIVE), k = Math.floor(ax.length * 0.7), n = t.nodes[ax[k]].id, low = new Set(ax.slice(0, k).map((i) => t.nodes[i].id)); if (tie) expect(t.apply({ k: 'tie', n, on: true }).ok).toBe(true); t.advanceTo(9.75); const b = t.skin!, s = b.s, q = b.stress; let m = 0, c = 0; for (let v = 0; v < Math.min(q.length, s.nv); v++) if (s.vh[v] >= 0 && s.st[v] && low.has(b.limbs[s.jt[v]]?.id ?? -1)) { m += Math.abs(q[v]); c++; } expect(c).toBeGreaterThan(500); return m / c; };
+    expect(pull(true)).toBeLessThan(0.95 * pull(false));
+  }, 240_000);
+  it('goes along with a branch that roots in moss and is taken off as a tree of its own', () => {
+    const t = grow('elm', 10.36), id = t.axis(limb(t)).map((i) => t.nodes[i].id).find((n) => t.skin!.has(n) && t.apply({ k: 'moss', n, on: true, ring: true }).ok)!; expect(id).toBeGreaterThan(0); t.keeper = false; t.advanceTo(12.17); expect(t.d.packs.some((p) => p.roots.length > 0)).toBe(true); expect(t.byId(id)!.wet).toBeGreaterThan(0.6);
+    const r = t.sever(id, { shape: 'oval', glaze: 'tokoname', size: 1 }); expect(r.ok).toBe(true); const u = r.tree!; expect(u.living && u.heeds).toBe(true); u.advanceTo(u.t + 2); t.advanceTo(13.2); expect(u.skin!.s.faults()).toEqual([]); expect(t.skin!.s.faults()).toEqual([]);
+  }, 240_000);
+  it('can be ringed as the first thing after it is opened again', () => { const a = grow('pine', 9.4), c = Tree.load(a.save()), id = a.nodes[limb(a)].id, on = a.axis(limb(a)).map((i) => a.nodes[i].id).find((n) => a.skin!.has(n) && a.apply({ k: 'moss', n, on: true, ring: true }).ok); expect(id && on).toBeTruthy(); c.keeper = true; c.apply({ k: 'moss', n: on!, on: true, ring: true }); a.advanceTo(9.8); c.advanceTo(9.8); expect(c.skin!.s.faults()).toEqual([]); expect(c.skin!.s.x.every((x) => Number.isFinite(x))).toBe(true); expect(Buffer.compare(Buffer.from(a.save().skin!.s.f.buffer), Buffer.from(c.save().skin!.s.f.buffer))).toBe(0); }, 240_000);
+  it('leaves wood bare that was stripped before it reached there', () => { const t = grow('juniper', 7.3), n = t.nodes.find((q) => q.main && q.order === 0 && q.p > 0 && !t.skin!.has(q.id) && q.area > 4e-4 && t.nodes[q.p].area > 4e-4)!, id = n.id; for (const s of [2, 3, 4]) n.cam[s] = 0; n.whole = false; let seen = false; for (let y = 0; y < 8 && !seen; y++) { t.advanceTo(t.t + 1); seen = t.skin!.has(id); } t.advanceTo(t.t + 1); expect(seen).toBe(true); expect(t.byId(id)!.cam[3]).toBeLessThan(0.3); }, 240_000);
+  it('keeps the bark above a ring alive for the two summers an air layer takes', () => { const t = grow('juniper', 10.3), id = t.axis(limb(t)).map((i) => t.nodes[i].id).find((n) => t.skin!.has(n) && t.apply({ k: 'moss', n, on: true, ring: true }).ok)!; expect(id).toBeTruthy(); t.advanceTo(12.6); const n = t.byId(id)!; expect(n.state).toBe(0); expect([...n.cam].every((c) => c > 0.8)).toBe(true); }, 240_000);
+  it('is there only when asked for', () => { const t = grow('elm', 6, 42, false); expect(t.skin).toBe(null); expect(t.save().skin).toBeUndefined(); const u = Tree.create({ ...t.d, start: 'seed', sheet: true }); expect(u.living && u.heeds).toBe(true); });
+});

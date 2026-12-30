@@ -1,6 +1,7 @@
 import { Tree, phaseOf, type LogEntry, STEPS_PER_YEAR } from '../sim/tree.ts';
 import { buildMesh, transferables, type Was } from '../mesh/build.ts';
 import { review } from '../sim/evaluate.ts';
+import { Body } from '../sim/body.ts';
 import type { Req, Res, Snapshot } from './protocol.ts';
 import type { SavedTree } from '../sim/tree.ts';
 
@@ -22,7 +23,7 @@ function snap(t: Tree, time: number, quality = 1, grow = false, keep = true): Sn
     vitals: {
       t: time, phase: phaseOf(time), year: Math.floor(time) + 1, progress: t.progress, water: t.d.water, food: t.d.food, reserve: t.d.reserve, turgor: t.turgor, rootbound: t.rootbound, rootAge: t.d.rootAge,
       tips: t.nodes.filter((n) => n.tip).length, nodes: t.nodes.length, trunkR: Math.sqrt(t.nodes[0].area / Math.PI), height: mesh.box[4],
-      wires: t.d.wires.map((w) => ({ id: w.id, set: w.set, bite: w.bite, root: w.root })), wounds, canUndo: !!before, shelter: !!t.d.shelter, omen: t.omen, pest: t.d.pest, mould: t.d.mould, rot: t.d.rot, sour: t.sour, hurt: t.d.hurt, hurtBy: t.d.hurtBy,
+      wires: t.d.wires.map((w) => ({ id: w.id, set: w.set, bite: w.bite, root: w.root })), wounds, canUndo: !!before, dead: t.dead, shelter: !!t.d.shelter, omen: t.omen, pest: t.d.pest, mould: t.d.mould, rot: t.d.rot, sour: t.sour, hurt: t.d.hurt, hurtBy: t.d.hurtBy,
     },
   };
 }
@@ -44,8 +45,9 @@ function handle(m: Req): Res {
     case 'undo': if (before) { tree = Tree.load(before); before = null; } return { snap: snap(tree!, now) };
     case 'preview': {
       const keep = tree!.nodes.map((n) => n.d); const w = tree!.d.wires.map((x) => x.bends.length);
+      const skin = tree!.skin; if (skin) tree!.skin = Body.load(skin.save());
       tree!.bend(m.n, m.m, m.axis, m.a);
-      const s = snap(tree!, now, 0.7, false, false);
+      tree!.skin?.sync(tree!); const s = snap(tree!, now, 0.7, false, false); tree!.skin = skin;
       tree!.nodes.forEach((n, i) => { n.d = keep[i]; }); tree!.d.wires.forEach((x, i) => { x.bends.length = w[i]; });
       return { snap: s };
     }

@@ -64,18 +64,18 @@ export function TreePage({ id }: { id: string }) {
   if (G.lapse.value) return <Lapse />;
   if (panel.value === 'photo') return <Photo close={() => { panel.value = null; }} />;
   const tip = t === 'pinch' && sp.id === 'pine' ? DECANDLE.hint : t === 'look' ? (G.lens.value ? 'Choose a tool, or select wood to look at it closely.' : 'Choose a tool. Dragging still turns the tree.') : TOOLS.find((x) => x.id === t)!.hint;
-  const dry = v.water < 0.25, hungry = v.food < 0.2, weak = v.reserve < 0.3, limp = v.turgor < 0.6, crowded = v.rootbound > 0.95, eaten = v.pest > 0.1, mould = v.mould > 0.1, rot = v.rot > 0.15, bad = !!v.omen && v.omen !== 'heat', fit = t === 'look' ? null : suits(t, sp.id, v.phase);
-  const state = dry ? 'Needs water' : hungry ? 'Needs food' : bad ? COMING[v.omen] : v.hurt && v.t - v.hurt / 48 < 0.15 ? HARM[v.hurtBy] : rot ? 'Roots rot in wet soil' : eaten ? `${sp.pest.name} on the leaves` : mould ? `${sp.mould.name} on the leaves` : limp ? 'Roots cannot keep up' : weak ? 'Low on reserves' : crowded ? 'Ready to repot' : v.omen === 'heat' ? 'Hot and dry' : 'Healthy', when = `${G.seasonName(v.phase)}, year ${v.year}`;
+  const dry = v.water < 0.25, hungry = v.food < 0.2, weak = v.reserve < 0.3, limp = v.turgor < 0.6, crowded = v.rootbound > 0.95, eaten = v.pest > 0.1, mould = v.mould > 0.1, rot = v.rot > 0.15, salty = v.food > 1.4, bad = !!v.omen && v.omen !== 'heat', fit = t === 'look' ? null : suits(t, sp.id, v.phase);
+  const state = v.dead ? 'Dead' : dry ? 'Needs water' : hungry ? 'Needs food' : bad ? COMING[v.omen] : v.hurt && v.t - v.hurt / 48 < 0.15 ? HARM[v.hurtBy] : rot ? 'Roots rot in wet soil' : salty ? 'Too much feed in the soil' : eaten ? `${sp.pest.name} on the leaves` : mould ? `${sp.mould.name} on the leaves` : limp ? 'Roots cannot keep up' : weak ? 'Low on reserves' : crowded ? 'Ready to repot' : v.omen === 'heat' ? 'Hot and dry' : 'Healthy', when = `${G.seasonName(v.phase)}, year ${v.year}`;
   const item = (icon: string, label: string, run: () => void, off = false) => <button type="button" disabled={off} onClick={() => { setOpen(null); run(); }}><Icon n={icon} s={20} />{label}</button>;
   const act = (id: string, label: string, run: () => void, call = false, why = '') => <button type="button" title={why || undefined} onClick={run}><Icon n={id} s={24} /><span>{label}</span>{call && <i class="dot need" role="img" aria-label={why} />}</button>;
   return <>
     <header class="top" ref={top}>
       <Link class="iconbtn" to="/garden" aria-label="Back to the garden"><Icon n="back" /></Link>
       {naming ? <input class="name-edit" value={r.name} maxLength={40} autofocus aria-label="Tree name" onBlur={(e) => { G.renameActive(e.currentTarget.value); setNaming(false); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setNaming(false); }} />
-        : <div class="about"><button type="button" aria-expanded={open === 'about'} onClick={() => setOpen(open === 'about' ? null : 'about')}><h1>{r.name}</h1><span>{r.paused ? `${when}, resting` : when}{weak && !dry && !hungry ? '. Low on reserves' : ''}</span></button>
+        : <div class="about"><button type="button" aria-expanded={open === 'about'} onClick={() => setOpen(open === 'about' ? null : 'about')}><h1>{r.name}</h1><span>{r.paused ? `${when}, resting` : when}{v.dead ? '. Dead' : weak && !dry && !hungry ? '. Low on reserves' : ''}</span></button>
           {open === 'about' && <section class="sheet" aria-label="Condition"><p><b>{state}</b><br />{sp.name}, {v.progress >= 1 ? 'mature' : r.paused ? 'resting' : `${G.span(G.remaining(r))} to maturity`}{v.shelter ? ', under cover' : ''}</p>
             <Meter name="Water" value={v.water} low={dry} note={v.water > 0.8 ? 'Moist' : v.water > 0.35 ? 'Good' : v.water > 0.12 ? 'Drying' : 'Dry'} />
-            <Meter name="Food" value={v.food} low={hungry} note={v.food > 0.5 ? 'Fed' : v.food > 0.2 ? 'Low' : 'Hungry'} />
+            <Meter name="Food" value={Math.min(1, v.food)} low={hungry || salty} note={salty ? 'Too much' : v.food > 0.5 ? 'Fed' : v.food > 0.2 ? 'Low' : 'Hungry'} />
             <Meter name="Reserves" value={v.reserve} low={weak} note={v.reserve > 0.7 ? 'Full' : v.reserve > 0.3 ? 'Part used' : 'Low'} />
             <Meter name="Roots" value={v.rootbound} low={crowded || rot} note={rot ? 'Rotting' : crowded ? 'Repot' : v.rootbound > 0.6 ? 'Filling' : 'Roomy'} />
             <button type="button" class="rename" onClick={() => { setOpen(null); setNaming(true); }}>Rename</button></section>}</div>}

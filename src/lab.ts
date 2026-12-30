@@ -10,6 +10,8 @@ const v = new Viewer(document.getElementById('c') as HTMLCanvasElement, g('q', '
 const ex = q.get('ex');
 const tree = ex ? Tree.load(await unpack(new Uint8Array(await (await fetch(`/server/examples/${ex}.bonsai`)).arrayBuffer()))) : Tree.create({ species: g('sp', 'juniper') as 'juniper', style: g('style', 'informal') as 'informal', seed: +g('seed', '42'), start: g('start', 'seed') as 'seed', durationMs: 36e5, relaxed: g('alone', '') !== '1', pot: { shape: g('pot', 'oval') as 'oval', glaze: g('glaze', 'tokoname'), size: +g('size', '1') } });
 tree.keeper = g('keep', '') === '1';
+// body=2 grows the thick wood as a sheet of cells and draws that, body=1 has the joints take nothing from it, body=0 goes without. Left out, the tree is as the game makes it.
+if (g('body', '')) { tree.living = g('body', '') !== '0'; tree.heeds = g('body', '') === '2'; if (!tree.living) tree.skin = null; }
 // alone=1 grows a tree without its caretaker: frost and pests reach it, and it has to be watered with acts. pest=0.6 puts that many pests on its leaves, mould=0.6 a fungus.
 // grow=0.3 also builds where everything was 0.3 years earlier; g=0..1 shows a fixed moment between the two, loop=4 plays it every 4 seconds.
 // spec=leaf (or spec=flower) shows single ones in a row instead of a tree, one for each stage in stages=0.1,0.5,1,1.6 (for flowers
@@ -25,8 +27,14 @@ for (const a of JSON.parse(g('acts', '[]')) as Action[]) console.log(JSON.string
 if (q.get('lop')) { const R = tree.d.roots, a = +g('lop', '0'), top = R.map((_, j) => { let i = j; while (R[i].p >= 0) i = R[i].p; return i; }), map: number[] = [], out: typeof R = []; let lost = 0;
   R.forEach((r, j) => { const m = R[top[j]], off = Math.cos(Math.atan2(m.d[2], m.d[0]) - a) > 0; if (off && r.p >= 0) { lost += r.f; return; } if (off) { lost += r.f * 0.8; r.f *= 0.2; r.cut = 1; } map[j] = out.length; if (r.p >= 0) r.p = map[r.p]; out.push(r); });
   tree.d.roots = out; tree.d.rootMass = Math.max(0.05, tree.d.rootMass - lost); console.log('lopped', lost.toFixed(2)); }
-// later=1.5 lets the tree grow on for that many years after the acts.
+// ring=57 takes the bark off joint 57 right around, which no tool in the game does.
+if (q.get('ring')) { const n = tree.byId(+g('ring', '0')); if (n) { n.cam.fill(0); n.whole = false; } }
+// later=1.5 lets the tree grow on for that many years after the acts, with left=1 without its keeper.
+if (g('left', '') === '1') tree.keeper = false;
 if (q.get('later')) tree.advanceTo(T + +g('later', '0'));
+// then=[...] does these after that, and more=1 grows on once again: a wire that comes off after five years.
+for (const a of JSON.parse(g('then', '[]')) as Action[]) console.log(JSON.stringify(tree.apply(a)));
+if (q.get('more')) tree.advanceTo(tree.t + +g('more', '0'));
 let last: ReturnType<typeof buildMesh> | undefined;
 const show = () => { const r = Math.sqrt(tree.nodes[0].area / Math.PI); const m = last = buildMesh(tree, Math.max(T, tree.t), g('q', 'high') === 'low' ? 0.75 : 1, was); if (q.get('bare') || spec) m.leaves = m.flowers = { m: new Float32Array(0), data: new Float32Array(0), count: 0 };
   if (spec) {
@@ -42,7 +50,7 @@ const show = () => { const r = Math.sqrt(tree.nodes[0].area / Math.PI); const m 
 v.scenery = g('scene', 'garden') as 'garden'; v.light = g('light', 'morning') as 'morning';
 show(); v.frame(false, +g('close', '1'));
 if (spec) { const n = g('stages', '0.05,0.3,0.6,1,1.4,1.8').split(',').length, sc = (spec === 'flower' ? 0.19 : tree.sp.leafSize) * +g('mag', '1'), w = n * sc * +g('gap', '1.25'), D = +g('dist', '0') || (w / 2 / Math.tan((v.camera.fov * Math.PI) / 360) / v.camera.aspect) * 1.15 + sc, a = +g('az', '0.25'); const y = 1.2 + sc * +g('ty', spec === 'flower' ? '0.1' : '-0.55'); v.controls.target.set(0, y, 0); v.camera.position.set(Math.sin(a) * D, y + D * +g('el', '0.25'), Math.cos(a) * D); }
-if (q.get('at')) { const [x, y, z, d, az] = g('at', '').split(',').map(Number); v.controls.minDistance = 0.02; v.controls.target.set(x, y, z); v.camera.position.set(x + Math.sin(az || 0) * d, y + d * 0.22, z + Math.cos(az || 0) * d); }
+if (q.get('at')) { const [x, y, z, d, az, up = 0.22] = g('at', '').split(',').map(Number); v.controls.minDistance = 0.02; v.controls.target.set(x, y, z); v.camera.position.set(x + Math.sin(az || 0) * d, y + d * up, z + Math.cos(az || 0) * d); }
 // look=113,0.5,1.6 looks at the end of the joint with that id, from that far and from that side.
 if (q.get('look')) { const [id, d, az] = g('look', '').split(',').map(Number), P = tree.computePos(tree.t), k = Math.max(0, tree.idx(id)); const D = d || 0.4; v.controls.minDistance = 0.02; v.controls.target.set(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]); v.camera.position.set(P[k * 3] + Math.sin(az || 0) * D, P[k * 3 + 1] + D * 0.25, P[k * 3 + 2] + Math.cos(az || 0) * D); }
 // near=leaf,0.3,0.25,1 looks at one leaf (or near=flower,…): which one as a share of all of them, from how far, and from which side.

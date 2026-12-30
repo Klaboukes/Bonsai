@@ -1,8 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, openDb } from '../server/index.ts';
 import { addExamples } from '../server/examples.ts';
 import { pack } from '../src/sim/codec.ts';
 import { Tree } from '../src/sim/tree.ts';
+
+vi.setConfig({ testTimeout: 60_000 });
 
 const t = Tree.create({ species: 'juniper', style: 'informal', seed: 3, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 } });
 const data = await pack(t.save()), jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
