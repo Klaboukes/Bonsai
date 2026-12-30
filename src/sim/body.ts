@@ -768,6 +768,8 @@ export class Body {
       const rim = new Uint8Array(s.nv); for (const l of this.limbs) if (l && l.cap >= 0) for (const h of s.ring(l.cap)) rim[s.to(h)] = 1;
       for (let h = 0, n = s.nf * 3; h < n; h++) {
         let a = s.org[h]; if (a < 0 || h > s.tw[h]) continue; let b = s.to(h); if (s.pin[a] || s.pin[b]) continue; const X = s.x, i = a * 3, j = b * 3, d = (X[i] - X[j]) ** 2 + (X[i + 1] - X[j + 1]) ** 2 + (X[i + 2] - X[j + 2]) ** 2, m = 0.27 * (s.sz[a] + s.sz[b]); if (d > m * m) continue;
+        // Bare wood that no lip rolls over stays as it is. Two of its points made one stand a little inside the round they stood on, and a jin as thin as a pencil shrank to nothing in ten years of that.
+        if (!s.st[a] && !s.st[b] && !s.kn[a] && !s.kn[b]) continue;
         // Bare wood gives way to living bark only when hardly anything is left of it.
         let e = h, u = 0.5; if (s.st[a] !== s.st[b]) { if (d > 0.4 * m * m) continue; if (s.st[a]) { e = s.tw[h]; [a, b] = [b, a]; } u = 1; } else if (rim[a] !== rim[b]) { if (rim[a]) { e = s.tw[h]; [a, b] = [b, a]; } u = 1; } else if (X[i + 1] <= SOLE !== X[j + 1] <= SOLE) { if (X[i + 1] <= SOLE) { e = s.tw[h]; [a, b] = [b, a]; } u = 1; }
         const p = a * 3, q = b * 3, x = X[p] + (X[q] - X[p]) * u, y = X[p + 1] + (X[q + 1] - X[p + 1]) * u, z = X[p + 2] + (X[q + 2] - X[p + 2]) * u; if (!s.loose(e) || s.turns(a, b, x, y, z) || (u < 1 && s.turns(b, a, x, y, z))) continue;
@@ -799,8 +801,9 @@ export class Body {
     const s = this.s, mv = s.pack(); for (const l of this.limbs) if (l && l.cap >= 0) l.cap = mv[l.cap];
     const on = new Uint8Array(s.nv), list: number[] = []; for (let v = 0; v < s.nv; v++) if (s.st[v] && s.x[v * 3 + 1] < -0.18) { on[v] = 1; list.push(v); } else if (s.st[v] && s.g[v] === DAM) { on[v] = 1; list.push(v); } while (list.length) for (const h of s.ring(list.pop()!)) { const w = s.to(h); if (!on[w] && s.st[w]) { on[w] = 1; list.push(w); } }
     for (let v = 0; v < s.nv; v++) if (s.st[v] && !s.pin[v]) { if (on[v]) { if (s.at[v] === ADRIFT) s.at[v] = -1; continue; } if (s.at[v] !== ADRIFT) s.at[v] = ADRIFT; else { s.st[v] = 0; s.kd[v] = DIED; s.cv[v] = 0; s.at[v] = this.t; s.g[v] = FAR; s.fl[v] = 0; } }
-    // Bare wood weathers: what stands out of it wears off.
-    for (let it = 0; it < 5; it++) for (let v = 0; v < s.nv; v++) { if (s.st[v] || s.kn[v] || s.pin[v]) continue; const R = s.ring(v), o = v * 3; let x = 0, y = 0, z = 0, n = 0; for (const h of R) { const w = s.to(h), g = s.st[w] ? 0.6 : 1; x += g * s.x[w * 3]; y += g * s.x[w * 3 + 1]; z += g * s.x[w * 3 + 2]; n += g; } s.x[o] += 0.35 * (x / n - s.x[o]); s.x[o + 1] += 0.35 * (y / n - s.x[o + 1]); s.x[o + 2] += 0.35 * (z / n - s.x[o + 2]); }
+    // Bare wood weathers: what stands out of it wears off. Every step in is followed by one out again, so that only bumps go: drawn in alone, a jin as thin as a pencil lost a third of its girth in five years and its end crept back.
+    { const bare: number[] = []; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && !s.st[v] && !s.kn[v] && !s.pin[v]) bare.push(v); const to = new Float32Array(bare.length * 3);
+      for (let it = 0; it < 6; it++) { const k = it & 1 ? -0.37 : 0.35, X = s.x; bare.forEach((v, q) => { const o = v * 3; let x = 0, y = 0, z = 0, n = 0; for (const h of s.ring(v)) { const w = s.to(h), g = s.st[w] ? 0.6 : 1; x += g * X[w * 3]; y += g * X[w * 3 + 1]; z += g * X[w * 3 + 2]; n += g; } to[q * 3] = X[o] + k * (x / n - X[o]); to[q * 3 + 1] = X[o + 1] + k * (y / n - X[o + 1]); to[q * 3 + 2] = X[o + 2] + k * (z / n - X[o + 2]); }); bare.forEach((v, q) => { X[v * 3] = to[q * 3]; X[v * 3 + 1] = to[q * 3 + 1]; X[v * 3 + 2] = to[q * 3 + 2]; }); } }
     for (const id of this.faces.keys()) if (!tree.byId(id)) this.faces.delete(id);
     this.grain = clamp(this.grain * (s.verts / MANY) ** 0.5, 1, 2);
   }
