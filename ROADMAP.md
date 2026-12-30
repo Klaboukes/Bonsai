@@ -1,6 +1,6 @@
 # Roadmap
 
-What is still open after the work on storms, mould, stores and trunks (December 2026). Nothing here is planned or promised, and the order says nothing. `docs/notes.md` has the smaller loose ends in the drawing and the code. Take an item out when it is done.
+What is still open after the work on storms, mould, stores and trunks, and after the sheet of living bark (December 2026). Nothing here is planned or promised, and the order says nothing. `docs/notes.md` has the smaller loose ends in the drawing and the code. Take an item out when it is done.
 
 ## Left over from what was fixed
 
@@ -21,15 +21,27 @@ What is still open after the work on storms, mould, stores and trunks (December 
 
 The thick wood of a new tree grows as a sheet of cells now (`src/sim/body.ts`), fed by the flows of the simulation, as was the idea of the experiment in `cells/`. `docs/notes.md` says how it compares with the strips. What is still open there:
 
-- **Three operations go a little worse than with the strips**, on ten seeds: the height of an old juniper settles less often, an old repotted pine goes into more winters half empty, and the neighbours of a pinched pine branch gain less often.
-- **The crown above a half stripped trunk** is a few hundredths short of water for years, where the strips keep it full.
-- **A low bough of a pine sags onto the soil** on about half the pines of 23 years, and hides the trunk.
-- **Cascades stay short** on an elm, and a juniper cascade grows whips.
+- **Three operations go a little worse than with the strips**, on ten seeds: the height of an old juniper settles less often, an old repotted pine goes into more winters half empty, and the neighbours of a pinched pine branch gain less often. Why an old juniper goes on gaining height is the first thing to find.
+- **The crown above a half stripped trunk** is a few hundredths short of water for years, where the strips keep it full. Find why the living veins of the sheet carry less.
+- **The tests are no longer kept green with the sheet off.** A second list of what is expected to fail would keep the strips checked as well, for as long as `SHEET` can be turned off.
 - **The opening page grows its tree without the sheet**, since a visitor waits for it. Trees grown beforehand would let it show the sheet.
 - **A packed tree is 150 to 420 kB** at 23 years, against the 4 MB the server takes. Not measured at 100 years.
-- **Moss, a tie, a wall and a graft have no button yet.** They are actions of the simulation that only the lab and the tests reach.
 - **Bark does not blend in the time-lapse**, and the main roots are not part of the sheet.
+
+## The shape of old and trained trees
+
+- **A low bough of a pine sags onto the soil** on about half the pines of 23 years, and hides the trunk.
+- **Cascades stay short** on an elm, and a juniper cascade grows whips.
+- **Old elms are sparse inside.** Their inner limbs starve and die, and the crown carries little leaf for its wood.
+- **A maple swells where several branches leave at one height.** Real maples do, at a whorl. Whether it is too much has not been judged.
+
+## What a player cannot do yet
+
+- **Moss, a tie, a wall and a graft have no button.** They are actions of the simulation that only the lab and the tests reach: an air layer in moss above a ring, a stake or guy wire that takes load, something that shades one side, and a shoot pressed against other wood until it grows in. Each needs a tool, something drawn on the tree, and a word in the view inside.
+- **A time-lapse of a severed tree or a very old one.** The time-lapse regrows a life from its log. A tree that began as an air layer of another has no life of its own to regrow, and a life of a hundred years takes long.
 
 ## Still to check
 
+- **A dead tree, in a browser.** A tree left dry without its caretaker dies now, and the tree view and the review say so. Those pages were written and tested, not looked at.
+- **Salt from too much feed, in a browser.** Food above 1 burns the roots; whether the meter and the words make that plain to a player has not been looked at.
 - **A real phone.** The pages were only looked at in Chrome at 375 wide: touch, speed and the double tap are untested on a device. The card of the cross-section covers the lower part of the tree there.
