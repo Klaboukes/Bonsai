@@ -83,6 +83,7 @@ export function review(tree: Tree): Review {
   if (d.pest > 0.1) adv.push(`${sp.pest.name} are feeding on the leaves. Rinse them off, and look again in a few weeks.`);
   if (d.mould > 0.1) adv.push(`${sp.mould.name} is on the leaves. It needs still, damp air: ${d.shelter ? 'put the tree back in the open.' : 'thin the crown, so the wind can dry it.'}`);
   if (d.food < 0.25) adv.push('Feed the tree. Growth is slowing.');
+  if (d.food > 1.3) adv.push('There is more feed in the soil than the roots can use. Leave it, and water it through.');
   for (const x of d.wires) if (x.bite > 0) { adv.push('Wire is cutting into the bark. Remove it now.'); break; } else if (x.set >= 1) { adv.push('A wired branch has set. The wire can come off.'); break; }
   if (tree.rootbound > 0.95) adv.push(sp.tropical || (p > 0.12 && p < 0.34) ? 'The pot is full of roots and the season is right: repot.' : 'The pot is full of roots. Plan to repot in early spring.');
   if (young) adv.push('Still young. Free growth builds the trunk faster than anything else.');
