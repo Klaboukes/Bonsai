@@ -19,7 +19,7 @@ Last brought up to date on 30 December 2026, after the sheet of living bark beca
 - Follow `reserve` over the whole life, lowest and highest of each year. A kept tree of any species should go into winter above 0.75, old or young. For a long time cherry and larch did not (0.55 at 20 years), and nothing else showed it.
 - To see a storm: seed 52, a cherry sapling, year 9. `omen` says beforehand whether anything on this tree would break.
 - Judge a technique by the same tree twice, one untouched, both followed to autumn and to the next one.
-- After a change to the skeleton, the node fields or `d.roots`: regrow the nursery examples with `node scripts/examples.mjs` and look at their pictures. Until then the server's showcase test fails with "Tree data is invalid". The server puts the examples into a new database only: an older `data/bonsai.db` keeps its old ones, and those no longer open. Give `scripts/smoke.mjs` a fresh `BONSAI_DB`.
+- After a change to the skeleton, the node fields or `d.roots`: regrow the nursery examples with `node scripts/examples.mjs` and look at their pictures. Until then the server's showcase test fails with "Tree data is invalid". The server compares its nursery trees with those files at every start (`addExamples()`) and puts the new ones in the place of the old. They keep their address (`nursery-elm`), date and reports. One that is no longer in `list.json` is taken out, and a link to it says the tree is no longer on show. Nobody can vote for a nursery tree, so no votes are lost. If a file there does not open, the server says so and starts with the nursery as it was. `scripts/smoke.mjs` counts ten entries in the showcase: give it a `BONSAI_DB` in which no player has one.
 
 ### Water
 
