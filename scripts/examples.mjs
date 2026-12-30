@@ -22,8 +22,8 @@ for (const e of LIST.filter((x) => !only.length || only.includes(x.id))) {
     const [{ Tree }, { buildMesh }, { pack }, { SPECIES }] = await Promise.all(['/src/sim/tree.ts', '/src/mesh/build.ts', '/src/sim/codec.ts', '/src/sim/species.ts'].map((u) => import(u)));
     const t = Tree.create({ species: e.species, style: e.style, seed: e.seed, start: 'seed', durationMs: 7 * 864e5, relaxed: true, pot: e.pot }), leafy = SPECIES[e.species]; t.keeper = true;
     const kids = () => { const k = new Int32Array(t.nodes.length).fill(1); for (let i = k.length - 1; i > 0; i--) k[t.nodes[i].p] += k[i]; return k; };
+    // The keeper renews the soil by itself. A second root cut on top of that kills a tree with a dense crown.
     for (let y = 1; y < Math.floor(e.t); y++) {
-      if (y % 4 === 3) { t.advanceTo(y + 0.05); t.apply({ k: 'repot', pot: e.pot, roots: 'radial' }); }
       if (y > 7 && (e.free ? y % 6 === 0 : y % 2)) { t.advanceTo(y + 0.13); t.apply({ k: 'tidy' }); }
       if (e.pinch && y > 9 && y % 3) { t.advanceTo(y + (e.species === 'pine' ? 0.27 : 0.2)); t.apply({ k: 'pinch', ns: t.nodes.filter((n) => n.tip && (n.id * 7 + y) % 5 < 2).map((n) => n.id) }); }
       if (e.dead && y === 13) { const k = kids(), P = t.computePos(t.t), low = t.nodes.map((n, i) => i).filter((i) => t.nodes[i].order === 1 && !t.nodes[i].main && k[i] > 20 && k[i] < 160).sort((a, c) => P[a * 3 + 1] - P[c * 3 + 1]); for (const i of [low[1], low[4]].filter((x) => x !== undefined).map((x) => t.nodes[x].id)) t.apply({ k: 'jin', n: i }); const trunk = t.nodes.filter((n) => n.order === 0).slice(0, 14); const on = new Set(trunk.map((n) => n.id)), k2 = kids();

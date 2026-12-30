@@ -2,7 +2,7 @@
 
 What was learned while building the tree, that the code does not say by itself. `CLAUDE.md` holds the rules; this holds how to check a change, why some numbers are what they are, and what is still open. Add to it after a piece of work, and take out what is no longer true.
 
-Last brought up to date on 30 December 2026, after the sheet of living bark learned to obey the same causes as the strips and to be saved with the tree, two stems to grow into one, root work learned to take off a share of the ball, and a branch to root in moss, a trunk to lean on a stake and a tree to stand beside a wall.
+Last brought up to date on 30 December 2026, after twigs began to fork every spring, the keeper learned to leave stout wood alone, and the sheet of living bark learned to obey the same causes as the strips.
 
 ## How to check a change
 
@@ -12,7 +12,7 @@ Last brought up to date on 30 December 2026, after the sheet of living bark lear
 - To compare with the tree before a change, put a copy of the old `src/sim` somewhere (`git worktree`, or `git show` into a folder) and point `SIM` at it: `SIM=file:///C:/path/src/sim node scripts/shoots.ts elm`. The same trick works in any script that imports `Tree` from an address.
 - Look at size as well as clashes: trunk radius, the number of joints, the height of the top and `reserve` at a few ages, for the same seed before and after.
 - Count the new joints of each year up to the last one. A mature tree left alone should make 200 to 500 a year. Before, trees stood still from about year 14 (12 to 60 a year) while everything else looked fine. The tests in "a year in a tree" guard this and the rest of the calendar.
-- `node scripts/form.ts [species] [ages] [seeds] [style]` measures the shape: height, the radius of the trunk at the foot and at a quarter, half and three quarters, the stoutest branches against the trunk there, new joints, stores and `wet`. `SIM=` works here too. Go to 60 and 100 years with it: what goes wrong slowly does not show at 23.
+- `node scripts/form.ts [species] [ages] [seeds] [style]` measures the shape: height, the radius of the trunk at the foot and at a quarter, half and three quarters, the stoutest branches against the trunk there, new joints, stores and `wet`. `SIM=` works here too. Go to 60 and 100 years with it: what goes wrong slowly does not show at 23. The second line counts the main branches and the pairs that stand at one height, and gives the girth of wood of one, two, three and five years at its foot and its end, in millimetres. A real twig of last summer is about 1 mm and nearly even.
 - Look at the trees bare in winter as well (`t=23.85&bare=1`): spikes, gaps and stubs hide under leaves.
 - Most trees are followed with their caretaker (`relaxed`), and then no frost and few pests reach them. For the weather, grow one without, and set `d.water` and `d.food` back up every few steps, or it dies of thirst: an azalea that nobody waters from its fifth year is dead in its eighth. In the lab that is `alone=1`; `pest=0.6` puts pests on the leaves, `mould=0.6` a fungus.
 - In winter `fuse()` joins short joints, so a shoot can later stand on older wood than it grew from. Count what opens on old wood before the winter.
@@ -55,6 +55,7 @@ Last brought up to date on 30 December 2026, after the sheet of living bark lear
 ### Pictures and timing
 
 - The age of a lab tree is `t=`, 23.4 if left out. There is no `age=`: a wrong name is ignored without a word, and the picture shows the default tree.
+- `at=x,y,z,distance,side,up`: with `up` at 2.6 the camera looks down on a pad, left out it stands a little above it.
 - `at=` and `look=` from closer than about 1 put the camera inside the wood of an old trunk.
 - `scripts/shot.mjs` draws three views at once, so its frame times are rough. Time with `scripts/bench.mjs`, one view after another.
 - The Pages version has no script to serve it. Build it and serve `dist-pages` under `/Bonsai/` with any static server, then watch that nothing asks for `/api`. An address of a tree answers with 404 and `404.html` there, as on GitHub.
@@ -77,7 +78,21 @@ Last brought up to date on 30 December 2026, after the sheet of living bark lear
 - **`UPKEEP = 0.5`, and tissue that burns less on low stores (`lean()`).** At 0.9 the living wood of a grown tree burned all its leaves made, the roots got nothing, and growth stopped in mid life.
 - **`LEAF = 0.24`.** Every new leaf costs sugar, so a tree that drops its leaves pays for all of them each spring. It dips to about 0.6 of its stores and is full again by September. An evergreen pays for new leaves only.
 - **`REST` and `SPARED`.** Wood may use at most half of the sugar that passes, and of the stores only what lies above 40%. Without that, girth ate the next spring.
-- **Age is counted in tips (`grown`), not in years.** Shoots get shorter because many ends share the sap. A tree cut back hard therefore grows long shoots again: 6 to 8 cm in the first year on elm, ficus and larch.
+- **`hold` in the species, 1.05 for an azalea to 1.6 for a larch.** At each fork the sap goes by the auxin of each side to this power, times `SEAT = 0.55` for a side shoot. At 1 all sides get what their light asks for and a tree becomes a bush; far above 1.6 a leader keeps nothing alive beside it. It counts only little for thin twigs, or crowns stop forking.
+- **`VERVE = 1.6`.** An end makes auxin by how strongly it grew last year. Without it a leader held back for one dry spring was passed by the many short ends beside it, and an untended larch or pine had two or three tops at 13 years. At 2.5 and more, or with side shoots held shorter still, a branch left to run no longer thickened the trunk below it.
+- **A bud draws by the sugar behind it (`sweet`) as well as by its light.** With light alone a stripped branch opened more ends than before and took them from its neighbours. The square of it made no clear difference.
+- **`LEAN = 0.15` from stores of 0.6 down, and `dim` with 2 and 3 for want of light and of sugar.** With sap divided at every fork, untended maples and cherries of twenty years went into winter two thirds full: they made too many shoots. Building less on low stores, and a budget for short shoots (`full`), brought that to 0.74 or more in every species between 5 and 21 years. At 0.3 a juniper and a cherry still dipped to 0.7. A tree with few joints on much living wood is left out of it (`N / d.body`: 2.2 to 6.6 on whole young trees, about 1 after a drought): an elm that had lost its crown in a drought was as poor as a lean cherry, and with the same rule it opened a few buds a year and never came back.
+- **A crown that lost all its leaves (`lost` in `flush()`) draws on the stores of its wood, and every end in the light opens again (`creep`).** Without that a stripped maple stayed half bare.
+- **`PRESS = 0.4` and `few`.** The roots go on sending what the crown has taught them to send, so a hard cut gives long shoots. Only in spring: given to the buds that open after a summer pinch as well, a pinched pine branch grew larger than a free one.
+- **`NARROW = 0.15`.** A thin twig that does not lead takes up little sap, whatever reaches it. At 0.3 the side twigs of a kept tree ran out of its outline every year.
+- **`full` in `flush()`.** On full wood and in good light the end bud of every twig opens in spring, if only with one pair of leaves, and two times in three a bud beside it does too. That is what makes a pad: before, a third of the ends stayed shut each spring and a kept maple stopped at 500 ends, now it has 900 to 1600 at 23. These short shoots draw on the same sap: more than 0.9 of what the pot can open and the least lit stay shut. Without that budget untended maples and elms ran into `NODE_MAX` by their thirteenth year.
+- **A leader sends three times the auxin of another end, seldom forks, and a limb that lies out counts for less as a rival (`top` in `share()`).** The last is what matters after a cut: by the leaves on it alone, a large low limb was taken for the new leader.
+- **`KNOTTY = 0.011`.** A cut through wood thinner than 2 mm of radius leaves no wound. At half of that every pad was full of sawn faces.
+- **A cut close to the foot of a stout shoot takes the whole shoot (`cutAt()`).** `taken()` in the keeper looks ahead for that. Before, a cut at the end of a short limb took the limb with 300 ends on it.
+- **`fine` damps the buds of a pinched end.** Without that every pinch of a pine gave a whorl of strong shoots.
+- **The needles of a pine stay 2.8 years.** At 1.9 its stores were too tight for any pruning.
+- **Weak buds are dropped an eighth at a time**, over at most 24 rounds. At a third the strong ones of a whole region went with the weak.
+- **Age is counted in ends, not in years.** Shoots get shorter because many ends share the sap. A tree cut back hard therefore grows long shoots again: 6 to 8 cm in the first year on elm, ficus and larch.
 - **`cost` and `larder` in the species.** Needles that stay for years are dear to build (4 times a maple leaf) and hold part of the stores. A pine pinched three times a year therefore goes into winter with about 0.8 to 0.9 of its stores, against 0.99 left alone, and in most winters loses branches of up to 25 joints. It forks more in return.
 - **`MOST = 0.6` and `HUNGRY = 0.55`.** When the roots paid for every bud, a pinched branch never ran out. Paying locally, a juniper pinched three times a year has half the joints of an untouched one after seven years.
 - **`spur` and `sapwood`: 0.5 and 0.055 for cherry and larch.** Both carry full tufts on old wood, and both turn most of their wood into dead heartwood. Treated like a maple, they burned more than they made from their twelfth year on. A juniper has narrow sapwood too (0.06).
@@ -109,7 +124,7 @@ Last brought up to date on 30 December 2026, after the sheet of living bark lear
 - **The weather is a `hash` of seed and year (`weather.ts`).** It takes no draw from the `Rng` and is not saved. A late frost comes in one spring in four. January is cold enough to hurt the roots of a maple in one winter in five, for a larch hardly ever.
 - **Pests: 16 for how fast they grow, 34 for what is eaten, 45 and 3 for what eats them.** Tried over 600 summers each: a strong tree peaks at 0.14 in a middling year and at 0.38 in the worst of ten, a weak one at 0.43 and 0.49. Under cover nothing eats them and they reach 0.5 to 0.9. They take sugar and auxin both: with sugar alone an outbreak on a strong tree left no trace in the ring.
 - **`creep` in the species.** Weak end buds in the light open as one short joint. Without it a full crown stopped dividing. `fuse()` joins rows of such joints again, or a tree runs to 8000 of them.
-- **Buds are dropped a third at a time in `flush()`.** After a loss of all leaves every bud is equally weak, and dropping all the weak ones at once left a stripped maple bare.
+- **After a loss of all leaves every bud is equally weak.** Dropping all the weak ones at once in `flush()` left a stripped maple bare.
 - **`ROUSE = 0.065` and `HARDEN = 0.64`.** Buds that are let go open three to four weeks later, and none after late August.
 - **`RIGHT = 0.04`.** It works by the share of the new ring, `react`, the pull of the weight against the wind, and length over radius. At 0.02 a young pine that was laid over did not rise. At twice this a young trunk turned up faster than a keeper could train it, and slanting, windswept and cascade failed.
 - **A bend sets in the growing season only by its wood.** Cambium stops in late August, so a bend made in September waits for spring.
@@ -158,6 +173,28 @@ What still falls short of real trees, and what is left to check on a device, is 
 
 - The slower pulses of a thirsty strand, seen moving. The data and the shader say they are slower.
 
+### In the keeper
+
+- It takes at most 27% of the ends of a broadleaf in a winter and 20% of a conifer, and less of a conifer with few of them. Counted in joints instead, one long bare branch used up the year.
+- A conifer that is cut back to its last green dies from there down, and the first version killed the tops of pines and junipers that way: on the trunk three ends always stay, on a branch one. A branch that is bare all the way in goes as a whole.
+- A root cut of `normal` every other time emptied the stores of old trees. From year 20 every one is `light`.
+- The top of a leaning tree rises to the light every year. The keeper sets it at its angle again when it repots. The mesh runs a leaning trunk on into the soil along its own line (`sunk` in `build.ts`); straight down, a corner of its foot stood out of the moss.
+- A cascade is turned down past the rim while its trunk is under 6 mm thick, and where its leader has stopped, the shoot that runs on is laid down in its place. With the limit for other trunks, pines stayed level for good.
+- A cascade whose crown was cut away at once every year starved: a larch became a bare line of eleven units, and a pine died before 60. Now a conifer loses at most 12% of its ends there at a time and a broadleaf 30%, the highest first.
+- Until year 9 it cuts branches and tops, from 15 on only twigs (`FINE`). Before, it went on cutting stout wood for life, and every tree of 80 was a post with stubs. What stands far outside the outline may still be cut up to 8 mm thick.
+- Every shoot of last summer is cut back to two joints, on a low branch that has not reached its place to four. A branch that carries more ends than its room in the outline is thinned from above, or the top takes all the sap and gets coarse.
+- `tie` is of no use to it: a tie stops the sway and does not pull a branch down. Needles cannot be thinned: there is no action for it.
+- A jin at the top of a trunk leaves the tree without a leader, as no shoot is named to follow. So the keeper only makes them of side branches.
+- **The leader of a conifer has to be pinched every summer (`slow`).** Cutting it back each winter was not enough: the shoot that followed ran 10 to 15 cm, left bare wood behind it, and the only fork to cut back to stood a little higher every year. The trunk went to twice its height without a branch, or was sawn off and died back. With the leader and all lone shoots outside the outline pinched, the top stays full.
+- **A bare pole with a tuft on it is taken off at its foot.** Pinching did not cure a juniper that had one already at ten: it kept it for sixty years. Between years 9 and 15, and later on a tree that has run a third past its height, the top goes down to the last branch with eight ends or more. This is the one stout cut an old tree still gets. On eight junipers grown to 80 years none stays out of its outline, though some show a short bare stretch under the top.
+- A conifer that is cut at its side shoots alone is left with bare whips, because the end of a whip has nothing green to be cut back to. One that has got too far or too high goes at its fork.
+- Conifers have fewer ends than broadleaves of their age, junipers fewest, from 250 to 700. Hanging twigs of a ficus curl.
+- Laying a cascade over its rim could press a low side branch through the wall of the pot, on two pines of six. The keeper takes it off (`potOut`).
+- `bare-side` fails on an elm: it has some twenty limbs now instead of five, and their sap mixes on its way down the trunk.
+- **`draw` of the juniper is 1.6.** At 2.2 one left alone stood 5 to 6 units high at 24 years, well above a pine.
+- **Judge a change to buds on seeds it was not tuned on.** Which bud leads turns on small things, so with three seeds the number of surgeries that pass swings by four or five between variants that are the same on average. `SEEDS=1,5,8,11,19,23 node scripts/surgery.ts` is steadier.
+- **`sp.twig` is what a new twig measures, and thin twigs dry out first.** At 0.85 of it pads looked finer, and an elm lost far more of them in a drought.
+
 ### In the strands
 
 - Some points still lie just outside the wood: in the hollow where a branch meets the trunk line, and under the growth lens at joint ends on fluted bark.
@@ -185,11 +222,9 @@ What still falls short of real trees, and what is left to check on a device, is 
 
 ### In the model
 
-- `share()` gives a bud its part of the sap by its light alone, and `sweet` weakens it only afterwards. So a branch that is stripped or pinched again and again lets its buds go, opens more ends than before and takes sap from its neighbours. Tried once: weighing `budQ` and `tipQ` by the square of `sweet` before `share()` (its cube after the first flush) made a branch stripped twice a year fall behind to half its girth, and the others gain.
 - Moss, ties and walls are in the sim only: nothing draws them, no button sets them, and the scan does not show roots in moss. A tree planted with `sever()` has no beginning from a seed, so the game would have to keep it as it is and could show no time-lapse.
 - A line between two branches of one tree is not a tie: a tie always holds to something outside it.
-- Rules that still go by the order of a shoot, by age or by a count, where a cause inside the tree would do: how much a side shoot gets for its order (`apical()`), how fine a crown is by its number of tips (`grown`), the leader that turns up and opens in half shade only on the trunk, branch angles by order, the two winters in the dark after which a twig is let go and the five of stout wood, `RIGHT` for the trunk alone, and storms that never break the trunk.
-- Trees of 80 years and more crowd low down, and many of their outer twigs stand straight up.
+- Rules that still go by the order of a shoot, by age or by a count, where a cause inside the tree would do: branch angles by order, `RIGHT` for the trunk alone, and storms that never break the trunk.
 - The stores of a tree of a hundred years go into winter at 0.65 to 0.9, below the 0.75 to 0.98 of a tree of 23.
 - A tree of a hundred years takes 25 to 60 seconds to regrow, so its time-lapse starts slowly. Packed it is over 2 MB; past about 130 years it can go over the 4 MB the server takes.
 - `rootWork` is still a number beside the roots. The review reads it for the nebari, and the mesh for how high the roots stand at the trunk.

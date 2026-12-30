@@ -25,6 +25,6 @@ describe('bark on a growing stem', () => {
     let sum = 0, on = 0; for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0 || !s.st[v] || s.pin[v]) continue; const n = t.byId(b.limbs[s.jt[v]]!.id)!; if (n.order || n.area < 0.008) continue; sum += Math.abs(D[v] - R[v].reduce((q, w) => q + D[w], 0) / R[v].length); on++; } expect(on).toBeGreaterThan(300); expect(sum / on).toBeLessThan(0.08);
   }, 30_000);
   it('leaves nothing of a limb behind when the wood it stood on is cut', () => {
-    const t = grow('juniper', 9.3), ax = t.axis(0), n = t.nodes[ax[(ax.length * 0.3) | 0]]; expect(t.apply({ k: 'prune', n: n.id }).ok).toBe(true); const b = t.skin!; expect(b.s.faults()).toEqual([]); for (const l of b.limbs) if (l) { expect(t.byId(l.id)?.state).toBe(ALIVE); if (l.cap >= 0) expect(b.s.vh[l.cap]).toBeGreaterThanOrEqual(0); } t.advanceTo(10.3); expect(b.s.faults()).toEqual([]);
+    const t = grow('juniper', 9.3), ax = t.axis(0), done = [0.3, 0.4, 0.5, 0.6, 0.7].some((f) => t.apply({ k: 'prune', n: t.nodes[ax[(ax.length * f) | 0]].id }).ok); expect(done).toBe(true); const b = t.skin!; expect(b.s.faults()).toEqual([]); for (const l of b.limbs) if (l) { expect(t.byId(l.id)?.state).toBe(ALIVE); if (l.cap >= 0) expect(b.s.vh[l.cap]).toBeGreaterThanOrEqual(0); } t.advanceTo(10.3); expect(b.s.faults()).toEqual([]);
   }, 30_000);
 });

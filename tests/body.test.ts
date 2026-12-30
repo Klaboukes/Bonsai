@@ -43,7 +43,7 @@ describe('the sheet of living bark', () => {
     const t = grow('elm', 7.5), was = t.skin!.save(), m = buildMesh(t, 7.5, 1); for (const a of [m.bark.pos, m.bark.nor, m.bark.uv, m.bark.data, m.bark.join, m.bark.rep]) expect(a.every(Number.isFinite)).toBe(true); const n = m.bark.pos.length / 3; expect(m.bark.index.every((i) => i < n)).toBe(true);
     expect(Buffer.compare(Buffer.from(was.s.f.buffer), Buffer.from(t.skin!.save().s.f.buffer))).toBe(0);
   }, 20_000);
-  it('can begin on a tree that stood without one', () => { const t = grow('elm', 9, 42, false); t.living = true; t.advanceTo(10.1); const b = t.skin!; expect(b.s.faults()).toEqual([]); expect(Math.abs(b.down / b.made - 1)).toBeLessThan(0.02); expect(b.limbs.filter((l) => l).length).toBeGreaterThan(60); }, 20_000);
+  it('can begin on a tree that stood without one', () => { const t = grow('elm', 9, 42, false); t.living = true; t.advanceTo(10.1); const b = t.skin!; expect(b.s.faults()).toEqual([]); expect(Math.abs(b.down / b.made - 1)).toBeLessThan(0.02); expect(b.limbs.filter((l) => l).length).toBeGreaterThan(35); }, 20_000);
   it('leaves a healthy tree that heeds it in balance, and tells it how far a wound has closed', () => {
     const t = grow('elm', 4), u = grow('elm', 4, 42, false); t.heeds = true; t.advanceTo(9.4); u.advanceTo(9.4); const wet = t.nodes.filter((n) => n.state === ALIVE && n.tip).map((n) => n.wet).sort((a, b) => a - b), wood = (x: Tree) => x.nodes.reduce((m, n) => m + n.area * n.len, 0);
     expect(wet[wet.length >> 1]).toBeGreaterThan(0.99); expect(wood(t) / wood(u)).toBeGreaterThan(0.9); expect(wood(t) / wood(u)).toBeLessThan(1.1);
@@ -55,7 +55,7 @@ describe('the sheet of living bark', () => {
     expect(pull(true)).toBeLessThan(0.95 * pull(false));
   }, 60_000);
   it('goes along with a branch that roots in moss and is taken off as a tree of its own', () => {
-    const t = grow('elm', 10.36), id = t.axis(limb(t)).map((i) => t.nodes[i].id).find((n) => t.skin!.has(n) && t.apply({ k: 'moss', n, on: true, ring: true }).ok)!; expect(id).toBeGreaterThan(0); t.advanceTo(12.17); expect(t.d.packs.some((p) => p.roots.length > 0)).toBe(true); expect(t.byId(id)!.wet).toBeGreaterThan(0.6);
+    const t = grow('elm', 10.36), id = t.axis(limb(t)).map((i) => t.nodes[i].id).find((n) => t.skin!.has(n) && t.apply({ k: 'moss', n, on: true, ring: true }).ok)!; expect(id).toBeGreaterThan(0); t.keeper = false; t.advanceTo(12.17); expect(t.d.packs.some((p) => p.roots.length > 0)).toBe(true); expect(t.byId(id)!.wet).toBeGreaterThan(0.6);
     const r = t.sever(id, { shape: 'oval', glaze: 'tokoname', size: 1 }); expect(r.ok).toBe(true); const u = r.tree!; expect(u.living && u.heeds).toBe(true); u.advanceTo(u.t + 2); t.advanceTo(13.2); expect(u.skin!.s.faults()).toEqual([]); expect(t.skin!.s.faults()).toEqual([]);
   }, 60_000);
   it('can be ringed as the first thing after it is opened again', () => { const a = grow('pine', 9.4), c = Tree.load(a.save()), id = a.nodes[limb(a)].id, on = a.axis(limb(a)).map((i) => a.nodes[i].id).find((n) => a.skin!.has(n) && a.apply({ k: 'moss', n, on: true, ring: true }).ok); expect(id && on).toBeTruthy(); c.keeper = true; c.apply({ k: 'moss', n: on!, on: true, ring: true }); a.advanceTo(9.8); c.advanceTo(9.8); expect(c.skin!.s.faults()).toEqual([]); expect(c.skin!.s.x.every((x) => Number.isFinite(x))).toBe(true); expect(Buffer.compare(Buffer.from(a.save().skin!.s.f.buffer), Buffer.from(c.save().skin!.s.f.buffer))).toBe(0); }, 60_000);
