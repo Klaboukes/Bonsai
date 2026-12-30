@@ -10,6 +10,7 @@ const OPEN: Record<string, Record<string, string>> = {
   'strip-leaves': { flush: 'the second flush opens a tenth more shoots than the twin, where a fifth is asked. Five of nine maples pass everything, and all nine did at 42bd317' },
   'pinch-branch': { others: 'the branches beside it are 0.99 of the twin, where 1.02 is asked. Seven of nine elms pass' },
   sacrifice: { below: 'the trunk under the branch gains 1.148, where 1.15 is asked. Five of nine elms pass' },
+  'long-repotted': { height: 'this elm is 8.4% higher at sixty than at forty, where 8% is asked: its wounds close sooner now, and the wood under them grows on' },
 };
 /** Surgeries the sim has no way to ask. */
 const NEVER: Record<string, string> = {

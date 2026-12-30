@@ -315,7 +315,7 @@ export class Tree {
   private nursery() {
     const target = SAPLING_YEARS * STEPS_PER_YEAR; this.keeper = true;
     while (this.d.step < target) { this.d.water = 0.9; this.d.food = 0.8; this.step(); }
-    this.keeper = false; for (const w of this.d.wires.slice()) this.act({ k: 'unwire', w: w.id });
+    this.keeper = false; for (const w of this.d.wires.slice()) this.act({ k: 'unwire', w: w.id }); for (const id of this.d.stays.slice()) this.act({ k: 'tie', n: id, on: false });
     this.d.water = 0.85; this.d.food = 0.7;
   }
 
@@ -851,7 +851,8 @@ export class Tree {
       if (n.lip >= 1) { n.lip = Math.min(2, n.lip + DT * 0.3 * growing); continue; }
       const q = this.nodes[n.p], po = n.p * K; if (q.state !== ALIVE) continue;
       let g = 0, tot = 0;
-      for (let s = 0; s < K; s++) { let x = 1; if (n.seat >= 0) { let dd = Math.abs(s - n.seat); dd = Math.min(dd, K - dd); x = Math.max(0, 1 - dd / 1.5); } g += grown[po + s] * x; tot += x; }
+      // The roll grows at the edge of the face, at the pace of the cambium that stands there. Under the face itself there is none, so a wide wound is closed by the bark on either side of it.
+      for (let s = 0; s < K; s++) { let x = 1; if (n.seat >= 0) { let dd = Math.abs(s - n.seat); dd = Math.min(dd, K - dd); x = Math.max(0, 1 - dd / 1.5); } if (!x) continue; let a = s, b = s, k = 0; while (k < K / 2 && bare[po + a] > 0.8 && bare[po + b] > 0.8) { a = (a + K - 1) % K; b = (b + 1) % K; k++; } const e = bare[po + a] <= bare[po + b] ? a : b; g += (grown[po + e] / Math.max(0.2, 1 - bare[po + e])) * x; tot += x; }
       // Over a hollow the roll has further to go: down into it before it can meet.
       n.lip = Math.min(1, n.lip + (HEAL * sp.callus * (n.sealed ? 2 : 1) * g) / tot / (Math.sqrt(n.area / Math.PI) + 0.7 * n.dry));
     }
@@ -1562,7 +1563,7 @@ export class Tree {
       const s = this.nodes[b].p;
       if (s >= 0) {
         const P = this.computePos(this.t), c = this.nodes[i].p * 3, sd = this.nodes[s].d, v: V3 = [P[c] - P[s * 3], P[c + 1] - P[s * 3 + 1], P[c + 2] - P[s * 3 + 2]], al = dot(v, sd);
-        if (Math.hypot(v[0] - sd[0] * al, v[1] - sd[1] * al, v[2] - sd[2] * al) < Math.sqrt(this.nodes[s].area / Math.PI) * 1.1 + Math.sqrt(this.nodes[b].area / Math.PI) * 0.5) i = b;
+        if (al < Math.sqrt(this.nodes[s].area / Math.PI) * 1.5 && Math.hypot(v[0] - sd[0] * al, v[1] - sd[1] * al, v[2] - sd[2] * al) < Math.sqrt(this.nodes[s].area / Math.PI) * 1.1 + Math.sqrt(this.nodes[b].area / Math.PI) * 0.5) i = b;
       }
     }
     const n = this.nodes[i], par = this.nodes[n.p], pid = par.id, wasMain = n.main, r = Math.sqrt(n.area / Math.PI);
