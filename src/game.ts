@@ -5,7 +5,7 @@ import { LIGHTS, SCENES, type LightId, type SceneId } from './render/stage.ts';
 import type { LensId } from './render/scan.ts';
 import { Sim } from './worker/client.ts';
 import type { CreateOpts, Snapshot, Vitals } from './worker/protocol.ts';
-import { LIFE_YEARS, SAPLING_YEARS, type Action, type SavedTree, type Scan, type Slice, type TreeData } from './sim/tree.ts';
+import { GROWN_YEARS, SAPLING_YEARS, type Action, type SavedTree, type Scan, type Slice, type TreeData } from './sim/tree.ts';
 import { pack, unpack } from './sim/codec.ts';
 import type { Review } from './sim/evaluate.ts';
 import { allTrees, dropTree, loadSettings, putTree, saveSettings, type Settings, type TreeRecord } from './store/local.ts';
@@ -82,15 +82,15 @@ export function setScene(s: SceneId, l: LightId) {
 /* ---------- time ---------- */
 
 export const DAY = 864e5;
-const rateOf = (r: TreeRecord) => (LIFE_YEARS - r.saved.d.start) / r.origin.durationMs;
-/** After maturity a tree left alone rests: at most this many further years pass unseen. */
+const rateOf = (r: TreeRecord) => (GROWN_YEARS - r.saved.d.start) / r.origin.durationMs;
+/** Time goes on for a grown tree. But one that nobody looks at rests: at most this many further years pass unseen, or it would be found dead of old droughts. */
 const REST = 3;
 export function simNow(r: TreeRecord, now = Date.now()): number {
   if (r.paused) return r.anchor.sim;
   const raw = r.anchor.sim + Math.max(0, now - r.anchor.real) * rateOf(r);
-  return Math.min(raw, Math.max(LIFE_YEARS, r.saved.d.step / 48) + REST);
+  return Math.min(raw, Math.max(GROWN_YEARS, r.saved.d.step / 48) + REST);
 }
-export const remaining = (r: TreeRecord) => Math.max(0, (LIFE_YEARS - simNow(r)) / rateOf(r));
+export const remaining = (r: TreeRecord) => Math.max(0, (GROWN_YEARS - simNow(r)) / rateOf(r));
 export function span(ms: number): string {
   const u: [number, string][] = [[365 * DAY, 'year'], [30.4 * DAY, 'month'], [7 * DAY, 'week'], [DAY, 'day'], [36e5, 'hour'], [6e4, 'minute']];
   for (const [m, n] of u) if (ms >= m * 0.995) { const v = ms / m, r = v < 3 && n !== 'minute' ? Math.round(v * 2) / 2 : Math.round(v); return `${r === Math.floor(r) ? r : Math.floor(r) + '½'} ${n}${r === 1 ? '' : 's'}`; }
@@ -167,7 +167,7 @@ function pace() {
   }, left > 0 ? Math.max(0, left - buildMs * 1.3 - 60) : wait);
 }
 function milestone(r: TreeRecord) {
-  if (vitals.value && vitals.value.progress >= 1 && !r.finishedSeen) { r.finishedSeen = true; sound.chime(); toast(`${r.name} has reached maturity. It will live on for as long as you care for it.`, { ms: 12000 }); void saveActive(); }
+  if (vitals.value && vitals.value.progress >= 1 && !r.finishedSeen) { r.finishedSeen = true; sound.chime(); toast(`${r.name} has reached maturity. It goes on growing for as long as you care for it.`, { ms: 12000 }); void saveActive(); }
 }
 export async function saveActive(cloud = false): Promise<void> {
   const r = active.value, s = sim; if (!r || !s) return; lastSave = Date.now();

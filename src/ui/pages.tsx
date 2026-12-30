@@ -3,7 +3,7 @@ import * as G from '../game.ts';
 import { viewer } from '../game.ts';
 import { Sim } from '../worker/client.ts';
 import type { CreateOpts, Snapshot } from '../worker/protocol.ts';
-import { LIFE_YEARS, SAPLING_YEARS, type Pot } from '../sim/tree.ts';
+import { GROWN_YEARS, SAPLING_YEARS, type Pot } from '../sim/tree.ts';
 import { GLAZES, POT_SHAPES, SPECIES, SPECIES_LIST, STYLES, type SpeciesId, type StyleId } from '../sim/species.ts';
 import { MAX_TREES } from '../shared.ts';
 import { ONLINE, url } from '../site.ts';
@@ -37,7 +37,7 @@ type Open = null | 'tree' | 'style' | 'time' | 'more';
 export function PlantPage() {
   const [sp, setSp] = useState<SpeciesId>('juniper'), [style, setStyle] = useState<StyleId>('informal'), [start, setStart] = useState<'seed' | 'sapling'>('sapling'), [dur, setDur] = useState(3), [relaxed, setRelaxed] = useState(true), [seed] = useState(() => Math.floor(Math.random() * 1e9)), [name, setName] = useState(() => NAMES[Math.floor(Math.random() * NAMES.length)]), [pot, setPot] = useState<Pot>(potFor('juniper', 'informal')), [grown, setGrown] = useState(true), [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<Open>(null), [potOpen, setPotOpen] = useState(false), dock = useRef<HTMLFormElement>(null);
-  const sim = useRef<Sim | null>(null), snap = useRef<Snapshot | null>(null), first = useRef(true), s = SPECIES[sp], look = STYLES.find((x) => x.id === style)!, ms = STOPS[dur][0], years = LIFE_YEARS - (start === 'sapling' ? SAPLING_YEARS : 0), begun = start === 'sapling' ? style : undefined;
+  const sim = useRef<Sim | null>(null), snap = useRef<Snapshot | null>(null), first = useRef(true), s = SPECIES[sp], look = STYLES.find((x) => x.id === style)!, ms = STOPS[dur][0], years = GROWN_YEARS - (start === 'sapling' ? SAPLING_YEARS : 0), begun = start === 'sapling' ? style : undefined;
   useEffect(() => { sim.current = new Sim(); void G.loadTrees(); if (viewer) { viewer.scenery = 'garden'; viewer.light = 'morning'; viewer.autoOrbit = 0.3; viewer.start(); } return () => { sim.current?.close(); sim.current = null; if (viewer) { viewer.autoOrbit = 0; viewer.inset = { top: 0, bottom: 0 }; } }; }, []);
   // Keep the whole tree in sight above whatever is open.
   useEffect(() => { if (!viewer || !dock.current) return; const sheet = dock.current.querySelector<HTMLElement>('.sheet'); viewer.inset = { top: 56, bottom: dock.current.offsetHeight + 28 + (sheet ? sheet.offsetHeight + 10 : 0) }; if (snap.current) viewer.frame(true, 1, true); }, [open, potOpen]);
@@ -65,14 +65,14 @@ export function PlantPage() {
         {begun && field('style', 'Style', look.name)}
         {begun && open === 'style' && <div class="sheet"><fieldset class="styles"><legend>Style</legend>{STYLES.map((x) => <label class={x.id === style ? 'on' : ''}><input type="radio" name="style" checked={x.id === style} onChange={() => pick(sp, x.id)} /><img src={url(`/choices/st-${x.id}.webp`)} alt="" />{x.name.replace(' upright', '')}</label>)}</fieldset><p>{look.desc}. The sapling has been started toward it. Keeping it is your work, and the aim can change later.</p></div>}
         {field('time', 'Grown in', STOPS[dur][1])}
-        {open === 'time' && <div class="sheet tempo"><Range label="Time to maturity" show={STOPS[dur][1]} value={dur} min={0} max={STOPS.length - 1} step={1} set={setDur} /><p>One season passes every {G.span(ms / years / 4)}, also while you are away.</p></div>}
+        {open === 'time' && <div class="sheet tempo"><Range label="Time to maturity" show={STOPS[dur][1]} value={dur} min={0} max={STOPS.length - 1} step={1} set={setDur} /><p>One season passes every {G.span(ms / years / 4)}, also while you are away. A grown tree goes on growing at the same pace.</p></div>}
         <button type="button" class="field-btn dots" aria-label="More choices" title="More choices" aria-expanded={open === 'more'} onClick={() => toggle('more')}><Icon n="more" /></button>
         {open === 'more' && potOpen && <div class="sheet pot-in"><button type="button" class="line back" onClick={() => setPotOpen(false)}><Icon n="back" s={18} />Pot</button><PotPicker pot={pot} set={setPot} /></div>}
         {open === 'more' && !potOpen && <div class="sheet lines">
           <label class="line">Name<input class="name-in" value={name} maxLength={40} onInput={(e) => setName(e.currentTarget.value)} /></label>
           <div class="line">Begin with<Seg label="Begin with" options={[{ id: 'seed', name: 'A seed' }, { id: 'sapling', name: 'A sapling' }]} value={start} set={begin} /></div>
           <button type="button" class="line" onClick={() => setPotOpen(true)}>Pot<span>{POT_SHAPES.find((x) => x.id === pot.shape)!.name}, {GLAZES.find((x) => x.id === pot.glaze)!.name}</span></button>
-          <Toggle label="Caretaker" note={relaxed ? 'Waters, feeds and shelters it when you do not' : 'Water, food, weather and pests are up to you'} value={relaxed} set={setRelaxed} />
+          <Toggle label="Caretaker" note={relaxed ? 'Waters, feeds and shelters it when you do not' : 'Water, food, weather and pests are up to you. A tree left dry for long dies'} value={relaxed} set={setRelaxed} />
           <Toggle label="Show it at planting" value={!grown} set={(v) => setGrown(!v)} />
           {!begun && <p>A seed grows as it will. What you make of it comes later, on the tree.</p>}</div>}
         <Button kind="main" type="submit" disabled={busy || full}>Plant</Button>
@@ -99,5 +99,5 @@ function Card({ t, drop }: { t: (typeof G.garden.value)[number]; drop: () => voi
   const pic = useMemo(() => (t.thumb ? URL.createObjectURL(t.thumb) : ''), [t.thumb]); useEffect(() => () => { if (pic) URL.revokeObjectURL(pic); }, [pic]);
   const now = G.simNow(t), ph = (now + 0.17) % 1, q = G.portraits.value[t.id], v = q?.v, need = v && (v.water < 0.2 ? 'Needs water' : v.wires.some((w) => w.bite > 0) ? 'Wire is biting' : v.rootbound > 0.98 ? 'Ready to repot' : v.wires.some((w) => w.set >= 1) ? 'Wire can come off' : '');
   return <li class="bench"><Link to={'/tree/' + t.id} aria-label={`Open ${t.name}, ${SPECIES[t.origin.species].name}`}>{pic ? <img src={pic} alt="" /> : <div class="blank"><Rings years={now} phase={ph} size={90} seed={t.saved.d.seed % 50} /></div>}{need && <em>{need}</em>}</Link>
-    <IconButton icon="trash" label={`Release ${t.name}`} onClick={drop} /><h2>{t.name}</h2><p>{G.seasonName(ph)}, year {Math.floor(now) + 1}<span>{t.paused ? 'Resting' : now >= LIFE_YEARS ? 'Mature' : `${G.span(G.remaining(t))} left`}</span></p></li>;
+    <IconButton icon="trash" label={`Release ${t.name}`} onClick={drop} /><h2>{t.name}</h2><p>{G.seasonName(ph)}, year {Math.floor(now) + 1}<span>{t.paused ? 'Resting' : now >= GROWN_YEARS ? 'Mature' : `Mature in ${G.span(G.remaining(t))}`}</span></p></li>;
 }

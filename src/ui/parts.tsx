@@ -17,10 +17,10 @@ export const seasonIndex = (p: number) => (p < 0.17 || p > 0.92 ? 0 : p < 0.4 ? 
 
 /** A cut trunk: one ring for every year, the current year still open and coloured by its season. */
 export function Rings({ years, phase, size = 64, seed = 1 }: { years: number; phase: number; size?: number; seed?: number }) {
-  const n = Math.max(0, Math.min(32, Math.floor(years)));
+  const n = Math.max(0, Math.min(400, Math.floor(years)));
   const done = useMemo(() => {
     const out: string[] = [];
-    const gap = size < 100 && n > 12 ? 2 : 1; for (let k = gap; k <= n; k += gap) { const r = (k / (n + 1.6)) * 44; let d = ''; for (let i = 0; i <= 40; i++) { const a = (i / 40) * 6.2832, w = r * (1 + 0.09 * noise3(Math.cos(a) * 1.3 + seed, Math.sin(a) * 1.3, k * 0.13)); d += `${i ? 'L' : 'M'}${(50 + Math.cos(a) * w).toFixed(1)} ${(50 + Math.sin(a) * w).toFixed(1)}`; } out.push(d + 'Z'); }
+    const gap = Math.max(size < 100 && n > 12 ? 2 : 1, Math.ceil(n / (size < 100 ? 16 : 32))); for (let k = gap; k <= n; k += gap) { const r = (k / (n + 1.6)) * 44; let d = ''; for (let i = 0; i <= 40; i++) { const a = (i / 40) * 6.2832, w = r * (1 + 0.09 * noise3(Math.cos(a) * 1.3 + seed, Math.sin(a) * 1.3, k * 0.13)); d += `${i ? 'L' : 'M'}${(50 + Math.cos(a) * w).toFixed(1)} ${(50 + Math.sin(a) * w).toFixed(1)}`; } out.push(d + 'Z'); }
     return out;
   }, [n, seed]);
   const f = years - Math.floor(years), a = Math.min(0.999, f) * Math.PI * 2 - Math.PI / 2, big = f > 0.5 ? 1 : 0;

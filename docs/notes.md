@@ -2,7 +2,7 @@
 
 What was learned while building the tree, that the code does not say by itself. `CLAUDE.md` holds the rules; this holds how to check a change, why some numbers are what they are, and what is still open. Add to it after a piece of work, and take out what is no longer true.
 
-Last brought up to date on 30 December 2026, after the sheet of living bark.
+Last brought up to date on 30 December 2026, after sap learned to pile up above a ring or a wire, bare wood to carry water for a while, and a dry tree to die, and after the sheet of living bark.
 
 ## How to check a change
 
@@ -12,8 +12,9 @@ Last brought up to date on 30 December 2026, after the sheet of living bark.
 - To compare with the tree before a change, put a copy of the old `src/sim` somewhere (`git worktree`, or `git show` into a folder) and point `SIM` at it: `SIM=file:///C:/path/src/sim node scripts/shoots.ts elm`. The same trick works in any script that imports `Tree` from an address.
 - Look at size as well as clashes: trunk radius, the number of joints, the height of the top and `reserve` at a few ages, for the same seed before and after.
 - Count the new joints of each year up to the last one. A mature tree left alone should make 200 to 500 a year. Before, trees stood still from about year 14 (12 to 60 a year) while everything else looked fine. The tests in "a year in a tree" guard this and the rest of the calendar.
+- `node scripts/form.ts [species] [ages] [seeds] [style]` measures the shape: height, the radius of the trunk at the foot and at a quarter, half and three quarters, the stoutest branches against the trunk there, new joints, stores and `wet`. `SIM=` works here too. Go to 60 and 100 years with it: what goes wrong slowly does not show at 23.
 - Look at the trees bare in winter as well (`t=23.85&bare=1`): spikes, gaps and stubs hide under leaves.
-- Most trees are followed with their caretaker (`relaxed`), and then no frost and few pests reach them. For the weather, grow one without, and set `d.water` and `d.food` back up every few steps, or it only dies of thirst. In the lab that is `alone=1`; `pest=0.6` puts pests on the leaves, `mould=0.6` a fungus.
+- Most trees are followed with their caretaker (`relaxed`), and then no frost and few pests reach them. For the weather, grow one without, and set `d.water` and `d.food` back up every few steps, or it dies of thirst: an azalea that nobody waters from its fifth year is dead in its eighth. In the lab that is `alone=1`; `pest=0.6` puts pests on the leaves, `mould=0.6` a fungus.
 - In winter `fuse()` joins short joints, so a shoot can later stand on older wood than it grew from. Count what opens on old wood before the winter.
 - Follow `reserve` over the whole life, lowest and highest of each year. A kept tree of any species should go into winter above 0.75, old or young. For a long time cherry and larch did not (0.55 at 20 years), and nothing else showed it.
 - To see a storm: seed 52, a cherry sapling, year 9. `omen` says beforehand whether anything on this tree would break.
@@ -23,8 +24,10 @@ Last brought up to date on 30 December 2026, after the sheet of living bark.
 ### Water
 
 - An unhurt tree must keep `wet` at 1. Count it over the leafy joints of a few healthy trees of every species; the median must be 1.00. An old juniper is the exception: strips of its bark die back by themselves (`sector`), and then one tree in three stands at about 0.98.
-- To see a thirsty branch: wire one (`acts=[{"k":"wire","n":24}]` on `sp=elm&t=10.72`) and let it grow on (`later=6.73`). The bite reaches 1 and the leaves above it get about 0.43.
-- `lop=0` in the lab cuts the roots on one side. Right after it the leaves above the cut side get about 0.96 and the others 1.15, and both are back near 1 within a fifth of a year. That small difference is real: water mixes sideways on its way up.
+- To see a thirsty branch: wire one (`acts=[{"k":"wire","n":24}]` on `sp=elm&t=10.72`) and let it grow on (`later=6.73`). The bite reaches 1 within three years and the leaves above it get about 0.4 to 0.55. The branch swells above the wire long before that.
+- `lop=0` in the lab cuts the roots on one side. Right after it the leaves above the cut side get about 0.96 and the others 1.15, and both are back near 1 within a fifth of a year. Measured before `WEFT`; the difference is larger now.
+- What a tree does after a wound is asked by `node scripts/surgery.ts [names]`: the operated tree against a twin that was left alone, three seeds, in numbers. `JSON=1` gives every seed. A seed counts as an accident before it counts as a fault: on the elm of seed 3 the leader is a twig beside a branch as stout as the trunk, so a cut there takes the whole crown.
+- `scan()` and `review()` must stand a dead tree: no living joint, no fine roots, all sums 0. Grow one with `relaxed` off, or take the bark off the third joint of the trunk all round.
 
 ### Strands
 
@@ -63,19 +66,37 @@ Last brought up to date on 30 December 2026, after the sheet of living bark.
 - **`cost` and `larder` in the species.** Needles that stay for years are dear to build (4 times a maple leaf) and hold part of the stores. A pine pinched three times a year therefore goes into winter with about 0.8 to 0.9 of its stores, against 0.99 left alone, and in most winters loses branches of up to 25 joints. It forks more in return.
 - **`MOST = 0.6` and `HUNGRY = 0.55`.** When the roots paid for every bud, a pinched branch never ran out. Paying locally, a juniper pinched three times a year has half the joints of an untouched one after seven years.
 - **`spur` and `sapwood`: 0.5 and 0.055 for cherry and larch.** Both carry full tufts on old wood, and both turn most of their wood into dead heartwood. Treated like a maple, they burned more than they made from their twelfth year on. A juniper has narrow sapwood too (0.06).
+- **`larder` 0.3 and `cost` 3 for a juniper.** At 0.5 and 4 its needles burned and cost so much that the roots never filled again, at any vigour.
+- **`sapwood` 0.045 for a larch and 0.06 for a ficus.** Deeper, and an old one burns more in its living wood than it makes: a larch of a hundred years went into winter with half its stores.
+- **`HEAL = 1.8`.** Cambium beside a wound lays more now, so the same wound closed in half a season at 2.5.
+- **A joined joint gets the mean girth of the two (`fuse()`).** With the girth of the outer one, a row became as thin as its end after some winters.
 - **`FLOWER = 0.12`.** At 0.3 the blossom of a cherry cost two thirds of what all its leaves did.
-- **`TOUGH = 2.8e6` and `SNOW = 0.12`.** Load times lever over the cube of the radius. A grown cherry is hurt in half of the storms, a juniper or azalea in a quarter to a half, maple, elm, ficus, larch and pine seldom, and it costs 1 to 5% of the joints; a tree of seven years can lose 18%. At most three branches go at once. Snow falls heavy in one winter in four, a storm comes in 30% of the years.
+- **`TOUGH = 1.4e6` and `SNOW = 0.12`.** Load times lever over the cube of the radius. It was twice that before wood was laid by strain: a tree now builds against the wind, and its branches stand twice as firm. In a year with a hard storm a branch breaks on about half the cherries and azaleas, one maple in seventeen and no larch; in a year of heavy snow on one juniper in twenty-four and one pine in eight. `omen` can be wrong when the pull is close to what the wood stands. A grown cherry is hurt in half of the storms, a juniper or azalea in a quarter to a half, maple, elm, ficus, larch and pine seldom, and it costs 1 to 5% of the joints; a tree of seven years can lose 18%. At most three branches go at once. Snow falls heavy in one winter in four, a storm comes in 30% of the years.
 - **Root rot is slow.** An elm kept wet all the time in soil of five years shows nothing for a year and a half, and has lost a third of its roots after three. In fresh soil nothing happens.
-- **`DRY = 0.08`.** Below that share of its water living wood dries out: within the season on a conifer, within a year and a half on a broadleaf.
-- **`SWAY = 16` and `BRANCH = 0.7`, in `room()`.** Height follows the girth of the foot to the power 1/3, and a branch the length of its trunk. Without the first a cherry stood 2.5 high on a stem as thin as a shoot in its fifth year, and that first leader stayed as a bare spike above the crown for life. Without the second a branch of a ficus grew as long as the tree is high; now it stays at 0.55 to 0.75. An old leader of a broadleaf forks more often as well, and its joints get shorter.
+- **`DRY = 0.08`.** Below that share of its water living wood dries out.
+- **`PARCH = 0.147`.** How long wood lives without water, by the root of its thickness against a new shoot of its kind and the leaf on it. In a drought of eight weeks in high summer an elm loses 12% of its twigs, a pine 17% and a juniper 5% (middle of three seeds), and all grow on the next year. At 0.125 a pine lost 40%, at 0.165 a juniper nothing. It differs by a quarter from joint to joint (`hash`), or whole flushes died in the same week.
+- **`CHOKE = 0.8`, and only from a bite of a quarter.** Linear from the start, the wires of the nursery held up so much sap that saplings came out 5 to 9% thinner.
+- **`GLUT = 1.8` and `PILE = 0.4`.** Above a ring the wood fills to 1.5 to 1.8 times a full store and lays 1.5 to 1.7 times the wood it would have. What overfull wood lets go of later is not counted as new sugar (`loose`), or all of it slipped past the wire step by step.
+- **`BARE` and `DRAIN`.** Sapwood under a bare strip carries all its water for the first winter, half of it for the next and then none. A joint bare all round dries between 0.8 and 2 growing seasons: a ringed branch is green the summer after, and dead within five years.
+- **`WITHER = 1.6`, and only below half of what the roots need.** When every shortage killed fine roots, a cut on one side started a spiral that an elm did not come back from.
+- **`WEFT = 0.2`.** With water mixing as widely as sap, a pine whose roots were cut on one side gave the leaves above them 0.98 of what the rest got. Healthy trees do not notice it.
+- **`AGAIN = 0.7`.** A second set of leaves is smaller. With a full set the stores and the ring of a stripped maple were as if nothing had happened.
+- **`RIM = 5`.** At the edge of a hole in a pulled plate the strain is three times that around it, and a hole through half the radius comes to 3.5 here. At 2 a hollow pine stayed weaker than a sound one after six years.
+- **`PLUMB = 1`.** The weight on a young leader is so small that it hardly told a leaning trunk which side to lay wood on. A leader feels its own lean as well.
+- **`EASE = 20`, `BRACE = 1`, `TAUT = 4.5`, `SLACK = 0.1`: wood grows to where it is strained.** A strip lays wood in proportion to its strain, between a tenth and four and a half times what its sap alone would give. Since strain falls with the cube of the radius, a stem slows down by itself: about 0.045 in radius at 5 years, 0.25 at 23, 0.35 at 60. With `TAUT` at 3 saplings stayed thin and grew half as fast as they used to.
+- **The strain of a strip is worked out with the mean radius, not its own.** With its own, a strip that got ahead was strained more and ran away into a ridge.
+- **`react` is 0.75, not 1.** At 1 the slack side of a leaning stem lays nothing for its weight. Its sapwood falls behind, the leaves over it come short of water, and pines, larches and cherries went into winter with half their stores from their fortieth year on. The median of `wet` shows it first.
+- **`FLARE = 0.9`.** At 1.5 the foot of an old maple became a skirt with eight corners, one for each strip.
+- **`draw`, `WAY`, `FORK = 0.7` and `SPARE_PULL = 0.5`, in `stretch()`.** Water is what ends height. `FORK` counts by how much thinner a side shoot is than its parent, so two equal arms of a fork are not held back. Below 0.4 the low branches of a maple overtook its leader.
+- **`SWAY = 32`, squared.** It holds a tall thin sapling back and is gone by the tenth year. As a plain share it slowed every young tree. The old rule set height by the girth of the foot; this one asks how strained the wood below the tip is.
+- **`thicken` is no measure of girth any more.** A species whose leaves catch little wind for their sap needs a low one: azalea 0.35, elm 0.62.
 - **An evergreen conifer opens no buds on wood that has been bare for more than a year.** Before, a pine cut hard shot from wood of seven years.
 - **The weather is a `hash` of seed and year (`weather.ts`).** It takes no draw from the `Rng` and is not saved. A late frost comes in one spring in four. January is cold enough to hurt the roots of a maple in one winter in five, for a larch hardly ever.
 - **Pests: 16 for how fast they grow, 34 for what is eaten, 45 and 3 for what eats them.** Tried over 600 summers each: a strong tree peaks at 0.14 in a middling year and at 0.38 in the worst of ten, a weak one at 0.43 and 0.49. Under cover nothing eats them and they reach 0.5 to 0.9. They take sugar and auxin both: with sugar alone an outbreak on a strong tree left no trace in the ring.
 - **`creep` in the species.** Weak end buds in the light open as one short joint. Without it a full crown stopped dividing. `fuse()` joins rows of such joints again, or a tree runs to 8000 of them.
 - **Buds are dropped a third at a time in `flush()`.** After a loss of all leaves every bud is equally weak, and dropping all the weak ones at once left a stripped maple bare.
 - **`ROUSE = 0.065` and `HARDEN = 0.64`.** Buds that are let go open three to four weeks later, and none after late August.
-- **`RIGHT = 0.045`.** At 0.09 a young trunk turned up faster than a keeper could train it, and slanting and cascade failed. At 0.025 a sapling laid over hardly rose.
-- **`thicken` is about 0.6 for juniper and azalea.** They lay narrower rings than the rest and end at a radius of about 0.22, against 0.23 to 0.30.
+- **`RIGHT = 0.04`.** It works by the share of the new ring, `react`, the pull of the weight against the wind, and length over radius. At 0.02 a young pine that was laid over did not rise. At twice this a young trunk turned up faster than a keeper could train it, and slanting, windswept and cascade failed.
 - **A bend sets in the growing season only by its wood.** Cambium stops in late August, so a bend made in September waits for spring.
 
 - **`SPARE = 2`, and a strip helped by its neighbours, in `lift()`.** With every strip held to its own sapwood, 70 to 98% of the leafy joints of healthy trees came short of water. A strip now counts twice its own sapwood and that of the living strips beside it.
@@ -83,7 +104,7 @@ Last brought up to date on 30 December 2026, after the sheet of living bark.
 - **`KEEP` in root work is 0.8, 0.65 and 0.5 of the ball.** With fine roots lying mostly at the ends, that takes about 0.14, 0.33 and 0.58 of them on a tree of twelve years, and less on a young one. Smaller cuts took almost nothing.
 - **A root's yearly length follows `reserve` and its share of the fine roots.** Without it the roots of every species grew the same.
 - **`ROOTWOOD = 0.8`.** The main roots together come to about 0.8 of the area of the foot of the trunk, each 0.27 to 0.35 of its radius.
-- **A wire bites slowly on a sapling.** After nearly seven years the bite is about 0.7, not 1; the test asks for more than 0.6.
+- **A wire bites slowly on a sapling.** On a weak branch the bite is still 0.15 after six years. On a strong one it is full within three.
 - **`create()` draws from the `Rng` in a fixed order.** The main roots are built from numbers that were already drawn there. A new draw in between changes every tree of every seed.
 - **The sheet: `EVERY = 16`, `YOUNG = 7000` and `MANY = 13000`.** It lays wood at the end of the season and in winter, and in summer too while it has fewer points than `YOUNG`. Above `MANY` the cells grow up to 1.6 times as coarse. The drawing splits large triangles on a copy, so coarse cells do not show.
 - **A large sheet works out its sap once a year, in late August**, and at every laying while a wound of some size is open. In winter was wrong: a broadleaf lays nothing then, `grow()` stops early, and maples and elms went on for years with the sap of their eighth.
@@ -129,5 +150,11 @@ What still falls short of real trees, and what is left to check on a device, is 
 
 ### In the model
 
+- `share()` gives a bud its part of the sap by its light alone, and `sweet` weakens it only afterwards. So a branch that is stripped or pinched again and again lets its buds go, opens more ends than before and takes sap from its neighbours. Tried once: weighing `budQ` and `tipQ` by the square of `sweet` before `share()` (its cube after the first flush) made a branch stripped twice a year fall behind to half its girth, and the others gain.
+- A normal root cut takes anything from a fifth to six sevenths of the fine roots of an old tree, since they stand at the ends. After a bad one an elm of forty needs three years to fill its stores. A gardener would look at what is left.
+- Rules that still go by the order of a shoot, by age or by a count, where a cause inside the tree would do: how much a side shoot gets for its order (`apical()`), how fine a crown is by its number of tips (`grown`), the leader that turns up and opens in half shade only on the trunk, branch angles by order, the two winters in the dark after which a twig is let go and the five of stout wood, `RIGHT` for the trunk alone, and storms that never break the trunk.
+- Trees of 80 years and more crowd low down, and many of their outer twigs stand straight up.
+- The stores of a tree of a hundred years go into winter at 0.65 to 0.9, below the 0.75 to 0.98 of a tree of 23.
+- A tree of a hundred years takes 25 to 60 seconds to regrow, so its time-lapse starts slowly. Packed it is over 2 MB; past about 130 years it can go over the 4 MB the server takes.
 - `rootWork` is still a number beside the roots. The review reads it for the nebari, and the mesh for how high the roots stand at the trunk.
 - `born()` is used in the cross-section and the strands. The face of a knot in the mesh still shows the branch's own rings from its heart.

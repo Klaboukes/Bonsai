@@ -90,6 +90,7 @@ export function review(tree: Tree): Review {
   if (!young && p > 0.24 && p < 0.6 && ram < 0.6) adv.push(sp.tips.pinch);
   else if (p < 0.2 || p > 0.88) adv.push(sp.tips.prune);
   if (!sp.conifer && t > 8 && d.reserve > 0.6 && p > 0.4 && p < 0.55) adv.push('Strong enough to defoliate this summer.');
+  if (tree.dead) return { overall: 0, title: 'Dead', marks: [], advice: ['Nothing in the wood lives any more. It keeps its shape, as deadwood.'] };
   const title = overall > 0.86 ? 'Masterpiece' : overall > 0.74 ? 'Exhibition quality' : overall > 0.6 ? 'Refined' : overall > 0.45 ? 'Taking shape' : t < 3 ? 'A beginning' : 'In development';
   return { overall, title, marks, advice: adv.slice(0, 4) };
 }

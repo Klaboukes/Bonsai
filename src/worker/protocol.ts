@@ -6,7 +6,7 @@ import type { V3 } from '../sim/math.ts';
 export interface CreateOpts { species: TreeData['species']; /** how a sapling was started, and its first aim. A seed has none. */ style?: TreeData['style']; seed: number; start: 'seed' | 'sapling'; durationMs: number; relaxed: boolean; pot: TreeData['pot'] }
 export interface Vitals {
   t: number; phase: number; year: number; progress: number; water: number; food: number; reserve: number; turgor: number; rootbound: number; rootAge: number;
-  tips: number; nodes: number; trunkR: number; height: number; wires: { id: number; set: number; bite: number; root: number }[]; wounds: number; canUndo: boolean;
+  tips: number; nodes: number; trunkR: number; height: number; wires: { id: number; set: number; bite: number; root: number }[]; wounds: number; canUndo: boolean; dead: boolean;
   /** Under cover, what the weather is about to do, the share of foliage that pests and mould have, how much of the roots rots and how short of air the soil is, and when the weather last harmed it (a step, 0 for never) and what that took. */
   shelter: boolean; omen: Tree['omen']; pest: number; mould: number; rot: number; sour: number; hurt: number; hurtBy: number;
 }
