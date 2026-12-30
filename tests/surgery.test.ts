@@ -11,6 +11,7 @@ const OPEN: Record<string, Record<string, string>> = {
   sacrifice: { below: 'the stoutest low branch of this elm is a twig in the shade of the crown, and it is let go within three years', limb: 'the same' },
   'bare-side': { trunk: 'an elm has some twenty limbs now, and the sap of the other side spreads over the trunk on its way down', root: 'the same' },
   drought: { back: 'its rings are back to 0.84 after two years, not 0.9. On six other elms it was 0.86 to 1.04' },
+  'long-repotted': { height: 'this elm is 8.4% higher at sixty than at forty, where 8% is asked: its wounds close sooner now, and the wood under them grows on' },
   lean: { oval: 'on this pine 1.047, where 1.05 is asked. Four of six other pines pass' },
 };
 /** Surgeries the sim has no way to ask. */

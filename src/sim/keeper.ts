@@ -109,8 +109,8 @@ export function tend(t: Tree) {
         // The line bends a little to and fro on its way, and the wind lays the top of a windswept tree over.
         lay(ch, k, ch.length, (s, j) => { const a = want + 0.3 * Math.sin(4.5 * s + p) + (st === 'windswept' ? 0.5 * smooth(0.5, 1, P[ch[j] * 3 + 1] / H) : 0), b = 0.25 * Math.sin(3.4 * s + 2 * p); return norm([side[0] * Math.sin(a) + ax[0] * b, Math.cos(a), side[2] * Math.sin(a) + ax[2] * b]); }, 0.5, 0.15); }
       if (st === 'cascade') fall(ch);
-      // Wood that hangs out and sways grows stout. A cascade and a tree that leans far are held by a tie, so that they keep the taper they were trained with.
-      if (yr >= 3 && (st === 'cascade' || st === 'windswept') && !ch.some((i) => d.stays.includes(N[i].id))) for (const f of [0.35, 0.65]) t.act({ k: 'tie', n: N[ch[Math.round(f * (ch.length - 1))]].id, on: true });
+      // Wood that hangs out grows stout, and too stiff to lay down. While a cascade or a tree that leans far is trained it is held by two ties. Then they come off, and the foot catches up with what it carries.
+      if (st === 'cascade' || st === 'windswept') { if (yr >= 10) for (const id of d.stays.slice()) t.act({ k: 'tie', n: id, on: false }); else if (yr >= 3 && !ch.some((i) => d.stays.includes(N[i].id))) for (const f of [0.35, 0.65]) t.act({ k: 'tie', n: N[ch[Math.round(f * (ch.length - 1))]].id, on: true }); }
     }
   }
   /** A cascade is trained while it is thin. It rises a little from the soil, turns over the rim of its pot and falls, in bends to either side. Only what is past the rim is turned down: wood that hangs against the pot stands in its shade. */
@@ -127,7 +127,10 @@ export function tend(t: Tree) {
     const over = (i: number) => N[i].order > 0 && P[i * 3 + 1] > 0.05 && (P[i * 3 + 1] > 0.5 || (out(i) > 0.12 && (P[i * 3 + 1] > 0.25 || out(foot[i]) < 0.12)));
     // The fall lives on these leaves until it has enough of its own, so the highest go first, and no more in a year than comes back.
     const g = new Float32Array(N.length); for (let i = N.length - 1; i >= 0; i--) { if (N[i].tip && N[i].state === ALIVE) g[i]++; if (i) g[N[i].p] += g[i]; }
-    let can = g[0] * (sp.conifer ? 0.12 : 0.3); const ns: number[] = []; for (const [, i] of N.flatMap((q, i): [number, number][] => (i > 0 && q.state === ALIVE && over(i) && !over(q.p) && P[q.p * 3 + 1] > 0.02 ? [[P[i * 3 + 1] - g[i] / (g[0] + 1), i]] : [])).sort((a, b) => b[0] - a[0])) if (g[i] <= can) { can -= g[i]; ns.push(N[i].id); }
+    // A branch that is too much to lose at once is taken from its top down, a part each time.
+    let can = g[0] * (sp.conifer ? 0.12 : 0.3); const ns: number[] = [], kin = new Map<number, number[]>(); N.forEach((q, i) => { if (i && q.state === ALIVE && g[i] > 0) { const k = kin.get(q.p); if (k) k.push(i); else kin.set(q.p, [i]); } });
+    const take = (i: number) => { if (can < 1) return; if (g[i] <= can) { can -= g[i]; ns.push(N[i].id); return; } for (const c of (kin.get(i) ?? []).filter((c) => !N[c].main || P[c * 3 + 1] > P[i * 3 + 1]).sort((a, b) => P[b * 3 + 1] - P[a * 3 + 1])) take(c); };
+    for (const [, i] of N.flatMap((q, i): [number, number][] => (i > 0 && q.state === ALIVE && over(i) && !over(q.p) && P[q.p * 3 + 1] > 0.02 ? [[P[i * 3 + 1] - g[i] / (g[0] + 1), i]] : [])).sort((a, b) => b[0] - a[0])) take(i);
     const fat = ns.filter((id) => rad(t.idx(id)) >= 0.02); if (ns.length) { t.act({ k: 'clip', ns: ns.filter((id) => !fat.includes(id)) }); for (const id of fat) crop(id); }
   }
   // Laying the trunk over the rim can press a low side branch into the pot. It is taken off.
@@ -192,6 +195,9 @@ export function tend(t: Tree) {
     }
   }
 
+  // A face wider than a pencil is covered with paste on the day it is cut: it stays dry, rots less and closes sooner.
+  if (at(frac(cutDay + 0.05))) for (const n of t.nodes) if (n.cut >= 0 && !n.sealed && n.state !== JIN && n.area > 1.2e-3 && t.t - n.cut < 1.2) t.act({ k: 'seal', n: n.id });
+
   /* ---------- the twigs ---------- */
   let ends = 0; if (yr >= 6 && d.step % 2 === 0) for (const n of t.nodes) if (n.tip && n.state === ALIVE) ends++;
   // A tree is shaped once it is strong. Until then it grows, and only what shoots far out is cut.
@@ -219,7 +225,7 @@ export function tend(t: Tree) {
     // One that still gets away later is given up for the highest good branch under the outline, which is wired up in its place.
     if (slow && yr > 13 && peak > H * 1.15 && st !== 'cascade' && st !== 'literati' && !pinch) for (let k = line.length - 1; k > 1; k--) { const i = line[k], y = B[i * 3 + 1]; if (y < H * 1.02 && y > H * (peak > H * 1.3 ? 0.44 : 0.64) && N[i].main && done(i) && rad(i) < (peak > H * 1.3 ? 0.15 : 0.13) && tips[i] < tips[0] * 0.35 && kids[N[i].p].some((c) => c !== i && tips[c] >= 5) && taken(i, P) === i) { end = i; break; } }
     // A cascade is kept to its length: past that it is cut back to a shoot that hangs on.
-    if (st === 'cascade' && !pinch) { let run = 0; for (const i of line) { run += N[i].len; if (run > 3) { if (fit > 0) end = fit; else if (run > 3.1 && rad(i) < 0.06 && tips[i] < tips[0] * 0.5) end = i; else continue; break; } if (run > 2.2 && i && done(i) && (kids[N[i].p].some((c) => c !== i && tips[c] >= need) || (!sp.conifer && sp.backbud > 0.4))) fit = i; } }
+    if (st === 'cascade' && !pinch) { let run = 0; for (const i of line) { run += N[i].len; if (run > 3.6) { if (fit > 0) end = fit; else if (run > 3.7 && rad(i) < 0.06 && tips[i] < tips[0] * 0.5) end = i; else continue; break; } if (run > 2.8 && i && done(i) && (kids[N[i].p].some((c) => c !== i && tips[c] >= need) || (!sp.conifer && sp.backbud > 0.4))) fit = i; } }
     /** How stout a branch is beside the trunk above it. One that rivals the trunk is kept short until the trunk is ahead again. */
     const next = new Map<number, number>(); line.forEach((i, k) => { if (k) next.set(line[k - 1], i); }); const rival = (l: number) => { const u = next.get(N[l].p); return u === undefined ? 0 : B[l * 3 + 1] > fork ? smooth(0.95, 1.4, rad(l) / rad(u)) : smooth(slow ? 0.55 : 0.4, slow ? 1 : 0.8, rad(l) / rad(u)); }, short = new Map<number, number>();
     for (let i = 1; i < n; i++) {
