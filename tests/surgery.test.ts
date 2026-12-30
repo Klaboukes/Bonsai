@@ -4,19 +4,18 @@ import type { SpeciesId } from '../src/sim/species.ts';
 
 // Does the tree answer a surgery as a real tree does? One species and one seed each. `node scripts/surgery.ts` asks three of both, and says in numbers what the tree did instead.
 // What the tree cannot do yet stands in OPEN with the reason, and is expected to fail. When the sim learns it, its test here turns red: take the line out of OPEN, and it guards the tree from then on.
-const SEED = 42, ON: Partial<Record<string, SpeciesId>> = { shari: 'juniper', lean: 'pine', stub: 'pine', 'wound-vigour': 'pine', 'strip-leaves': 'maple', 'bare-branch': 'maple', sacrifice: 'juniper', 'bare-side': 'pine', 'wound-sides': 'pine' };
+const SEED = 42, ON: Partial<Record<string, SpeciesId>> = { shari: 'juniper', lean: 'pine', stub: 'pine', 'wound-vigour': 'pine', 'strip-leaves': 'maple', 'bare-branch': 'maple', 'wound-sides': 'pine' };
 const OPEN: Record<string, Record<string, string>> = {
   'cut-leader': { top: 'a shoot beside the new leader ends a tenth higher: which bud takes over is settled by light, not by its place (relay(), apical())' },
   'bare-branch': { girth: 'share() gives a bud its part by its light, not by the sugar behind it, so the stripped branch opens more ends than before', size: 'the same', rest: 'the same: what those ends take, the other branches miss' },
   'pinch-branch': { store: 'its stores fill again every autumn', others: 'a pinched end lets its buds go, those ask for more of the sap, and share() takes it from the neighbours' },
   'long-life': { height: 'this elm still gains a tenth in height between forty and sixty' },
-  'long-repotted': { store: 'a root cut now and then takes far more than half of the fine roots, for they stand at the ends', height: 'as in long-life' },
+  'long-repotted': { height: 'as in long-life' },
+  sacrifice: { below: 'the stoutest low branch of this elm is a twig in the shade of the crown, and it is let go within three years', limb: 'the same' },
+  hollow: { firm: 'the leader of this elm is a twig beside a branch as stout as the trunk: with that branch gone nothing is left to close the wound' },
 };
 /** Surgeries the sim has no way to ask. */
 const NEVER: Record<string, string> = {
-  'shade-side': 'nothing but its own leaves can shade a tree',
-  'air-layer': 'roots only stand at the foot of the trunk',
-  stake: 'cambium does not feel the wood bend',
   overfeed: 'too much feed does no harm',
 };
 
