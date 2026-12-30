@@ -10,7 +10,7 @@ import { barkMaterial, growDepth, leafMaterial, makeTreeUniforms, wireMaterial, 
 import { treeBark, type TreeBark } from './bark.ts';
 import { flowerKit, foliageKit, petalKit, type FoliageKit } from './foliage.ts';
 import { Foliage, type Instances } from './lod.ts';
-import { gearMaterial, gearOn, screenAt, type Gear, type Grip } from './gear.ts';
+import { gearGlass, gearMaterial, gearOn, screenAt, type Gear, type Grip } from './gear.ts';
 import { aimScan, budMaterial, fillScan, rootGlow, scanWood, strands, veinMaterial, type LensId } from './scan.ts';
 import { Table, standHeight, bakeBackdrop, buildPot, mood, potHeight, soilY, type LightId, type Mood, type PotGroup, type SceneId } from './stage.ts';
 
@@ -62,7 +62,7 @@ export class Viewer {
   private wire: THREE.Mesh | null = null;
   private gear: THREE.Mesh | null = null; private gearMat: THREE.Material | null = null; private grips: Grip[] = [];
   /** The screen beside the tree, as it stands and as a veil from behind, and what is only being tried. */
-  private screen: THREE.Mesh | null = null; private screenKey = ''; private veil: THREE.Material | null = null; private trial: THREE.Group | null = null; private trialKey = '';
+  private screen: THREE.Mesh | null = null; private screenKey = ''; private veil: THREE.Material | null = null; private glassGear: THREE.Material | null = null; private trial: THREE.Group | null = null; private trialKey = ''; private trialOf: TreeMesh | null = null;
   private leaves: Foliage | null = null;
   private flowers: Foliage | null = null;
   private litter: Foliage | null = null;
@@ -229,11 +229,11 @@ export class Viewer {
   /** Seen from behind, the screen must not stand before the tree: then it is a veil, and in a photograph only its shadow is left. */
   part(cam: THREE.Camera, photo: boolean) {
     const s = this.screen, w = this.look?.gear?.wall; if (!s || !w) return; const behind = cam.position.x * Math.cos(w.az) + cam.position.z * Math.sin(w.az) > w.off - 0.2;
-    s.visible = !(behind && photo); s.material = this.lens ? this.glassWire! : behind ? this.veil ??= gearMaterial(this.u, true) : this.gearMat!;
+    s.visible = !(behind && photo); s.material = this.lens ? (this.glassGear ??= gearGlass(this.u)) : behind ? this.veil ??= gearMaterial(this.u, true) : this.gearMat!;
   }
   /** Show something on the tree before it is there, or nothing. */
   tryOn(g: Partial<Gear> | null) {
-    const key = g ? JSON.stringify(g) : ''; if (key === this.trialKey && !g) return; this.trialKey = key; if (this.trial) { this.trial.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); this.trial.removeFromParent(); this.trial = null; } if (!g || !this.mesh || !this.look) return;
+    const key = g ? JSON.stringify(g) : ''; if (key === this.trialKey && (!g || this.trialOf === this.mesh)) return; this.trialKey = key; this.trialOf = this.mesh; if (this.trial) { this.trial.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); this.trial.removeFromParent(); this.trial = null; } if (!g || !this.mesh || !this.look) return;
     const m = this.veil ??= gearMaterial(this.u, true); this.trial = new THREE.Group(); if (g.wall) { this.trial.add(new THREE.Mesh(screenAt(g.wall, this.floor()), m)); this.scene.add(this.trial); } else { const x = new THREE.Mesh(gearOn(this.mesh, { stays: [], packs: [], joins: [], ...g }, this.look.pot, this.look.spin).geo, m); x.frustumCulled = false; this.trial.add(x); this.tree.add(this.trial); }
   }
   /** What the keeper put on the tree near a screen point. */
@@ -254,7 +254,7 @@ export class Viewer {
   setScan(lens: LensId | null, s?: Scan | null) { const was = this.lens; if (s !== undefined) this.scanned = s; this.lens = lens; this.glass(); if (!was !== !lens) this.surround(); }
   private glass() {
     const on = !!this.lens, u = this.u; u.uScanK.value.x = on ? 1 : 0;
-    if (this.bark && this.wire) { this.bark.material = on ? (this.glassBark ??= scanWood(u, false)) : this.barkMat!; this.wire.material = on ? (this.glassWire ??= scanWood(u, true)) : this.wireMat!; if (this.gear) this.gear.material = on ? this.glassWire! : this.gearMat!; }
+    if (this.bark && this.wire) { this.bark.material = on ? (this.glassBark ??= scanWood(u, false)) : this.barkMat!; this.wire.material = on ? (this.glassWire ??= scanWood(u, true)) : this.wireMat!; if (this.gear) this.gear.material = on ? (this.glassGear ??= gearGlass(u)) : this.gearMat!; }
     // Leaves become light, and of the lights at one spot the brightest shows: the wood shines through them, and a dense crown is no brighter than a thin one.
     for (const f of [this.leaves, this.flowers, this.litter]) if (f) for (const m of f.materials()) if (m.transparent !== on) { m.transparent = on; m.blending = on ? THREE.CustomBlending : THREE.NormalBlending; m.blendEquation = on ? THREE.MaxEquation : THREE.AddEquation; m.depthWrite = !on; m.needsUpdate = true; }
     this.ao.enabled = !on; this.bloom.intensity = on ? 0.7 : 0.32; this.bloom.luminanceMaterial.threshold = on ? 0.8 : 1.1;

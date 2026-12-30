@@ -24,6 +24,10 @@ const TOOLS: { id: G.ToolId; name: string; group: number; hint: string }[] = [
   { id: 'jin', name: 'Jin', group: 2, hint: 'Turn a living branch into bleached deadwood.' },
   { id: 'shari', name: 'Shari', group: 2, hint: 'Strip bark from the side of the trunk facing you. Repeat to widen it.' },
   { id: 'seal', name: 'Seal', group: 2, hint: 'Cover a pruning wound with paste so it closes faster.' },
+  { id: 'tie', name: 'Tie', group: 3, hint: 'Tie the trunk to a stake, or a branch to the pot. What is held lays less wood below the tie. Point at a tie to take it off.' },
+  { id: 'moss', name: 'Air layer', group: 3, hint: 'Take a ring of bark off a branch and bind wet moss above it. Once it has rooted it can be planted. Point at the moss to see how far it is.' },
+  { id: 'graft', name: 'Graft', group: 3, hint: 'Choose a thin shoot, then the wood it has to grow into. Point at a band to take it off.' },
+  { id: 'wall', name: 'Screen', group: 3, hint: 'Stand a screen beside the tree. The side that faces it gets less light and grows less.' },
 ];
 const DECANDLE = { name: 'Decandle', hint: 'Brush over the candles in early summer. Short needles and new inner buds follow.' };
 /** On a touch screen the same is done with fingers. */
@@ -36,6 +40,8 @@ function suits(id: G.ToolId, species: string, p: number): 'good' | 'poor' | null
   if (id === 'prune') { const [a, b] = s.cut; return (a < b ? p > a && p < b : p > a || p < b) ? 'good' : s.bleeds && p > 0.1 && p < 0.24 ? 'poor' : null; }
   if (id === 'pinch') return s.id === 'pine' ? (p > 0.4 && p < 0.55 ? 'good' : null) : s.flower && p > 0.56 ? 'poor' : p > 0.27 && p < 0.6 ? 'good' : p < 0.2 || p > 0.8 ? 'poor' : null;
   if (id === 'defoliate') return p > 0.4 && p < 0.52 ? 'good' : 'poor';
+  if (id === 'moss') return p > 0.28 && p < 0.45 ? 'good' : p < 0.2 || p > 0.6 ? 'poor' : null;
+  if (id === 'graft') return p > 0.18 && p < 0.42 ? 'good' : null;
   if (id === 'wire') return s.conifer ? (p < 0.2 || p > 0.78 ? 'good' : null) : p < 0.2 || p > 0.88 ? 'good' : null;
   return null;
 }
@@ -52,7 +58,7 @@ export function TreePage({ id }: { id: string }) {
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input,textarea,dialog') || e.metaKey || e.ctrlKey) return;
       const n = Number(e.key); if (n >= 1 && n <= TOOLS.length) { const t = TOOLS[n - 1], a = G.active.value; if (a && !G.lapse.value && panel.value !== 'photo' && usable(t.id, a.origin.species)) { G.tool.value = t.id; shaping.value = t.id !== 'look'; } }
-      else if (e.key === 'Escape') { if (G.lapse.value) G.closeLapse(); else if (panel.value === 'photo') panel.value = null; else if (G.tool.value !== 'look') G.tool.value = 'look'; else if (G.probe.value) void G.inspect(null); else if (G.lens.value) void G.look(null); else shaping.value = false; }
+      else if (e.key === 'Escape') { if (G.lapse.value) G.closeLapse(); else if (panel.value === 'photo') panel.value = null; else if (G.shoot.value !== null) G.shoot.value = null; else if (G.tool.value !== 'look') G.tool.value = 'look'; else if (G.probe.value) void G.inspect(null); else if (G.lens.value) void G.look(null); else shaping.value = false; }
       else if (e.key === 'i' && !G.lapse.value && panel.value !== 'photo') void G.look(G.lens.value ? null : 'sugar');
       else if (e.key === 'f') viewer?.frame(); else if (e.key === 'w') void G.act({ k: 'water' }); else if (e.key === 'e') void G.act({ k: 'feed' }); else if (e.key === 'u') void G.undo();
     };
@@ -63,7 +69,7 @@ export function TreePage({ id }: { id: string }) {
   const sp = SPECIES[r.origin.species], t = G.tool.value;
   if (G.lapse.value) return <Lapse />;
   if (panel.value === 'photo') return <Photo close={() => { panel.value = null; }} />;
-  const tip = t === 'pinch' && sp.id === 'pine' ? DECANDLE.hint : t === 'look' ? (G.lens.value ? 'Choose a tool, or select wood to look at it closely.' : 'Choose a tool. Dragging still turns the tree.') : TOOLS.find((x) => x.id === t)!.hint;
+  const tip = t === 'pinch' && sp.id === 'pine' ? DECANDLE.hint : t === 'look' ? (G.lens.value ? 'Choose a tool, or select wood to look at it closely.' : 'Choose a tool. Dragging still turns the tree.') : t === 'graft' && G.shoot.value !== null ? 'Now point at the wood this shoot has to grow into. Both need living bark.' : TOOLS.find((x) => x.id === t)!.hint;
   const dry = v.water < 0.25, hungry = v.food < 0.2, weak = v.reserve < 0.3, limp = v.turgor < 0.6, crowded = v.rootbound > 0.95, eaten = v.pest > 0.1, mould = v.mould > 0.1, rot = v.rot > 0.15, salty = v.food > 1.4, bad = !!v.omen && v.omen !== 'heat', fit = t === 'look' ? null : suits(t, sp.id, v.phase);
   const state = v.dead ? 'Dead' : dry ? 'Needs water' : hungry ? 'Needs food' : bad ? COMING[v.omen] : v.hurt && v.t - v.hurt / 48 < 0.15 ? HARM[v.hurtBy] : rot ? 'Roots rot in wet soil' : salty ? 'Too much feed in the soil' : eaten ? `${sp.pest.name} on the leaves` : mould ? `${sp.mould.name} on the leaves` : limp ? 'Roots cannot keep up' : weak ? 'Low on reserves' : crowded ? 'Ready to repot' : v.omen === 'heat' ? 'Hot and dry' : 'Healthy', when = `${G.seasonName(v.phase)}, year ${v.year}`;
   const item = (icon: string, label: string, run: () => void, off = false) => <button type="button" disabled={off} onClick={() => { setOpen(null); run(); }}><Icon n={icon} s={20} />{label}</button>;
@@ -73,7 +79,7 @@ export function TreePage({ id }: { id: string }) {
       <Link class="iconbtn" to="/garden" aria-label="Back to the garden"><Icon n="back" /></Link>
       {naming ? <input class="name-edit" value={r.name} maxLength={40} autofocus aria-label="Tree name" onBlur={(e) => { G.renameActive(e.currentTarget.value); setNaming(false); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setNaming(false); }} />
         : <div class="about"><button type="button" aria-expanded={open === 'about'} onClick={() => setOpen(open === 'about' ? null : 'about')}><h1>{r.name}</h1><span>{r.paused ? `${when}, resting` : when}{v.dead ? '. Dead' : weak && !dry && !hungry ? '. Low on reserves' : ''}</span></button>
-          {open === 'about' && <section class="sheet" aria-label="Condition"><p><b>{state}</b><br />{sp.name}, {v.progress >= 1 ? 'mature' : r.paused ? 'resting' : `${G.span(G.remaining(r))} to maturity`}{v.shelter ? ', under cover' : ''}</p>
+          {open === 'about' && <section class="sheet" aria-label="Condition"><p><b>{state}</b><br />{sp.name}, {v.progress >= 1 ? 'mature' : r.paused ? 'resting' : `${G.span(G.remaining(r))} to maturity`}{v.shelter ? ', under cover' : ''}{r.saved.d.cutting !== undefined ? `. A branch of another tree until year ${Math.floor(r.saved.d.cutting / 48) + 1}` : ''}</p>
             <Meter name="Water" value={v.water} low={dry} note={v.water > 0.8 ? 'Moist' : v.water > 0.35 ? 'Good' : v.water > 0.12 ? 'Drying' : 'Dry'} />
             <Meter name="Food" value={Math.min(1, v.food)} low={hungry || salty} note={salty ? 'Too much' : v.food > 0.5 ? 'Fed' : v.food > 0.2 ? 'Low' : 'Hungry'} />
             <Meter name="Reserves" value={v.reserve} low={weak} note={v.reserve > 0.7 ? 'Full' : v.reserve > 0.3 ? 'Part used' : 'Low'} />
@@ -86,7 +92,7 @@ export function TreePage({ id }: { id: string }) {
           {item('tidy', 'Ask the apprentice to tidy', () => void G.act({ k: 'tidy' }))}
           {item('shelter', v.shelter ? 'Put it in the open' : 'Bring it under cover', () => void G.act({ k: 'shelter', on: !v.shelter }))}<hr />
           {item('camera', 'Photograph', () => { void G.look(null); panel.value = 'photo'; })}
-          {item('lapse', 'Replay growth', () => void G.playLapse(), v.t - r.saved.d.start < 0.4)}
+          {item('lapse', 'Replay growth', () => void G.playLapse(), r.saved.d.cutting === undefined && v.t - r.saved.d.start < 0.4)}
           {item('scene', 'Place and light', () => { panel.value = 'scene'; })}
           {item('frame', 'Whole tree', () => viewer?.frame())}<hr />
           {item(r.paused ? 'play' : 'pause', r.paused ? 'Let time run' : 'Let the tree rest', () => G.pauseActive(!r.paused))}
@@ -106,9 +112,9 @@ export function TreePage({ id }: { id: string }) {
         {act('repot', 'Repot', () => { panel.value = 'repot'; }, crowded || rot, rot ? 'The roots are rotting' : 'The roots are crowded')}</div>
         : <div class="dock shaping"><div class="tools" role="toolbar" aria-label="Shaping tools"><button type="button" class="done" onClick={() => { G.tool.value = 'look'; shaping.value = false; }}><Icon n="back" s={24} /><span>Done</span></button>
           {TOOLS.filter((x) => x.id !== 'look' && usable(x.id, sp.id)).map((x) => <button type="button" aria-pressed={t === x.id} class={t === x.id ? 'on' : ''} onClick={() => { G.tool.value = t === x.id ? 'look' : x.id; }}><Icon n={x.id} s={24} /><span>{x.id === 'pinch' && sp.id === 'pine' ? DECANDLE.name : x.name}</span>{suits(x.id, sp.id, v.phase) === 'good' && <i class="dot" role="img" aria-label="Good season for this" title="Good season for this" />}</button>)}</div>
-          <p aria-live="polite">{fit === 'good' && 'In season. '}{fit === 'poor' && <strong>Not the season for it. </strong>}{tip}{t === 'defoliate' && <button type="button" class="inline" onClick={() => void G.act({ k: 'defoliate', ns: Array.from(viewer!.mesh!.ids) })}>Take every leaf</button>}</p></div>}
+          {G.note.value ? <p aria-live="polite">{G.note.value.warn ? <strong>{G.note.value.text}</strong> : G.note.value.text}</p> : <p aria-live="polite">{fit === 'good' && 'In season. '}{fit === 'poor' && <strong>Not the season for it. </strong>}{tip}{t === 'defoliate' && <button type="button" class="inline" onClick={() => void G.act({ k: 'defoliate', ns: Array.from(viewer!.mesh!.ids) })}>Take every leaf</button>}{t === 'graft' && G.shoot.value !== null && <button type="button" class="inline" onClick={() => { G.shoot.value = null; }}>Choose another shoot</button>}{t === 'wall' && G.data.value?.wall && <button type="button" class="inline" onClick={() => void G.act({ k: 'wall', wall: null })}>Take the screen away</button>}</p>}</div>}
     </footer>
-    <Inside /><Probe /><WireMenu /><CutMenu /><Brush />
+    <Inside /><Probe /><WireMenu /><GearMenu /><CutMenu /><Brush />
     {panel.value === 'review' && <ReviewDialog close={() => { panel.value = null; }} />}
     {panel.value === 'scene' && <SceneDialog close={() => { panel.value = null; }} />}
     {panel.value === 'settings' && <SettingsPanel close={() => { panel.value = null; }} />}
@@ -135,7 +141,24 @@ function WireMenu() {
   const m = G.wireMenu.value, w = m && G.vitals.value?.wires.find((x) => x.id === m.id); if (!m || !w) return null;
   return <div class="pop" style={popAt(m)}><p>{w.bite > 0 ? 'The wire is cutting in.' : w.set >= 1 ? 'The branch has set.' : `${Math.round(w.set * 100)}% set. It will spring back if freed now.`}</p><Button kind="main" onClick={() => { G.wireMenu.value = null; void G.act({ k: 'unwire', w: w.id }); }}>Remove wire</Button><Button kind="quiet" onClick={() => { G.wireMenu.value = null; }}>Leave it</Button></div>;
 }
-function CutMenu() { const m = G.confirmCut.value; if (!m) return null; return <div class="pop" style={popAt(m)}><Button kind="main" icon={G.tool.value} onClick={m.go}>{G.tool.value === 'jin' ? 'Make jin' : 'Cut here'}</Button><Button kind="quiet" onClick={() => { G.confirmCut.value = null; viewer?.mark(null); }}>Cancel</Button></div>; }
+/** What was put on the tree: how far it is, and how it comes off. */
+function GearMenu() {
+  const m = G.gearMenu.value, d = G.data.value, [sure, setSure] = useState(false); useEffect(() => setSure(false), [m?.id, m?.k]); if (!m || !d) return null; const shut = () => { G.gearMenu.value = null; }, run = (a: Parameters<typeof G.act>[0]) => { shut(); void G.act(a); };
+  if (m.k === 'tie') return <div class="pop" style={popAt(m)}><p>It holds the wood still here. Below it the wood is strained less and thickens less.</p><Button kind="main" onClick={() => run({ k: 'tie', n: m.id, on: false })}>Take the tie off</Button><Button kind="quiet" onClick={shut}>Leave it</Button></div>;
+  if (m.k === 'graft') {
+    const j = d.joins.find((x) => x.a === m.id); if (!j) return null; const own = j.on >= 0.6 ? footOf(m.id) : null;
+    return <div class="pop" style={popAt(m)}><p>{j.on >= 1 ? 'The two have grown together. The shoot can live on this wood alone.' : j.on >= 0.6 ? 'Nearly grown together. Some sap goes through already.' : j.on > 0.02 ? `Growing together, ${Math.round(j.on * 100)}%.` : 'Bark still lies on bark. Give it a growing season.'}</p>
+      {own !== null && <Button kind="main" onClick={() => run({ k: 'prune', n: own })}>Cut its own foot</Button>}<Button kind={own !== null ? 'plain' : 'main'} onClick={() => run({ k: 'graft', n: m.id, m: j.b, on: false })}>Take the band off</Button><Button kind="quiet" onClick={shut}>Leave it</Button></div>;
+  }
+  const p = d.packs.find((x) => x.n === m.id); if (!p) return null; const roots = p.roots.length > 0, few = p.mass < 0.3;
+  if (sure) return <div class="pop" style={popAt(m)}><p>The branch comes off this tree for good and gets a pot of its own. {few ? 'With so few roots it may not make it. ' : ''}The new tree has no life of its own to replay.</p><Button kind="main" onClick={() => { shut(); void G.plantLayer(m.id); }}>Cut and plant it</Button><Button kind="quiet" onClick={shut}>Leave it on</Button></div>;
+  return <div class="pop" style={popAt(m)}><p>{!roots ? (p.near < 0.3 ? 'Nothing shows yet. Keep the soil moist, the moss gets the same water.' : `The bark swells above the ring. ${Math.round(p.near * 100)}% of the way to the first roots.`) : `Roots stand in the moss, ${p.mass >= 0.95 ? 'as many as the leaves above them need' : `for ${Math.max(1, Math.round(p.mass * 100))}% of what the leaves above them need`}.`}</p>
+    {roots && <Button kind="main" onClick={() => setSure(true)}>Plant it as a tree</Button>}<Button kind={roots ? 'plain' : 'main'} onClick={() => run({ k: 'moss', n: m.id, on: false })}>Take the moss off</Button><Button kind="quiet" onClick={shut}>Leave it</Button></div>;
+}
+/** The first joint of the shoot that joint id is on, where its own foot stands. Nothing for the trunk. */
+function footOf(id: number): number | null { const m = viewer?.mesh; let i = m ? m.ids.indexOf(id) : -1; if (!m || i < 0) return null; while (m.seg[i * 8 + 7] & 32 && m.parent[i] > 0) i = m.parent[i]; return m.parent[i] >= 0 && !(m.seg[i * 8 + 7] & 32) ? m.ids[i] : null; }
+const DO: Partial<Record<G.ToolId, string>> = { jin: 'Make jin', shari: 'Strip here', moss: 'Bind moss here', tie: 'Tie it here', graft: 'Tie them together', wall: 'Put it here' };
+function CutMenu() { const m = G.confirmCut.value; if (!m) return null; return <div class="pop" style={popAt(m)}>{G.note.value && G.tool.value !== 'wall' && <p>{G.note.value.text}</p>}<Button kind="main" icon={G.tool.value} onClick={m.go}>{DO[G.tool.value] ?? 'Cut here'}</Button><Button kind="quiet" onClick={() => { G.confirmCut.value = null; G.unshow(); }}>{G.tool.value === 'shari' ? 'Done' : 'Cancel'}</Button></div>; }
 function Brush() { const b = G.brushAt.value; return b ? <div class="brush" style={{ left: `${b.x}px`, top: `${b.y}px`, width: `${G.BRUSH * 2}px`, height: `${G.BRUSH * 2}px` }} /> : null; }
 
 export function ReviewBody({ r }: { r: Review }) {

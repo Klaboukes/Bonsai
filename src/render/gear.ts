@@ -128,3 +128,14 @@ export function gearMaterial(u: TreeUniforms, ghost = false): THREE.MeshStandard
   m.customProgramCacheKey = () => 'gear' + ghost;
   return m;
 }
+/** Under a lens: a faint shell, so that the strands in the moss and under the band show. Only the roots in the moss are a little brighter. */
+export function gearGlass(u: TreeUniforms): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: u as unknown as Record<string, THREE.IUniform>, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    vertexShader: `attribute float aNode; attribute vec2 aKind; varying vec2 vKind; varying vec3 vN,vV; varying float vLit; ${GROW_PARS} ${STATE_VERT}
+      void main(){ ${GROW_POS} vKind=aKind; vLit=aNode<0.?0.:readMark(aNode); vMark=vLit; vec4 mv=modelViewMatrix*vec4(transformed,1.); vN=normalMatrix*normal; vV=-mv.xyz; gl_Position=projectionMatrix*mv; }`,
+    fragmentShader: `varying vec2 vKind; varying vec3 vN,vV; varying float vLit;
+      void main(){ if(vKind.x<.5&&vKind.y>=0.) discard; float rim=pow(1.-min(abs(dot(normalize(vN),normalize(vV))),1.),2.2);
+        vec3 c=vKind.x<.5?vec3(.02,.05,.02)*(.12+1.5*rim):vKind.x>2.5&&vKind.x<3.5?vec3(.1,.1,.08)*(.5+rim):vec3(.03,.026,.02)*(.2+1.1*rim); if(vLit>.5) c+=vec3(.2,.14,.07)*rim; gl_FragColor=vec4(c,1.); }`,
+  });
+}
