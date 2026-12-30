@@ -361,8 +361,19 @@ export const SURGERIES: Surgery[] = [
   {
     name: 'shade-side', does: 'a wall close by on one side', for: S3,
     real: 'Growth goes to the light: the shaded side thins out, and the tree leans and fills to the open side.',
-    asks: [{ k: 'light', says: 'grows more on the open side', min: 1.3, bad: 'it grew evenly' }],
-    run: () => 'the only shade is that of its own leaves: shadeGrid() reads tree.nodes and nothing else, and `shelter` dims the light from all sides alike. Needs something in the way of the light in TreeData, read by at() and grad()',
+    asks: [
+      { k: 'light', says: 'grows more on the open side', min: 1.3, bad: 'it grew evenly' },
+      { k: 'wood', says: 'the branches on the shaded side lay less wood', max: 0.9, bad: 'the shaded branches thickened as before' },
+      { k: 'thin', says: 'the shaded side ends up with less leaf than the open side', max: 0.85, bad: 'the shaded side stayed as full as the open one' },
+      { k: 'lean', says: 'its crown moves to the open side, as a share of its height', min: 0.03, bad: 'its crown stayed where it was' },
+    ],
+    run: (lab) => {
+      const T = at(8, 0.05), E = at(13, 0.6), t = lab.tree(T), was = mark(t), P = t.computePos(t.t); let far = 0; t.nodes.forEach((n, i) => { if (n.state === ALIVE) far = Math.max(far, P[i * 3]); });
+      if (!doIt(t, { k: 'wall', wall: { az: 0, off: far + 0.15, high: height(t) * 1.6 } })) return 'nothing can stand beside it'; const near = t.nodes.flatMap((n, i) => (n.state === ALIVE && n.order > 0 && t.t - n.birth > 1 ? [{ id: n.id, x: P[i * 3] }] : []));
+      t.advanceTo(E); const c = lab.tree(E), half = (x: TreeT, f: (n: Node) => number, side: number) => { const Q = x.computePos(x.t); return sum(x.nodes.map((n, i) => (n.state === ALIVE && Q[i * 3] * side > 0 ? f(n) : 0))); }, mid = (x: TreeT) => { const Q = x.computePos(x.t); let a = 0, b = 0; x.nodes.forEach((n, i) => { if (x.leafy(n)) { a += Q[i * 3]; b++; } }); return per(a, b); };
+      const twin = (f: (x: TreeT) => (n: Node) => number, a: number, b: number) => per(per(half(t, f(t), a), half(t, f(t), b)), per(half(c, f(c), a), half(c, f(c), b))), wood = (x: TreeT, open: boolean) => sum(near.filter((n) => (n.x < 0) === open).map((n) => laid(x, was, n.id)));
+      return [twin(() => (n) => (n.birth > T ? n.len : 0), -1, 1), per(per(wood(t, false), wood(c, false)), per(wood(t, true), wood(c, true))), twin((x) => (n) => (x.leafy(n) ? 1 : 0), 1, -1), (mid(c) - mid(t)) / height(c)];
+    },
   },
   {
     name: 'pinch-branch', does: 'all tips of one branch pinched twice a year for five years, the rest left alone', for: S3,
@@ -438,14 +449,37 @@ export const SURGERIES: Surgery[] = [
   {
     name: 'air-layer', does: 'a ring on a branch, packed in wet moss', for: S3,
     real: 'Kept wet, the swollen edge above a ring makes roots, and after a summer the branch can be cut off and planted.',
-    asks: [{ k: 'roots', says: 'makes roots above the ring', min: 1, bad: 'no roots' }],
-    run: () => 'roots only stand at the foot of the trunk: a main root has a seat and no joint (Root.p = -1), and nothing makes new ones. Needs roots that can start from any joint, and a cut branch that becomes a tree',
+    asks: [
+      { k: 'roots', says: 'makes roots above the ring within two summers', min: 3, bad: 'no roots' },
+      { k: 'ring', says: 'roots far less in the same moss without a ring', max: 0.25, bad: 'it rooted as well without a ring' },
+      { k: 'dry', says: 'makes no roots above a ring that is left bare', max: 0, bad: 'it rooted in dry air' },
+      { k: 'lives', says: 'is still in leaf after five years, on its own roots, though a handful of moss holds it back', min: 0.25, bad: 'the branch dried out as if it had none' },
+      { k: 'plant', says: 'cut off and planted, it is alive and has more leaf after three years', min: 1, bad: 'it did not live on its own' },
+      { k: 'wood', says: 'and its stem has grown stouter', min: 1.05, bad: 'its stem did not grow' },
+    ],
+    run: (lab) => {
+      const T = at(10, 0.36), t = lab.tree(T), bare = lab.tree(T), whole = lab.tree(T), w = waist(t); if (!w) return NONE; if (!doIt(t, { k: 'moss', n: w.mid, on: true, ring: true })) return 'no moss goes on here';
+      doIt(whole, { k: 'moss', n: w.mid, on: true }); peel(bare, w.low); for (const x of [t, bare, whole]) x.advanceTo(at(11, 0.75)); const p = (x: TreeT) => x.d.packs.find((q) => q.n === w.mid), mass = (x: TreeT) => p(x)?.mass ?? 0;
+      const c = p(t)?.roots.length ?? 0, less = per(mass(whole), mass(t)), dry = bare.d.packs.filter((q) => above(bare, w.mid).some((i) => bare.nodes[i].id === q.n)).length, cut = Tree.load(t.save()); t.advanceTo(at(15, 0.5)); const lives = per(green(t, w.mid), green(lab.tree(at(15, 0.5)), heir(lab.tree(at(15, 0.5)), w, w.mid)));
+      cut.advanceTo(at(12, 0.17)); const got = cut.sever(w.mid, { ...POT, size: 0.7 }); if (!got.tree) return [c, less, dry, lives, 0, 0]; const y = got.tree; y.advanceTo(at(12, 0.6)); const g0 = green(y), a0 = y.nodes[0].area; y.advanceTo(at(15, 0.6)); return [c, less, dry, lives, per(green(y), g0), per(y.nodes[0].area, a0)];
+    },
   },
   {
     name: 'stake', does: 'a young trunk tied to a stake, and one that sways in the wind', for: S3,
     real: 'A stem that sways grows stouter at its foot and shorter. A staked one grows up tall and thin, and falls over when the stake goes.',
-    asks: [{ k: 'girth', says: 'the swaying trunk is stouter', min: 1.05, bad: 'no difference' }],
-    run: () => 'the wind only breaks wood, in a storm (snap()). thicken() does not know how much a joint bends. Needs the strain of a joint, as strain() works it out, to steer where cambium lays wood',
+    asks: [
+      { k: 'girth', says: 'the swaying trunk is stouter', min: 1.05, bad: 'no difference' },
+      { k: 'taper', says: 'the tied one tapers less from its foot to the tie', max: 0.97, bad: 'it tapers as much' },
+      { k: 'tall', says: 'the tied one is as high or higher', min: 0.95, bad: 'it stayed lower' },
+      { k: 'weak', says: 'without its stake its foot is strained more than that of the other', min: 1.1, bad: 'it stood as firmly without its stake' },
+    ],
+    run: (lab) => {
+      const T = at(5, 0.2), E = at(11, 0.9), t = lab.tree(T), P = t.computePos(t.t), ax = t.axis(0).filter((i) => t.nodes[i].state === ALIVE), h = P[ax[ax.length - 1] * 3 + 1], i = ax.find((j) => P[j * 3 + 1] > h * 0.6)!, id = t.nodes[i].id; if (!doIt(t, { k: 'tie', n: id, on: true })) return 'nothing holds a trunk';
+      t.advanceTo(E); const c = lab.tree(E), foot = t.nodes[ax[1]].id, r = (x: TreeT, n: number) => rad(x.byId(n)!), tall = per(height(t), height(c));
+      // The pull at its foot against what the wood there stands, with nothing tied.
+      const taper = (x: TreeT) => r(x, foot) / r(x, id); doIt(t, { k: 'tie', n: id, on: false }); const strain = (x: TreeT) => { const b = (x as unknown as { burden(t: number, P: Float32Array): { gust: Float32Array } }).burden(x.t, x.computePos(x.t)); return b.gust[x.idx(foot)] / r(x, foot) ** 3; };
+      return [per(c.byId(foot)!.area, t.byId(foot)!.area), per(taper(t), taper(c)), tall, per(strain(t), strain(c))];
+    },
   },
   {
     name: 'long-life', does: 'left with its keeper for sixty years', for: S3, slow: true,

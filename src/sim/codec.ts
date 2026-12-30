@@ -1,5 +1,5 @@
 import { GLAZES, POT_SHAPES, SPECIES, STYLES } from './species.ts';
-import type { SavedTree } from './tree.ts';
+import type { Root, SavedTree } from './tree.ts';
 
 /** Saved trees travel as gzip( u32 header length | JSON header | float32 nodes | float32 rings ). The header says how many numbers the nodes take. */
 const FIELDS = 53, STRIPS = 8, MAX_NODES = 8192, MAX_YEARS = 512, MAX_BYTES = 6.4e7;
@@ -46,7 +46,12 @@ export function check(s: SavedTree) {
   if (!d.ground || !(d.ground.moss >= 0 && d.ground.moss <= 1) || ![0, 1, 2, 3].includes(d.ground.stone) || !['akadama', 'kiryu', 'dark'].includes(d.ground.gravel)) bad('ground');
   if (!Array.isArray(d.roots) || d.roots.length > 256 || !Array.isArray(d.wires) || d.wires.length > 400) bad('shape');
   // Roots are saved as text, where a missing number reads as null, and null passes for 0 in a comparison.
-  d.roots.forEach((q, j) => { const v = q?.d; if (!q || ![q.seat, q.len, q.a, q.f, q.w].every((x) => typeof x === 'number') || !(Number.isInteger(q.p) && q.p >= -1 && q.p < j) || !(q.seat >= 0 && q.seat < STRIPS) || !Array.isArray(v) || v.length !== 3 || !v.every((x) => typeof x === 'number' && x >= -1.01 && x <= 1.01) || !(q.len > 0 && q.len < 1) || !(q.a >= 0 && q.a < 1) || !(q.f >= 0 && q.f <= 2) || !(q.w > 0 && q.w < 4) || !(Number.isInteger(q.seed) && q.seed >= 0 && q.seed <= 1e6) || (q.cut !== 0 && q.cut !== 1)) bad('roots'); });
+  const rooty = (R: Root[]) => R.forEach((q, j) => { const v = q?.d; if (!q || ![q.seat, q.len, q.a, q.f, q.w].every((x) => typeof x === 'number') || !(Number.isInteger(q.p) && q.p >= -1 && q.p < j) || !(q.seat >= 0 && q.seat < STRIPS) || !Array.isArray(v) || v.length !== 3 || !v.every((x) => typeof x === 'number' && x >= -1.01 && x <= 1.01) || !(q.len > 0 && q.len < 1) || !(q.a >= 0 && q.a < 1) || !(q.f >= 0 && q.f <= 2) || !(q.w > 0 && q.w < 4) || !(Number.isInteger(q.seed) && q.seed >= 0 && q.seed <= 1e6) || (q.cut !== 0 && q.cut !== 1)) bad('roots'); });
+  rooty(d.roots);
+  if (!Array.isArray(d.stays) || d.stays.length > 16 || !d.stays.every((x) => Number.isInteger(x))) bad('ties');
+  if (!Array.isArray(d.packs) || d.packs.length > 12) bad('moss');
+  for (const p of d.packs) { if (!p || !Number.isInteger(p.n) || (p.moss !== 0 && p.moss !== 1) || ![p.near, p.mass].every((x) => typeof x === 'number' && x >= 0 && x <= 1) || !Array.isArray(p.roots) || p.roots.length > 64) bad('moss'); rooty(p.roots); }
+  if (d.wall !== null && (!d.wall || ![d.wall.az, d.wall.off, d.wall.high].every((x) => typeof x === 'number' && Number.isFinite(x)) || !(Math.abs(d.wall.az) < 100 && d.wall.off > 0 && d.wall.off < 50 && d.wall.high >= 0 && d.wall.high < 50))) bad('wall');
   const N = s.n.length / FIELDS; if (!Number.isInteger(N) || N < 1 || N > MAX_NODES) bad('size');
   for (let i = 0; i < s.n.length; i++) if (!Number.isFinite(s.n[i])) bad('values');
   if (!(s.r instanceof Float32Array)) bad('rings'); let years = 0;

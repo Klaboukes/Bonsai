@@ -2,7 +2,7 @@
 
 What was learned while building the tree, that the code does not say by itself. `CLAUDE.md` holds the rules; this holds how to check a change, why some numbers are what they are, and what is still open. Add to it after a piece of work, and take out what is no longer true.
 
-Last brought up to date on 30 December 2026, after sap learned to pile up above a ring or a wire, bare wood to carry water for a while, and a dry tree to die.
+Last brought up to date on 30 December 2026, after root work learned to take off a share of the ball, and a branch to root in moss, a trunk to lean on a stake and a tree to stand beside a wall.
 
 ## How to check a change
 
@@ -24,9 +24,10 @@ Last brought up to date on 30 December 2026, after sap learned to pile up above 
 ### Water
 
 - An unhurt tree must keep `wet` at 1. Count it over the leafy joints of a few healthy trees of every species; the median must be 1.00. An old juniper is the exception: strips of its bark die back by themselves (`sector`), and then one tree in three stands at about 0.98.
-- To see a thirsty branch: wire one (`acts=[{"k":"wire","n":24}]` on `sp=elm&t=10.72`) and let it grow on (`later=6.73`). The bite reaches 1 within three years and the leaves above it get about 0.4 to 0.55. The branch swells above the wire long before that.
+- To see a thirsty branch: wire the first strong branch of an elm (`acts=[{"k":"wire","n":20}]` on `sp=elm&t=10.72`) and let it grow on (`later=6.73`). The bite reaches 1 in the sixth year and the leaves above it then get about 0.55. The branch swells above the wire before that.
+- `acts=` also takes `{"k":"moss","n":..,"on":true,"ring":true}` (a ring of bark off, wet moss above it), `{"k":"tie","n":..,"on":true}` (a stake or a line) and `{"k":"wall","wall":{"az":0,"off":1.5,"high":3}}`. None of them has a button or is drawn yet. `tree.sever(id, pot)` plants what has rooted as a second tree.
 - `lop=0` in the lab cuts the roots on one side. Right after it the leaves above the cut side get about 0.96 and the others 1.15, and both are back near 1 within a fifth of a year. Measured before `WEFT`; the difference is larger now.
-- What a tree does after a wound is asked by `node scripts/surgery.ts [names]`: the operated tree against a twin that was left alone, three seeds, in numbers. `JSON=1` gives every seed. A seed counts as an accident before it counts as a fault: on the elm of seed 3 the leader is a twig beside a branch as stout as the trunk, so a cut there takes the whole crown.
+- What a tree does after a wound is asked by `node scripts/surgery.ts [names]`: the operated tree against a twin that was left alone, three seeds, in numbers. `JSON=1` gives every seed. A seed counts as an accident before it counts as a fault: on the elms of seed 3 and 42 the leader is a twig beside a branch as stout as the trunk, so a cut there takes the whole crown.
 - `scan()` and `review()` must stand a dead tree: no living joint, no fine roots, all sums 0. Grow one with `relaxed` off, or take the bark off the third joint of the trunk all round.
 
 ### Strands
@@ -62,7 +63,7 @@ Last brought up to date on 30 December 2026, after sap learned to pile up above 
 - **A joined joint gets the mean girth of the two (`fuse()`).** With the girth of the outer one, a row became as thin as its end after some winters.
 - **`FLOWER = 0.12`.** At 0.3 the blossom of a cherry cost two thirds of what all its leaves did.
 - **`TOUGH = 1.4e6` and `SNOW = 0.12`.** Load times lever over the cube of the radius. It was twice that before wood was laid by strain: a tree now builds against the wind, and its branches stand twice as firm. In a year with a hard storm a branch breaks on about half the cherries and azaleas, one maple in seventeen and no larch; in a year of heavy snow on one juniper in twenty-four and one pine in eight. `omen` can be wrong when the pull is close to what the wood stands. A grown cherry is hurt in half of the storms, a juniper or azalea in a quarter to a half, maple, elm, ficus, larch and pine seldom, and it costs 1 to 5% of the joints; a tree of seven years can lose 18%. At most three branches go at once. Snow falls heavy in one winter in four, a storm comes in 30% of the years.
-- **Root rot is slow.** An elm kept wet all the time in soil of five years shows nothing for a year and a half, and has lost a third of its roots after three. In fresh soil nothing happens.
+- **Root rot is slow.** An elm kept wet all the time in soil of five years shows nothing for a year and a half, and has lost a sixth to a third of its roots after three, by the seed. In fresh soil nothing happens.
 - **`DRY = 0.08`.** Below that share of its water living wood dries out.
 - **`PARCH = 0.147`.** How long wood lives without water, by the root of its thickness against a new shoot of its kind and the leaf on it. In a drought of eight weeks in high summer an elm loses 12% of its twigs, a pine 17% and a juniper 5% (middle of three seeds), and all grow on the next year. At 0.125 a pine lost 40%, at 0.165 a juniper nothing. It differs by a quarter from joint to joint (`hash`), or whole flushes died in the same week.
 - **`CHOKE = 0.8`, and only from a bite of a quarter.** Linear from the start, the wires of the nursery held up so much sap that saplings came out 5 to 9% thinner.
@@ -91,10 +92,13 @@ Last brought up to date on 30 December 2026, after sap learned to pile up above 
 
 - **`SPARE = 2`, and a strip helped by its neighbours, in `lift()`.** With every strip held to its own sapwood, 70 to 98% of the leafy joints of healthy trees came short of water. A strip now counts twice its own sapwood and that of the living strips beside it.
 - **`wet` may go above 1, up to 8.** When the roots on one side are cut, the sides with whole roots lift more than the tree's mean. Without that, a cut on one side made every branch equally short. `check()` in the codec allows up to 8 for the same reason.
-- **`KEEP` in root work is 0.8, 0.65 and 0.5 of the ball.** With fine roots lying mostly at the ends, that takes about 0.14, 0.33 and 0.58 of them on a tree of twelve years, and less on a young one. Smaller cuts took almost nothing.
+- **`TAKE` in root work is 0.12, 0.33 and 0.65 of the length of root in the ball.** The ball is taken off from the outside in until that much is gone. On an elm between 6 and 24 years light work takes 3 to 8% of the fine roots, normal 22 to 40% and radial 57 to 74%. In June 96% or more are back after normal work, and 57 to 90% after radial. At 0.55 a tree whose roots were cut hard every spring closed a wound as fast as a strong one. Before, it kept a share of how far the roots reached, and since fine roots stood only at the ends a normal cut took 21 to 86% of them. Fine roots now stand all along the younger root (`cap` in `feed()`).
+- **`fare`: food counts by the volume of soil.** Before, a juniper in a pot half as large again grew no faster than in its own, since its roots had water to spare in both.
+- **`STRIKE = 5`, `IDLE = 0.06`, `BALL = 700`.** Above a ring, in moss put on in spring, an elm, maple or juniper has roots within three months, a cherry by late summer and a pine the next year (`strikes`). Without a ring the same moss gives nothing in two summers. A branch that lies on wet soil gets two or three weak roots in some eight years, and they bring it no more than 6% of its water.
+- **`TIE = 0.5`.** A tie that holds fully, as in the sum for a beam, left a trunk with a third of the wood at its foot. With half of that a free trunk has 12 to 46% more wood at its foot after six years. That is judged by eye, not fitted to measured trees.
 - **A root's yearly length follows `reserve` and its share of the fine roots.** Without it the roots of every species grew the same.
 - **`ROOTWOOD = 0.8`.** The main roots together come to about 0.8 of the area of the foot of the trunk, each 0.27 to 0.35 of its radius.
-- **A wire bites slowly on a sapling.** On a weak branch the bite is still 0.15 after six years. On a strong one it is full within three.
+- **A wire bites slowly on a sapling.** On a weak branch the bite is still 0.15 after six years. On a strong one it is full in the sixth. Wood swells by 0.4 of the bite, not more: at 1.0 every tree that was wired in the nursery came out with another trunk, and that alone turned three surgeries red.
 - **`create()` draws from the `Rng` in a fixed order.** The main roots are built from numbers that were already drawn there. A new draw in between changes every tree of every seed.
 - **A strand bends only as far as the first joint end.** From there it sinks to its place in the bundle over the next joints. One long curve cut through the inside of a bent trunk.
 - **`AHEAD = 3` for turning aside before dead bark.** 5 and 8 gave the same counts.
@@ -120,7 +124,8 @@ What still falls short of real trees, and what is left to check on a device, is 
 ### In the model
 
 - `share()` gives a bud its part of the sap by its light alone, and `sweet` weakens it only afterwards. So a branch that is stripped or pinched again and again lets its buds go, opens more ends than before and takes sap from its neighbours. Tried once: weighing `budQ` and `tipQ` by the square of `sweet` before `share()` (its cube after the first flush) made a branch stripped twice a year fall behind to half its girth, and the others gain.
-- A normal root cut takes anything from a fifth to six sevenths of the fine roots of an old tree, since they stand at the ends. After a bad one an elm of forty needs three years to fill its stores. A gardener would look at what is left.
+- Moss, ties and walls are in the sim only: nothing draws them, no button sets them, and the scan does not show roots in moss. A tree planted with `sever()` has no beginning from a seed, so the game would have to keep it as it is and could show no time-lapse.
+- A line between two branches of one tree is not a tie: a tie always holds to something outside it.
 - Rules that still go by the order of a shoot, by age or by a count, where a cause inside the tree would do: how much a side shoot gets for its order (`apical()`), how fine a crown is by its number of tips (`grown`), the leader that turns up and opens in half shade only on the trunk, branch angles by order, the two winters in the dark after which a twig is let go and the five of stout wood, `RIGHT` for the trunk alone, and storms that never break the trunk.
 - Trees of 80 years and more crowd low down, and many of their outer twigs stand straight up.
 - The stores of a tree of a hundred years go into winter at 0.65 to 0.9, below the 0.75 to 0.98 of a tree of 23.
