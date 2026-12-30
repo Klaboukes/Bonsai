@@ -1,6 +1,6 @@
 # Bonsai
 
-A browser game about growing a bonsai in real time. TypeScript, Preact, Three.js, Vite; an optional Node server with SQLite. `README.md` has the overview and the hosting instructions. `docs/notes.md` has what earlier work learned: how to check a change, why some numbers are what they are, and what is still open. Read it before a change to growth, water, roots or the strands, and bring it up to date afterwards.
+A browser game about growing a bonsai in real time. TypeScript, Preact, Three.js, Vite; an optional Node server with SQLite. `README.md` has the overview and the hosting instructions. `docs/model.md` explains the tree in plain words, for a reader and not for a change: keep it true when the model changes. `docs/notes.md` has what earlier work learned: how to check a change, why some numbers are what they are, and what is still open. Read it before a change to growth, water, roots or the strands, and bring it up to date afterwards.
 
 It is a prototype. The public copy is meant for GitHub Pages, without the server. The server is kept working but switched off there, so do not put effort into it unless asked.
 
