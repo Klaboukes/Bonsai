@@ -47,6 +47,8 @@ Accounts have a name and a password, and no email address, so a lost password ca
 
 ## How it is built
 
+`docs/model.md` explains in plain words how the tree itself works: joints, strips of bark, the sheet of living cells, and what moves through them.
+
 | Part | Where |
 | --- | --- |
 | Growth, techniques, seasons, the teacher's review | `src/sim` |

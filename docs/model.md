@@ -1,0 +1,85 @@
+# How the tree works
+
+This page explains the tree of the game in plain words, for someone who wants to understand it and not change it. `CLAUDE.md` is the rule book for changing the code, `docs/notes.md` is what was learned on the way, and `ROADMAP.md` is what is still open. When the model changes, bring this page along.
+
+## In short
+
+The tree is not a drawing that grows. It is a small organism that is worked out from the inside: leaves make sugar, sugar and a signal run down the bark, water rises in the wood, and wood is laid where the signal passes and where the wood is strained. The shape you see follows from that. Nothing in growth knows what a bonsai should look like, and nothing knows a technique by name: a wire, a cut or a ring of bark changes the tissue, and the tree answers to the tissue.
+
+## Three layers
+
+| Layer | What it is | What it knows | Where |
+| --- | --- | --- | --- |
+| **Joints** | Every piece of stem, twig and root, each with its parent | Length, direction, age, leaves, buds, sugar in store, the water it gets | `src/sim/tree.ts` |
+| **Strips** | Eight slices of bark around every joint, like a pie | Whether the bark of that slice lives, how thick the wood under it is, where it stood each winter | `src/sim/tree.ts` (`w`, `cam`, `rings`) |
+| **Sheet** | One closed skin of thousands of small cells over all wood thicker than about 5 mm | The same as the strips, a hundred times finer, and unbroken from a branch onto its trunk | `src/sim/body.ts`, `src/sim/sheet.ts` |
+
+The joints are the organism: they keep the books of sugar and water. The strips let a stem be alive on one side and dead on the other. The sheet is the fine version of the strips. Each year the joints say **how much** wood a part can afford, the sheet says **where** on the surface it goes, and then it tells the strips what it found: which bark lives, where the wood went, how far a wound has closed. Thin twigs have no sheet and stay simple lines.
+
+## What moves through the tree
+
+| | Made by | Goes | Does |
+| --- | --- | --- | --- |
+| **Sugar** | Leaves, by their light and their water | Down the bark to the roots | Every joint on the way burns some, stores some and builds its wood from it. What is left feeds the roots |
+| **Auxin** | Growing tips and young leaves | Down the bark, beside the sugar | A message, not food. Wood is laid where it passes. It keeps the buds it passes asleep. At a fork the side that sends more gets more sap |
+| **Water** | Taken up by fine roots | Up through the young wood to every leaf | Leaves need it to work. A long or narrow way carries less, so the shoot at its end stays short |
+| **Cytokinin** | Roots | Up with the water | The opposite message: it wakes buds. More roots for the crown, more buds that open |
+
+```mermaid
+flowchart TB
+  L[Leaves] -- sugar and auxin, down the bark --> W[Wood of every joint: burns, stores, grows]
+  W -- what is left --> R[Roots]
+  R -- water, up the young wood --> L
+  R -- cytokinin --> B[Buds]
+  L -- auxin passing by --> B
+  S[Wind and weight] -- strain --> W
+```
+
+Two more things decide where wood goes. **Strain**: wood that is bent by wind and by what hangs on it lays more, which gives the taper of a trunk and the flare at its foot. **What cannot get past stays above**: where bark is gone or a wire bites, sugar and auxin pile up above it, the wood swells there, and the roots below go hungry.
+
+There is no health number and no greatest height or girth. A part dies when it gets no sugar for seasons or no water for weeks. A tree stops getting taller because the water at its top runs short.
+
+## One step, and one year
+
+The year has 48 steps. In each one (`step()` in `tree.ts`):
+
+1. The leaves work, by the season, their light and their water; the stores fill or empty.
+2. The weather of that week does what it does: heat, frost, snow, storm. Pests and mould grow or shrink.
+3. In its season a **flush** opens buds on the stores: new shoots, paid for with sugar.
+4. Every second step the cambium **lays wood** (`thicken()`), from spring until late August.
+5. Wires bite or bends set.
+6. Once a year, at the turn into **winter**: wood bows under its load, short joints are joined, roots lengthen, bare wet wood rots a little deeper, and twigs that lived on nothing are let go.
+7. If the tree has a gardener, it does its work (see below).
+8. The sheet takes its step: it follows the auxin from cell to cell and moves its surface out where wood was laid.
+
+The same seed and the same actions always give the same tree. That is how the time-lapse can replay a life from its log.
+
+## Why the techniques work
+
+None of these is written as a rule. Each follows from what the action takes away or blocks.
+
+| What you do | What changes in the tissue | What follows |
+| --- | --- | --- |
+| Cut a tip or pinch | Less auxin passes the buds below | They wake, and the branch forks. Its neighbours send more auxin now and take the sap |
+| Cut a branch | Bare wood with no cambium under it | The bark beside it rolls over the face at its own pace. A wide wound takes years, and the trunk swells around it |
+| Leave a wire on | The wood swells past it | Sap is held up there first, water only when it is deep. The bend sets as new wood grows over it |
+| Take a ring of bark off | Sugar and auxin cannot get down | The wood above swells, the roots starve, the tree dies from below. In moss, the bark above the ring makes roots: an air layer |
+| Strip bark on one side (shari) | That side lays no wood and carries water for a season or two more | The living side grows into a vein. A branch with no living bark at its foot dries out |
+| Take the leaves off | No sugar for a while, and a new set to pay for | The buds behind them open, and the stores are emptier next spring |
+| Cut roots | Fewer fine roots, so less water and less cytokinin | Shorter shoots until the roots are back |
+| Feed too much | Salt in the soil | Long soft shoots at first, then the roots burn |
+| Forget to water | The pores shut, fine roots and twigs die | A tree left dry is dead within a few years |
+
+## What stands around the tree
+
+- **The gardener** (`src/sim/keeper.ts`) is a robot player. It shapes a tree with the player's own actions: it cuts back, wires, pinches, repots and seals its cuts. Growth knows no style; a style is always made by hand, the player's or the gardener's. It works on a sapling's first five years, on the nursery trees and on trees that are only shown.
+- **Weather, pests, mould, soil and pot** work through what is there: heat empties the pot, snow loads the branches by their leaves, old wet soil rots the roots.
+- **The surgeries** (`scripts/surgery.ts`, `tests/surgery.test.ts`) are how the model is judged. Each does one thing to a tree, leaves its twin alone, and asks what a gardener or a botanist would expect to differ: does the trunk swell above a ring, does a pinched branch fall behind. There are 98.
+- **The drawing** (`src/mesh`, `src/render`) adds nothing. It shows the skin, the bare wood and the cut faces the tissue has, and paints bark on them.
+- **Looking inside** (`scan()`, `src/render/scan.ts`) shows the flows of water, sugar, signals and growth as strands in a clear tree. It reads the tissue and may not change it.
+- **The lab page** (`lab.html`) shows any species at any age, with anything done to it, for whoever works on the model.
+- **`cells/`** is a separate experiment that grows a tree from single cells. The sheet came from that idea. The two share no code.
+
+## What is still simple
+
+Roots are round tubes with one number for their fine roots. Bark is painted on and does not yet know where its trunk grew. Nothing was measured against real trees: the numbers are set by judgement. `ROADMAP.md` says what to do about each.
