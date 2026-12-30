@@ -38,36 +38,36 @@ export function Inside() {
   </section>;
 }
 
-/** One of K numbers around a stem, read at any place between them. */
-const around = (a: number[], o: number, x: number) => { const k = Math.floor(x) % K, t = x - Math.floor(x), p = a[o + ((k + K - 1) % K)], q = a[o + k], r = a[o + ((k + 1) % K)], u = a[o + ((k + 2) % K)]; return 0.5 * (2 * q + (r - p) * t + (2 * p - 5 * q + 4 * r - u) * t * t + (3 * q - p - 3 * r + u) * t * t * t); };
-const path = (a: number[], o: number, sc: number, from = 0, to = K, close = true) => { let d = ''; const n = Math.max(2, Math.round((to - from) * 6)); for (let i = 0; i <= n - (close ? 1 : 0); i++) { const x = from + ((to - from) * i) / n, r = Math.max(0, around(a, o, (x + K) % K)) * sc, t = (x / K) * 6.2832; d += `${i ? 'L' : 'M'}${(Math.cos(t) * r).toFixed(1)} ${(Math.sin(t) * r).toFixed(1)}`; } return d + (close ? 'Z' : ''); };
+/** One of the M numbers around a stem, read at any place between them. x counts in strips. */
+const around = (a: number[], o: number, x: number, M = K) => { const z = (x * M) / K, k = Math.floor(z) % M, t = z - Math.floor(z), p = a[o + ((k + M - 1) % M)], q = a[o + k], r = a[o + ((k + 1) % M)], u = a[o + ((k + 2) % M)]; return 0.5 * (2 * q + (r - p) * t + (2 * p - 5 * q + 4 * r - u) * t * t + (3 * q - p - 3 * r + u) * t * t * t); };
+const path = (a: number[], o: number, sc: number, from = 0, to = K, close = true, M = K) => { let d = ''; const n = Math.max(2, Math.round((to - from) * 6)); for (let i = 0; i <= n - (close ? 1 : 0); i++) { const x = from + ((to - from) * i) / n, r = Math.max(0, around(a, o, (x + K) % K, M)) * sc, t = (x / K) * 6.2832; d += `${i ? 'L' : 'M'}${(Math.cos(t) * r).toFixed(1)} ${(Math.sin(t) * r).toFixed(1)}`; } return d + (close ? 'Z' : ''); };
 
 /** A joint as a cut through it would show it: heartwood, sapwood with its rings, the cambium and the bark, and around it how much passes each side under the lens. */
 function Cut({ s, flow, tint }: { s: Slice; flow: number[]; tint: string }) {
-  const years = s.rings.length / K, sc = 50 / Math.max(1e-5, ...s.w), heart = Math.floor(years * 0.55) - 1, live = s.state === ALIVE, top = Math.max(1e-9, ...flow);
+  const M = s.w.length, years = s.rings.length / M, sc = 50 / Math.max(1e-5, ...s.w), heart = Math.floor(years * 0.55) - 1, live = s.state === ALIVE, top = Math.max(1e-9, ...flow);
   const strips = (test: (k: number) => boolean) => { const out: [number, number][] = []; for (let k = 0; k < K; k++) if (test(k)) { const p = out[out.length - 1]; if (p && p[1] === k - 0.5) p[1] = k + 0.5; else out.push([k - 0.5, k + 0.5]); } return out; };
   const grow = (f: number) => s.w.map((w) => w + f / sc);
   return <svg class="cut" viewBox="-66 -66 132 132" role="img" aria-label="Cross-section of this joint">
-    <path d={path(s.w, 0, sc)} fill={live ? '#d9c08a' : '#a89f8c'} />
-    {heart >= 0 && <path d={path(s.rings, heart * K, sc)} fill="#a9814d" opacity={live ? 1 : 0.5} />}
-    {Array.from({ length: years }, (_, y) => <path d={path(s.rings, y * K, sc)} fill="none" stroke="#5d4222" stroke-width=".7" opacity=".55" />)}
+    <path d={path(s.w, 0, sc, 0, K, true, M)} fill={live ? '#d9c08a' : '#a89f8c'} />
+    {heart >= 0 && <path d={path(s.rings, heart * M, sc, 0, K, true, M)} fill="#a9814d" opacity={live ? 1 : 0.5} />}
+    {Array.from({ length: years }, (_, y) => <path d={path(s.rings, y * M, sc, 0, K, true, M)} fill="none" stroke="#5d4222" stroke-width=".7" opacity=".55" />)}
     {/* The feet of its branches: each a cone in the wood, from the ring where it began out to the bark. */}
-    {s.feet.map((f) => { const t = (f.seat / K) * 6.2832, R = Math.max(0, around(s.w, 0, ((f.seat % K) + K) % K)) * sc, a = Math.min(R, f.from * sc), w = Math.min(f.r * sc, R * 0.7), x = Math.cos(t), y = Math.sin(t); return <path d={`M${(x * a).toFixed(1)} ${(y * a).toFixed(1)}L${(x * R - y * w).toFixed(1)} ${(y * R + x * w).toFixed(1)}L${(x * R + y * w).toFixed(1)} ${(y * R - x * w).toFixed(1)}Z`} fill={f.state === ALIVE ? '#8a6a3c' : '#6f6558'} opacity=".8" />; })}
+    {s.feet.map((f) => { const t = (f.seat / K) * 6.2832, R = Math.max(0, around(s.w, 0, ((f.seat % K) + K) % K, M)) * sc, a = Math.min(R, f.from * sc), w = Math.min(f.r * sc, R * 0.7), x = Math.cos(t), y = Math.sin(t); return <path d={`M${(x * a).toFixed(1)} ${(y * a).toFixed(1)}L${(x * R - y * w).toFixed(1)} ${(y * R + x * w).toFixed(1)}L${(x * R + y * w).toFixed(1)} ${(y * R - x * w).toFixed(1)}Z`} fill={f.state === ALIVE ? '#8a6a3c' : '#6f6558'} opacity=".8" />; })}
     {s.rot > 0 && <circle r={Math.min(46, s.rot * sc)} fill="#2a2119" opacity=".8" />}
     <circle r="1.4" fill="#5d4222" />
-    {live && strips((k) => s.cam[k] > 0.5).map(([a, b]) => <><path d={path(grow(3.2), 0, sc, a, b, false)} fill="none" stroke="#3b2f24" stroke-width="5" /><path d={path(grow(0.4), 0, sc, a, b, false)} fill="none" stroke="#8fd06a" stroke-width="1.3" /></>)}
-    {live && strips((k) => s.cam[k] <= 0.5).map(([a, b]) => <path d={path(s.w, 0, sc, a, b, false)} fill="none" stroke="#e9e4d6" stroke-width="1.6" />)}
-    {live && flow.map((f, k) => f > 0 && <path d={path(grow(9.5), 0, sc, k - 0.42, k + 0.42, false)} fill="none" stroke={tint} stroke-width="3.4" stroke-linecap="round" opacity={0.15 + 0.85 * (f / top)} />)}
+    {live && strips((k) => s.cam[k] > 0.5).map(([a, b]) => <><path d={path(grow(3.2), 0, sc, a, b, false, M)} fill="none" stroke="#3b2f24" stroke-width="5" /><path d={path(grow(0.4), 0, sc, a, b, false, M)} fill="none" stroke="#8fd06a" stroke-width="1.3" /></>)}
+    {live && strips((k) => s.cam[k] <= 0.5).map(([a, b]) => <path d={path(s.w, 0, sc, a, b, false, M)} fill="none" stroke="#e9e4d6" stroke-width="1.6" />)}
+    {live && flow.map((f, k) => f > 0 && <path d={path(grow(9.5), 0, sc, k - 0.42, k + 0.42, false, M)} fill="none" stroke={tint} stroke-width="3.4" stroke-linecap="round" opacity={0.15 + 0.85 * (f / top)} />)}
   </svg>;
 }
 
 export function Probe() {
   const p = G.probe.value, s = G.inside.value, l = G.lens.value, m = viewer?.mesh; if (!p || !s || !l || !m || p.i >= s.n || m.ids[p.i] !== p.slice.id) return null;
-  const { i, slice: c } = p, r = Math.sqrt(c.w.reduce((a, w) => a + w * w, 0) / K), q = i * K, live = c.state === ALIVE, years = c.rings.length / K, rest = s.active < 0.05;
+  const { i, slice: c } = p, M = c.w.length, r = Math.sqrt(c.w.reduce((a, w) => a + w * w, 0) / M), q = i * K, live = c.state === ALIVE, years = c.rings.length / M, rest = s.active < 0.05;
   let grow = 0; { const on = new Uint8Array(s.n); on[i] = 1; for (let j = i; j < s.n; j++) { if (j > i && m.parent[j] >= 0 && on[m.parent[j]]) on[j] = 1; if (on[j]) grow += s.bud[j]; } }
   const name = c.state === KNOT ? 'Wound' : !live ? 'Dead wood' : c.order === 0 ? 'Trunk' : r > 0.012 ? 'Branch' : c.age < 1 ? 'Shoot' : 'Twig', made = sum(s.made);
   const flow = Array.from({ length: K }, (_, k) => (l === 'water' ? s.up[i] * s.cam[q + k] * Math.min(1.3, s.sat[q + k]) : l === 'growth' ? s.wood[q + k] : s.aux[q + k])), share = s.up[0] > 0 ? s.up[i] / s.up[0] : 0;
-  const ring = years ? (c.w.reduce((a, w, k) => a + w - c.rings[(years - 1) * K + k], 0) / K) * 100 : r * 100;
+  const ring = years ? (c.w.reduce((a, w, k) => a + w - c.rings[(years - 1) * M + k], 0) / M) * 100 : r * 100;
   const rows: [string, string][] = [];
   if (live) {
     rows.push([rest ? 'Crown above' : 'Leaves above', i === 0 ? 'All of it' : `${pct(share)} of the tree's`]);

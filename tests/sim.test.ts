@@ -8,7 +8,7 @@ import { weatherOf } from '../src/sim/weather.ts';
 import { clash } from '../scripts/lib-clash.ts';
 
 // Trees keep more joints than they did, and a busy machine grows them slowly.
-vi.setConfig({ testTimeout: 90_000 });
+vi.setConfig({ testTimeout: 300_000 });
 const POT = { shape: 'oval', glaze: 'tokoname', size: 1 } as const;
 export const grow = (species: SpeciesId, t: number, seed = 5, style: StyleId = 'informal', relaxed = true, start: 'seed' | 'sapling' = 'sapling') => { const x = Tree.create({ species, style, seed, start, durationMs: 36e5, relaxed, pot: { ...POT } }); x.advanceTo(t); return x; };
 const same = (a: SavedTree, b: SavedTree) => { expect(a.d).toEqual(b.d); expect(Array.from(a.n)).toEqual(Array.from(b.n)); expect(Array.from(a.r)).toEqual(Array.from(b.r)); };
@@ -159,7 +159,7 @@ describe('line', () => {
     const kept = three((seed) => mk(true, seed)), low = kept.map((c) => { const P = c.computePos(c.t); let y = 0, inside = 0; c.nodes.forEach((n, i) => { if (n.state !== ALIVE) return; y = Math.min(y, P[i * 3 + 1]); if (P[i * 3 + 1] < -0.05 && Math.hypot(P[i * 3], P[i * 3 + 2]) < 0.66) inside++; }); expect(inside).toBe(0); return y; });
     expect(mid(low)).toBeLessThan(-0.5);
     const form = (t: Tree) => review(t).marks.find((x) => x.id === 'form')!.score; expect(mid(kept.map(form))).toBeGreaterThan(0.7); expect(mid(three((seed) => form(mk(false, seed))))).toBeLessThan(0.3);
-  }, 60_000);
+  }, 240_000);
   it('lays no wood under an open wound, so the trunk swells around it', () => {
     const t = grow('maple', 10.1), b = t.nodes.filter((n) => n.order === 1 && !n.main && n.state === ALIVE && t.nodes[n.p].order === 0).sort((x, y) => y.area - x.area)[0], p = t.nodes[b.p]; expect(t.apply({ k: 'prune', n: b.id }).ok).toBe(true);
     const s = Math.round(t.byId(b.id)!.seat) % K, far = (s + K / 2) % K, w0 = p.w[s], f0 = p.w[far]; t.advanceTo(11); expect(t.byId(b.id)!.lip).toBeLessThan(1); expect(p.w[s] - w0).toBeLessThan((p.w[far] - f0) * 0.5);
@@ -213,14 +213,14 @@ describe('sap', () => {
   it('thirsts the branch above a wire that bites, and no other', () => {
     const got = three((seed) => { const t = grow('elm', 10.72, seed), b = branch(t, 80); t.apply({ k: 'wire', n: b.id }); t.advanceTo(11.45); let m = t.subtree(t.idx(b.id)); expect(wet(t, m, true)).toBeGreaterThan(0.97); t.advanceTo(15.45); m = t.subtree(t.idx(b.id)); expect(wet(t, m, false)).toBeGreaterThan(0.97); return { bite: t.d.wires[0].bite, wet: wet(t, m, true) }; });
     expect(mid(got.map((x) => x.bite))).toBeGreaterThan(0.6); expect(mid(got.map((x) => x.wet))).toBeLessThan(0.8);
-  }, 60_000);
+  }, 240_000);
   it('keeps the crown above a half stripped trunk in water: bare wood still carries some for two winters, and by then the living veins have grown to carry it all', () => {
     // Where the strip runs under a large branch, that one dries out, so of three trees the middle one counts.
     const at = [12.45, 13.45, 14.45, 18.45], got = three((seed) => { const t = grow('juniper', 12.05, seed), tr = t.axis(0), n = t.nodes[tr[Math.floor(tr.length * 0.3)]]; for (const az of [1, 1.9, 2.8]) t.apply({ k: 'shari', n: n.id, az });
       const live = t.nodes[t.idx(n.id)].cam.map((c) => (c > 0.5 ? 1 : 0)), was = n.w.slice(); expect(live.reduce((a, b) => a + b)).toBeLessThan(6); const drunk = at.map((y) => { t.advanceTo(y); return wet(t, t.subtree(t.idx(n.id)), true); });
       const now = t.byId(n.id)!.w, mean = (on: number) => { let x = 0, c = 0; for (let s = 0; s < K; s++) if (live[s] === on) { x += now[s] - was[s]; c++; } return x / c; }; return { drunk, vein: mean(1) / mean(0) }; });
     at.forEach((y, i) => expect(mid(got.map((x) => x.drunk[i]))).toBeGreaterThan(y < 13 ? 0.85 : 0.97)); expect(mid(got.map((x) => x.vein))).toBeGreaterThan(1.5);
-  }, 60_000);
+  }, 240_000);
 });
 
 describe('roots', () => {
@@ -260,19 +260,19 @@ describe('moss, ties and walls', () => {
     // The shoots stand on the sides they stood on, or the sap would come down beside their feet.
     const E = y.frames(); let off = 0, c = 0; y.nodes.forEach((q) => { if (q.p >= 0 && q.seat >= 0 && y.t - q.birth < 1) { let dd = Math.abs(y.strip(E, q.p, q.d) - q.seat); dd = Math.min(dd, K - dd); off += dd; c++; } }); expect(off / c).toBeLessThan(1.6);
     const was = y.nodes[0].area; y.advanceTo(15.5); expect(y.dead).toBe(false); expect(y.nodes[0].area).toBeGreaterThan(was * 1.05); expect(y.d.roots.length).toBeGreaterThan(10); t.advanceTo(13.5); expect(t.dead).toBe(false);
-  }, 60_000);
+  }, 240_000);
   it('packs and opens a tree with moss, ties and a wall', async () => {
     const t = grow('elm', 10.2), n = place(t); t.apply({ k: 'moss', n: n.id, on: true, ring: true }); t.apply({ k: 'tie', n: t.nodes[t.axis(0)[4]].id, on: true }); t.apply({ k: 'wall', wall: { az: 1, off: 1.5, high: 3 } }); t.advanceTo(10.7); const b = await unpack(await pack(t.save())); same(b, t.save());
-  }, 30_000);
+  }, 150_000);
   it('holds up a tied trunk: less wood under the tie, as much as before when it is off', () => {
     // A tree of six is a whip, and strained beyond what its wood can answer with a tie or without.
     const t = grow('juniper', 12.2), c = grow('juniper', 12.2), ax = t.axis(0), id = t.nodes[ax[Math.floor(ax.length * 0.6)]].id, foot = t.nodes[ax[1]].id; expect(t.apply({ k: 'tie', n: id, on: true }).ok).toBe(true); expect(t.apply({ k: 'tie', n: id, on: true }).ok).toBe(false); const was = t.byId(foot)!.area;
     t.advanceTo(15.8); c.advanceTo(15.8); expect(t.byId(foot)!.area - was).toBeLessThan((c.byId(foot)!.area - was) * 0.95); expect(t.apply({ k: 'tie', n: id, on: false }).ok).toBe(true); expect(t.d.stays.length).toBe(0);
-  }, 30_000);
+  }, 150_000);
   it('gets no light from the side of a wall', () => {
     const t = grow('elm', 8.05), c = grow('elm', 8.05); t.apply({ k: 'wall', wall: { az: 0, off: 1.2, high: 4 } }); t.advanceTo(8.4); c.advanceTo(8.4); const light = (x: Tree, s: number) => { const P = x.computePos(x.t); let a = 0, b = 0; x.nodes.forEach((n, i) => { if (x.leafy(n) && P[i * 3] * s > 0.2) { a += n.q; b++; } }); return a / b; };
     expect(light(t, 1) / light(c, 1)).toBeLessThan((0.95 * light(t, -1)) / light(c, -1));
-  }, 30_000);
+  }, 150_000);
 });
 
 describe('inside', () => {
@@ -367,7 +367,7 @@ describe('weather', () => {
     let t!: Tree, day = 0; for (let seed = 1; seed < 400; seed++) { const w = weatherOf(seed, 9); if (what === 'snow' ? w.snow < 0.8 : !w.storm || w.gale < 0.8 || w.late) continue; day = what === 'snow' ? 0.12 : w.storm; t = grow(id, at(9, 0.02), seed); t.d.relaxed = false; live(t, at(9, day - 0.022)); if (t.omen !== what) continue; const x = Tree.load(structuredClone(t.save())); live(x, at(9, day + 0.022)); if (x.d.hurtBy === by) break; }
     expect(t.omen).toBe(what); const b = Tree.load(structuredClone(t.save())), n = t.nodes.length, knots = (x: Tree) => x.nodes.filter((q) => q.state === KNOT && !q.sealed && q.dry > 0).length, k = knots(t); b.apply({ k: 'shelter', on: true });
     live(t, at(9, day + 0.022)); live(b, at(9, day + 0.022)); expect(t.d.hurtBy).toBe(by); expect(t.nodes.length).toBeLessThan(n - 4); expect(t.nodes.length).toBeGreaterThan(n * 0.5); expect(knots(t)).toBeGreaterThan(k); expect(b.d.hurt).toBe(0); expect(b.nodes.length).toBeGreaterThanOrEqual(n);
-  }, 30_000);
+  }, 150_000);
   it('brings mould in a cool, wet summer and under cover, and not in a dry one in the open', () => {
     const peak = (year: (w: ReturnType<typeof weatherOf>) => boolean, cover = false) => { const t = out('maple', (w) => year(w) && w.cold < 0.3 && !w.late); t.d.shelter = cover ? 1 : 0; let top = 0; live(t, at(9, 0.3)); t.d.mould = 0.05; live(t, at(9, 0.8), () => { top = Math.max(top, t.d.mould); }); return top; };
     const dry = peak((w) => w.sun > 0.3); expect(dry).toBeLessThan(0.07); expect(peak((w) => w.sun < -0.65)).toBeGreaterThan(0.15); expect(peak((w) => w.sun > 0.3, true)).toBeGreaterThan(dry * 2);

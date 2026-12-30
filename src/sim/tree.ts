@@ -202,7 +202,7 @@ export interface Scan {
 }
 /** rings: where the wood ended each winter, K numbers a year from the heart out. rot: how deep the wood behind an open face has gone.
  *  feet: the side shoots and knots that stand on this joint, as the cones they are inside it: the strip each stands on, how far from the heart it begins, how thick it is at the bark, and whether it is cut or dead. */
-export interface Slice { id: number; feet: { seat: number; from: number; r: number; state: number; lip: number }[]; state: number; order: number; age: number; w: number[]; cam: number[]; rings: number[]; lip: number; rot: number; cut: boolean; sealed: boolean; wired: boolean; bite: number }
+export interface Slice { id: number; feet: { seat: number; from: number; r: number; state: number; lip: number }[]; state: number; order: number; age: number; /** How far the wood reaches, in places around the joint from its first strip on, and the same for every ring: K of them, or more where a sheet knows its shape better. */ w: number[]; cam: number[]; rings: number[]; lip: number; rot: number; cut: boolean; sealed: boolean; wired: boolean; bite: number }
 export interface Result { ok: boolean; msg?: string; warn?: boolean }
 
 export interface TreeData {
@@ -1992,8 +1992,9 @@ export class Tree {
   slice(id: number): Slice | null {
     const n = this.byId(id); if (!n) return null; const at = this.idx(id), feet: Slice['feet'] = [];
     this.nodes.forEach((c, j) => { if (c.p === at && c.seat >= 0 && c.birth <= this.t) feet.push({ seat: c.seat, from: this.born(j), r: Math.sqrt(c.area / Math.PI), state: c.state, lip: c.lip }); });
-    // With a sheet, the joint keeps how much wood it has laid and on which side, and the sheet has the shape: with the collar of a branch, the flare over a root and what has filled up in a valley. The rings are drawn into that shape, the outer ones most.
-    const w = Array.from(n.w), rings = Array.from(n.rings), out = this.heeds && n.state !== KNOT ? this.skin?.shape(this, id) : null; if (out) for (let y = 0; y <= rings.length / K; y++) for (let s = 0; s < K; s++) { const q = y * K + s, r = q < rings.length ? rings[q] : n.w[s], x = r * (1 + (out[s] / n.w[s] - 1) * Math.min(1, r / n.w[s])); if (q < rings.length) rings[q] = x; else w[s] = x; }
+    // With a sheet, the joint keeps how much wood it has laid and on which side, and the sheet has the shape: with the collar of a branch, the flare over a root and what has filled up in a valley. That is more than eight strips can hold, so there the cut has more places around it. The rings are drawn into that shape, the outer ones most, and the last is the skin itself.
+    let w = Array.from(n.w), rings = Array.from(n.rings); const out = this.heeds && n.state !== KNOT ? this.skin?.outline(this, id) : null, M = out?.length ?? K;
+    if (out) { const at = (a: ArrayLike<number>, o: number, k: number) => { const x = (k / M) * K, s = x | 0, u = (1 - Math.cos((x - s) * Math.PI)) / 2; return a[o + s] * (1 - u) + a[o + ((s + 1) % K)] * u; }, ring = (a: ArrayLike<number>, o: number) => Array.from(out, (x, k) => { const r = at(a, o, k), q = at(n.w, 0, k); return r * (1 + (x / q - 1) * Math.min(1, r / q)); }); w = ring(n.w, 0); rings = []; for (let o = 0; o < n.rings.length; o += K) rings.push(...ring(n.rings, o)); }
     return { id, feet, state: n.state, order: n.order, age: this.t - n.birth, w, cam: Array.from(n.cam), rings, lip: n.lip, rot: n.state === KNOT ? n.dry : 0, cut: n.cut >= 0, sealed: n.sealed, wired: n.wire >= 0, bite: n.bite };
   }
 
