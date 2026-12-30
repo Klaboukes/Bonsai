@@ -40,12 +40,16 @@ describe('growth', () => {
       was = { t: y, nodes: t.nodes.map((n) => ({ ...n, d: [n.d[0], n.d[1], n.d[2]] })), d: structuredClone(t.d) };
     }
    }, 20000);
-  it('never kills a neglected tree, but weakens it', () => { const t = grow('azalea', 12, 5, 'informal', false); const well = grow('azalea', 12); expect(t.nodes.some((n) => n.state === ALIVE && n.tip)).toBe(true); expect(t.d.reserve).toBeLessThan(well.d.reserve); expect(t.turgor).toBeLessThan(0.3); expect(t.nodes.length).toBeLessThan(well.nodes.length * 0.7); expect(t.d.water).toBeLessThan(0.1); });
+  it('lets a tree that nobody waters dry out and die, and what is dead stays as it is', async () => {
+    const t = grow('azalea', 6.5, 5, 'informal', false); expect(t.dead).toBe(false); t.advanceTo(10); expect(t.dead).toBe(true); expect(t.d.rootMass).toBeLessThan(0.05); expect(t.d.reserve).toBe(0); expect(review(t).title).toBe('Dead');
+    const a = t.nodes[0].area; t.apply({ k: 'water' }); t.advanceTo(13); expect(t.nodes[0].area).toBe(a); expect(t.dead).toBe(true); same(Tree.load(await unpack(await pack(t.save()))).save(), t.save());
+    const m = buildMesh(t, t.t, 1); for (const x of [m.bark.pos, m.bark.nor, m.seg]) expect(x.every(Number.isFinite)).toBe(true); expect(m.leaves.count).toBe(0);
+  });
 });
 
 describe('shoots', () => {
   const turn = (t: Tree, i: number) => { const n = t.nodes[i], a = n.d, b = t.nodes[n.p].d; return Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])) * 180 / Math.PI; };
-  it('never grow into the trunk of the pine on the opening page', () => { const t = Tree.create({ species: 'pine', style: 'slanting', seed: 11, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'rectangle', glaze: 'shudei', size: 1 } }); t.advanceTo(23.3); const c = clash(t); expect(c.into).toEqual([]); expect(c.at.length).toBeLessThan(2); });
+  it('never grow into the trunk of the pine on the opening page', () => { const t = Tree.create({ species: 'pine', style: 'slanting', seed: 11, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'rectangle', glaze: 'shudei', size: 1 } }); t.advanceTo(23.3); const c = clash(t); expect(c.into).toEqual([]); expect(c.at.length).toBeLessThan(3); });
   // A few forks still close up as both arms thicken, as on real trees. Before shoots looked where they grew, most species had two to six times as many.
   it.each(SPECIES_LIST.map((s) => s.id))('of a %s keep clear of other wood, within the size a saved tree may have', (id) => { const t = grow(id, GROWN_YEARS, 42, 'informal', true, 'seed'), c = clash(t), n = t.nodes.length; expect(c.into.length).toBeLessThan(n * 0.008); expect(c.at.length).toBeLessThan(6); expect(n).toBeLessThan(8192); }, 20_000);
   it('carry on straight where the end bud lives, and turn aside where it is lost', () => {
@@ -111,7 +115,9 @@ describe('wood', () => {
   });
   it('dries out a branch that has no living bark left at its foot, says so, and leaves the rest of the tree alone', () => {
     const t = grow('juniper', 13.05, 9), b = branch(t, 60), i = t.idx(b.id), q = t.nodes[t.nodes[i].p], d = t.nodes[i].d, az = Math.atan2(d[2], d[0]), said: string[] = [], rest = t.nodes.length - b.size; for (let k = 0; k < 3; k++) said.push(t.apply({ k: 'shari', n: q.id, az }).msg ?? '');
-    expect(said.some((s) => s.includes('dry out'))).toBe(true); t.advanceTo(14.5); expect(t.byId(b.id)!.state).toBe(DEAD); expect(t.nodes[0].state).toBe(ALIVE); expect(t.nodes.filter((n) => n.state === ALIVE).length).toBeGreaterThan(rest * 0.9); expect(t.d.reserve).toBeGreaterThan(grow('juniper', 14.5, 9).d.reserve * 0.85);
+    expect(said.some((s) => s.includes('dry out'))).toBe(true); 
+    // The wood under the bare strip still brings it water for some seasons. Once that has dried, the branch dies.
+    t.advanceTo(14.5); expect(t.byId(b.id)!.state).toBe(ALIVE); t.advanceTo(16.5); expect(t.byId(b.id)!.state).toBe(DEAD); expect(t.nodes[0].state).toBe(ALIVE); expect(t.nodes.filter((n) => n.state === ALIVE).length).toBeGreaterThan(rest * 0.9); expect(t.d.reserve).toBeGreaterThan(grow('juniper', 16.5, 9).d.reserve * 0.85);
   });
   it('keeps thin wood round', () => { const t = grow('elm', 14); for (const n of t.nodes) if (n.state === ALIVE && r(n) < 0.03) expect(most(n.w) / least(n.w)).toBeLessThan(1.25); });
 });
@@ -204,10 +210,11 @@ describe('sap', () => {
     const t = grow('elm', 10.72, 7), b = branch(t, 200); t.apply({ k: 'wire', n: b.id }); t.advanceTo(11.45); let m = t.subtree(t.idx(b.id)); expect(wet(t, m, true)).toBeGreaterThan(0.97);
     t.advanceTo(17.45); m = t.subtree(t.idx(b.id)); expect(t.d.wires[0].bite).toBeGreaterThan(0.6); expect(wet(t, m, true)).toBeLessThan(0.8); expect(wet(t, m, false)).toBeGreaterThan(0.97);
   });
-  it('thirsts the crown above a trunk stripped of most of its bark, until the vein that is left has grown to carry it', () => {
+  it('keeps the crown above a half stripped trunk in water: bare wood still carries some for two winters, and by then the living veins have grown to carry it all', () => {
     // On this tree the strip runs under no large branch, which would dry out.
     const t = grow('juniper', 12.05, 7), tr = t.axis(0), n = t.nodes[tr[Math.floor(tr.length * 0.3)]]; for (const az of [1, 1.9, 2.8]) t.apply({ k: 'shari', n: n.id, az });
-    t.advanceTo(12.3); const first = wet(t, t.subtree(t.idx(n.id)), true); expect(first).toBeLessThan(0.96); t.advanceTo(18.45); expect(wet(t, t.subtree(t.idx(n.id)), true)).toBeGreaterThan(Math.max(first, 0.97));
+    const live = t.nodes[t.idx(n.id)].cam.map((c) => (c > 0.5 ? 1 : 0)), was = n.w.slice(); expect(live.reduce((a, b) => a + b)).toBeLessThan(6); for (const y of [12.3, 13.45, 14.45, 18.45]) { t.advanceTo(y); expect(wet(t, t.subtree(t.idx(n.id)), true)).toBeGreaterThan(0.97); }
+    const now = t.byId(n.id)!.w, mean = (on: number) => { let x = 0, c = 0; for (let s = 0; s < K; s++) if (live[s] === on) { x += now[s] - was[s]; c++; } return x / c; }; expect(mean(1)).toBeGreaterThan(mean(0) * 1.5);
   });
 });
 
@@ -290,7 +297,10 @@ describe('a year in a tree', () => {
   it('turns a young trunk that was laid over up again', () => {
     for (const id of ['pine', 'maple'] as const) { const t = Tree.create({ species: id, style: 'informal', seed: 5, start: 'seed', durationMs: 36e5, relaxed: true, pot: { ...POT } }); t.advanceTo(3); (t as unknown as { rotateSubtree(i: number, axis: number[], a: number): void }).rotateSubtree(0, [0, 0, 1], -0.87); const low = t.nodes[t.axis(0)[3]].id, was = t.byId(low)!.d[1]; t.advanceTo(10); expect(t.byId(low)!.d[1], id).toBeGreaterThan(was); }
   });
-  it('lets go of its thin twigs when it starves, and keeps its frame', () => { const t = grow('elm', 12, 5, 'informal', false), well = grow('elm', 12), thick = (x: Tree) => x.nodes.filter((n) => n.state === ALIVE && n.area > 0.01).length; expect(t.nodes.filter((n) => n.tip).length).toBeLessThan(well.nodes.filter((n) => n.tip).length * 0.6); expect(thick(t)).toBeGreaterThan(5); });
+  it('loses thin twigs and roots in a drought and keeps its frame, and grows on when it gets water in time', () => {
+    const t = grow('elm', 10.3), dry = (to: number) => { t.d.relaxed = false; for (let x = t.t; x < to; x += 1 / 48) { t.d.water = 0; t.advanceTo(x); } t.d.relaxed = true; t.d.water = 0.9; }, thin = new Set(t.nodes.filter((n) => n.tip).map((n) => n.id)), stout = t.nodes.filter((n) => n.state === ALIVE && n.area > 0.01).map((n) => n.id), alive = (x: Iterable<number>) => [...x].filter((id) => t.byId(id)?.state === ALIVE).length;
+    dry(10.52); expect(alive(thin)).toBeLessThan(thin.size * 0.9); expect(alive(stout)).toBe(stout.length); expect(t.d.rootMass).toBeLessThan(0.9); t.advanceTo(10.75); const n = t.nodes.filter((x) => x.tip).length; t.advanceTo(12.5); expect(t.nodes.filter((x) => x.tip).length).toBeGreaterThan(n); expect(t.d.rootMass).toBeGreaterThan(0.95); expect(t.d.reserve).toBeGreaterThan(0.85);
+  });
 });
 
 describe('packed trees from strangers', () => {

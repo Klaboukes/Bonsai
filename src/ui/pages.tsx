@@ -72,7 +72,7 @@ export function PlantPage() {
           <label class="line">Name<input class="name-in" value={name} maxLength={40} onInput={(e) => setName(e.currentTarget.value)} /></label>
           <div class="line">Begin with<Seg label="Begin with" options={[{ id: 'seed', name: 'A seed' }, { id: 'sapling', name: 'A sapling' }]} value={start} set={begin} /></div>
           <button type="button" class="line" onClick={() => setPotOpen(true)}>Pot<span>{POT_SHAPES.find((x) => x.id === pot.shape)!.name}, {GLAZES.find((x) => x.id === pot.glaze)!.name}</span></button>
-          <Toggle label="Caretaker" note={relaxed ? 'Waters, feeds and shelters it when you do not' : 'Water, food, weather and pests are up to you'} value={relaxed} set={setRelaxed} />
+          <Toggle label="Caretaker" note={relaxed ? 'Waters, feeds and shelters it when you do not' : 'Water, food, weather and pests are up to you. A tree left dry for long dies'} value={relaxed} set={setRelaxed} />
           <Toggle label="Show it at planting" value={!grown} set={(v) => setGrown(!v)} />
           {!begun && <p>A seed grows as it will. What you make of it comes later, on the tree.</p>}</div>}
         <Button kind="main" type="submit" disabled={busy || full}>Plant</Button>

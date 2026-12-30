@@ -46,8 +46,8 @@ export class Lab {
 
 const rad = (n: { area: number }) => Math.sqrt(n.area / Math.PI), sum = (a: Iterable<number>) => { let s = 0; for (const x of a) s += x; return s; };
 export const median = (a: number[], p = 0.5) => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(b.length * p))] : NaN; };
-/** a against b. Nothing against nothing says nothing. */
-const per = (a: number, b: number) => (b > 1e-12 ? a / b : NaN);
+/** a against b. Something against nothing is 99 times as much, nothing against nothing says nothing. */
+const per = (a: number, b: number) => (b > 1e-12 ? a / b : a > 1e-12 ? 99 : NaN);
 /** The girth and the strips of every joint at one moment, by id. */
 type Was = Map<number, { area: number; w: Float32Array }>;
 const mark = (t: TreeT): Was => new Map(t.nodes.map((n) => [n.id, { area: n.area, w: n.w.slice() }]));
@@ -80,10 +80,12 @@ interface Limb { id: number; i: number; r: number; foot: number; size: number }
 /** The living branches that stand on the trunk, stoutest first. foot: the joint of the trunk they stand on. */
 const limbs = (t: TreeT): Limb[] => { const m = new Int32Array(t.nodes.length).fill(1); for (let i = m.length - 1; i > 0; i--) m[t.nodes[i].p] += m[i]; return t.nodes.flatMap((n, i) => (i > 0 && !n.main && n.state === ALIVE && n.seat >= 0 && t.nodes[n.p].order === 0 && t.nodes[n.p].state === ALIVE && n.birth + n.ext < t.t ? [{ id: n.id, i, r: rad(n), foot: n.p, size: m[i] }] : [])).sort((a, b) => b.r - a.r); };
 /** A joint some way up a limb with one below and one above it on the same stem, bare of side shoots if there is one: a place for a knife or a turn of wire. */
-const waist = (t: TreeT): { low: number; mid: number; up: number; limb: Limb } | null => {
-  for (const limb of limbs(t)) { const ax = t.axis(limb.i).filter((i) => t.nodes[i].state === ALIVE && t.nodes[i].birth + t.nodes[i].ext < t.t); if (ax.length < 5) continue; const k = [1, 2, 3].find((q) => !kids(t, ax[q]).length) ?? 1, id = (q: number) => t.nodes[ax[q]].id; return { low: id(k - 1), mid: id(k), up: id(k + 1), limb }; }
+const waist = (t: TreeT): { low: number; mid: number; up: number; limb: Limb; line: number[] } | null => {
+  for (const limb of limbs(t)) { const ax = t.axis(limb.i).filter((i) => t.nodes[i].state === ALIVE && t.nodes[i].birth + t.nodes[i].ext < t.t); if (ax.length < 5) continue; const k = [1, 2, 3].find((q) => !kids(t, ax[q]).length) ?? 1, id = (q: number) => t.nodes[ax[q]].id; return { low: id(k - 1), mid: id(k), up: id(k + 1), limb, line: ax.map((i) => t.nodes[i].id) }; }
   return null;
 };
+/** In winter fuse() makes one joint of two short ones, and the outer one keeps its name and reaches back over the inner. So where a joint of the line is gone, the next one out that is still there holds its place. */
+const heir = (t: TreeT, w: { line: number[] }, id: number) => w.line.slice(w.line.indexOf(id)).find((x) => t.idx(x) >= 0) ?? id;
 
 /* ---------- hands ---------- */
 
@@ -148,8 +150,8 @@ export const SURGERIES: Surgery[] = [
       peel(t, w.mid); t.advanceTo(at(10, 0.42)); const c0 = lab.tree(at(10, 0.42)), past = (a: TreeT, b: TreeT) => { const i = a.idx(w.mid); return i < 0 ? 0 : per(a.scan().pass[i], b.scan().pass[b.idx(w.mid)]); }, early = past(t, c0);
       t.advanceTo(at(10, 0.6)); const c6 = lab.tree(at(10, 0.6)), wet = per(water(t, w.up), water(c6, w.up)), sap = Math.max(early, past(t, c6));
       t.advanceTo(at(10, 0.9)); const c = lab.tree(at(10, 0.9)), g = (id: number) => per(laid(t, was, id), laid(c, was, id)), side = (s: number) => per(out(t, was, foot, s), out(c, was, foot, s)), st = per(sugar(t, w.up), sugar(c, w.up)), up = g(w.up), low = g(w.low), ft = per(side(seat), side((seat + K / 2) % K));
-      t.advanceTo(at(11, 0.5)); const gr = per(green(t, w.up), green(lab.tree(at(11, 0.5)), w.up)); t.advanceTo(at(15, 0.5));
-      return [gr, wet, up, low, st, sap, ft, per(green(t, w.up), green(lab.tree(at(15, 0.5)), w.up))];
+      t.advanceTo(at(11, 0.5)); const leafed = (x: TreeT) => green(x, heir(x, w, w.up)), gr = per(leafed(t), leafed(lab.tree(at(11, 0.5)))); t.advanceTo(at(15, 0.5));
+      return [gr, wet, up, low, st, sap, ft, per(leafed(t), leafed(lab.tree(at(15, 0.5))))];
     },
   },
   {
@@ -197,7 +199,7 @@ export const SURGERIES: Surgery[] = [
     run: (lab) => {
       const t = lab.tree(at(10, 0.36)), was = mark(t), w = waist(t); if (!w) return NONE; if (!doIt(t, { k: 'wire', n: w.mid })) return 'the wire does not go on';
       const wire = t.d.wires.at(-1)!; for (const id of wire.nodes) if (id !== w.mid) { const n = t.byId(id)!; n.wire = -1; n.grip = 0; } wire.nodes = [w.mid];
-      t.advanceTo(at(16, 0.55)); const c = lab.tree(at(16, 0.55)), wet = per(water(t, w.up), water(c, w.up)), bite = t.byId(w.mid)?.bite ?? 0, sap = per(t.scan().pass[t.idx(w.mid)], c.scan().pass[c.idx(w.mid)]), g = (id: number) => per(laid(t, was, id), laid(c, was, id));
+      t.advanceTo(at(16, 0.55)); const c = lab.tree(at(16, 0.55)), h = (x: TreeT, id: number) => heir(x, w, id), wet = per(water(t, h(t, w.up)), water(c, h(c, w.up))), bite = t.byId(w.mid)?.bite ?? 0, sap = per(t.scan().pass[t.idx(h(t, w.mid))], c.scan().pass[c.idx(h(c, w.mid))]), g = (id: number) => per(laid(t, was, h(t, id)), laid(c, was, h(c, id)));
       return [bite, per(g(w.up), g(w.low)), sap, wet];
     },
   },
