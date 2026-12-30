@@ -570,7 +570,15 @@ export class Body {
     const ease = (r: Float64Array, z: Float64Array) => { for (let i = 0; i < n; i++) { let q = r[i]; for (let e = row[i], k = row[i + 1]; e < k; e++) if (col[e] < i) q += cin[e] * z[col[e]]; z[i] = q / dg[i]; } for (let i = n - 1; i >= 0; i--) { let q = 0; for (let e = row[i], k = row[i + 1]; e < k; e++) if (col[e] > i) q += cin[e] * z[col[e]]; z[i] += q / dg[i]; } };
     const F64 = () => new Float64Array(n), x = F64(), r = F64(), r0 = F64(), p = F64(), y = F64(), Ay = F64(), z = F64(), Az = F64(); let size = 0; for (let i = 0; i < n; i++) { x[i] = pr[V[i]]; size += src[V[i]]; } mul(x, r); { let all = 0; for (let i = 0; i < n; i++) { r[i] = src[V[i]] - r[i]; all += Math.abs(r[i]); } if (!(all < size)) { x.fill(0); for (let i = 0; i < n; i++) r[i] = src[V[i]]; } }
     r0.set(r); let rh = 1, a = 1, om = 1, it = 0; const left = () => { let q = 0; for (let i = 0; i < n; i++) q += Math.abs(r[i]); return q; };
-    for (; it < 60 && left() > 5e-4 * size; it++) { const q = by(r0, r); if (!(Math.abs(q) > 1e-300)) break; if (it) { const f = (q / rh) * (a / om); for (let i = 0; i < n; i++) p[i] = r[i] + f * (p[i] - om * Ay[i]); } else p.set(r); rh = q; ease(p, y); mul(y, Ay); a = rh / (by(r0, Ay) || 1e-300); for (let i = 0; i < n; i++) r[i] -= a * Ay[i]; ease(r, z); mul(z, Az); om = by(Az, r) / (by(Az, Az) || 1e-300); for (let i = 0; i < n; i++) { x[i] += a * y[i] + om * z[i]; r[i] -= om * Az[i]; } if (!om) break; }
+    // What is left can come to stand square on what the search began with: then the next step divides by nothing, and every cell of the tree got a number that is none. So the search begins again from where it is.
+    let anew = true; const lost = (q: number, u: Float64Array, w: Float64Array) => !(q * q > 1e-20 * by(u, u) * by(w, w));
+    for (; it < 60 && left() > 5e-4 * size; it++) {
+      let q = by(r0, r); if (lost(q, r0, r)) { r0.set(r); q = by(r, r); anew = true; if (!(q > 1e-300)) break; }
+      if (anew) p.set(r); else { const f = (q / rh) * (a / om); for (let i = 0; i < n; i++) p[i] = r[i] + f * (p[i] - om * Ay[i]); } anew = false; rh = q; ease(p, y); mul(y, Ay);
+      const d = by(r0, Ay); if (lost(d, r0, Ay)) { r0.set(r); anew = true; continue; } a = rh / d; for (let i = 0; i < n; i++) r[i] -= a * Ay[i]; ease(r, z); mul(z, Az); om = by(Az, r) / (by(Az, Az) || 1e-300); for (let i = 0; i < n; i++) { x[i] += a * y[i] + om * z[i]; r[i] -= om * Az[i]; } if (!om) anew = true, r0.set(r);
+    }
+    // And should it still go wrong: one pass from the tips down, which is nearly the answer.
+    if (x.some((q) => !Number.isFinite(q))) { for (let i = 0; i < n; i++) r[i] = src[V[i]]; ease(r, x); }
     this.turns = it;
     // What passes through every cell, and which way.
     for (let i = 0; i < n; i++) pr[V[i]] = x[i] = Math.max(0, x[i]); const C = (v: number) => (on[v] >= 0 ? x[on[v]] : 0);
