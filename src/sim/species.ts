@@ -125,7 +125,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     blurb: 'Soft green pads over twisting, sinuous wood. The classic canvas for wire and for bleached deadwood.',
     conifer: true, evergreen: true, phyll: 'spiral', buds: [-0.7, 1.9], relay: [0, 0], side: [1, 0.6], spurs: 2.9, branchAngle: 0.88, internode: 0.105, maxMetamers: 7,
     flushes: [[0.24, 0.44], [0.5, 0.66]], hold: 1.3, photo: 0.28, shade: 0.3, creep: 0.6, plagio: 0.42, gravi: 0.06, wander: 0.24,
-    thicken: 0.5, vigour: 0.85, draw: 2.2, backbud: 0.12, setYears: 1.1, callus: 0.5, rot: 0.04, strikes: 0.8, cut: [0.86, 0.21], twig: 0.0048, leafYears: 1.7, cost: 3, larder: 0.3, frost: 0.08, hardy: 0.75, pest: { name: 'Spider mites', dry: true }, mould: { name: 'Tip blight', takes: 0.8 }, supple: 1.1, snow: 0.55, leafSize: 0.3,
+    thicken: 0.5, vigour: 0.85, draw: 1.6, backbud: 0.12, setYears: 1.1, callus: 0.5, rot: 0.04, strikes: 0.8, cut: [0.86, 0.21], twig: 0.0048, leafYears: 1.7, cost: 3, larder: 0.3, frost: 0.08, hardy: 0.75, pest: { name: 'Spider mites', dry: true }, mould: { name: 'Tip blight', takes: 0.8 }, supple: 1.1, snow: 0.55, leafSize: 0.3,
     leavesPerNode: 1, leavesPerTip: 2, flute: 0.8, twist: 1.5, swing: 1, foot: 1.1, repotYears: 4, deadwood: 1,
     foliage: { spring: [0.36, 0.5, 0.2], summer: [0.2, 0.36, 0.17], autumn: [[0.24, 0.34, 0.17]] },
     tips: {

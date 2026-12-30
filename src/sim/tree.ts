@@ -24,7 +24,7 @@ export const K = 8;
 /** How much of a collar a side shoot stands in, 0 to 1: the wood laid at its foot since it began, against its own thickness. A new shoot has none, and an old branch on a trunk that went on growing has all of it. */
 export const collarOf = (n: Node) => smooth(0, 1.5, n.col / Math.sqrt(n.area / Math.PI) - 1);
 /** Thinner wood than this closes over a cut within the season and keeps no knot. */
-const KNOTTY = 0.006;
+export const KNOTTY = 0.011;
 /** Wood thinner than this, about 2 cm of radius on a tree a metre high, grows evenly all around. */
 const ROUND = 0.0012;
 /** How much faster the roll of new wood at the edge of a wound moves than the wood beside it thickens. */
@@ -100,7 +100,7 @@ const WAY = 1e-5, FORK = 0.7, ROOTWAY = 0.5, SPARE_PULL = 0.5, SWAY = 32;
 /** How fast wood gets used to the auxin that comes down through it, in growing years. */
 const HABIT = 1.5;
 /** PRESS: the growth a unit of auxin in the trunk stands for, that the roots go on feeding after its shoots are gone. SEAT: how much less a side shoot counts at its fork than wood that runs on. NARROW: how much of what stout wood takes up a thin twig can take that does not lead. VERVE: how much auxin the end of a long shoot makes, against one that stood still at 0.6. LEAN: how much a tree on empty stores builds of what its light and roots allow. */
-const PRESS = 0.4, SEAT = 0.55, NARROW = 0.15, VERVE = 1.6, LEAN = 0.45;
+const PRESS = 0.4, SEAT = 0.55, NARROW = 0.15, VERVE = 1.6, LEAN = 0.15;
 
 export interface Node {
   id: number;
@@ -229,7 +229,7 @@ const potVolume = (p: Pot) => {
 };
 
 /** The pot with its soil, the stand under it and the table are solid. For a point inside them: which way is out. Otherwise null. */
-const potOut = (p: Pot, x: number, y: number, z: number): V3 | null => {
+export const potOut = (p: Pot, x: number, y: number, z: number): V3 | null => {
   if (y >= 0) return null;
   const s = POT_SHAPES.find((q) => q.id === p.shape)!, k = p.size, H = s.h * k + 0.09 + (p.shape === 'cascade' ? 1.5 : 0.1);
   if (y < -H) return [0, 1, 0];
@@ -1258,8 +1258,9 @@ export class Tree {
         if (n.tip && !shut) {
           // An end bud that faces wood has nowhere to go and gets next to nothing. Sap favours what points up: a shoot that hangs down grows weakly, and one that is raised gains strength.
           const far = room * (n.order > 0 && W.hit(x, y, z, x + n.d[0] * ahead, y + n.d[1] * ahead, z + n.d[2] * ahead) ? 0.05 : 1);
+          // The leader of the tree is its strongest source: that is what keeps it ahead of the branches around it.
           // A pinched end makes little auxin, and so has little to set against its neighbours until a bud has taken its place.
-          Qs[i] += tipQ[i] = n.q * lerp(0.7, 1.08, 0.5 + 0.5 * n.d[1]) * (1 + go * 2) * (0.03 + 0.97 * far) * (1 - 0.5 * n.fine) * verve(i);
+          Qs[i] += tipQ[i] = n.q * lerp(0.7, 1.08, 0.5 + 0.5 * n.d[1]) * (1 + go * 2) * (0.03 + 0.97 * far) * (1 - 0.5 * n.fine) * verve(i) * (n.order === 0 ? 3 : 1);
         }
         // Bark that has lost the shoots above it makes new buds, in species that can: elm, ficus and azalea in wood of any age, others less as it grows old, pine and juniper not at all.
         if (go > 0.2 && back > 0.3 && t - n.birth > 1 && !n.lb && hash(n.id, d.step) < back * go * (back > 0.8 ? 1 : lerp(1, 0.35, smooth(3, 14, t - n.birth)))) this.rebud(n, sp.phyll === 'whorl' ? 0b1001 << Math.floor(hash(n.id, 8) * 2) : 3);
@@ -1295,12 +1296,17 @@ export class Tree {
     // They send up what the crown has taught them to send. When part of it is gone, what is left gets more than it asks for. A pot full of roots under few ends presses hard: each of those ends shoots long.
     // In summer that only holds when the whole crown has lost its leaves: what is pinched here and there gets its own share and no more.
     const whole = win === sp.flushes[0] && !loosed ? 1 : lost, spare = whole * Math.max(0, this.nodes[0].aux * PRESS - Qs[0]) * 0.6, few = 1 + 0.9 * whole * smooth(0.4, 0.05, (Qs[0] + fed) / cap), want = (Qs[0] + fed + spare) * (sp.conifer ? 1.95 : 2.35) * sp.vigour * few + 7 * smooth(0, 1, t);
-    const ask = Math.min(cap, want) * (0.65 + 0.35 * d.food) * smooth(0, 0.22, d.water + 0.05) * lerp(LEAN, 1, Math.max(lost, smooth(0.45, 0.95, d.reserve)));
+    // On low stores a tree builds little. Not one that has lost most of its twigs and stands there as stout wood, after a drought: it wakes what sleeps in its bark, on whatever it has left.
+    const ask = Math.min(cap, want) * (0.65 + 0.35 * d.food) * smooth(0, 0.22, d.water + 0.05) * lerp(LEAN, 1, Math.max(lost, smooth(2, 1, N / d.body), smooth(0.6, 1, d.reserve)));
     const sweet = new Float32Array(N), least = clamp(3 / (ask + 1e-6)), force = (i: number) => Math.max(least, smooth(0.08, lerp(0.85, 0.4, lost), sweet[i])) * scale;
     for (let i = 0; i < N; i++) { const n = this.nodes[i], below = n.p >= 0 ? sweet[n.p] : clamp(d.store / ((d.body + SEED) * Math.max(d.rootMass, 0.05))), hold = this.hold(n) + this.larder(n, t); sweet[i] = n.state === ALIVE && hold > 0 ? lerp(below, clamp(n.st / hold), lerp(0.35, 0.1, lost)) : below; }
     // An end or a bud draws by what lies behind it as well: one on an empty branch pulls weakly, however well it stands in the light.
     for (let i = 0; i < N; i++) { const f = Math.max(0.02, sweet[i]); tipQ[i] *= f; budQ[i] *= f; for (let b = i * SLOTS; b < (i + 1) * SLOTS; b++) slot[b] *= f; }
-    const v = new Float32Array(N);
+    // In a good light and on full wood the end bud of every twig opens in spring, be it with one pair of leaves. So does a twig that has just been stripped, whatever the season.
+    this.full = new Float32Array(N); if (first || lost > 0) for (let i = 0; i < N; i++) this.full[i] = (loosed || !first ? (t - this.nodes[i].defol < 0.3 ? 0.6 * smooth(0.1, 0.5, lost) : 0) : 1) * smooth(lost > 0 ? 0.3 : 0.65, lost > 0 ? 0.7 : 1, sweet[i]) * smooth(sp.shade * 1.2, sp.shade * 2, this.nodes[i].q);
+    // These short shoots are built from the same sap: a pot of roots opens so many of them and no more, and the best lit go first.
+    let asks = 0; for (let i = 0; i < N; i++) if (this.nodes[i].tip) asks += this.full[i]; const most = clamp((0.9 * Math.min(cap, 850 * this.potCap)) / (asks + 1e-6)); for (let i = 0; i < N; i++) this.full[i] = this.full[i] ** (1 / Math.max(most, 0.1)) * most;
+    const v = new Float32Array(N), slept = slot.slice();
     // The least a tree does, whatever it has been through.
     v[0] = Math.max(ask, 3);
     this.share(v, budQ, tipQ, able);
@@ -1326,10 +1332,10 @@ export class Tree {
       // A leader in half shade stretches for the light: its end bud opens every spring while there is room, if only for one joint, and as surely as the sap is sweet. In full light it has to earn its growth like any other bud.
       if (n.tip && this.vTip[i] > 0) {
         const v = Math.max(this.vTip[i] * force(i) * free[i], first && this.top[i] > 0.5 && n.q > 0.25 && n.q < 0.75 && free[i] > 0.6 ? force(i) : 0), h = heir[i], go = loose(i);
-        // Where buds stand in pairs, the two beside a lost end bud are equals: as a rule both open, and the shoot forks. A slow twig in the light forks now and then too: that is how a crown gets finer, and how the top of an old tree rounds off.
+        // Where buds stand in pairs, the two beside a lost end bud are equals: as a rule both open, and the shoot forks. The leader forks seldom: one of the two has the start of the other. A slow twig in the light forks now and then too: that is how a crown gets finer, and how the top of an old tree rounds off.
         if (this.sprout(i, v, true, h, span, S, W, P, able[i], go, false, this.top[i]) && n.lb) {
           const even = sp.phyll === 'pairs' && h >= 0, b = even ? 1 - h : [0, 1, 2, 3, 4].find((q) => n.lb & (1 << q))!;
-          if (n.lb & (1 << b) && hash(n.id, 9) < (even ? 0.6 : v < 1.5 ? 0.3 * n.q : 0)) { this.twin = true; if (this.sprout(i, v * 0.9, false, b, span, S, W, P, able[i], go, false, this.top[i] * 0.5)) { n.lb &= ~(1 << b); slot[i * SLOTS + b] = 0; } this.twin = false; }
+          if (n.lb & (1 << b) && hash(n.id, 9) < (even ? 0.6 : Math.max(v < 1.5 ? 0.3 * n.q : 0, 0.65 * this.full[i])) * (1 - 0.9 * smooth(0.4, 0.9, this.top[i]))) { this.twin = true; if (this.sprout(i, v * 0.9, false, b, span, S, W, P, able[i], go, false, this.top[i] * 0.5)) { n.lb &= ~(1 << b); slot[i * SLOTS + b] = 0; } this.twin = false; }
         }
       }
       let next = !n.tip && n.cut >= 0 && !led[i]; // the first to open below a cut leader carries the line on
@@ -1342,6 +1348,8 @@ export class Tree {
         if (this.sprout(i, 2 + this.rng.next() * 3, false, k, span, S, W, P, able[i], 0.5)) n.lb &= ~(1 << k);
       }
     }
+    // A bud on young wood that was let go by a cut opens in the light too weak for a shoot, with one pair of leaves on a short stalk, as far as the wood behind it is full. So a twig that is cut again and again forks and forks, and gets no longer.
+    if (first || loosed) for (let i = 0; i < N; i++) { const n = this.nodes[i], go = n.lb > 0 && n.state === ALIVE && !n.tip && t - n.birth < 5 ? loose(i) : 0; if (go > 0.3 && n.q > sp.shade * 1.2) for (let b = 0; b < SLOTS; b++) if (n.lb & (1 << b) && slept[i * SLOTS + b] > 0 && this.rng.next() < smooth(0.3, 0.8, go) * smooth(0.3, 0.9, sweet[i])) { this.twin = true; this.creep = 1; if (this.sprout(i, 0.9, false, b, span, S, W, P, able[i], go)) n.lb &= ~(1 << b); this.twin = false; } }
     // Opening buds is paid from the stores, for as much leaf as comes out. Later flushes are fed in part by the leaves that are out already.
     // The nearest stores go first: a branch pays for its own shoots, and only what it cannot is asked of the wood below it, and at last of the roots. So a branch that is made to start over again and again runs empty before the tree does.
     const M = this.nodes.length, bill = new Float32Array(M), price = LEAF * sp.cost * (first ? 1 : 0.6); let held = 0, pantry = 0;
@@ -1355,7 +1363,7 @@ export class Tree {
     this.index = null;
   }
   private made = 0;
-  private creep = 0; private twin = false;
+  private creep = 0; private twin = false; private full = new Float32Array(0);
   /** How far each joint leads the tree, 0 to 1: whether at every fork on the way to it no other side was stronger. */
   private top = new Float32Array(0);
   /** Cytokinin comes up from the root tips and wakes buds. Cut roots send less of it, and a crown that lost its leaves leaves more for every bud that is left. */
@@ -1377,7 +1385,8 @@ export class Tree {
     for (let i = N - 1; i >= 0; i--) {
       const n = this.nodes[i]; Q[i] += tipQ[i] + budQ[i]; if (n.p >= 0 && Q[i] > 0) { Q[n.p] += Q[i]; kids[n.p].push(i); }
     }
-    top[0] = 1; for (let i = 0; i < N; i++) if (top[i] > 0) { let max = tipQ[i]; for (const c of kids[i]) max = Math.max(max, side(c)); for (const c of kids[i]) top[c] = top[i] * smooth(0.3, 0.95, side(c) / max); }
+    // Who leads: a limb that lies out is less of a rival than one that stands up, however much hangs on it. So after a cut the shoot near the top takes over, and not the largest limb below.
+    top[0] = 1; for (let i = 0; i < N; i++) if (top[i] > 0) { const s = (c: number) => side(c) * (this.nodes[c].main ? 1 : lerp(0.4, 1, clamp(this.nodes[c].d[1]) ** 2)); let max = tipQ[i]; for (const c of kids[i]) max = Math.max(max, s(c)); for (const c of kids[i]) top[c] = top[i] * smooth(0.3, 0.95, s(c) / max); }
     for (let i = N - 1; i >= 0; i--) { if (tipQ[i] > 0) U[i] += full(i); if (budQ[i] > 0) U[i] += buds(i); if (i) U[this.nodes[i].p] += U[i]; }
     v[0] = Math.min(v[0], U[0]); v.fill(0, 1);
     for (let i = 0; i < N; i++) {
@@ -1424,7 +1433,7 @@ export class Tree {
     const sp = this.sp, r = this.rng, from = this.nodes[i], d = this.d;
     let n = Math.floor(v + r.next() * 0.6), short = false;
     // An end bud that gets little still opens when it stands in the light: a short shoot, a few millimetres a year.
-    if (n < 1 && (apical || this.twin) && from.q > sp.shade * 1.3 && r.next() < Math.max(this.creep, 0.7 * free) * v ** 0.3) { n = 1; short = true; }
+    if (n < 1 && (apical || this.twin) && from.q > sp.shade * 1.3 && r.next() < lerp(Math.max(this.creep, 0.7 * free) * v ** 0.3, 1, this.full[i])) { n = 1; short = true; }
     // Where a species has short shoots, a weak bud stays one.
     if (n < 1 || (!apical && !heir && !this.twin && n < 2 && sp.spurs > 4)) return false;
     const on = apical || heir, order = on ? from.order : from.order + 1;
@@ -1484,7 +1493,7 @@ export class Tree {
       const az = sp.phyll === 'pairs' ? (fresh ? 0 : prev + Math.PI / 2) + r.gauss() * 0.12 : sp.phyll === 'ranks' ? (fresh ? 0 : prev + 1.1 * lead) + r.gauss() * 0.15 : prev + 2.39996;
       this.nodes.push(this.make({
         p: parent, d: dir, len: l, birth: this.t + k * stepT, ext: Math.max(0.05, stepT * 2.2), order, main: on || k > 0,
-        tip: false, lb: this.budsAt(k === n - 1), az: az % (Math.PI * 2), rank: n > 1 ? k / (n - 1) : 1, fine: from.fine * 0.8, area: Math.PI * (sp.twig * lerp(0.85, 1.15, strong)) ** 2, seat: fresh ? this.strip(this.E, i, aim) : -1, at: fresh ? off : 0,
+        tip: false, lb: this.budsAt(k === n - 1), az: az % (Math.PI * 2), rank: n > 1 ? k / (n - 1) : 1, fine: from.fine * 0.8, area: Math.PI * (sp.twig * lerp(1, 1.15, strong)) ** 2, seat: fresh ? this.strip(this.E, i, aim) : -1, at: fresh ? off : 0,
       }));
       W.add(x, y, z, x + dir[0] * l, y + dir[1] * l, z + dir[2] * l, berth(order));
       parent = this.nodes.length - 1; made++;

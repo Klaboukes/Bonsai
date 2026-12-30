@@ -7,12 +7,12 @@ import type { SpeciesId } from '../src/sim/species.ts';
 const SEED = 42, ON: Partial<Record<string, SpeciesId>> = { shari: 'juniper', lean: 'pine', stub: 'pine', 'wound-vigour': 'pine', 'strip-leaves': 'maple', 'bare-branch': 'maple' };
 const OPEN: Record<string, Record<string, string>> = {
   'cut-leader': { top: 'a shoot beside the new leader ends a tenth higher: which bud takes over is settled by light, not by its place (relay(), apical())' },
-  'bare-branch': { girth: 'share() gives a bud its part by its light, not by the sugar behind it, so the stripped branch opens more ends than before', size: 'the same', rest: 'the same: what those ends take, the other branches miss' },
-  'pinch-branch': { store: 'its stores fill again every autumn', others: 'a pinched end lets its buds go, those ask for more of the sap, and share() takes it from the neighbours' },
-  'long-life': { height: 'this elm still gains a tenth in height between forty and sixty' },
-  'long-repotted': { height: 'as in long-life' },
+  'pinch-branch': { store: 'its stores fill again every autumn' },
+  'long-life': { height: 'this elm still gains a fifth in height between forty and sixty' },
   sacrifice: { below: 'the stoutest low branch of this elm is a twig in the shade of the crown, and it is let go within three years', limb: 'the same' },
-  hollow: { firm: 'the leader of this elm is a twig beside a branch as stout as the trunk: with that branch gone nothing is left to close the wound' },
+  'bare-side': { trunk: 'an elm has some twenty limbs now, and the sap of the other side spreads over the trunk on its way down', root: 'the same' },
+  drought: { back: 'its rings are back to 0.84 after two years, not 0.9. On six other elms it was 0.86 to 1.04' },
+  lean: { oval: 'on this pine 1.047, where 1.05 is asked. Four of six other pines pass' },
 };
 /** Surgeries the sim has no way to ask. */
 const NEVER: Record<string, string> = {

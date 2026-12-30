@@ -56,7 +56,7 @@ const MELT = 0.9;
 /** The thinnest wood that leaves keep clear of. */
 const LEAFWOOD = 0.007;
 /** How thick the shoot of this year is where it carries its end bud. */
-const TIP = 0.004;
+const TIP = 0.0027;
 /** Width of a tile of old bark. Wide enough that the pattern does not come back within sight, and thinner wood has finer bark. */
 const TILE = 0.95;
 /** Whole repeats around the wood of thickness R: branch bark, shoots and the finest grain, for every repeat of old bark. */
@@ -872,7 +872,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       else if (budEnd) { const e = len - lerp(arc[k], arc[k + 1], u); rr *= 1 - 0.2 * smooth(spur + shoulder + lean, spur + shoulder, e); const tp = Math.min(rr * 0.8, tipR); rr = tp + (rr - tp) * smooth(spur, spur + shoulder, e); }
       else rr *= 1 - 0.3 * smooth(0.7, 1, along) * (last.cut >= 0 ? 0 : 1);
       if (!isTrunk) { rr *= 1 + 0.2 * Math.exp(-Math.max(0, sd - pR * 0.9) / (R0 * 1.3 + 1e-4)); rr = Math.min(rr, Math.max(pR * 0.98, R0)); }
-      return Math.max(rr, 0.0035) * lerp(F[chain[Math.max(0, k - 1)]], F[chain[k]], u);
+      return Math.max(rr, 0.0024) * lerp(F[chain[Math.max(0, k - 1)]], F[chain[k]], u);
     };
     /** Lay the rings of the chain. foot: close together at its foot too, for a branch that flows out of its parent; one with a collar loses that part. */
     const lay = (foot: boolean) => {
@@ -975,7 +975,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         }
       }
     }
-    const ch = sweep(rings, { base: isTrunk, end: jin ? 'point' : last.cut >= 0 && !last.tip ? 'cut' : last.state === DEAD ? (rs[rs.length - 1] > 0.003 ? 'snap' : 'point') : 'bud', flush, cutAge: t - last.cut, sealed: last.sealed, heal: last.state === KNOT ? clamp(last.lip) : undefined, rot: last.state === KNOT ? last.dry / Math.max(rs[rs.length - 1], 0.004) : 0, seed: n0.id, thick: rs[0], dir: n0.d, fr, skirt, fork, up: par, upHint: hint });
+    const ch = sweep(rings, { base: isTrunk, end: jin ? 'point' : last.cut >= 0 && !last.tip && !(rs[rs.length - 1] < 0.012 && t - last.cut > 0.5) ? 'cut' : last.state === DEAD ? (rs[rs.length - 1] > 0.003 ? 'snap' : 'point') : 'bud', flush, cutAge: t - last.cut, sealed: last.sealed, heal: last.state === KNOT ? clamp(last.lip) : undefined, rot: last.state === KNOT ? last.dry / Math.max(rs[rs.length - 1], 0.004) : 0, seed: n0.id, thick: rs[0], dir: n0.d, fr, skirt, fork, up: par, upHint: hint });
     if (ch && par && (melts || (skirt && big > 1.2))) joint(par, hint, ch, rs[0], n0.d, melts, collarOf(n0));
     if (ch) { all.push(ch); for (const c of chain) { chainOf[c] = ch; ringOf[c] = 0; } ch.rings.forEach((q, k) => { ringOf[q.node] = k; }); }
   }
