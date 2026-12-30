@@ -100,16 +100,17 @@ export class Sheet {
     return M;
   }
   /** Take a set of points out, close every hole that leaves with a point in its middle, and return those. A point where a hole would touch itself goes as well. */
-  carve(off: Uint8Array): number[] {
+  carve(off: Uint8Array, foot?: number[]): number[] {
     const { org, tw } = this, nf = this.nf, nv = this.nv; let next: Map<number, number>;
     for (;;) {
       next = new Map(); let again = false;
       for (let f = 0; f < nf; f++) { const h = f * 3; if (org[h] < 0 || off[org[h]] || off[org[h + 1]] || off[org[h + 2]]) continue; for (let e = h; e < h + 3; e++) { const t = tw[e] - (tw[e] % 3); if (off[org[t]] || off[org[t + 1]] || off[org[t + 2]]) { if (next.has(org[e])) { off[org[e]] = 1; again = true; } else next.set(org[e], e); } } }
       if (!again) break;
     }
-    // What hangs on nothing any more is gone too.
+    // What hangs on nothing any more, or not on the foot, is gone too.
     const kept = new Uint8Array(nv); for (let f = 0; f < nf; f++) { const h = f * 3; if (org[h] >= 0 && !off[org[h]] && !off[org[h + 1]] && !off[org[h + 2]]) kept[org[h]] = kept[org[h + 1]] = kept[org[h + 2]] = 1; }
-    let lost = false; for (let v = 0; v < nv; v++) if (this.vh[v] >= 0 && !off[v] && !kept[v]) { off[v] = 1; lost = true; } if (lost) return this.carve(off);
+    if (foot) { const on = new Uint8Array(nv), list = foot.filter((v) => kept[v] && !off[v]); for (const v of list) on[v] = 1; while (list.length) for (const h of this.ring(list.pop()!)) { const t = h - (h % 3); if (off[org[t]] || off[org[t + 1]] || off[org[t + 2]]) continue; for (let e = t; e < t + 3; e++) if (!on[org[e]]) { on[org[e]] = 1; list.push(org[e]); } } kept.set(on); }
+    let lost = false; for (let v = 0; v < nv; v++) if (this.vh[v] >= 0 && !off[v] && !kept[v]) { off[v] = 1; lost = true; } if (lost) return this.carve(off, foot);
     if (!next.size) return [];
     for (let f = 0; f < nf; f++) { const h = f * 3; if (org[h] >= 0 && (off[org[h]] || off[org[h + 1]] || off[org[h + 2]])) { org[h] = org[h + 1] = org[h + 2] = tw[h] = tw[h + 1] = tw[h + 2] = -1; this.faces--; } }
     for (let v = 0; v < nv; v++) if (off[v] && this.vh[v] >= 0) { this.vh[v] = -1; this.verts--; }

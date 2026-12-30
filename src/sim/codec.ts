@@ -1,16 +1,18 @@
 import { GLAZES, POT_SHAPES, SPECIES, STYLES } from './species.ts';
+import { packSkin, unpackSkin } from './bodycodec.ts';
 import type { SavedTree } from './tree.ts';
 
-/** Saved trees travel as gzip( u32 header length | JSON header | float32 nodes | float32 rings ). The header says how many numbers the nodes take. */
+/** Saved trees travel as gzip( u32 header length | JSON header | float32 nodes | float32 rings | sheet of cambium ). The header says how many numbers the nodes and the rings take. */
 const FIELDS = 53, STRIPS = 8, MAX_NODES = 8192, MAX_YEARS = 512, MAX_BYTES = 6.4e7;
 
 export const pack = (s: SavedTree) => packWith(s);
 /** The same, with something extra in the header. Readers that do not know about it skip it. */
 export async function packWith(s: SavedTree, extra?: Record<string, unknown>): Promise<Uint8Array<ArrayBuffer>> {
-  let head = new TextEncoder().encode(JSON.stringify({ d: s.d, log: s.log, extra, nn: s.n.length }));
+  const skin = s.skin && packSkin(s.skin), tail = skin ? skin.data : new Uint8Array(0);
+  let head = new TextEncoder().encode(JSON.stringify({ d: s.d, log: s.log, extra, nn: s.n.length, nr: s.r.length, living: s.skin !== undefined, heeds: s.heeds, skin: skin?.head }));
   const pad = (4 - (head.length % 4)) % 4; if (pad) { const h = new Uint8Array(head.length + pad).fill(32); h.set(head); head = h; }
-  const out = new Uint8Array(4 + head.length + s.n.byteLength + s.r.byteLength);
-  new DataView(out.buffer).setUint32(0, head.length, true); out.set(head, 4); out.set(new Uint8Array(s.n.buffer, s.n.byteOffset, s.n.byteLength), 4 + head.length); out.set(new Uint8Array(s.r.buffer, s.r.byteOffset, s.r.byteLength), 4 + head.length + s.n.byteLength);
+  const out = new Uint8Array(4 + head.length + s.n.byteLength + s.r.byteLength + tail.length);
+  new DataView(out.buffer).setUint32(0, head.length, true); out.set(head, 4); out.set(new Uint8Array(s.n.buffer, s.n.byteOffset, s.n.byteLength), 4 + head.length); out.set(new Uint8Array(s.r.buffer, s.r.byteOffset, s.r.byteLength), 4 + head.length + s.n.byteLength); out.set(tail, out.length - tail.length);
   return new Uint8Array(await new Response(new Blob([out]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
 }
 
@@ -25,10 +27,10 @@ export async function unpackWith(b: Uint8Array<ArrayBuffer>): Promise<{ saved: S
   if (n < 8) throw new Error('Tree data is empty');
   const h = new DataView(a.buffer).getUint32(0, true); if (h > n - 4 || h % 4) throw new Error('Tree data is damaged');
   const j = JSON.parse(new TextDecoder().decode(a.subarray(4, 4 + h)));
-  if ((n - 4 - h) % 4) throw new Error('Tree data is damaged');
-  const all = new Float32Array(a.slice(4 + h).buffer), nn = j.nn; if (!Number.isInteger(nn) || nn < 0 || nn > all.length) throw new Error('Tree data is damaged');
-  const s: SavedTree = { d: j.d, log: Array.isArray(j.log) ? j.log : [], n: all.slice(0, nn), r: all.slice(nn) };
-  check(s); return { saved: s, extra: j.extra && typeof j.extra === 'object' ? j.extra : {} };
+  const nn = j.nn, nr = j.nr; if (![nn, nr].every((x) => Number.isInteger(x) && x >= 0) || 4 + h + (nn + nr) * 4 > n) throw new Error('Tree data is damaged');
+  const all = new Float32Array(a.slice(4 + h, 4 + h + (nn + nr) * 4).buffer), s: SavedTree = { d: j.d, log: Array.isArray(j.log) ? j.log : [], n: all.slice(0, nn), r: all.slice(nn) };
+  check(s); if (j.living) { const ids = new Set<number>(); for (let i = 0; i < nn; i += FIELDS) ids.add(s.n[i]); s.heeds = !!j.heeds; s.skin = j.skin ? unpackSkin(j.skin, a.subarray(4 + h + (nn + nr) * 4), ids) : null; }
+  return { saved: s, extra: j.extra && typeof j.extra === 'object' ? j.extra : {} };
 }
 
 export function check(s: SavedTree) {
@@ -45,6 +47,7 @@ export function check(s: SavedTree) {
   if (!d.pot || !POT_SHAPES.some((x) => x.id === d.pot.shape) || !GLAZES.some((x) => x.id === d.pot.glaze) || !(d.pot.size >= 0.5 && d.pot.size <= 1.6)) bad('pot');
   if (!d.ground || !(d.ground.moss >= 0 && d.ground.moss <= 1) || ![0, 1, 2, 3].includes(d.ground.stone) || !['akadama', 'kiryu', 'dark'].includes(d.ground.gravel)) bad('ground');
   if (!Array.isArray(d.roots) || d.roots.length > 256 || !Array.isArray(d.wires) || d.wires.length > 400) bad('shape');
+  if (!Array.isArray(d.joins) || d.joins.length > 64 || !d.joins.every((j) => j && Number.isInteger(j.a) && Number.isInteger(j.b) && typeof j.seat === 'number' && j.seat >= 0 && j.seat < STRIPS && typeof j.on === 'number' && j.on >= 0 && j.on <= 1 && typeof j.held === 'boolean')) bad('joins');
   // Roots are saved as text, where a missing number reads as null, and null passes for 0 in a comparison.
   d.roots.forEach((q, j) => { const v = q?.d; if (!q || ![q.seat, q.len, q.a, q.f, q.w].every((x) => typeof x === 'number') || !(Number.isInteger(q.p) && q.p >= -1 && q.p < j) || !(q.seat >= 0 && q.seat < STRIPS) || !Array.isArray(v) || v.length !== 3 || !v.every((x) => typeof x === 'number' && x >= -1.01 && x <= 1.01) || !(q.len > 0 && q.len < 1) || !(q.a >= 0 && q.a < 1) || !(q.f >= 0 && q.f <= 2) || !(q.w > 0 && q.w < 4) || !(Number.isInteger(q.seed) && q.seed >= 0 && q.seed <= 1e6) || (q.cut !== 0 && q.cut !== 1)) bad('roots'); });
   const N = s.n.length / FIELDS; if (!Number.isInteger(N) || N < 1 || N > MAX_NODES) bad('size');

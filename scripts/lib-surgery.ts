@@ -25,20 +25,20 @@ export const passes = (a: Ask, x: number) => x >= (a.min ?? -Infinity) && x <= (
 /* ---------- the trees ---------- */
 
 const POT = { shape: 'oval', glaze: 'tokoname', size: 1 } as const, S3: SpeciesId[] = ['elm', 'pine', 'juniper'], LEAFY: SpeciesId[] = ['elm', 'maple', 'azalea'];
-/** Let the thick wood of a tree grow as a sheet of cells, in a copy of the sim that can (Tree.living). Others do not look at it. */
-const sheet = (t: TreeT) => { (t as unknown as { living: boolean }).living = true; };
+/** LIVING=1 operates on trees with a sheet of cells for their thick wood and LIVING=0 on ones without, HEED=0 on ones that take nothing back from it. Left out, they are as the game makes them. A copy of the sim without a sheet does not look at this. */
+const sheet = (t: TreeT, on = process.env.LIVING) => { if (!on) return; const x = t as unknown as { living: boolean; heeds: boolean }; x.living = on !== '0'; x.heeds = x.living && process.env.HEED !== '0'; };
 /** The moment in year y when the calendar stands at ph, 0 on 1 January. */
 const at = (y: number, ph: number) => y + ph - phaseOf(0);
 /** One species and seed. Every tree here is a sapling of five years from the nursery, left alone with its caretaker, so what was not operated on serves as the control of every surgery. */
 export class Lab {
-  species: SpeciesId; seed: number; private kept = new Map<number, ReturnType<TreeT['save']>>();
-  constructor(species: SpeciesId, seed: number) { this.species = species; this.seed = seed; }
+  species: SpeciesId; seed: number; /** as LIVING */ on: string | undefined; private kept = new Map<number, ReturnType<TreeT['save']>>();
+  constructor(species: SpeciesId, seed: number, on = process.env.LIVING) { this.species = species; this.seed = seed; this.on = on; }
   /** A copy of the untouched tree at time t, to cut in or to compare with. */
   tree(t: number): TreeT {
     const have = this.kept.get(t); if (have) return Tree.load(have);
     let from = -1; for (const x of this.kept.keys()) if (x < t && x > from) from = x;
-    const a = from >= 0 ? Tree.load(this.kept.get(from)!) : Tree.create({ species: this.species, style: 'informal', seed: this.seed, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { ...POT } });
-    if (process.env.LIVING) sheet(a); a.advanceTo(t); this.kept.set(t, a.save()); return a;
+    const a = from >= 0 ? Tree.load(this.kept.get(from)!) : Tree.create({ species: this.species, style: 'informal', seed: this.seed, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { ...POT }, ...(this.on ? { sheet: this.on !== '0' } : {}) } as Parameters<typeof Tree.create>[0]);
+    sheet(a, this.on); a.advanceTo(t); this.kept.set(t, a.save()); return a;
   }
 }
 
@@ -79,9 +79,9 @@ const shoots = (t: TreeT, since: number) => { const l = new Map<number, number>(
 interface Limb { id: number; i: number; r: number; foot: number; size: number }
 /** The living branches that stand on the trunk, stoutest first. foot: the joint of the trunk they stand on. */
 const limbs = (t: TreeT): Limb[] => { const m = new Int32Array(t.nodes.length).fill(1); for (let i = m.length - 1; i > 0; i--) m[t.nodes[i].p] += m[i]; return t.nodes.flatMap((n, i) => (i > 0 && !n.main && n.state === ALIVE && n.seat >= 0 && t.nodes[n.p].order === 0 && t.nodes[n.p].state === ALIVE && n.birth + n.ext < t.t ? [{ id: n.id, i, r: rad(n), foot: n.p, size: m[i] }] : [])).sort((a, b) => b.r - a.r); };
-/** A joint some way up a limb with one below and one above it on the same stem, bare of side shoots if there is one: a place for a knife or a turn of wire. */
+/** A joint some way up a limb with one below and one above it on the same stem, bare of side shoots if there is one, that carries most of that limb: a place for a knife or a turn of wire. */
 const waist = (t: TreeT): { low: number; mid: number; up: number; limb: Limb; line: number[] } | null => {
-  for (const limb of limbs(t)) { const ax = t.axis(limb.i).filter((i) => t.nodes[i].state === ALIVE && t.nodes[i].birth + t.nodes[i].ext < t.t); if (ax.length < 5) continue; const k = [1, 2, 3].find((q) => !kids(t, ax[q]).length) ?? 1, id = (q: number) => t.nodes[ax[q]].id; return { low: id(k - 1), mid: id(k), up: id(k + 1), limb, line: ax.map((i) => t.nodes[i].id) }; }
+  for (const limb of limbs(t)) { const ax = t.axis(limb.i).filter((i) => t.nodes[i].state === ALIVE && t.nodes[i].birth + t.nodes[i].ext < t.t); if (ax.length < 5) continue; const k = [1, 2, 3].find((q) => !kids(t, ax[q]).length) ?? 1; if (rad(t.nodes[ax[k]]) < 0.6 * limb.r) continue; const id = (q: number) => t.nodes[ax[q]].id; return { low: id(k - 1), mid: id(k), up: id(k + 1), limb, line: ax.map((i) => t.nodes[i].id) }; }
   return null;
 };
 /** In winter fuse() makes one joint of two short ones, and the outer one keeps its name and reaches back over the inner. So where a joint of the line is gone, the next one out that is still there holds its place. */
@@ -146,10 +146,10 @@ export const SURGERIES: Surgery[] = [
       { k: 'end', says: 'dies in the end, within five years', max: 0.25, bad: 'the ringed branch lived on for good' },
     ],
     run: (lab) => {
-      const t = lab.tree(at(10, 0.36)), was = mark(t), w = waist(t); if (!w) return NONE; const foot = t.nodes[w.limb.foot].id, seat = Math.round(t.byId(w.limb.id)!.seat) % K;
+      const t = lab.tree(at(10, 0.36)), was = mark(t), w = waist(t); if (!w) return NONE; const s0 = t.byId(w.limb.id)!.seat, stem: { id: number; s: number }[] = []; { let far = 0; for (let i = w.limb.foot; i > 0 && t.nodes[i].main && far < 2 * rad(t.nodes[w.limb.foot]); i = t.nodes[i].p) { stem.push({ id: t.nodes[i].id, s: Math.round(under(t, w.limb.foot, s0, i)) % K }); far += t.nodes[i].len; } if (!stem.length) stem.push({ id: t.nodes[w.limb.foot].id, s: Math.round(s0) % K }); }
       peel(t, w.mid); t.advanceTo(at(10, 0.42)); const c0 = lab.tree(at(10, 0.42)), past = (a: TreeT, b: TreeT) => { const i = a.idx(w.mid); return i < 0 ? 0 : per(a.scan().pass[i], b.scan().pass[b.idx(w.mid)]); }, early = past(t, c0);
       t.advanceTo(at(10, 0.6)); const c6 = lab.tree(at(10, 0.6)), wet = per(water(t, w.up), water(c6, w.up)), sap = Math.max(early, past(t, c6));
-      t.advanceTo(at(10, 0.9)); const c = lab.tree(at(10, 0.9)), g = (id: number) => per(laid(t, was, id), laid(c, was, id)), side = (s: number) => per(out(t, was, foot, s), out(c, was, foot, s)), st = per(sugar(t, w.up), sugar(c, w.up)), up = g(w.up), low = g(w.low), ft = per(side(seat), side((seat + K / 2) % K));
+      t.advanceTo(at(10, 0.9)); const c = lab.tree(at(10, 0.9)), g = (id: number) => per(laid(t, was, id), laid(c, was, id)), side = (o: number) => per(sum(stem.map((q) => out(t, was, q.id, mod(q.s + o)))), sum(stem.map((q) => out(c, was, q.id, mod(q.s + o))))), st = per(sugar(t, w.up), sugar(c, w.up)), up = g(w.up), low = g(w.low), ft = per(side(0), side(K / 2));
       t.advanceTo(at(11, 0.5)); const leafed = (x: TreeT) => green(x, heir(x, w, w.up)), gr = per(leafed(t), leafed(lab.tree(at(11, 0.5)))); t.advanceTo(at(15, 0.5));
       return [gr, wet, up, low, st, sap, ft, per(leafed(t), leafed(lab.tree(at(15, 0.5))))];
     },
@@ -236,7 +236,7 @@ export const SURGERIES: Surgery[] = [
     real: 'Sap runs along the grain, so the lips at the sides of a wound are fed best and close in first, and a round wound becomes a spindle.',
     asks: [{ k: 'sides', says: 'has come in further from the sides than from the ends', min: 1.5, bad: 'it closed as fast from its ends' }],
     run: (lab) => {
-      if (!closing) return 'a knot has one number for how far it is closed (lip) and no sides or ends. Needs closing(t, id) from src/sim/body.ts: { done, sides, ends }'; const t = lab.tree(at(10, 0.12)); sheet(t); t.advanceTo(at(10, 0.2)); const l = limbs(t)[0]; if (!l) return NONE; doIt(t, { k: 'prune', n: l.id });
+      if (!closing) return 'a knot has one number for how far it is closed (lip) and no sides or ends. Needs closing(t, id) from src/sim/body.ts: { done, sides, ends }'; const t = new Lab(lab.species, lab.seed, '1').tree(at(10, 0.2)); const l = limbs(t)[0]; if (!l) return NONE; doIt(t, { k: 'prune', n: l.id });
       for (let y = 0; y < 20 * 16; y++) { t.advanceTo(t.t + 1 / 16); const c = closing(t, l.id); if (!c) return 'the sheet does not know this wound'; if (c.done >= 0.4) return [per(c.sides, c.ends)]; } return [NaN];
     },
   },
@@ -430,10 +430,23 @@ export const SURGERIES: Surgery[] = [
     },
   },
   {
-    name: 'graft', does: 'two branches tied together where they cross', for: S3,
-    real: 'Where two stems press on each other for some years the bark between them dies, their cambium joins, and they grow on as one. That is an approach graft.',
-    asks: [{ k: 'one', says: 'sap crosses from one to the other', min: 0.1, bad: 'they stayed two' }],
-    run: () => 'every joint has one parent (Node.p), so nothing can run from one branch into another, and apart() bends touching stems away from each other each winter. Needs a second link between joints that thicken() and lift() follow',
+    name: 'graft', does: 'a shoot bent over to the trunk it grows from and tied against it, and once it has taken its own foot cut through', for: S3,
+    real: 'Where two living stems press on each other the bark between them dies, their cambium joins, and they grow on as one. That is an approach graft: it takes a season or two, and then the shoot no longer needs its own foot.',
+    asks: [
+      { k: 'takes', says: 'has grown together, in years', max: 4.5, bad: 'the two stayed apart' },
+      { k: 'bare', says: 'does not take on a trunk whose bark is gone there', max: 0.05, bad: 'it grew together with bare wood' },
+      { k: 'lives', says: 'is as green two years after its foot is cut as before', min: 0.6, bad: 'it died without its own foot' },
+      { k: 'water', says: 'drinks through the graft', min: 0.6, bad: 'its leaves went short of water' },
+      { k: 'early', says: 'dies when its foot is cut before it has taken', max: 0.05, bad: 'it lived without having grown together' },
+      { k: 'foot', says: 'its own foot lays less wood, now that its sap has another way', max: 0.8, bad: 'no sap went through the graft' },
+    ],
+    run: (lab) => {
+      const T = at(10, 0.14), t = lab.tree(T), P = t.computePos(T).slice(), ax = t.axis(0).filter((i) => rad(t.nodes[i]) > 0.03), pairs: { a: number; m: number; x: number; low: number; line: number[] }[] = [];
+      for (const l of limbs(t)) { if (l.r > 0.04 || l.r < 0.006) continue; const line = t.axis(l.i); let way = t.nodes[line[0]].len; for (const i of line.slice(1, 7)) { way += t.nodes[i].len; if (rad(t.nodes[i]) < 0.005 || green(t, t.nodes[i].id) < 8 || t.nodes[i].birth + t.nodes[i].ext > T) continue; for (const k of ax) { const far = Math.hypot(...[0, 1, 2].map((c) => P[i * 3 + c] - P[k * 3 + c])), up = Math.hypot(...[0, 1, 2].map((c) => P[l.foot * 3 + c] - P[k * 3 + c])); if (up < 0.9 * way && up > 0.08) pairs.push({ a: t.nodes[i].id, m: t.nodes[k].id, x: far / way, low: l.id, line: line.slice(line.indexOf(i)).map((e) => t.nodes[e].id) }); } } }
+      const p = pairs.sort((x, y) => x.x - y.x).slice(0, 40).find((q) => doIt(t, { k: 'tie', n: q.a, m: q.m })); if (!p) return 'no shoot here reaches the trunk'; const early = lab.tree(T), bare = lab.tree(T); for (const x of [early, bare]) doIt(x, { k: 'tie', n: p.a, m: p.m });
+      const seat = Math.round(bare.d.joins[0].seat), end = (x: TreeT) => p.line.find((e) => x.idx(e) >= 0) ?? p.a; peel(bare, p.m, [seat - 1, seat, seat + 1]); early.advanceTo(at(10, 0.4)); doIt(early, { k: 'prune', n: p.low }); const on = (x: TreeT) => x.d.joins.find((q) => q.a === p.a)?.on ?? 0; let took = NaN; while (t.t < T + 6) { t.advanceTo(t.t + 1 / 16); if (on(t) >= 1) { took = t.t - T; break; } } bare.advanceTo(T + 3); if (took !== took) return [NaN, on(bare), NaN, NaN, NaN, NaN];
+      const y = Math.ceil(t.t), was = mark(t); t.advanceTo(at(y, 0.5)); const g0 = green(t, end(t)), w0 = water(t, end(t)); t.advanceTo(at(y, 0.9)); const c = lab.tree(at(y, 0.9)), last = (x: TreeT) => { const i = x.idx(p.a); return i < 0 ? -1 : x.nodes[x.nodes[i].p].id; }, id = last(t), foot = c.idx(id) >= 0 && id >= 0 ? per(laid(t, was, id), laid(c, mark(lab.tree(at(y - 1, 0.95))), id)) : 0; doIt(t, { k: 'prune', n: p.low }); t.advanceTo(at(y + 2, 0.5)); early.advanceTo(at(12, 0.5)); return [took, on(bare), per(green(t, end(t)), g0), per(water(t, end(t)), w0), green(early, end(early)), foot];
+    },
   },
   {
     name: 'air-layer', does: 'a ring on a branch, packed in wet moss', for: S3,

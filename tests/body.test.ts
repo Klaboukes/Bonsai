@@ -5,7 +5,7 @@ import type { SpeciesId } from '../src/sim/species.ts';
 import { buildMesh } from '../src/mesh/build.ts';
 import { look } from '../scripts/body.ts';
 
-const grow = (species: SpeciesId, t: number, seed = 42, living = true) => { const x = Tree.create({ species, style: 'informal', seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 } }); x.keeper = true; x.living = living; x.advanceTo(t); return x; };
+const grow = (species: SpeciesId, t: number, seed = 42, living = true) => { const x = Tree.create({ species, style: 'informal', seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 } }); x.keeper = true; x.living = x.heeds = living; x.advanceTo(t); return x; };
 const volume = (b: Body) => { const s = b.s, X = s.x; let v = 0; for (let h = 0; h < s.nf * 3; h += 3) { const i = s.org[h] * 3, j = s.org[h + 1] * 3, k = s.org[h + 2] * 3; if (i < 0) continue; v += (X[i] * (X[j + 1] * X[k + 2] - X[j + 2] * X[k + 1]) + X[i + 1] * (X[j + 2] * X[k] - X[j] * X[k + 2]) + X[i + 2] * (X[j] * X[k + 1] - X[j + 1] * X[k])) / 6; } return v; };
 const longest = (b: Body) => { const s = b.s, X = s.x; let m = 0; for (let h = 0; h < s.nf * 3; h++) if (s.org[h] >= 0) { const i = s.org[h] * 3, j = s.to(h) * 3; m = Math.max(m, Math.hypot(X[i] - X[j], X[i + 1] - X[j + 1], X[i + 2] - X[j + 2])); } return m; };
 /** The thickest side branch on the trunk that the sheet has taken in. */
@@ -49,5 +49,5 @@ describe('the sheet of living bark', () => {
     expect(wet[wet.length >> 1]).toBeGreaterThan(0.99); expect(wood(t) / wood(u)).toBeGreaterThan(0.9); expect(wood(t) / wood(u)).toBeLessThan(1.1);
     const id = t.nodes[limb(t)].id; expect(t.apply({ k: 'prune', n: id }).ok).toBe(true); const b = t.skin!, open = b.bareness(id); t.advanceTo(12.4); const n = t.byId(id)!, now = b.bareness(id); expect(now).toBeLessThan(open); if (now > 0) expect(n.lip).toBeLessThan(1); expect(n.lip).toBeGreaterThan(0.1);
   }, 30_000);
-  it('is not there unless asked for', () => { const t = grow('elm', 6, 42, false); expect(t.skin).toBe(null); expect(t.save().skin).toBeUndefined(); });
+  it('is there only when asked for', () => { const t = grow('elm', 6, 42, false); expect(t.skin).toBe(null); expect(t.save().skin).toBeUndefined(); const u = Tree.create({ ...t.d, start: 'seed', sheet: true }); expect(u.living && u.heeds).toBe(true); });
 });

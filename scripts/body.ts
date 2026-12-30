@@ -4,8 +4,8 @@ import { KNOT, Tree, type Action } from '../src/sim/tree.ts';
 import type { Body } from '../src/sim/body.ts';
 import type { SpeciesId } from '../src/sim/species.ts';
 
-/** HEED=1 closes the loop: the joints take from the sheet where their wood lies, which bark lives and where the sap runs. */
-const HEED = process.env.HEED === '1';
+/** HEED=0 opens the loop: the joints then take nothing from the sheet. */
+const HEED = process.env.HEED !== '0';
 export const plant = (species: SpeciesId, seed: number, living = true) => { const t = Tree.create({ species, style: 'informal', seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 } }); t.keeper = true; t.living = living; t.heeds = living && HEED; return t; };
 
 /** Everything that can be wrong with the lie of it. */

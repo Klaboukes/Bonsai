@@ -15,7 +15,7 @@ const LIST = [
   { id: 'winter', name: 'What the Leaves Hid', caption: 'The same species as Last Warm Day, seen in January.', species: 'maple', style: 'slanting', seed: 63, t: 22.86, pot: P('slab', 'udei'), scene: 'tokonoma', free: true },
 ];
 const only = process.argv.slice(2), dir = new URL('../server/examples/', import.meta.url); mkdirSync(dir, { recursive: true });
-const b = await launch(), p = await open(b, { viewport: { width: 864, height: 1080 } }); await p.goto(BASE + '/plant'); await p.waitForFunction(() => window.bonsai?.viewer?.mesh, null, { timeout: 20000 }); await p.waitForTimeout(500);
+const b = await launch(), p = await open(b, { viewport: { width: 864, height: 1080 } }); await p.goto(BASE + '/plant'); await p.waitForFunction(() => window.bonsai?.viewer?.mesh, null, { timeout: 90000 }); await p.waitForTimeout(500);
 await p.evaluate(() => bonsai.viewer.stop());
 for (const e of LIST.filter((x) => !only.length || only.includes(x.id))) {
   const r = await p.evaluate(async (e) => {

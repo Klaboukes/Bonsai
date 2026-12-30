@@ -1,6 +1,7 @@
 import { Tree, phaseOf, type LogEntry, STEPS_PER_YEAR } from '../sim/tree.ts';
 import { buildMesh, transferables, type Was } from '../mesh/build.ts';
 import { review } from '../sim/evaluate.ts';
+import { Body } from '../sim/body.ts';
 import type { Req, Res, Snapshot } from './protocol.ts';
 import type { SavedTree } from '../sim/tree.ts';
 
@@ -44,8 +45,9 @@ function handle(m: Req): Res {
     case 'undo': if (before) { tree = Tree.load(before); before = null; } return { snap: snap(tree!, now) };
     case 'preview': {
       const keep = tree!.nodes.map((n) => n.d); const w = tree!.d.wires.map((x) => x.bends.length);
+      const skin = tree!.skin; if (skin) tree!.skin = Body.load(skin.save());
       tree!.bend(m.n, m.m, m.axis, m.a);
-      const s = snap(tree!, now, 0.7, false, false);
+      tree!.skin?.sync(tree!); const s = snap(tree!, now, 0.7, false, false); tree!.skin = skin;
       tree!.nodes.forEach((n, i) => { n.d = keep[i]; }); tree!.d.wires.forEach((x, i) => { x.bends.length = w[i]; });
       return { snap: s };
     }

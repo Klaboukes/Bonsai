@@ -1,3 +1,5 @@
+import { under } from '../sim/body.ts';
+import { coil } from '../sim/coil.ts';
 import { clamp, cross, dot, hash, lerp, noise3, norm, perp, smooth, type V3 } from '../sim/math.ts';
 import { skinOf } from './body.ts';
 import { JIN, ALIVE, DEAD, KNOT, K, collarOf, phaseOf, STEPS_PER_YEAR, type Node, type Tree, type TreeData } from '../sim/tree.ts';
@@ -1255,19 +1257,21 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     if (!ids.length) continue;
     const base = nodes[ids[0]].p;
     const pts: V3[] = [foot(ids[0]), ...ids.map(at)], rr = [rad[ids[0]], ...ids.map((j) => rad[j])];
-    const wr = clamp(rr[0] * 0.27, 0.0065, 0.026);
     let ang = 0, e1: V3 = perp(nodes[ids[0]].d);
+    // On the sheet of cells the wire lies where it was wound, and the wood swells past it.
+    const lie = tree.living && tree.skin ? coil(tree, ids.map((j) => nodes[j].id)) : null, turnE = lie ? tree.frames() : null, belts = lie?.map((c) => tree.skin!.belt(c.id));
+    const wr = lie?.length ? lie[0].wide : clamp(rr[0] * 0.27, 0.0065, 0.026);
     let first = true, budget = 2600;
     for (let k = 0; k < ids.length && budget > 0; k++) {
       const a = pts[Math.max(0, k - 1)], b = pts[k], c = pts[k + 1], e = pts[Math.min(pts.length - 1, k + 2)];
       const L = Math.hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]); let u = first && base >= 0 ? clamp(rad[base] * 0.85 / Math.max(L, 1e-3), 0, 0.9) : 0;
       while (u < 1 && budget-- > 0) {
-        const r = lerp(rr[k], rr[k + 1], u) * (1 - 0.22 * smooth(0.7, 1, (k + u) / ids.length));
+        let r = lerp(rr[k], rr[k + 1], u) * (1 - 0.22 * smooth(0.7, 1, (k + u) / ids.length));
         const cc: V3 = [cat(a[0], b[0], c[0], e[0], u), cat(a[1], b[1], c[1], e[1], u), cat(a[2], b[2], c[2], e[2], u)];
         const u2 = Math.min(1, u + 0.05), u1 = u2 - 0.1;
         const T = norm([cat(a[0], b[0], c[0], e[0], u2) - cat(a[0], b[0], c[0], e[0], u1), cat(a[1], b[1], c[1], e[1], u2) - cat(a[1], b[1], c[1], e[1], u1), cat(a[2], b[2], c[2], e[2], u2) - cat(a[2], b[2], c[2], e[2], u1)]);
-        const g = dot(e1, T); e1 = norm([e1[0] - T[0] * g, e1[1] - T[1] * g, e1[2] - T[2] * g]);
-        const e2 = cross(T, e1), R = r + wr * 0.8;
+        if (lie) { const o = ids[k] * 3; e1 = [turnE![o], turnE![o + 1], turnE![o + 2]]; ang = lie[k].from + lie[k].turn * u; } if (belts) { const a = lie![k].from + lie![k].turn * u, q = u > 0.5 ? k + 1 : k - 1, w = Math.abs(u - 0.5), far = (i: number) => (belts[i] ? under(belts[i]!, a) : -1), x = far(k), y = far(q); if (x > 0) r = y > 0 ? lerp(x, y, w) : x; } const g = dot(e1, T); e1 = norm([e1[0] - T[0] * g, e1[1] - T[1] * g, e1[2] - T[2] * g]);
+        const e2 = cross(T, e1), R = r + wr * (lie ? 0.9 : 0.8);
         const ct = Math.cos(ang), st = Math.sin(ang);
         const o: V3 = [e1[0] * ct + e2[0] * st, e1[1] * ct + e2[1] * st, e1[2] * ct + e2[2] * st];
         const pitch = 4.4 * r + 4.2 * wr;
@@ -1283,7 +1287,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         }
         first = false;
         const dA = 6.283 / 11;
-        ang += dA; u += ((dA / 6.283) * pitch) / Math.max(L, 1e-4);
+        ang += dA; u += lie ? dA / Math.max(lie[k].turn, 0.5) : ((dA / 6.283) * pitch) / Math.max(L, 1e-4);
       }
     }
   }

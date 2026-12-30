@@ -2,7 +2,7 @@
 
 What was learned while building the tree, that the code does not say by itself. `CLAUDE.md` holds the rules; this holds how to check a change, why some numbers are what they are, and what is still open. Add to it after a piece of work, and take out what is no longer true.
 
-Last brought up to date on 30 December 2026, after sap learned to pile up above a ring or a wire, bare wood to carry water for a while, and a dry tree to die, and after the sheet of living bark.
+Last brought up to date on 30 December 2026, after sap learned to pile up above a ring or a wire, bare wood to carry water for a while, and a dry tree to die, and after the sheet of living bark learned to obey the same causes as the strips, to be saved, and two stems to grow into one.
 
 ## How to check a change
 
@@ -43,9 +43,10 @@ Last brought up to date on 30 December 2026, after sap learned to pile up above 
 - Count the living cells with sap (`s.fl`) as well: over 90% on a grown tree. That auxin comes down in full does not show it when the flow of a large sheet is no longer worked out at all.
 - `proof=cut`, `proof=shari`, `proof=bend` and `proof=save` each follow one deed. A cut must go to 0% bare, a stripped strip must stay bare while the one beside it swells, a bend must not lengthen the longest edge by much, and a saved tree must grow on exactly as the other.
 - With the sheet off a tree must be the same to the last bit as without this code. Compare the saved nodes with those of a copy of the old `src/sim`.
-- With `HEED=1`, count `wet` again, and count how many joints have a `share`: about two in three on a grown tree. The rest lie hidden in a crotch or joined last winter.
+- `LIVING=1 node scripts/surgery.ts` operates on trees with a sheet and `LIVING=0` on trees without. Three seeds are too few to compare the two: one accident turns a pass into a fail. Take ten (`SEEDS=`) and compare the medians and how many seeds pass.
+- `HEED=0` lets the sheet run along without the joints taking anything from it. With it on, count `wet` again, and count how many joints have a `share`: about two in three on a grown tree. The rest lie hidden in a crotch or joined last winter.
 - Compare pictures with `body=0` and `body=1` from the same camera (`at=`). Look at the foot, at the lowest whorl and at the ends where thin shoots leave the sheet: that is where faults show first.
-- Time it with nothing else running, and always both ways: the load of the machine changes the numbers up to three times, the ratio hardly.
+- Time it with nothing else running, and always both ways, or better, the time spent inside `Body.step()` against the rest of the same run. That is steady, but leaves out what the joints do with it, and comes out lower. Under load whole runs of the same pine came out at 41% and at 201% extra.
 
 ### Pictures and timing
 
@@ -106,14 +107,20 @@ Last brought up to date on 30 December 2026, after sap learned to pile up above 
 - **`ROOTWOOD = 0.8`.** The main roots together come to about 0.8 of the area of the foot of the trunk, each 0.27 to 0.35 of its radius.
 - **A wire bites slowly on a sapling.** On a weak branch the bite is still 0.15 after six years. On a strong one it is full within three.
 - **`create()` draws from the `Rng` in a fixed order.** The main roots are built from numbers that were already drawn there. A new draw in between changes every tree of every seed.
-- **The sheet: `EVERY = 16`, `YOUNG = 7000` and `MANY = 13000`.** It lays wood at the end of the season and in winter, and in summer too while it has fewer points than `YOUNG`. Above `MANY` the cells grow up to 1.6 times as coarse. The drawing splits large triangles on a copy, so coarse cells do not show.
-- **A large sheet works out its sap once a year, in late August**, and at every laying while a wound of some size is open. In winter was wrong: a broadleaf lays nothing then, `grow()` stops early, and maples and elms went on for years with the sap of their eighth.
+- **The sheet: `EVERY = 16`, `YOUNG = 4000` and `MANY = 6000`.** Below `YOUNG` points it lays wood three times a year, above it once, in late August, and three times again while a wound is open or the joints are more than a fifth ahead of it (`behind()`): once a year is too coarse there, and a strong and a weak tree then close a wound in the same step. Above `MANY` the cells grow up to twice as coarse. The drawing splits large triangles on a copy, so coarse cells do not show.
+- **Why late August.** In winter was wrong: a broadleaf lays nothing then, `grow()` stops early, and maples and elms went on for years with the sap of their eighth.
 - **Sap runs by pressure, not by the shortest way.** By the shortest way it ran in ropes, up to twelve times as dense as beside them. That one fault closed wounds from the wrong side, dried out trees that heed their sheet, and gave a juniper too much wood.
 - **The floor of a crotch has further to go than its flanks**, by one over the sine of half the angle between them, and the flanks it overtakes are shut in (`front()`, `zip()`). Without that a trunk within a whorl stayed at 0.65 of its girth. Bark is held back only by a stem that is far off along the mesh.
 - **Wood near the edge of a wound goes by the sap that passes along that edge (`past()`, `LIP`).** That is most at the sides, so they lead. A scar that stands out beyond the stem gets less (the damping in `grow()`), and `HEAL = 1.4` keeps the lip from running ahead of the wood under it. When a branch is cut its old flow has to be wiped from the stump, or that feeds the lip for years.
 - **Beside stripped wood the bark rises from the edge in steps (`RISE`) and moves straight out from the heart.** With the rate of a wound there it stood out over the bare wood in ragged flaps, and drawn tight along the edge it closed the strip.
 - **A tree that heeds its sheet takes its sap paths and ring shapes in full.** Only a difference of less than 0.2 in how much bark of a strip lives is left alone: that is how coarse the cells are.
 - **The foot is grown out over each main root, and closed off at 0.24 below the soil.** At 0.13 the flare had no room and the foot curled in at the soil. The drawing only rounds the corner where a root leaves it.
+- **Sap also goes straight on, two or three cells further down (`stream()`).** Handed only from neighbour to neighbour it spread sideways over the slanting walls of the triangles, and came down all round the trunk whatever fed it.
+- **`goal = 4e-3` in `stream()`.** At 1e-2 up to 6% of the auxin went astray; at 4e-3 it is at most 2%, and a finer solve costs time on every laying.
+- **What a hollow or an edge gets more or less is held to half of what would level it (`most` in `grow()`).** Without that a small cell shot past its neighbours and back the next time, and the bark of a juniper stood in teeth.
+- **`least`: a coarse sheet takes in only stouter wood.** The cells of thin branches were half of an old sheet.
+- **A strip is stripped in a round that runs on into the next joints (`wither()`).** Joint by joint it left ovals with torn dark corners between them.
+- **A bend shown before it is made works on a copy of the sheet**, in the worker.
 - **A strand bends only as far as the first joint end.** From there it sinks to its place in the bundle over the next joints. One long curve cut through the inside of a bent trunk.
 - **`AHEAD = 3` for turning aside before dead bark.** 5 and 8 gave the same counts.
 - **Each strand's pulses are a whole beat out of step.** At 0.3 of a beat they still lined up into bands.
@@ -137,15 +144,15 @@ What still falls short of real trees, and what is left to check on a device, is 
 
 ### In the sheet of living bark
 
-- It costs. A life of 23 years takes 1.8 (maple) to 2.9 times (juniper) as long. The time is spread over some twenty steps, so a real gain asks for fewer cells.
+- It is off, because it does not yet do everything the strips do. A leaning trunk grows its heart as far off the middle, but on four pines of five its section stays up to a tenth rounder. A juniper stripped of the branches on one side lays too much wood on the bare side: the sap of the crown goes around the foot of the branch across from it and comes down there. On an elm the branch above a wound helps it less. Tried without gain on these: more or less evenness, no canals, no smoothing of the sap, no bonus for hollows, and strain by a round section.
+- It costs, in time and in bytes. To 23.4 years a tree takes 66 to 129% longer (elm, maple, pine, juniper), to 60 years 31 to 57%. A tree of 15 years packs to about 700 kB, against 90 to 140 kB without.
 - The trunk within a dense whorl stands at 0.91 to 0.95 of the girth its joints count, elm and juniper lowest.
+- When `SHEET` is switched on, regrow the nursery examples, and look again at the size of a packed tree against the 4 MB of the server.
+- A tight fork of a young tree can run through itself for a summer, until it is cleared up in winter: the maple of seed 42 in its eighth year.
 - For up to a year after a bend some bark near it can run through itself. It is gone by the second year.
-- In a tight crotch the bark pattern can still be drawn out into thin streaks, most of all on a pine and a juniper.
+- In a tight crotch the bark pattern can still be drawn out into thin streaks, most of all on a pine and a juniper. On an elm it covers whole limbs near their foot, from about 20 years on, and there the strips look better (`sp=elm&t=23.4&bare=1&body=2&at=0,0.55,0,1.7,0`).
 - A closed wound on an elm stays a little hollow for years, by up to half the radius of its face.
-- A narrow stripped groove between two live veins of a juniper tears into ragged edges after some eight years. A wide strip stays clean.
 - The main roots themselves are not part of the sheet, only the foot over them.
-- `pack()` leaves the sheet out. A tree opened from a file can begin a new one at any age (`Body.for()`), and then its old wounds are taken as they stand.
-- `Body.stress` is a way in for wood laid by strain, per joint and strip. Nothing sets it yet, and it is not saved.
 - The bark of the sheet does not blend from one moment to the next in the time-lapse.
 
 ### In the model
