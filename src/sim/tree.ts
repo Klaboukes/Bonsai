@@ -178,7 +178,7 @@ export type Action =
   | { k: 'wire'; n: number }
   | { k: 'bend'; n: number; m: number; axis: V3; a: number }
   | { k: 'unwire'; w: number }
-  | { k: 'graft'; n: number; m: number }
+  | { k: 'graft'; n: number; m: number; /** false takes the band off joint n again */ on?: boolean }
   | { k: 'jin'; n: number }
   | { k: 'shari'; n: number; az: number }
   | { k: 'seal'; n: number }
@@ -204,6 +204,8 @@ export interface Scan {
   n: number; E: Float32Array; cam: Float32Array; aux: Float32Array; wood: Float32Array; up: Float32Array; leaf: Float32Array; src: Float32Array; made: Float32Array; pass: Float32Array; fill: Float32Array; go: Float32Array; bud: Float32Array; light: Float32Array; seat: Float32Array; from: Float32Array; wet: Float32Array; sat: Float32Array;
   active: number; turgor: number; cyt: number; roots: number; rootMass: number; water: number;
   ground: { p: Int16Array; seat: Float32Array; seg: Float32Array; fine: Float32Array };
+  /** What was put on and beside the tree, where i, a and b are places in this reading. packs: moss on the foot of joint i, with its roots as in ground. joins: x is how much of what joint a passes goes into b. eased: the share of the pull on each joint that ties take off it. hid: the share of the light on each joint that a wall takes. Both are empty where there is none. */
+  packs: { i: number; moss: number; near: number; mass: number; seat: number[]; seg: Float32Array }[]; joins: { a: number; b: number; seat: number; on: number; x: number }[]; eased: Float32Array; hid: Float32Array;
 }
 /** rings: where the wood ended each winter, K numbers a year from the heart out. rot: how deep the wood behind an open face has gone.
  *  feet: the side shoots and knots that stand on this joint, as the cones they are inside it: the strip each stands on, how far from the heart it begins, how thick it is at the bark, and whether it is cut or dead. */
@@ -235,6 +237,7 @@ export interface TreeData {
   stays: number[];  // joints that are tied to something that does not give: a stake beside the trunk, or a line from a branch to the pot
   packs: Pack[];
   wall: Wall | null;
+  cutting?: number; // the step in which it was cut from another tree and planted. Its log begins there, so its life cannot be grown again from the seed
   hurtBy: number;   // what that took: 1 young leaves and 2 roots by frost, 3 branches under snow, 4 branches in a storm
 }
 
@@ -1023,12 +1026,16 @@ export class Tree {
   }
 
   /** How well the foot of side shoot n holds on to living bark of the wood q it stands on, 0 to 1. Its collar reaches a little beyond its own width. Sap does not cross bare wood: with nothing alive at its foot a branch is as good as cut off. */
-  private holds(n: Node, q: Node): number {
-    if (q.whole || q.state !== ALIVE) return 1; const f = this.heeds ? this.skin?.foot.get(n.id) : undefined; if (f !== undefined) return smooth(0.06, 0.25, f);
+  private holds(n: Node, q: Node, feet = this.skin?.foot): number {
+    if (q.whole || q.state !== ALIVE) return 1; const f = this.heeds ? feet?.get(n.id) : undefined; if (f !== undefined) return smooth(0.06, 0.25, f);
     const half = footing(n, q) + 0.7; let on = 0, tot = 0;
     for (let s = 0; s < K; s++) { let dd = Math.abs(s - n.seat); dd = Math.min(dd, K - dd); const g = Math.max(0, 1 - dd / half); tot += g; on += g * q.cam[s]; }
     return smooth(0.06, 0.25, on / tot);
   }
+  /** The side shoots without living bark at their foot, by id. Read from the strips and not from the sheet: that has not seen yet what came off just now, and a foot that is bare in it for a moment is often covered again from beside it. Nearly every shoot in this list dies, and none beside it. */
+  private loose(): number[] { const none = new Map<number, number>(); return this.nodes.filter((n) => n.state === ALIVE && n.p >= 0 && !n.main && n.seat >= 0 && n.birth <= this.t && n.area > 2e-4 && this.holds(n, this.nodes[n.p], none) < 0.1).map((n) => n.id); }
+  /** What a strip of bark would cost: the side shoots that would lose the living bark at their foot. Worked out on a copy, the tree itself is left as it is. */
+  bared(n: number, az: number): Result & { lost: number[] } { const c = Tree.load(this.save(false)), was = new Set(c.loose()), r = c.act({ k: 'shari', n, az }); return { ...r, lost: r.ok ? c.loose().filter((id) => !was.has(id)) : [] }; }
   /** The joints that have grown together with another stem, by where they are: b the joint they pass sap to, x how much of it goes that way. Sap takes the shorter and the stouter way. */
   private crossing(): Map<number, { j: Join; b: number; x: number }> | null {
     let out: Map<number, { j: Join; b: number; x: number }> | null = null; for (const j of this.d.joins) if (j.on > 0.5) {
@@ -1850,13 +1857,17 @@ export class Tree {
         return { ok: true, msg: 'The branch holds its new line.' };
       }
       case 'graft': {
+        if (a.on === false) {
+          const j = d.joins.find((x) => x.a === a.n && x.held); if (!j) return { ok: false, msg: 'There is no band here.' }; j.held = false; if (j.on > 0.3) return { ok: true, msg: j.on >= 1 ? 'The band is off. The two hold by themselves now.' : 'The band is off. The two had begun to grow together, and go on with it.' };
+          d.joins = d.joins.filter((x) => x !== j); return { ok: true, msg: 'The band is off. The shoot is free again, and keeps its bend.' };
+        }
         // The shoot is bent over until it lies against the other stem, and a band holds it there.
         const i1 = this.idx(a.n), b = this.idx(a.m); if (i1 <= 0 || b < 0) return { ok: false };
         const n = this.nodes[i1], q = this.nodes[b]; if (n.state !== ALIVE || q.state !== ALIVE) return { ok: false, msg: 'Only living wood grows together.' };
         if (this.subtree(i1)[b]) return { ok: false, msg: 'A shoot cannot be tied to what grows on it.' };
         if (d.joins.some((j) => j.a === a.n)) return { ok: false, msg: 'This shoot is already tied.' };
         const was = this.nodes.map((x) => x.d); if (!this.press(i1, b)) { this.nodes.forEach((x, i) => { x.d = was[i]; }); this.computePos(this.t); return { ok: false, msg: 'This shoot does not reach that far.' }; }
-        d.joins.push({ a: a.n, b: a.m, seat: this.faces(i1, b), on: 0, held: true }); this.bound(); return { ok: true };
+        d.joins.push({ a: a.n, b: a.m, seat: this.faces(i1, b), on: 0, held: true }); this.bound(); return { ok: true, msg: 'Tied. Where living bark lies on living bark the two grow together, in a year or a few.' };
       }
       case 'jin': {
         const i = this.idx(a.n); if (i <= 0) return { ok: false, msg: 'Choose a branch, not the base of the trunk.' };
@@ -1882,7 +1893,7 @@ export class Tree {
         if (n0.state !== ALIVE || Math.sqrt(n0.area / Math.PI) < 0.045) return { ok: false, msg: 'Too thin to strip. Choose the trunk or a heavy branch.' };
         let bare = 0; for (let s = 0; s < K; s++) bare += 1 - n0.cam[s];
         if (bare >= 0.6 * K) return { ok: false, msg: 'Leave a living vein. Any wider and the tree would starve.' };
-        const E = this.frames(), lost = new Set(this.nodes.filter((n) => n.p >= 0 && !n.main && n.seat >= 0 && this.holds(n, this.nodes[n.p]) < 0.1).map((n) => n.id));
+        const E = this.frames(), lost = new Set(this.loose());
         // The bark comes off and the cambium under it with it, in a strip that follows the grain. Wood stops growing there for good.
         const add1 = (j: number, k: number) => {
           const n = this.nodes[j]; if (!n || n.state !== ALIVE) return;
@@ -1897,7 +1908,7 @@ export class Tree {
         add1(i, 0);
         let c = i; for (let k = 1; k <= 4 && this.nodes[c].p >= 0; k++) { c = this.nodes[c].p; add1(c, -k); }
         const up = this.axis(i); for (let k = 1; k <= 4; k++) if (up[k] !== undefined) add1(up[k], k);
-        const off = this.nodes.some((n) => n.state === ALIVE && !n.main && n.seat >= 0 && n.birth <= this.t && n.area > 2e-4 && this.holds(n, this.nodes[n.p]) < 0.1 && !lost.has(n.id));
+        const off = this.loose().some((id) => !lost.has(id));
         return off ? { ok: true, msg: 'A branch here has lost the bark at its foot. It will dry out, and can stay as deadwood.' } : { ok: true };
       }
       case 'seal': { const n = this.byId(a.n); if (!n || n.cut < 0) return { ok: false, msg: 'There is no open wound here.' }; if (n.sealed) return { ok: false, msg: 'This wound is already sealed.' }; n.sealed = true; return { ok: true, msg: 'Wound sealed. The callus will close faster.' }; }
@@ -1908,7 +1919,7 @@ export class Tree {
         const good = sp.tropical ? season !== 'winter' : p > 0.12 && p < 0.34;
         // The roots that are cut off take their store with them, and until new ones have grown the tree lifts less water. Before the buds open that costs little. In full leaf the pores close and the tree makes no sugar for weeks.
         if (a.tilt && Math.abs(a.tilt.a) > 1e-3) this.rotateSubtree(0, norm(a.tilt.axis), clamp(a.tilt.a, -0.6, 0.6));
-        if (a.spin) d.spin += a.spin;
+        if (a.spin) { d.spin += a.spin; if (d.wall) d.wall = { ...d.wall, az: (d.wall.az + a.spin) % TAU }; } // the wall stays where it stands
         const off = this.rootCut(TAKE[a.roots], a.roots === 'radial'); d.rootMass *= 1 - off; d.store *= 1 - off;
         // Dead roots come away with the old soil, and in the new soil there is air.
         const rotten = d.rot > 0.15; d.rot *= { light: 0.5, normal: 0.2, radial: 0.08 }[a.roots]; d.damp = Math.min(d.damp, 0.3);
@@ -1934,7 +1945,7 @@ export class Tree {
         d.packs = d.packs.filter((p) => p.n !== a.n); d.packs.push({ n: a.n, moss: 1, near: 0, mass: 0, roots: [] }); const good = phaseOf(this.t) > 0.28 && phaseOf(this.t) < 0.55;
         return good || sp.tropical ? { ok: true, msg: a.ring ? 'A ring of bark is off, and wet moss is bound above it. Keep it moist until roots show.' : 'Wet moss is bound around it.' } : { ok: true, warn: true, msg: 'Bound in moss. Little will happen before the leaves are out and working.' };
       }
-      case 'wall': d.wall = a.wall ? { ...a.wall } : null; return { ok: true, msg: a.wall ? 'It stands beside a wall now. The side that faces it will get less light.' : 'It stands free, with light from all sides.' };
+      case 'wall': d.wall = a.wall ? { ...a.wall } : null; return { ok: true, msg: a.wall ? 'The screen stands. The side that faces it gets less light from now on.' : 'The screen is gone. Light comes from all sides again.' };
       case 'aim': if (a.style !== '' && !STYLES.some((x) => x.id === a.style)) return { ok: false }; d.aim = a.style; return { ok: true };
       case 'tidy': return this.tidy();
     }
@@ -2000,9 +2011,17 @@ export class Tree {
     const b = Tree.load(s); b.flush(sp.flushes.find((w) => w[0] > ph) ?? sp.flushes[0]);
     for (let j = N; j < b.nodes.length; j++) { let i = b.nodes[j].p; while (i >= N) i = b.nodes[i].p; bud[i] += b.nodes[j].len; }
     return { n: N, E: this.frames(), cam, aux, wood, up, leaf, src, made: pr.made, pass: pr.pass, fill, go, bud, light: Float32Array.from(this.nodes, (n) => n.q), seat: Float32Array.from(this.nodes, (n) => n.seat), from: Float32Array.from(this.nodes, (_, i) => this.born(i)), wet: Float32Array.from(a.nodes, (n) => n.wet), sat: a.wat.slice(0, N * K),
-      ground: this.ground(), active, turgor: this.turgor, cyt: this.cytokinin(now), roots: clamp(d.store / ((d.body + SEED) * Math.max(d.rootMass, 0.05))), rootMass: d.rootMass, water: d.water };
+      ground: this.ground(), ...this.beside(), active, turgor: this.turgor, cyt: this.cytokinin(now), roots: clamp(d.store / ((d.body + SEED) * Math.max(d.rootMass, 0.05))), rootMass: d.rootMass, water: d.water };
   }
 
+  /** What moss, ties, a wall and grown-in stems do in the tree, each against the same tree without it. */
+  private beside(): Pick<Scan, 'packs' | 'joins' | 'eased' | 'hid'> {
+    const N = this.nodes.length, t = this.t, d = this.d, P = this.computePos(t).slice(), eased = new Float32Array(d.stays.length ? N : 0), hid = new Float32Array(d.wall ? N : 0), cross = this.crossing();
+    if (d.stays.length) { const pull = () => { const { m, hx, hz, gust } = this.burden(t, P); return gust.map((g, i) => g + 0.64 * m[i] * Math.hypot(hx[i], hz[i])); }, stays = d.stays, on = pull(); d.stays = []; const off = pull(); d.stays = stays; for (let i = 0; i < N; i++) if (off[i] > 0) eased[i] = clamp(1 - on[i] / off[i]); }
+    if (d.wall) { const wall = d.wall, on = shadeGrid(this, P); d.wall = null; const off = shadeGrid(this, P); d.wall = wall; for (let i = 0; i < N; i++) { const o = i * 3; hid[i] = clamp(1 - on.at(P[o], P[o + 1], P[o + 2]) / off.at(P[o], P[o + 1], P[o + 2])); } }
+    const packs = d.packs.flatMap((p) => { const i = this.idx(p.n), o = i * 3, B = this.base; if (i < 0) return []; const r = Math.sqrt(this.nodes[i].area / Math.PI), seg = new Float32Array(p.roots.length * 7); p.roots.forEach((q, j) => { const x = B[o] + q.d[0] * r, y = B[o + 1] + q.d[1] * r, z = B[o + 2] + q.d[2] * r; seg.set([x, y, z, x + q.d[0] * q.len, y + q.d[1] * q.len, z + q.d[2] * q.len, Math.sqrt(q.a / Math.PI)], j * 7); }); return [{ i, moss: p.moss, near: p.near, mass: p.mass, seat: p.roots.map((q) => q.seat), seg }]; });
+    return { packs, joins: d.joins.flatMap((j) => { const a = this.idx(j.a), b = this.idx(j.b), c = cross?.get(a); return a < 0 || b < 0 ? [] : [{ a, b, seat: j.seat, on: j.on, x: c && c.j === j ? c.x : 0 }]; }), eased, hid };
+  }
   /** The roots as they lie, for drawing. */
   private ground(): Scan['ground'] {
     const R = this.d.roots, P = this.rootPos(), seg = new Float32Array(R.length * 7);
@@ -2036,7 +2055,7 @@ export class Tree {
     const f = out[0]; f.p = -1; f.seat = -1; f.at = 0; f.col = 0; f.main = true;
     const on = new Set(out.map((n) => n.id)), side = cross(up, e0), R = p0.roots.map((q) => { const a = (q.seat * TAU) / K; return { ...q, d: fix3(norm([e0[0] * Math.cos(a) + side[0] * Math.sin(a), -0.04, e0[2] * Math.cos(a) + side[2] * Math.sin(a)])) }; }); let body = 0; for (const n of out) if (n.state === ALIVE) body += this.hold(n);
     const d: TreeData = { ...s.d, aim: '', rng: Math.floor(hash(this.d.seed % 1e6, id) * 4294967296), pot, spin: 0, rootAge: 0, rootWork: 0.1, rootMass: p0.mass, store: 0, body, leafiness: 0, due: 0, damp: 0.3, rot: 0, hurt: 0, hurtBy: 0, water: 1, roots: R,
-      wires: s.d.wires.map((w) => ({ ...w, nodes: w.nodes.filter((x) => on.has(x)), bends: w.bends.filter((x) => on.has(x.n)).map((x) => ({ ...x, k: turn(x.k) })) })).filter((w) => w.nodes.length && on.has(w.root)), stays: [], packs: s.d.packs.filter((p) => p.n !== id && on.has(p.n)), joins: s.d.joins.filter((j) => on.has(j.a) && on.has(j.b)), wall: null };
+      wires: s.d.wires.map((w) => ({ ...w, nodes: w.nodes.filter((x) => on.has(x)), bends: w.bends.filter((x) => on.has(x.n)).map((x) => ({ ...x, k: turn(x.k) })) })).filter((w) => w.nodes.length && on.has(w.root)), stays: [], packs: s.d.packs.filter((p) => p.n !== id && on.has(p.n)), joins: s.d.joins.filter((j) => on.has(j.a) && on.has(j.b)), wall: null, cutting: s.d.step };
     for (const n of out) if (n.wire >= 0 && !d.wires.some((w) => w.id === n.wire)) { n.wire = -1; n.grip = 0; }
     // The cut goes through the ring when there is one: bare wood under it would only die back.
     const q = this.nodes[n0.p], cut = this.apply({ k: 'prune', n: q.p > 0 && !q.cam.some((c) => c > 0) ? q.id : id }); if (!cut.ok) return cut;
@@ -2079,6 +2098,8 @@ function unpackNodes(a: Float32Array, r: Float32Array): Node[] {
 
 /* ---------- light ---------- */
 
+/** How much of the half of the sky on its side a wall hides from a place, 0 to 1. */
+export const hides = (w: Wall, x: number, y: number, z: number) => Math.atan2(Math.max(0, w.high - y), Math.max(0, w.off - x * Math.cos(w.az) - z * Math.sin(w.az))) / (Math.PI / 2);
 interface Shade { at(x: number, y: number, z: number): number; grad(x: number, y: number, z: number): V3 }
 const C = 0.16, GX = 64, GY = 64, OY = 4;
 /** How much of full light comes in from the side, under a closed crown. */
@@ -2104,7 +2125,7 @@ function shadeGrid(tree: Tree, P: Float32Array): Shade {
     }
   }
   // Of the half of the sky on that side a wall hides more the closer it stands and the higher it is. Nothing grows inside it.
-  const wall = tree.d.wall, wx = wall ? Math.cos(wall.az) : 0, wz = wall ? Math.sin(wall.az) : 0, hid = (x: number, y: number, z: number) => (wall ? Math.atan2(Math.max(0, wall.high - y), Math.max(0, wall.off - x * wx - z * wz)) / (Math.PI / 2) : 0), sunk = (x: number, y: number, z: number) => !!wall && y < wall.high && x * wx + z * wz > wall.off - 0.03;
+  const wall = tree.d.wall, wx = wall ? Math.cos(wall.az) : 0, wz = wall ? Math.sin(wall.az) : 0, hid = (x: number, y: number, z: number) => (wall ? hides(wall, x, y, z) : 0), sunk = (x: number, y: number, z: number) => !!wall && y < wall.high && x * wx + z * wz > wall.off - 0.03;
   const read = (X: number, Y: number, Z: number) => (X < 0 || Y < 0 || Z < 0 || X >= GX || Y >= GY || Z >= GX ? 0 : g[(Y * GX + Z) * GX + X]);
   return {
     // The sky is not only overhead. A shoot under its own crown still has the light that comes in from the side, as far as no leaves stand between it and the open: that is what keeps the skirt of a crown and the end of a hanging branch alive.

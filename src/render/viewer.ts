@@ -4,12 +4,13 @@ import { BlendFunction, BloomEffect, Effect, EffectComposer, EffectPass, RenderP
 import { N8AOPostPass } from 'n8ao';
 import type { TreeMesh } from '../mesh/build.ts';
 import { POT_SHAPES, SPECIES, type SpeciesId } from '../sim/species.ts';
-import type { Ground, Pot, Scan } from '../sim/tree.ts';
+import type { Ground, Pot, Scan, Wall } from '../sim/tree.ts';
 import { hash, smooth } from '../sim/math.ts';
 import { barkMaterial, growDepth, leafMaterial, makeTreeUniforms, wireMaterial, type TreeUniforms } from './materials.ts';
 import { treeBark, type TreeBark } from './bark.ts';
 import { flowerKit, foliageKit, petalKit, type FoliageKit } from './foliage.ts';
 import { Foliage, type Instances } from './lod.ts';
+import { gearMaterial, gearOn, screenAt, type Gear, type Grip } from './gear.ts';
 import { aimScan, budMaterial, fillScan, rootGlow, scanWood, strands, veinMaterial, type LensId } from './scan.ts';
 import { Table, standHeight, bakeBackdrop, buildPot, mood, potHeight, soilY, type LightId, type Mood, type PotGroup, type SceneId } from './stage.ts';
 
@@ -27,7 +28,7 @@ class GradeEffect extends Effect {
 }
 
 export type Quality = 'low' | 'medium' | 'high';
-export interface TreeLook { species: SpeciesId; pot: Pot; ground: Ground; seed: number; flower: number; water: number; phase: number; spin: number; trunkR: number }
+export interface TreeLook { species: SpeciesId; pot: Pot; ground: Ground; seed: number; flower: number; water: number; phase: number; spin: number; trunkR: number; /** what the keeper put on it and beside it */ gear?: Gear }
 export interface Hit { index: number; id: number; point: THREE.Vector3; t: number; dist: number }
 
 export class Viewer {
@@ -59,6 +60,9 @@ export class Viewer {
   private skin: TreeBark | null = null;
   private growDepth: THREE.MeshDepthMaterial | null = null;
   private wire: THREE.Mesh | null = null;
+  private gear: THREE.Mesh | null = null; private gearMat: THREE.Material | null = null; private grips: Grip[] = [];
+  /** The screen beside the tree, as it stands and as a veil from behind, and what is only being tried. */
+  private screen: THREE.Mesh | null = null; private screenKey = ''; private veil: THREE.Material | null = null; private trial: THREE.Group | null = null; private trialKey = '';
   private leaves: Foliage | null = null;
   private flowers: Foliage | null = null;
   private litter: Foliage | null = null;
@@ -168,7 +172,7 @@ export class Viewer {
   get growing(): number { return this.growth ? Math.max(0, this.growth.t0 + this.growth.ms - performance.now()) : 0; }
   /** Show a tree. With growMs, and a mesh that knows where it was, it grows into it over that time instead of jumping. */
   setTree(mesh: TreeMesh, look: TreeLook, growMs = 0) {
-    const sp = SPECIES[look.species], lod = this.quality === 'low' ? 1 : 0;
+    const sp = SPECIES[look.species], lod = this.quality === 'low' ? 1 : 0, was = this.mesh;
     const key0 = [sp.id, look.flower, lod, look.seed].join(), fresh = this.speciesKey !== key0;
     this.mesh = mesh; this.look = look; this.u.uPhase.value = look.phase;
     if (fresh) {
@@ -192,6 +196,7 @@ export class Viewer {
     this.growth = grows ? { t0: performance.now(), ms: growMs } : null; this.u.uGrow.value = grows ? 0 : 1;
     const W = this.wire!.geometry; this.wire!.geometry = new THREE.BufferGeometry(); W.dispose();
     const wg = this.wire!.geometry; a('position', mesh.wire.pos, 3, wg); a('normal', mesh.wire.nor, 3, wg); a('aNode', mesh.wire.node, 1, wg); if (grows && mesh.wire.pos0) a('aPos0', mesh.wire.pos0, 3, wg); else wg.setAttribute('aPos0', wg.attributes.position); wg.setIndex(new THREE.BufferAttribute(mesh.wire.index, 1)); this.wire!.visible = mesh.wire.index.length > 0;
+    this.dress(grows ? was : null);
     const kit = foliageKit(sp.id, lod);
     // Without growth every leaf was where it is.
     const then = (d: Instances): Instances => (grows ? d : { m: d.m, data: d.data, count: d.count });
@@ -203,11 +208,44 @@ export class Viewer {
     this.table.group.position.y = -potHeight(look.pot) - standHeight(look.pot);
     const reach = standHeight(look.pot) > 0.5 ? 5.8 : 4, sc = this.sun.shadow.camera; if (sc.right !== reach) { sc.left = sc.bottom = -reach; sc.right = sc.top = reach; sc.updateProjectionMatrix(); }
     this.pot!.wet.value = look.water;
-    this.tree.rotation.y = look.spin;
+    this.tree.rotation.y = look.spin; this.fence();
     this.surround(); this.fallen(look, kit.kind === 'blade' || sp.id === 'larch');
     if (this.marks.length) this.mark(null);
     this.glass();
     this.photo?.restart();
+  }
+
+  /** Put on what the keeper has tied to the tree. */
+  private dress(was: TreeMesh | null) {
+    const g = this.look!.gear; if (!this.gear) { this.gear = new THREE.Mesh(new THREE.BufferGeometry(), this.gearMat = gearMaterial(this.u)); this.gear.castShadow = this.gear.receiveShadow = true; this.gear.frustumCulled = false; this.gear.customDepthMaterial = this.growDepth!; this.tree.add(this.gear); }
+    const on = !!g && g.stays.length + g.packs.length + g.joins.length > 0, m = on ? gearOn(this.mesh!, g!, this.look!.pot, this.look!.spin, was) : { geo: new THREE.BufferGeometry(), grips: [] }; this.gear.geometry.dispose(); this.gear.geometry = m.geo; this.gear.visible = on; this.grips = m.grips;
+  }
+  private floor() { return -potHeight(this.look!.pot) - standHeight(this.look!.pot); }
+  private fence() {
+    const w = this.look!.gear?.wall ?? null, key = w ? [w.az, w.off, w.high, this.floor()].join() : ''; if (key === this.screenKey) return; this.screenKey = key;
+    if (this.screen) { this.scene.remove(this.screen); this.screen.geometry.dispose(); this.screen = null; } if (!w) return;
+    this.screen = new THREE.Mesh(screenAt(w, this.floor()), this.gearMat!); this.screen.castShadow = this.screen.receiveShadow = true; this.scene.add(this.screen);
+  }
+  /** Seen from behind, the screen must not stand before the tree: then it is a veil, and in a photograph only its shadow is left. */
+  part(cam: THREE.Camera, photo: boolean) {
+    const s = this.screen, w = this.look?.gear?.wall; if (!s || !w) return; const behind = cam.position.x * Math.cos(w.az) + cam.position.z * Math.sin(w.az) > w.off - 0.2;
+    s.visible = !(behind && photo); s.material = this.lens ? this.glassWire! : behind ? this.veil ??= gearMaterial(this.u, true) : this.gearMat!;
+  }
+  /** Show something on the tree before it is there, or nothing. */
+  tryOn(g: Partial<Gear> | null) {
+    const key = g ? JSON.stringify(g) : ''; if (key === this.trialKey && !g) return; this.trialKey = key; if (this.trial) { this.trial.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); this.trial.removeFromParent(); this.trial = null; } if (!g || !this.mesh || !this.look) return;
+    const m = this.veil ??= gearMaterial(this.u, true); this.trial = new THREE.Group(); if (g.wall) { this.trial.add(new THREE.Mesh(screenAt(g.wall, this.floor()), m)); this.scene.add(this.trial); } else { const x = new THREE.Mesh(gearOn(this.mesh, { stays: [], packs: [], joins: [], ...g }, this.look.pot, this.look.spin).geo, m); x.frustumCulled = false; this.trial.add(x); this.tree.add(this.trial); }
+  }
+  /** What the keeper put on the tree near a screen point. */
+  grip(x: number, y: number, k: Grip['k'], slack = 9): Grip | null {
+    const r = this.canvas.getBoundingClientRect(), v = new THREE.Vector3(), px = (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / this.canvas.clientHeight; let best: Grip | null = null, near = Infinity; this.tree.updateMatrixWorld();
+    for (const g of this.grips) if (g.k === k) { v.set(...g.p).applyMatrix4(this.tree.matrixWorld); const dist = v.distanceTo(this.camera.position); v.project(this.camera); const d = Math.hypot(r.left + ((v.x + 1) * r.width) / 2 - x, r.top + ((1 - v.y) * r.height) / 2 - y) - g.r / (px * dist); if (d < slack && d < near) { near = d; best = g; } }
+    return best;
+  }
+  /** Where a screen point falls on the table, seen from the foot of the tree. */
+  ground(x: number, y: number): { x: number; z: number } | null {
+    const r = this.canvas.getBoundingClientRect(), c = new THREE.Raycaster(); c.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), this.camera); const p = c.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    if (p && p.distanceTo(this.camera.position) < 40) return { x: p.x, z: p.z }; const d = c.ray.direction; return { x: c.ray.origin.x + d.x * 20, z: c.ray.origin.z + d.z * 20 };
   }
 
   /* ---- looking inside ---- */
@@ -216,7 +254,7 @@ export class Viewer {
   setScan(lens: LensId | null, s?: Scan | null) { const was = this.lens; if (s !== undefined) this.scanned = s; this.lens = lens; this.glass(); if (!was !== !lens) this.surround(); }
   private glass() {
     const on = !!this.lens, u = this.u; u.uScanK.value.x = on ? 1 : 0;
-    if (this.bark && this.wire) { this.bark.material = on ? (this.glassBark ??= scanWood(u, false)) : this.barkMat!; this.wire.material = on ? (this.glassWire ??= scanWood(u, true)) : this.wireMat!; }
+    if (this.bark && this.wire) { this.bark.material = on ? (this.glassBark ??= scanWood(u, false)) : this.barkMat!; this.wire.material = on ? (this.glassWire ??= scanWood(u, true)) : this.wireMat!; if (this.gear) this.gear.material = on ? this.glassWire! : this.gearMat!; }
     // Leaves become light, and of the lights at one spot the brightest shows: the wood shines through them, and a dense crown is no brighter than a thin one.
     for (const f of [this.leaves, this.flowers, this.litter]) if (f) for (const m of f.materials()) if (m.transparent !== on) { m.transparent = on; m.blending = on ? THREE.CustomBlending : THREE.NormalBlending; m.blendEquation = on ? THREE.MaxEquation : THREE.AddEquation; m.depthWrite = !on; m.needsUpdate = true; }
     this.ao.enabled = !on; this.bloom.intensity = on ? 0.7 : 0.32; this.bloom.luminanceMaterial.threshold = on ? 0.8 : 1.1;
@@ -349,7 +387,7 @@ export class Viewer {
     this.u.uTime.value += dt; this.u.uPulse.value = 0.5 + 0.5 * Math.sin(this.u.uTime.value * 3.4);
     if (this.growth) { const k = (performance.now() - this.growth.t0) / this.growth.ms; this.u.uGrow.value = Math.min(1, Math.max(0, k)); if (k >= 1) this.growth = null; }
     const gust = 0.4 + 0.4 * Math.sin(this.u.uTime.value * 0.37) * Math.sin(this.u.uTime.value * 0.23 + 1); this.u.uWind.value = this.windOn && this.scenery === 'garden' ? gust : 0.08;
-    this.rain(dt); this.detail(this.camera); this.composer.render(dt); this.adapt(dt);
+    this.part(this.camera, false); this.rain(dt); this.detail(this.camera); this.composer.render(dt); this.adapt(dt);
   }
   private bounds() {
     const t = this.controls.target, d = this.camera.position.distanceTo(t); this.box.set(new THREE.Vector3(-2.6, -2.2, -2.6), new THREE.Vector3(2.6, 4.2, 2.6)); this.box.clampPoint(t, t);
@@ -431,7 +469,7 @@ class Photo {
     cam.position.add(new THREE.Vector3(lx, ly, 0).applyQuaternion(cam.quaternion)); cam.updateMatrixWorld();
     const e = cam.projectionMatrix.elements; e[8] += -(lx / dist) * e[0] + ((halton(i, 17) - 0.5) * 2) / this.w; e[9] += -(ly / dist) * e[5] + ((halton(i, 19) - 0.5) * 2) / this.h; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     this.u.uWind.value = 0; this.u.uPulse.value = 0;
-    this.v.detail(cam, this.h);
+    this.v.detail(cam, this.h); this.v.part(cam, true);
     r.setRenderTarget(this.a); r.clear(); r.render(this.scene, cam);
     cam.position.copy(this.p0); cam.quaternion.copy(this.q0); cam.projectionMatrix.copy(this.pj); cam.projectionMatrixInverse.copy(this.pj).invert(); cam.updateMatrixWorld(); this.scene.environmentIntensity = env;
     this.addM.uniforms.a.value = this.sum.texture; this.addM.uniforms.b.value = this.a.texture; FSQ.material = this.addM; r.setRenderTarget(this.sum2); r.render(FSQ, OC); [this.sum, this.sum2] = [this.sum2, this.sum];

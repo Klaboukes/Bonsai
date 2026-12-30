@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Viewer } from './render/viewer.ts';
 import { LIGHTS, SCENES, type LightId, type SceneId } from './render/stage.ts';
 import type { LensId } from './render/scan.ts';
+import { gearOf } from './render/gear.ts';
 import { Sim } from './worker/client.ts';
 import type { CreateOpts, Snapshot, Vitals } from './worker/protocol.ts';
 import { GROWN_YEARS, SAPLING_YEARS, type Action, type SavedTree, type Scan, type Slice, type TreeData } from './sim/tree.ts';
@@ -71,7 +72,7 @@ export function mountViewer(canvas: HTMLCanvasElement) {
 export function show(s: Snapshot, frame: boolean | 'jump' = false, growMs = 0) {
   if (!viewer) return;
   const d = s.data; if (s.scan) { inside.value = s.scan; viewer.scanned = s.scan; }
-  viewer.setTree(s.mesh, { species: d.species, pot: d.pot, ground: d.ground, seed: d.seed, flower: d.flower, water: d.water, phase: s.vitals.phase, spin: d.spin, trunkR: s.vitals.trunkR }, growMs);
+  viewer.setTree(s.mesh, { species: d.species, pot: d.pot, ground: d.ground, seed: d.seed, flower: d.flower, water: d.water, phase: s.vitals.phase, spin: d.spin, trunkR: s.vitals.trunkR, gear: gearOf(d) }, growMs);
   if (frame) viewer.frame(frame !== 'jump');
 }
 export function setScene(s: SceneId, l: LightId) {
