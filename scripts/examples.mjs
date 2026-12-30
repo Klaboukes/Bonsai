@@ -1,11 +1,12 @@
-// Grows, styles and photographs the nursery examples. Needs the dev server: npm run dev, then node scripts/examples.mjs
+// Grows, styles and photographs the nursery examples. Needs the dev server: npm run dev, then node scripts/examples.mjs [id ...]
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { launch, open, BASE } from './lib-browser.mjs';
 const P = (shape, glaze, size = 1) => ({ shape, glaze, size });
 const LIST = [
   { id: 'juniper', name: 'Storm Survivor', caption: 'Stripped on the weather side in its fourteenth year. Living bark still carries sap behind the white.', species: 'juniper', style: 'informal', seed: 9, t: 23.2, pot: P('oval', 'shudei'), dead: true },
   { id: 'maple', name: 'Last Warm Day', caption: 'Pinched in most springs since its tenth year, then left alone to colour.', species: 'maple', style: 'informal', seed: 21, t: 22.63, pot: P('oval', 'ruri', 1.05), pinch: true },
-  { id: 'pine', name: 'Harbour Wall', caption: 'Decandled in most summers. Slanting, as if the wind never stopped.', species: 'pine', style: 'slanting', seed: 11, t: 23.25, pot: P('rectangle', 'tokoname'), light: 'golden', pinch: true },
+  { id: 'pine', name: 'Harbour Wall', caption: 'Decandled in most summers. Slanting, as if the wind never stopped.', species: 'pine', style: 'slanting', seed: 3, t: 23.25, pot: P('rectangle', 'tokoname'), light: 'golden', pinch: true },
   { id: 'cherry', name: 'Four Days in April', caption: 'It is only like this for a moment each year.', species: 'cherry', style: 'informal', seed: 42, t: 23.08, pot: P('round', 'cream', 1.1) },
   { id: 'cascade', name: 'Below the Cliff', caption: 'A cascade in a tall pot, kept light so the trunk can be read.', species: 'juniper', style: 'cascade', seed: 5, t: 23.3, pot: P('cascade', 'tokoname') },
   { id: 'elm', name: 'Village Green', caption: 'Clipped lightly, so the crown could close.', species: 'elm', style: 'informal', seed: 4, t: 22.4, pot: P('oval', 'celadon'), free: true },
@@ -14,7 +15,8 @@ const LIST = [
   { id: 'ficus', name: 'Temple Step', caption: 'Heavy trunk, glossy crown. It never rests.', species: 'ficus', style: 'informal', seed: 31, t: 22.4, pot: P('rectangle', 'oribe'), scene: 'gallery' },
   { id: 'winter', name: 'What the Leaves Hid', caption: 'The same species as Last Warm Day, seen in January.', species: 'maple', style: 'slanting', seed: 63, t: 22.86, pot: P('slab', 'udei'), scene: 'tokonoma', free: true },
 ];
-const only = process.argv.slice(2), dir = new URL('../server/examples/', import.meta.url); mkdirSync(dir, { recursive: true });
+// SEED tries another seed and OUT writes elsewhere, to choose a tree for an example.
+const only = process.argv.slice(2), dir = process.env.OUT ? pathToFileURL(process.env.OUT + '/') : new URL('../server/examples/', import.meta.url); mkdirSync(dir, { recursive: true }); if (process.env.SEED) for (const e of LIST) e.seed = +process.env.SEED;
 const b = await launch(), p = await open(b, { viewport: { width: 864, height: 1080 } }); await p.goto(BASE + '/plant'); await p.waitForFunction(() => window.bonsai?.viewer?.mesh, null, { timeout: 90000 }); await p.waitForTimeout(500);
 await p.evaluate(() => bonsai.viewer.stop());
 for (const e of LIST.filter((x) => !only.length || only.includes(x.id))) {
