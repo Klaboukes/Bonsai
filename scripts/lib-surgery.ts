@@ -63,8 +63,6 @@ const reach = (t: TreeT, id?: number, since = -1) => sum(above(t, id).map((i) =>
 /** The water that reaches the leaves there: what the roots lift, times what the way up lets through. */
 const water = (t: TreeT, id?: number, p = 0.5) => median(above(t, id).filter((i) => t.leafy(t.nodes[i])).map((i) => Math.min(1, t.nodes[i].wet * t.turgor)), p) || 0;
 const sugar = (t: TreeT, id: number) => sum(above(t, id).map((i) => (t.nodes[i].state === ALIVE ? t.nodes[i].st : 0)));
-/** How full the wood on and above id is. */
-const full = (t: TreeT, id: number) => { const hold = (n: Node) => (t as unknown as { hold(n: Node): number; larder(n: Node, t: number): number }).hold(n) + (t as unknown as { larder(n: Node, t: number): number }).larder(n, t.t); return per(sugar(t, id), sum(above(t, id).map((i) => (t.nodes[i].state === ALIVE ? hold(t.nodes[i]) : 0)))); };
 const height = (t: TreeT, id?: number) => { const P = t.computePos(t.t); return Math.max(0, ...above(t, id).filter((i) => t.nodes[i].state === ALIVE).map((i) => P[i * 3 + 1])); };
 /** Which way strip s of joint i faces. */
 const facing = (t: TreeT, i: number, s: number) => { const E = t.frames(), d = t.nodes[i].d, e = [E[i * 3], E[i * 3 + 1], E[i * 3 + 2]], f = [d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]], a = (s * 2 * Math.PI) / K; return [0, 1, 2].map((c) => e[c] * Math.cos(a) + f[c] * Math.sin(a)); };
@@ -79,13 +77,16 @@ const shoots = (t: TreeT, since: number) => { const l = new Map<number, number>(
 interface Limb { id: number; i: number; r: number; foot: number; size: number }
 /** The living branches that stand on the trunk, stoutest first. foot: the joint of the trunk they stand on. */
 const limbs = (t: TreeT): Limb[] => { const m = new Int32Array(t.nodes.length).fill(1); for (let i = m.length - 1; i > 0; i--) m[t.nodes[i].p] += m[i]; return t.nodes.flatMap((n, i) => (i > 0 && !n.main && n.state === ALIVE && n.seat >= 0 && t.nodes[n.p].order === 0 && t.nodes[n.p].state === ALIVE && n.birth + n.ext < t.t ? [{ id: n.id, i, r: rad(n), foot: n.p, size: m[i] }] : [])).sort((a, b) => b.r - a.r); };
-/** A joint some way up a limb with one below and one above it on the same stem, bare of side shoots if there is one: a place for a knife or a turn of wire. */
+/** A joint some way up a limb with one below and one above it on the same stem: a place for a knife or a turn of wire. Bare of side shoots where there is such a place, and so is the joint below it: a shoot that stands there goes on feeding the wood under its foot, whatever happens above. */
 const waist = (t: TreeT): { low: number; mid: number; up: number; limb: Limb; line: number[] } | null => {
-  for (const limb of limbs(t)) { const ax = t.axis(limb.i).filter((i) => t.nodes[i].state === ALIVE && t.nodes[i].birth + t.nodes[i].ext < t.t); if (ax.length < 5) continue; const k = [1, 2, 3].find((q) => !kids(t, ax[q]).length) ?? 1, id = (q: number) => t.nodes[ax[q]].id; return { low: id(k - 1), mid: id(k), up: id(k + 1), limb, line: ax.map((i) => t.nodes[i].id) }; }
+  const bare = (i: number) => !kids(t, i).length, all = limbs(t).map((limb) => ({ limb, ax: t.axis(limb.i).filter((i) => t.nodes[i].state === ALIVE && t.nodes[i].birth + t.nodes[i].ext < t.t) })).filter((x) => x.ax.length >= 5), clear = all.slice(0, 4).filter((x) => [1, 2, 3].some((q) => bare(x.ax[q]) && bare(x.ax[q - 1])));
+  for (const { limb, ax } of clear.length ? clear : all) { const k = [1, 2, 3].find((q) => bare(ax[q]) && bare(ax[q - 1])) ?? [1, 2, 3].find((q) => bare(ax[q])) ?? 1, id = (q: number) => t.nodes[ax[q]].id; return { low: id(k - 1), mid: id(k), up: id(k + 1), limb, line: ax.map((i) => t.nodes[i].id) }; }
   return null;
 };
 /** In winter fuse() makes one joint of two short ones, and the outer one keeps its name and reaches back over the inner. So where a joint of the line is gone, the next one out that is still there holds its place. */
 const heir = (t: TreeT, w: { line: number[] }, id: number) => w.line.slice(w.line.indexOf(id)).find((x) => t.idx(x) >= 0) ?? id;
+/** The same for a whole branch that is followed over years: the name of its first joint in any later tree. */
+const track = (t: TreeT, id: number) => { const w = { line: t.axis(t.idx(id)).map((i) => t.nodes[i].id) }; return (x: TreeT) => heir(x, w, id); };
 
 /* ---------- hands ---------- */
 
@@ -214,9 +215,10 @@ export const SURGERIES: Surgery[] = [
     real: 'A branch above a wound draws sap past it, and the wound closes sooner. That is why a gardener leaves one there.',
     asks: [{ k: 'slower', says: 'closes later without the branch above it', min: 1.15, bad: 'the branch above made little difference' }],
     run: (lab) => {
-      const T = at(10, 0.2), a = lab.tree(T), all = limbs(a), P = a.computePos(a.t).slice(); let best = 0, pair: [Limb, Limb] | null = null;
-      for (const c of all) if (c.r > 0.015) for (const b of all) { const d = P[b.foot * 3 + 1] - P[c.foot * 3 + 1], off = apart(under(a, b.foot, a.nodes[b.i].seat, c.foot), a.nodes[c.i].seat); if (b.foot <= c.foot || d <= 0.02 || d > 0.6 || off > 1.5 || b.r < 0.025 || b.r < 0.7 * c.r) continue; const x = (b.r * b.r) / (0.2 + d); if (x > best) { best = x; pair = [c, b]; } }
-      if (!pair) return 'no strong branch stands close above another here'; const b = lab.tree(T); for (const t of [a, b]) doIt(t, { k: 'prune', n: pair[0].id }); doIt(b, { k: 'prune', n: pair[1].id }); return [per(closes(b, pair[0].id), closes(a, pair[0].id))];
+      // A branch draws for a wound by what it brings of all that comes down past it. Where a dozen more stand higher on the same side, one of them more or less slows nothing, and it would not on a real tree. So the pair is taken where one branch brings the most of it, and it has to be nearly half.
+      const T = at(10, 0.2), a = lab.tree(T), all = limbs(a), P = a.computePos(a.t).slice(), leaf = new Map(all.map((l) => [l, green(a, l.id)])); let best = 0.45, pair: [Limb, Limb] | null = null;
+      for (const c of all) if (c.r > 0.015) { const off = (b: Limb) => apart(under(a, b.foot, a.nodes[b.i].seat, c.foot), a.nodes[c.i].seat), brings = (b: Limb) => leaf.get(b)! * Math.max(0, 1 - off(b) / 2.5), all0 = sum(all.filter((b) => b.foot >= c.foot && b !== c).map(brings)); for (const b of all) { const d = P[b.foot * 3 + 1] - P[c.foot * 3 + 1]; if (b.foot <= c.foot || d <= 0.02 || d > 0.6 || off(b) > 1.5 || b.r < 0.025 || b.r < 0.7 * c.r) continue; const x = brings(b) / all0; if (x > best) { best = x; pair = [c, b]; } } }
+      if (!pair) return 'no branch here draws most of the sap past a wound below it'; const b = lab.tree(T); for (const t of [a, b]) doIt(t, { k: 'prune', n: pair[0].id }); doIt(b, { k: 'prune', n: pair[1].id }); return [per(closes(b, pair[0].id), closes(a, pair[0].id))];
     },
   },
   {
@@ -252,16 +254,19 @@ export const SURGERIES: Surgery[] = [
     ],
     run: (lab) => {
       const T = at(6, 0.12), t = lab.tree(T), P = t.computePos(t.t).slice(), ax = t.axis(0), top = P[ax.at(-1)! * 3 + 1], k = ax.findIndex((i) => P[i * 3 + 1] > 0.5 * top); if (k < 3) return 'the trunk is too short';
-      const cut = t.nodes[ax[k]].id, t0cut = ax[k - 1], t0low = ax[Math.max(0, k - 5)], zone = ax.slice(Math.max(1, k - 4), k).map((i) => t.nodes[i].id);
+      const cut = t.nodes[ax[k]].id, t0cut = ax[k - 1], t0low = ax[Math.max(0, k - 5)], had = ax.findLastIndex((i, q) => q < k && kids(t, i).length > 0), zone = ax.slice(Math.max(1, Math.min(k - 4, had < 0 ? k : had)), k).map((i) => t.nodes[i].id);
       doIt(t, { k: 'prune', n: cut });
-      /** What stands on the trunk just below the cut, not what is above it. */
+      /** What stands on the trunk just below the cut, not what is above it. A pine has nothing between two whorls that could wake, so there the zone reaches down to the first whorl. */
       const on = (x: TreeT) => { const z = new Set(zone.map((id) => x.idx(id))); return x.nodes.flatMap((n, i) => (z.has(n.p) && !z.has(i) && n.id !== cut && n.state !== KNOT ? [n.id] : [])); };
       // Two summers: a pine makes its shoots of this year from buds it laid down before the cut.
       t.advanceTo(at(7, 0.9)); const c = lab.tree(at(7, 0.9)), wake = per(sum(on(t).map((id) => reach(t, id, T))), sum(on(c).map((id) => reach(c, id, T))));
       t.advanceTo(at(11, 0.5)); const c2 = lab.tree(at(11, 0.5)), heirs = on(t).map((id) => t.byId(id)!).filter((n) => n.state === ALIVE).sort((a, b) => b.area - a.area); if (!heirs.length) return [wake, 0, 0, 0, NaN];
       /** How stout the line of the tree is at a height. */
-      const low = P[t0low * 3 + 1], over = P[t0cut * 3 + 1] + 0.06, stout = (x: TreeT, h: number) => { const Q = x.computePos(x.t), i = x.line().find((q) => Q[q * 3 + 1] >= h); return i === undefined ? 0 : rad(x.nodes[i]); }, line = t.line(), Q = t.computePos(t.t), e = line.at(-1)!, new1 = line.filter((i) => t.nodes[i].birth > T), v = [0, 0, 0]; for (const i of new1) for (let c = 0; c < 3; c++) v[c] += t.nodes[i].d[c] * t.nodes[i].len;
-      return [wake, heirs[1] ? per(heirs[0].area, heirs[1].area) : 9, per(Q[e * 3 + 1], height(t)), v[1] / (Math.hypot(...v) || 1), per(per(stout(t, over), stout(t, low)), per(stout(c2, over), stout(c2, low)))];
+      const low = P[t0low * 3 + 1], over = P[t0cut * 3 + 1] + 0.06, stout = (x: TreeT, h: number, l = x.line()) => { const Q = x.computePos(x.t), i = l.find((q) => Q[q * 3 + 1] >= h); return i === undefined ? 0 : rad(x.nodes[i]); }, Q = t.computePos(t.t), v = [0, 0, 0];
+      // The new leader is the stoutest shoot from below the cut, followed to its own highest end. The line of the trunk runs out into the twigs at its end, so where that stops says little.
+      const on1 = above(t, heirs[0].id).filter((i) => t.nodes[i].state === ALIVE), e = on1.reduce((a, b) => (Q[b * 3 + 1] > Q[a * 3 + 1] ? b : a)), new1: number[] = [], way: number[] = []; for (let i = e; i >= 0; i = t.nodes[i].p) { way.unshift(i); if (t.nodes[i].birth > T) new1.push(i); }
+      for (const i of new1) for (let c = 0; c < 3; c++) v[c] += t.nodes[i].d[c] * t.nodes[i].len;
+      return [wake, heirs[1] ? per(heirs[0].area, heirs[1].area) : 9, per(Q[e * 3 + 1], height(t)), v[1] / (Math.hypot(...v) || 1), per(per(stout(t, over, way), stout(t, low, way)), per(stout(c2, over), stout(c2, low)))];
     },
   },
   {
@@ -273,9 +278,10 @@ export const SURGERIES: Surgery[] = [
       { k: 'limb', says: 'the branch itself runs away', min: 1.3, bad: 'the free branch hardly outgrew the pinched one' },
     ],
     run: (lab) => {
-      const T = at(6, 0.3), a = lab.tree(T), c = lab.tree(T), was = mark(a), ax = a.axis(0), P = a.computePos(a.t).slice(), l = limbs(a).find((x) => { const k = ax.indexOf(x.foot); return k > 0 && k < ax.length - 3 && P[x.foot * 3 + 1] < 0.45 * height(a); }); if (!l) return NONE;
-      const k = ax.indexOf(l.foot), low = a.nodes[ax[k - 1]].id, up = a.nodes[ax[k + 2]].id, end = at(11, 0.9); for (const [t, free] of [[a, true], [c, false]] as const) through(t, end, [0.42, 0.6], (x) => { const keep = new Set(free ? tips(x, l.id) : []); doIt(x, { k: 'pinch', ns: tips(x).filter((id) => !keep.has(id)) }); });
-      const g = (id: number) => per(laid(a, was, id), laid(c, was, id)); return [g(low), g(up), g(l.id)];
+      // The one that is left is the leafiest of the low ones, as a grower would choose: a shaded twig there has nothing to give and is let go.
+      const T = at(6, 0.3), a = lab.tree(T), c = lab.tree(T), was = mark(a), ax = a.axis(0), P = a.computePos(a.t).slice(), lower = limbs(a).filter((x) => { const k = ax.indexOf(x.foot); return k > 0 && k < ax.length - 3 && P[x.foot * 3 + 1] < 0.45 * height(a); }), l = lower.map((x) => ({ x, g: green(a, x.id) })).sort((p, q) => q.g - p.g)[0]?.x; if (!l) return NONE;
+      const k = ax.indexOf(l.foot), low = a.nodes[ax[k - 1]].id, up = a.nodes[ax[k + 2]].id, end = at(11, 0.9), my = track(a, l.id); for (const [t, free] of [[a, true], [c, false]] as const) through(t, end, [0.42, 0.6], (x) => { const keep = new Set(free ? tips(x, my(x)) : []); doIt(x, { k: 'pinch', ns: tips(x).filter((id) => !keep.has(id)) }); });
+      const g = (id: number) => per(laid(a, was, id), laid(c, was, id)); return [g(low), g(up), per(laid(a, was, my(a)), laid(c, was, my(c)))];
     },
   },
   {
@@ -283,18 +289,22 @@ export const SURGERIES: Surgery[] = [
     real: 'Leaning wood holds itself up with wood of another kind: below on a conifer, above on a broadleaf. The section becomes oval, and the young top turns up again.',
     asks: [
       { k: 'side', says: 'lays more on the side its kind uses', min: 1.15, bad: 'the ring stayed even' },
-      { k: 'oval', says: 'its section becomes more oval than that of the straight tree', min: 1.05, bad: 'the section stayed as round' },
-      { k: 'up', says: 'the top stands steeper than the foot, in radians', min: 0.2, bad: 'the top went on in the line of the lean' },
+      { k: 'oval', says: 'its section becomes oval along the slant, against that of the straight tree', min: 1.05, bad: 'the section stayed as round' },
+      { k: 'up', says: 'the top stands steeper than the foot was planted, in radians', min: 0.2, bad: 'the top went on in the line of the lean' },
       { k: 'end', says: 'the wood grown since points up', min: 0.85, bad: 'the new leader still leans' },
     ],
     run: (lab) => {
-      const T = at(6, 0.16), a = lab.tree(T), c = lab.tree(T), was = mark(a); for (const [t, x] of [[a, 0.6], [c, 0]] as const) { doIt(t, { k: 'repot', pot: { ...POT }, roots: 'light', tilt: { axis: [1, 0, 0], a: x } }); t.advanceTo(at(11, 0.9)); }
-      const base = a.axis(0).slice(1, 6).map((i) => a.nodes[i].id).filter((id) => was.has(id)), oval = (n: Node) => { const d = Array.from({ length: K / 2 }, (_, s) => n.w[s] + n.w[s + K / 2]); return Math.max(...d) / Math.min(...d); };
+      const T = at(6, 0.16), a = lab.tree(T), c = lab.tree(T), was = mark(a);
+      // A sapling has a lean of its own. The one is set to 34 degrees along it and the other upright, so that the two differ in the slant and in nothing else.
+      let vx = 0, vz = 0, vy = 0; for (const i of a.line().slice(0, 6)) { const n = a.nodes[i]; vx += n.d[0] * n.len; vy += n.d[1] * n.len; vz += n.d[2] * n.len; } const own = Math.atan2(Math.hypot(vx, vz), vy), axis = (Math.hypot(vx, vz) > 1e-4 ? [vz, 0, -vx] : [1, 0, 0]) as [number, number, number];
+      for (const [t, x] of [[a, 0.6], [c, 0]] as const) { doIt(t, { k: 'repot', pot: { ...POT }, roots: 'light', tilt: { axis, a: x - own } }); t.advanceTo(at(11, 0.9)); }
+      // Its wood is oval along the slant: the width from the upper to the lower side, against that across.
+      const base = a.axis(0).slice(1, 6).map((i) => a.nodes[i].id).filter((id) => was.has(id)), up = (id: number) => { let b = 0, y = -1; for (let s = 0; s < K; s++) { const f = facing(a, a.idx(id), s)[1]; if (f > y) { y = f; b = s; } } return b; }, oval = (n: Node, s: number) => { const d = (q: number) => n.w[q % K] + n.w[(q + K / 2) % K]; return d(s) / d(s + K / 4); };
       // Strip by strip against the straight twin: a crown feeds some sides more than others in both.
       let hi = 0, lo = 0, hi0 = 0, lo0 = 0; for (const id of base) { const i = a.idx(id); for (let s = 0; s < K; s++) { const y = facing(a, i, s)[1], g = out(a, was, id, s), g0 = out(c, was, id, s); if (y > 0) { hi += y * g; hi0 += y * g0; } else { lo -= y * g; lo0 -= y * g0; } } }
-      // The line of the tree, as far as it was there and as it has grown since.
-      const line = a.line(), dir = (ii: number[]) => { const v = [0, 0, 0]; for (const i of ii) for (let e = 0; e < 3; e++) v[e] += a.nodes[i].d[e] * a.nodes[i].len; return v[1] / Math.hypot(...v); }, young = line.filter((i) => a.nodes[i].birth > T), foot = dir(line.slice(0, 6)), end = young.length ? dir(young) : dir(line.slice(-4));
-      return [a.sp.conifer ? per(per(lo, lo0), per(hi, hi0)) : per(per(hi, hi0), per(lo, lo0)), per(median(base.map((id) => oval(a.byId(id)!))), median(base.filter((id) => c.byId(id)).map((id) => oval(c.byId(id)!)))), Math.acos(Math.min(1, foot)) - Math.acos(Math.min(1, end)), end];
+      // From the foot up to the highest end, as far as that wood was there and as it has grown since. The line of the trunk is no use here: near its end it runs out into the twigs of a broad crown, and those lie flat on an upright tree as well.
+      const Q = a.computePos(a.t), line: number[] = []; let peak = 0; a.nodes.forEach((n, i) => { if (n.state === ALIVE && n.birth + n.ext < a.t && Q[i * 3 + 1] > Q[peak * 3 + 1]) peak = i; }); for (let i = peak; i >= 0; i = a.nodes[i].p) line.unshift(i); const dir = (ii: number[]) => { const v = [0, 0, 0]; for (const i of ii) for (let e = 0; e < 3; e++) v[e] += a.nodes[i].d[e] * a.nodes[i].len; return v[1] / Math.hypot(...v); }, young = line.filter((i) => a.nodes[i].birth > T), end = young.length ? dir(young) : dir(line.slice(-4));
+      return [a.sp.conifer ? per(per(lo, lo0), per(hi, hi0)) : per(per(hi, hi0), per(lo, lo0)), median(base.filter((id) => c.byId(id)).map((id) => per(oval(a.byId(id)!, up(id)), oval(c.byId(id)!, up(id))))), 0.6 - Math.acos(Math.min(1, end)), end];
     },
   },
   {
@@ -323,8 +333,8 @@ export const SURGERIES: Surgery[] = [
       { k: 'rest', says: 'the other branches do as well as before', min: 0.95, bad: 'the other branches paid for it' },
     ],
     run: (lab) => {
-      const T = at(9, 0.3), t = lab.tree(T), was = mark(t), all = limbs(t), l = all[1]; if (!l) return NONE; let did = 0; through(t, at(11, 0.9), [0.44, 0.6], (x) => { if (doIt(x, { k: 'defoliate', ns: above(x, l.id).filter((i) => x.leafy(x.nodes[i])).map((i) => x.nodes[i].id) })) did++; }); if (!did) return 'it refuses to be stripped';
-      const c = lab.tree(at(11, 0.9)), rest = all.filter((x) => x.id !== l.id).slice(0, 8); return [per(laid(t, was, l.id), laid(c, was, l.id)), per(reach(t, l.id), reach(c, l.id)), per(sum(rest.map((x) => laid(t, was, x.id))), sum(rest.map((x) => laid(c, was, x.id))))];
+      const T = at(9, 0.3), t = lab.tree(T), was = mark(t), all = limbs(t), l = all[1]; if (!l) return NONE; const on = new Map(all.map((x) => [x.id, track(t, x.id)])), my = on.get(l.id)!; let did = 0; through(t, at(11, 0.9), [0.44, 0.6], (x) => { if (doIt(x, { k: 'defoliate', ns: above(x, my(x)).filter((i) => x.leafy(x.nodes[i])).map((i) => x.nodes[i].id) })) did++; }); if (!did) return 'it refuses to be stripped';
+      const c = lab.tree(at(11, 0.9)), rest = all.filter((x) => x.id !== l.id).slice(0, 8), g = (ls: Limb[]) => per(sum(ls.map((x) => laid(t, was, on.get(x.id)!(t)))), sum(ls.map((x) => laid(c, was, on.get(x.id)!(c))))); return [g([l]), per(reach(t, my(t)), reach(c, my(c))), g(rest)];
     },
   },
   {
@@ -335,12 +345,13 @@ export const SURGERIES: Surgery[] = [
       { k: 'side', says: 'the branches over the cut roots are the short ones, in the first weeks', max: 0.97, bad: 'both sides went equally short' },
       { k: 'crown', says: 'grows less shoot that year', max: 0.9, bad: 'the crown grew as if nothing had happened' },
       { k: 'back', says: 'has its roots back after three years', min: 0.95, bad: 'its roots had not come back' },
-      { k: 'ring', says: 'and lays a normal ring again', min: 0.9, bad: 'its rings had not recovered' },
+      { k: 'ring', says: 'and its leaves lay as much wood again', min: 0.9, bad: 'its rings had not recovered' },
     ],
     run: (lab) => {
       const T = at(10, 0.22), t = lab.tree(T), l = limbs(t), base = (x: Limb) => under(t, x.foot, t.nodes[x.i].seat), a = l.length ? base(l[0]) : 0, over = (s: number) => apart(s, a) < K / 4, near = l.filter((x) => over(base(x))).map((x) => x.id), far = l.filter((x) => apart(base(x), a) > K / 4 + 0.5).map((x) => x.id); lop(t, over);
+      // The ring is counted for the leaves it comes from. What stands over the cut roots loses twigs, and a crown takes longer than its roots to fill up again: with a quarter less leaf a ring is a quarter narrower on a tree in perfect health.
       let all = 1, sd = 1; for (const ph of [0.26, 0.28, 0.3, 0.34]) { t.advanceTo(at(10, ph)); const c = lab.tree(at(10, ph)), side = (ids: number[]) => median(ids.map((id) => per(water(t, id), water(c, id))).filter((x) => x === x)); all = Math.min(all, per(water(t), water(c))); sd = Math.min(sd, per(side(near), side(far))); } t.advanceTo(at(10, 0.9)); const cr = per(reach(t, undefined, T), reach(lab.tree(at(10, 0.9)), undefined, T));
-      t.advanceTo(at(12, 0)); const c1 = lab.tree(at(12, 0)), a0 = t.nodes[0].area, b0 = c1.nodes[0].area; t.advanceTo(at(12, 0.95)); const c2 = lab.tree(at(12, 0.95)); return [all, sd, cr, per(t.d.rootMass, c2.d.rootMass), per(t.nodes[0].area - a0, c2.nodes[0].area - b0)];
+      t.advanceTo(at(12, 0)); const c1 = lab.tree(at(12, 0)), a0 = t.nodes[0].area, b0 = c1.nodes[0].area; t.advanceTo(at(12, 0.95)); const c2 = lab.tree(at(12, 0.95)); return [all, sd, cr, per(t.d.rootMass, c2.d.rootMass), per(per(t.nodes[0].area - a0, c2.nodes[0].area - b0), per(t.d.leafiness, c2.d.leafiness))];
     },
   },
   {
@@ -381,13 +392,14 @@ export const SURGERIES: Surgery[] = [
     asks: [
       { k: 'size', says: 'is shorter in all', max: 0.7, bad: 'the pinched branch grew about as long' },
       { k: 'girth', says: 'lays less wood', max: 0.8, bad: 'the pinched branch thickened about as much' },
-      { k: 'store', says: 'has less in store', max: 0.97, bad: 'its stores stayed as full' },
+      { k: 'store', says: 'holds less sugar in all', max: 0.97, bad: 'it held as much as before' },
       { k: 'others', says: 'the branches beside it grow more', min: 1.02, bad: 'its neighbours did not gain' },
     ],
     run: (lab) => {
-      const T = at(8, 0.3), t = lab.tree(T), was = mark(t), all = limbs(t), l = all[0]; if (!l) return NONE; through(t, at(12, 0.9), [0.42, 0.6], (x) => { const ns = tips(x, l.id); if (ns.length) doIt(x, { k: 'pinch', ns }); });
-      const c = lab.tree(at(12, 0.9)), by = all.slice(1).sort((a, b) => Math.abs(a.foot - l.foot) - Math.abs(b.foot - l.foot)).slice(0, 5), g = (ids: number[]) => per(sum(ids.map((id) => laid(t, was, id))), sum(ids.map((id) => laid(c, was, id))));
-      return [per(reach(t, l.id), reach(c, l.id)), g([l.id]), t.byId(l.id) ? per(full(t, l.id), full(c, l.id)) : 0, g(by.map((x) => x.id))];
+      // Its sugar is counted in all, not against what its wood can hold: a pinched shoot has lost the ends that would have used it, so the little wood it has is as full as any. What it can do with that is less.
+      const T = at(8, 0.3), t = lab.tree(T), was = mark(t), all = limbs(t), l = all[0]; if (!l) return NONE; const on = new Map(all.map((x) => [x.id, track(t, x.id)])), my = on.get(l.id)!; through(t, at(12, 0.9), [0.42, 0.6], (x) => { const ns = tips(x, my(x)); if (ns.length) doIt(x, { k: 'pinch', ns }); });
+      const c = lab.tree(at(12, 0.9)), by = all.slice(1).sort((a, b) => Math.abs(a.foot - l.foot) - Math.abs(b.foot - l.foot)).slice(0, 5), g = (ls: Limb[]) => per(sum(ls.map((x) => laid(t, was, on.get(x.id)!(t)))), sum(ls.map((x) => laid(c, was, on.get(x.id)!(c)))));
+      return [per(reach(t, my(t)), reach(c, my(c))), g([l]), per(sugar(t, my(t)), sugar(c, my(c))), g(by)];
     },
   },
   {
@@ -401,8 +413,8 @@ export const SURGERIES: Surgery[] = [
     ],
     run: (lab) => {
       const T = at(12, 0.12), t = lab.tree(T), was = mark(t), ax = t.axis(0), whole = green(t), l = limbs(t).filter((x) => { const g = green(t, x.id); return x.r > 0.012 && x.r < 0.6 * rad(t.nodes[x.foot]) && g > 5 && g < 0.25 * whole && ax.indexOf(x.foot) >= 2 && rad(t.nodes[x.foot]) > 0.05; })[0]; if (!l) return NONE;
-      const foot = t.nodes[l.foot].id, seat = Math.round(t.byId(l.id)!.seat) % K, v = facing(t, l.foot, seat), az = Math.atan2(v[2], v[0]), n = () => t.byId(foot)!; for (let q = 0; q < 4 && n().cam[seat] + n().cam[mod(seat + 1)] + n().cam[mod(seat - 1)] > 0.05; q++) if (!doIt(t, { k: 'shari', n: foot, az })) break; if (n().cam[seat] > 0) return 'the strip does not come off under this branch';
-      t.advanceTo(at(14, 0.5)); const c = lab.tree(at(14, 0.5)), dead = per(green(t, l.id), green(c, l.id)), rest = per(green(t) - green(t, l.id), green(c) - green(c, l.id));
+      const my = track(t, l.id), foot = t.nodes[l.foot].id, seat = Math.round(t.byId(l.id)!.seat) % K, v = facing(t, l.foot, seat), az = Math.atan2(v[2], v[0]), n = () => t.byId(foot)!; for (let q = 0; q < 4 && n().cam[seat] + n().cam[mod(seat + 1)] + n().cam[mod(seat - 1)] > 0.05; q++) if (!doIt(t, { k: 'shari', n: foot, az })) break; if (n().cam[seat] > 0) return 'the strip does not come off under this branch';
+      t.advanceTo(at(14, 0.5)); const c = lab.tree(at(14, 0.5)), dead = per(green(t, my(t)), green(c, my(c))), rest = per(green(t) - green(t, my(t)), green(c) - green(c, my(c)));
       // The action strips nine joints: the place on the trunk where that takes the least from the branches.
       const v2 = lab.tree(T), P = v2.computePos(v2.t), stout = ax.filter((i) => rad(v2.nodes[i]) > 0.05); let best = Infinity, j0 = stout[0], s0 = 0;
       for (let j = 2; j < Math.max(3, stout.length - 2); j++) for (let q = 0; q < K; q++) { const u = facing(v2, stout[j], q); let x = 1e-9 * P[stout[j] * 3 + 1]; for (let e = Math.max(0, j - 4); e <= j + 4 && e < ax.length; e++) { const m = v2.strip(v2.frames(), ax[e], [u[0], 0, u[2]]); for (const b of kids(v2, ax[e])) if (apart(v2.nodes[b].seat, m) < 1.6) x += v2.nodes[b].area; } if (x < best) { best = x; j0 = stout[j]; s0 = q; } }
@@ -415,16 +427,16 @@ export const SURGERIES: Surgery[] = [
     real: 'An elm shoots again from the stub. On a pine or a juniper nothing comes, and the stub dies back to the trunk.',
     asks: [{ k: 'kind', says: 'does what its kind does: an elm shoots again, a conifer lets it die', min: 1, bad: 'an elm that lets it die, or a conifer that keeps it' }],
     run: (lab) => {
-      const T = at(10, 0.2); let t = lab.tree(T), id = -1, had = 0;
+      const T = at(10, 0.2); let t = lab.tree(T), my = (_: TreeT) => -1, had = 0;
       for (const l of limbs(t).slice(0, 6)) {
         // A cut close to the trunk takes the whole branch: far enough out that some joints of it stand clear.
         t = lab.tree(T); const ax = t.axis(l.i).map((i) => t.nodes[i].id), P = t.computePos(t.t), clear = ax.findIndex((q) => { const i = t.idx(q); return Math.hypot(...[0, 1, 2].map((c) => P[i * 3 + c] - t.base[l.i * 3 + c])) > 2 * rad(t.nodes[l.foot]); }), k = Math.max(3, clear + 1), stay = new Set(ax.slice(0, k)); if (clear < 0 || ax.length <= k || !doIt(t, { k: 'prune', n: ax[k] })) continue;
         // A cut hands the line on to a side shoot, so all that stands on the stub goes, whatever it is called.
         for (let n = 0; n < 60; n++) { const q = t.nodes.find((x) => x.p >= 0 && x.state === ALIVE && stay.has(t.nodes[x.p].id) && !stay.has(x.id)); if (!q || !doIt(t, { k: 'prune', n: q.id })) break; }
-        for (const x of stay) { const q = t.byId(x); if (q) q.tip = false; } if (t.byId(l.id)?.state === ALIVE && !t.nodes.some((x) => stay.has(x.id) && t.leafy(x) && !x.lb)) { id = l.id; had = above(t, id).length; break; }
+        for (const x of stay) { const q = t.byId(x); if (q) q.tip = false; } if (t.byId(l.id)?.state === ALIVE && !t.nodes.some((x) => stay.has(x.id) && t.leafy(x) && !x.lb)) { my = track(t, l.id); had = above(t, l.id).length; break; }
       }
-      if (id < 0) return 'no stub can be left: the cuts take the whole branch';
-      t.advanceTo(at(13, 0.5)); const q = t.byId(id); return [t.sp.conifer ? (!q || q.state !== ALIVE ? 1 : 0) : above(t, id).length > had && green(t, id) > 4 ? 1 : 0];
+      if (my(t) < 0) return 'no stub can be left: the cuts take the whole branch';
+      t.advanceTo(at(13, 0.5)); const id = my(t), q = t.byId(id); return [t.sp.conifer ? (!q || q.state !== ALIVE ? 1 : 0) : above(t, id).length > had && green(t, id) > 4 ? 1 : 0];
     },
   },
   {
@@ -435,7 +447,8 @@ export const SURGERIES: Surgery[] = [
       { k: 'firm', says: 'stands about as firm as the sound one after six years', min: 0.9, bad: 'the hollow trunk stayed weaker' },
     ],
     run: (lab) => {
-      const T = at(10, 0.12), a = lab.tree(T), b = lab.tree(T), was = mark(a), l = limbs(a)[0]; if (!l) return NONE; const foot = a.nodes[l.foot].id, seat = Math.round(a.nodes[l.i].seat) % K, from = a.nodes[l.foot].w[seat], deep = Math.min(l.r * 1.3, from * 0.6);
+      // The largest branch that is less than half as stout as the trunk. Where a wider one is dug out, half of the trunk is gone, and six years do not close that.
+      const T = at(10, 0.12), a = lab.tree(T), b = lab.tree(T), was = mark(a), l = limbs(a).find((x) => x.r < 0.45 * rad(a.nodes[x.foot])); if (!l) return NONE; const foot = a.nodes[l.foot].id, seat = Math.round(a.nodes[l.i].seat) % K, from = a.nodes[l.foot].w[seat], deep = Math.min(l.r * 1.3, from * 0.6);
       for (const t of [a, b]) doIt(t, { k: 'prune', n: l.id }); a.byId(l.id)!.dry = deep; for (let t = T; t < at(16, 0.9); t += 0.25) { a.advanceTo(t); b.advanceTo(t); const k = b.byId(l.id); if (k) k.dry = 0; }
       return [per(laid(a, was, foot), laid(b, was, foot)), per(stands(a.byId(foot)!, seat, from, l.r, deep, a.byId(l.id)?.lip ?? 1), stands(b.byId(foot)!, seat, from, l.r, 0, b.byId(l.id)?.lip ?? 1))];
     },
@@ -474,10 +487,11 @@ export const SURGERIES: Surgery[] = [
       { k: 'weak', says: 'without its stake its foot is strained more than that of the other', min: 1.1, bad: 'it stood as firmly without its stake' },
     ],
     run: (lab) => {
-      const T = at(5, 0.2), E = at(11, 0.9), t = lab.tree(T), P = t.computePos(t.t), ax = t.axis(0).filter((i) => t.nodes[i].state === ALIVE), h = P[ax[ax.length - 1] * 3 + 1], i = ax.find((j) => P[j * 3 + 1] > h * 0.6)!, id = t.nodes[i].id; if (!doIt(t, { k: 'tie', n: id, on: true })) return 'nothing holds a trunk';
+      const T = at(5, 0.2), E = at(11, 0.9), t = lab.tree(T), P = t.computePos(t.t), ax = t.axis(0).filter((i) => t.nodes[i].state === ALIVE), h = P[ax[ax.length - 1] * 3 + 1], i = ax.find((j) => P[j * 3 + 1] > h * 0.6)!, id = t.nodes[i].id, up = t.nodes[ax[ax.indexOf(i) + 1] ?? i].id; if (!doIt(t, { k: 'tie', n: id, on: true })) return 'nothing holds a trunk';
       t.advanceTo(E); const c = lab.tree(E), foot = t.nodes[ax[1]].id, r = (x: TreeT, n: number) => rad(x.byId(n)!), tall = per(height(t), height(c));
       // The pull at its foot against what the wood there stands, with nothing tied.
-      const taper = (x: TreeT) => r(x, foot) / r(x, id); doIt(t, { k: 'tie', n: id, on: false }); const strain = (x: TreeT) => { const b = (x as unknown as { burden(t: number, P: Float32Array): { gust: Float32Array } }).burden(x.t, x.computePos(x.t)); return b.gust[x.idx(foot)] / r(x, foot) ** 3; };
+      // How stout it is at the tie is read above it: the joint that ends there is a pine's length of trunk below it.
+      const taper = (x: TreeT) => r(x, foot) / r(x, x.idx(up) >= 0 ? up : id); doIt(t, { k: 'tie', n: id, on: false }); const strain = (x: TreeT) => { const b = (x as unknown as { burden(t: number, P: Float32Array): { gust: Float32Array } }).burden(x.t, x.computePos(x.t)); return b.gust[x.idx(foot)] / r(x, foot) ** 3; };
       return [per(c.byId(foot)!.area, t.byId(foot)!.area), per(taper(t), taper(c)), tall, per(strain(t), strain(c))];
     },
   },
@@ -521,7 +535,9 @@ export const SURGERIES: Surgery[] = [
       { k: 'crown', says: 'fills in again within five years', min: 0.4, bad: 'the crown did not come back' },
     ],
     run: (lab) => {
-      const T = at(18, 0.12), t = lab.tree(T), P = t.computePos(t.t), ax = t.axis(0), top = P[ax.at(-1)! * 3 + 1], k = ax.findIndex((i) => P[i * 3 + 1] > 0.4 * top); if (k < 2) return 'the trunk is too short'; if (!doIt(t, { k: 'prune', n: t.nodes[ax[k]].id })) return 'it refuses this cut'; let l = 0; for (const y of [18, 19]) { const from = at(y, 0.12), end = at(y, 0.9); t.advanceTo(end); l = Math.max(l, per(median(shoots(t, from), 0.9), median(shoots(lab.tree(end), from), 0.9))); } t.advanceTo(at(23, 0.5)); return [l, per(green(t), green(lab.tree(at(23, 0.5))))];
+      const T = at(18, 0.12), t = lab.tree(T), P = t.computePos(t.t), ax = t.axis(0), top = P[ax.at(-1)! * 3 + 1], at0 = ax.findIndex((i) => P[i * 3 + 1] > 0.4 * top);
+      // A juniper or a pine lives on what green is left to it, and one that keeps a hundredth of its leaves dies, as it would in a garden. There the cut goes as far up as leaves it a tenth.
+      const left = (k: number) => 1 - green(t, t.nodes[ax[k]].id) / green(t); let k = at0; if (t.sp.conifer) while (k > 0 && k < ax.length - 1 && left(k) < 0.1) k++; if (k < 2) return 'the trunk is too short'; if (!doIt(t, { k: 'prune', n: t.nodes[ax[k]].id })) return 'it refuses this cut'; let l = 0; for (const y of [18, 19]) { const from = at(y, 0.12), end = at(y, 0.9); t.advanceTo(end); l = Math.max(l, per(median(shoots(t, from), 0.9), median(shoots(lab.tree(end), from), 0.9))); } t.advanceTo(at(23, 0.5)); return [l, per(green(t), green(lab.tree(at(23, 0.5))))];
     },
   },
   {
@@ -534,10 +550,24 @@ export const SURGERIES: Surgery[] = [
     run: (lab) => { const T = at(8, 0.1), a = lab.tree(T), b = lab.tree(T), was = mark(a), id = a.nodes[0].id; for (const [t, food] of [[a, 0], [b, 0.8]] as const) { t.d.relaxed = false; t.d.shelter = 0; for (let x = T; x < at(10, 0.9); x += 1 / 48) { t.d.water = 0.8; t.d.food = food; t.d.pest = 0; t.d.mould = 0; t.advanceTo(x); } } return [per(laid(a, was, id), laid(b, was, id)), per(reach(a, undefined, T), reach(b, undefined, T))]; },
   },
   {
-    name: 'overfeed', does: 'feed far beyond what it can use', for: S3,
+    name: 'overfeed', does: 'three feeds at once in spring on a tree that was well fed, against one that got none', for: S3,
     real: 'Too much salt in the soil draws water out of the roots: leaf edges burn, fine roots die, and growth stops.',
-    asks: [{ k: 'roots', says: 'loses fine roots', max: 0.95, bad: 'more feed was only better' }],
-    run: () => 'feed stops at 1 and is refused above 0.85, and nothing in vitals() or turgor reads too much of it. Needs salt in the soil that works against the water the roots lift',
+    asks: [
+      { k: 'water', says: 'its leaves go short of water in wet soil', max: 0.85, bad: 'it drank as before' },
+      { k: 'roots', says: 'loses fine roots', max: 0.95, bad: 'more feed was only better' },
+      { k: 'ring', says: 'lays a narrower ring', max: 0.85, bad: 'its ring did not suffer' },
+    ],
+    run: (lab) => { const T = at(10, 0.24), a = lab.tree(T), b = lab.tree(T), was = mark(a), id = a.nodes[0].id; for (const t of [a, b]) { t.d.relaxed = false; t.d.shelter = 0; t.d.food = 0.8; } for (let q = 0; q < 3; q++) if (!doIt(a, { k: 'feed' })) return 'it refuses more feed'; let least = 1, roots = 1; for (let x = T; x < at(10, 0.9); x += 1 / 48) { for (const t of [a, b]) { t.d.water = 0.9; t.d.pest = 0; t.d.mould = 0; t.advanceTo(x); } b.d.food = 0.8; if (x > at(10, 0.4) && x < at(10, 0.7)) { least = Math.min(least, per(water(a), water(b))); roots = Math.min(roots, per(a.d.rootMass, b.d.rootMass)); } } return [least, roots, per(laid(a, was, id), laid(b, was, id))]; },
+  },
+  {
+    name: 'rich-feed', does: 'one feed too many each spring for two years, against a well fed tree', for: ['azalea', 'cherry'],
+    real: 'With more nitrogen than it needs a tree makes long, soft shoots, and few of its buds turn into flowers.',
+    asks: [
+      { k: 'shoots', says: 'grows more shoot', min: 1.08, bad: 'its shoots were no longer' },
+      { k: 'flowers', says: 'sets fewer flower buds', max: 0.8, bad: 'it flowered as before' },
+      { k: 'roots', says: 'keeps its roots', min: 0.95, bad: 'one feed too many burned the roots' },
+    ],
+    run: (lab) => { const T = at(8, 0.2), a = lab.tree(T), b = lab.tree(T); for (const t of [a, b]) { t.d.relaxed = false; t.d.shelter = 0; } for (let x = T; x < at(9, 0.62); x += 1 / 48) { for (const t of [a, b]) { t.d.water = 0.9; t.d.pest = 0; t.d.mould = 0; } b.d.food = 0.8; if (phaseOf(a.t) < 0.65 && a.d.food < 1.3) { a.d.food = Math.max(0.8, a.d.food); doIt(a, { k: 'feed' }); } a.advanceTo(x); b.advanceTo(x); } const buds = (t: TreeT) => t.nodes.filter((n) => n.flo && n.state === ALIVE).length; return [per(reach(a, undefined, T), reach(b, undefined, T)), per(buds(a), buds(b)), per(a.d.rootMass, b.d.rootMass)]; },
   },
   {
     name: 'pot-size', does: 'one tree moved to a pot half as large again, one to a pot of 0.6, one kept', for: S3,

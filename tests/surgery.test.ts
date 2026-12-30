@@ -6,18 +6,14 @@ import type { SpeciesId } from '../src/sim/species.ts';
 // What the tree cannot do yet stands in OPEN with the reason, and is expected to fail. When the sim learns it, its test here turns red: take the line out of OPEN, and it guards the tree from then on.
 const SEED = 42, ON: Partial<Record<string, SpeciesId>> = { shari: 'juniper', lean: 'pine', stub: 'pine', 'wound-vigour': 'pine', 'strip-leaves': 'maple', 'bare-branch': 'maple' };
 const OPEN: Record<string, Record<string, string>> = {
-  'cut-leader': { top: 'a shoot beside the new leader ends a tenth higher: which bud takes over is settled by light, not by its place (relay(), apical())' },
-  'pinch-branch': { store: 'its stores fill again every autumn' },
-  'long-life': { height: 'this elm still gains a fifth in height between forty and sixty' },
-  sacrifice: { below: 'the stoutest low branch of this elm is a twig in the shade of the crown, and it is let go within three years', limb: 'the same' },
-  'bare-side': { trunk: 'an elm has some twenty limbs now, and the sap of the other side spreads over the trunk on its way down', root: 'the same' },
-  drought: { back: 'its rings are back to 0.84 after two years, not 0.9. On six other elms it was 0.86 to 1.04' },
-  lean: { oval: 'on this pine 1.047, where 1.05 is asked. Four of six other pines pass' },
+  'cut-leader': { taper: 'the shoot that takes over here is as thick at its foot as the trunk under it. Seven of nine elms pass' },
+  'strip-leaves': { flush: 'the second flush opens a tenth more shoots than the twin, where a fifth is asked. Five of nine maples pass everything, and all nine did at 42bd317' },
+  'pinch-branch': { others: 'the branches beside it are 0.99 of the twin, where 1.02 is asked. Seven of nine elms pass' },
+  sacrifice: { below: 'the trunk under the branch gains 1.148, where 1.15 is asked. Five of nine elms pass' },
 };
 /** Surgeries the sim has no way to ask. */
 const NEVER: Record<string, string> = {
   graft: 'a joint has one parent, so two branches cannot become one',
-  overfeed: 'too much feed does no harm',
   'wound-sides': 'the face of a wound has no sides until src/sim/body.ts exports closing()',
 };
 

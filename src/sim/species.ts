@@ -205,7 +205,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     blurb: 'Covered in blossom at the start of summer. Strong at the base rather than at the top.',
     evergreen: true, phyll: 'whorl', buds: [0.75, 1.6], relay: [0.85, 0.7], side: [1, 0.6], close: 0.45, wild: 0.025, branchAngle: 0.92, internode: 0.11, maxMetamers: 5,
     flushes: [[0.24, 0.38], [0.5, 0.6]], hold: 1.05, photo: 0.34, shade: 0.2, creep: 0.45, plagio: 0.36, gravi: 0.08, wander: 0.26,
-    thicken: 0.35, vigour: 0.75, draw: 2, backbud: 0.85, setYears: 0.6, callus: 0.9, rot: 0.35, strikes: 1.2, cut: [0.48, 0.56], twig: 0.0055, leafYears: 1.2, cost: 2.2, larder: 0.2, frost: 0.45, hardy: 0.52, pest: { name: 'Lace bugs', dry: true }, mould: { name: 'Leaf gall', takes: 1 }, supple: 1.1, snow: 0.6, leafSize: 0.17,
+    thicken: 0.35, vigour: 0.75, draw: 2, backbud: 0.85, setYears: 0.6, callus: 0.9, rot: 0.35, strikes: 1.2, cut: [0.48, 0.56], twig: 0.0055, leafYears: 1.2, cost: 1.6, larder: 0.2, frost: 0.45, hardy: 0.52, pest: { name: 'Lace bugs', dry: true }, mould: { name: 'Leaf gall', takes: 1 }, supple: 1.1, snow: 0.6, leafSize: 0.17,
     leavesPerNode: 2, leavesPerTip: 6, flute: 0.3, deadwood: 0.1, swing: 0.9, foot: 1,
     foliage: { spring: [0.42, 0.56, 0.2], summer: [0.17, 0.33, 0.12], autumn: [[0.3, 0.33, 0.12], [0.42, 0.24, 0.12]] },
     flower: { from: 0.38, to: 0.5, colors: [[0.86, 0.25, 0.48], [0.94, 0.55, 0.7], [0.96, 0.88, 0.9]], beforeLeaves: false, density: 0.75 },
