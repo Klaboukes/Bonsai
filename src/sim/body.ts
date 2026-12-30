@@ -451,7 +451,8 @@ export class Body {
       // The floor of a valley between two stems never lies deeper than the wood of the stem it is in: what has fallen behind there is filled up first. Only in a hollow: the lean side of a stem falls behind too, and stays so.
       if (rho[v] < thick * R && !(by[v] & 1)) { const c = (nn[o] * rx[o] + nn[o + 1] * rx[o + 1] + nn[o + 2] * rx[o + 2]); if (c > 0.3 && sunk[v] > 0) x += Math.min(0.12 * R, (thick * R - rho[v]) * 0.5) * smooth(0.3, 0.7, c) * sunk[v]; }
       // Two stems that lean on each other stop before they meet: bark presses on bark there. At the bottom of the fork the cells between them go on, and so it closes from below.
-      if (near[j]) for (const q of near[j]!) { const w = gap(q, X[o], X[o + 1], X[o + 2]); if (w > 0.6 * G[q * 14 + 7] + 3 * x + 0.004 || (q5[0] * nn[o] + q5[1] * nn[o + 1] + q5[2] * nn[o + 2]) / (q5[3] || 1) > 0.2) continue; x = Math.min(x, room(v, h)); break; }
+      // Not the lips of a wound: those come towards each other to meet.
+      if (near[j] && (by[v] & 5) !== 1) for (const q of near[j]!) { const w = gap(q, X[o], X[o + 1], X[o + 2]); if (w > 0.6 * G[q * 14 + 7] + 3 * x + 0.004 || (q5[0] * nn[o] + q5[1] * nn[o + 1] + q5[2] * nn[o + 2]) / (q5[3] || 1) > 0.2) continue; x = Math.min(x, room(v, h)); break; }
       // Under a wire the wood stays where the wire is, and swells on either side of it.
       if (tie[v] > 0 || lim[v] > 0) x = lerp(x, clamp(lim[v] - rho[v], 0, x), Math.min(1, this.held[v]));
       dh[v] = x;
@@ -745,7 +746,9 @@ export class Body {
     // What a lip has left when it has covered one point goes on to the next: small cells do not close slower than large ones.
     for (let round = 0; round < 5; round++) {
       const done: number[] = [], rest = new Map<number, number>(); for (let v = 0; v < s.nv; v++) {
-        if (vh[v] < 0 || st[v] || (round && !over.has(v))) continue; let h = vh[v], n = 0, sum = 0, near = FAR, ax = 0, ay = 0, az = 0; const h0 = h, o = v * 3; do { const w = org[h % 3 === 2 ? h - 2 : h + 1]; if (st[w]) { const x = X[w * 3] - X[o], y = X[w * 3 + 1] - X[o + 1], z = X[w * 3 + 2] - X[o + 2], l = Math.sqrt(x * x + y * y + z * z) + 1e-9; n++; if (kd[v] === FACE || s.g[w] < DAM) sum += dh[w]; near = Math.min(near, l); ax += x / l; ay += y / l; az += z / l; } h = tw[h % 3 === 0 ? h + 2 : h - 1]; } while (h !== h0); if (!n) continue; near *= 0.5 + (0.5 * Math.sqrt(ax * ax + ay * ay + az * az)) / n; // Between two lips each has half the way to go.
+        if (vh[v] < 0 || st[v] || (round && !over.has(v))) continue; let h = vh[v], n = 0, sum = 0, near = FAR, ax = 0, ay = 0, az = 0; const h0 = h, o = v * 3, fn = kd[v] === FACE ? this.faces.get(kn[v])?.n : undefined; do { const w = org[h % 3 === 2 ? h - 2 : h + 1]; if (st[w]) { const x = X[w * 3] - X[o], y = X[w * 3 + 1] - X[o + 1], z = X[w * 3 + 2] - X[o + 2], l = Math.sqrt(x * x + y * y + z * z) + 1e-9; n++; if (kd[v] === FACE || s.g[w] < DAM) sum += dh[w];
+          // A lip rolls in across the face. How far the stem has grown out past it since is no way it has to go: or a wound on wood that thickens fast becomes a pit that never shuts.
+          let far = l; if (fn) { const u = x * fn[0] + y * fn[1] + z * fn[2]; far = Math.sqrt(Math.max(l * l - u * u, 0.09 * l * l)); } near = Math.min(near, far); ax += x / l; ay += y / l; az += z / l; } h = tw[h % 3 === 0 ? h + 2 : h - 1]; } while (h !== h0); if (!n) continue; near *= 0.5 + (0.5 * Math.sqrt(ax * ax + ay * ay + az * az)) / n; // Between two lips each has half the way to go.
         const q = kn[v] ? tree.byId(kn[v]) : undefined; cv[v] += round ? over.get(v)! : (call * OVER[kd[v]] * (q?.sealed ? 2 : 1) * sum) / n / parts; if (cv[v] >= near) { done.push(v); rest.set(v, cv[v] - near); }
       }
       if (!done.length) break; over = new Map(); for (const v of done) {
@@ -825,7 +828,16 @@ export class Body {
   }
   private areas(): Float32Array { const s = this.s, X = s.x, a = new Float32Array(s.nv); for (let h = 0; h < s.nf * 3; h += 3) { const i = s.org[h] * 3; if (i < 0) continue; const j = s.org[h + 1] * 3, k = s.org[h + 2] * 3, A = Math.hypot(...cross([X[j] - X[i], X[j + 1] - X[i + 1], X[j + 2] - X[i + 2]], [X[k] - X[i], X[k + 1] - X[i + 1], X[k + 2] - X[i + 2]])) / 6; a[i / 3] += A; a[j / 3] += A; a[k / 3] += A; } return a; }
   /** What is still bare of a face, beside its middle and above and below it. */
-  bared(f: Face): { side: number; end: number } { const s = this.s, a = this.areas(), X = s.x; let side = 0, end = 0; for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0 || s.kn[v] !== f.id || s.st[v]) continue; a[v] *= 1 - clamp(s.cv[v] / (s.sz[v] || 1), 0, 0.9); const x = X[v * 3] - f.c[0], y = X[v * 3 + 1] - f.c[1], z = X[v * 3 + 2] - f.c[2], u = x * f.e[0] + y * f.e[1] + z * f.e[2], w = x * f.n[0] + y * f.n[1] + z * f.n[2], l2 = x * x + y * y + z * z - w * w; if (l2 < 1e-10) { side += a[v] / 2; end += a[v] / 2; } else if (2 * u * u > l2) end += a[v]; else side += a[v]; } return { side, end }; }
+  bared(f: Face): { side: number; end: number } {
+    // As the face lies, and not as the skin over it does: the stem grows out around an open wound, and the wall of that pit is no part of what is still to close.
+    const s = this.s, X = s.x, { org, st, kn, cv, sz } = s, id = f.id, n = f.n; let side = 0, end = 0;
+    for (let h = 0, e = s.nf * 3; h < e; h += 3) {
+      const a = org[h]; if (a < 0) continue; const b = org[h + 1], c = org[h + 2], ba = kn[a] === id && !st[a], bb = kn[b] === id && !st[b], bc = kn[c] === id && !st[c]; if (!ba && !bb && !bc) continue;
+      const i = a * 3, j = b * 3, q = c * 3, ux = X[j] - X[i], uy = X[j + 1] - X[i + 1], uz = X[j + 2] - X[i + 2], wx = X[q] - X[i], wy = X[q + 1] - X[i + 1], wz = X[q + 2] - X[i + 2], A = Math.abs((uy * wz - uz * wy) * n[0] + (uz * wx - ux * wz) * n[1] + (ux * wy - uy * wx) * n[2]) / 6;
+      for (let k = 0; k < 3; k++) { const v = k === 0 ? a : k === 1 ? b : c; if (!(k === 0 ? ba : k === 1 ? bb : bc)) continue; const o = v * 3, x = X[o] - f.c[0], y = X[o + 1] - f.c[1], z = X[o + 2] - f.c[2], u = x * f.e[0] + y * f.e[1] + z * f.e[2], w = x * n[0] + y * n[1] + z * n[2], l2 = x * x + y * y + z * z - w * w, g = A * (1 - clamp(cv[v] / (sz[v] || 1), 0, 0.9)); if (l2 < 1e-10) { side += g / 2; end += g / 2; } else if (2 * u * u > l2) end += g; else side += g; }
+    }
+    return { side, end };
+  }
   /** How much of the face of a cut is still bare, 1 when it was made and 0 when it has closed. */
   bareness(id: number): number { const f = this.faces.get(id); if (!f) return 0; const s = this.s, a = this.areas(); let A = 0; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.kn[v] === id && !s.st[v]) A += a[v]; return A / f.area; }
 }
