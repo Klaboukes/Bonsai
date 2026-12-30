@@ -10,12 +10,12 @@ export const under = (belt: number[], a: number) => { const x = ((a / TAU) * K +
  *  Collars, crotches, the flare of the foot and the lips of wounds follow from that. Thin wood is not in it: that is still drawn as a line of joints. */
 
 /** ADOPT: the cross-section from which wood is part of the sheet, a little above ROUND in tree.ts. SEAM: how far along its first thin joint the sheet goes. DEEP: how far below the soil the foot is closed off. */
-const ADOPT = 0.0018, SEAM = 0.4, DEEP = 0.24;
+const ADOPT = 0.0018, SEAM = 0.4, DEEP = 0.24, SOIL = -0.03;
 /** The sheet looks at the tree once in this many steps, which is three times a year: as the sap rises, in summer, and when the wood of the year is all laid. YOUNG: a sheet of fewer points lays its wood in summer as well as at the end. In a larger one a year adds little to what is there, and one ring at a time will do. */
 export const EVERY = 16;
 const YOUNG = 4000, MANY = 6000;
 /** How much faster a lip creeps over bare wood than the wood beside it thickens, and how fast on wood of each kind: the face of a cut, a stripped or bleached stretch, bark that died by itself. */
-const HEAL = 1.4, OVER = [1, 1.25, 0.05, 0.12];
+const HEAL = 0.75, OVER = [1, 1.25, 0.05, 0.12];
 export const FACE = 1, STRIPPED = 2, DIED = 3;
 const TAU = Math.PI * 2, FAR = 1e9;
 /** The way to a place where sap is held up, in cells that have no way down to the roots: longer than any way down is. */
@@ -72,11 +72,11 @@ export class Body {
   limbOf(id: number): Limb | null { const i = this.slot.get(id); return i === undefined ? null : this.limbs[i]; }
 
   /** Follow the tree: what was cut comes off, what died is laid bare, and what was bent takes its skin along. */
-  sync(tree: Tree) { this.prune(tree); this.wither(tree); this.follow(tree); }
+  sync(tree: Tree) { tree.computePos(tree.t); this.prune(tree); this.wither(tree); this.follow(tree); this.s.settle(); }
   /** Once in a while the cambium lays what the joints have earned since. */
   step(tree: Tree) {
     const due = tree.d.step % EVERY === 0; if (due || tree.nodes.length < this.count) this.sync(tree); this.count = tree.nodes.length; if (!due) return;
-    const part = tree.d.step % 48; if (part === 0) this.adopt(tree); const old = this.s.verts >= YOUNG, lay = !old || part === 32 || this.behind(tree) || this.wounded(tree); if (lay) { this.grow(tree); if (tree.heeds) this.tell(tree); } if (part === 0) { for (const l of this.limbs) l?.laid.fill(0); if (!old || tree.d.step % 96 === 0 || tree.d.step < 12 * 48) this.shut(); this.tidy(tree); } else if (lay) this.iron();
+    const part = tree.d.step % 48; const more = part === 0 && this.adopt(tree), old = this.s.verts >= YOUNG, lay = !old || part === 32 || this.behind(tree) || this.wounded(tree); if (lay) { this.grow(tree); if (tree.heeds) this.tell(tree); } if (part === 0) { for (const l of this.limbs) l?.laid.fill(0); if (!old || more || tree.d.step % 96 === 0 || tree.d.step < 12 * 48) this.shut(); this.tidy(tree); } else if (lay) this.iron(); if (lay || part === 0) this.parted(); this.s.settle();
   }
   /** What the sheet has found out goes back into the joints: where the wood of the year was laid, which bark is alive again or lost, where the sap runs, and how far a wound has closed. How much wood there is stays as the tree worked it out. */
   private tell(tree: Tree) {
@@ -113,7 +113,7 @@ export class Body {
   }
 
   private limb(tree: Tree, i: number, up: number, u1: number): number {
-    const n = tree.nodes[i], B = tree.base; this.limbs.push({ id: n.id, up, u1, area: n.area, B: [B[i * 3], B[i * 3 + 1], B[i * 3 + 2]], d: [...n.d], len: n.len, cam: n.cam.slice(), state: n.state, cap: -1, laid: new Float32Array(K), belt: null });
+    const n = tree.nodes[i], B = tree.base; this.limbs.push({ id: n.id, up, u1, area: n.area, B: [B[i * 3], B[i * 3 + 1], B[i * 3 + 2]], d: [...n.d], len: n.len, cam: new Float32Array(K).fill(1), state: n.state, cap: -1, laid: new Float32Array(K), belt: null });
     this.slot.set(n.id, this.limbs.length - 1); return this.limbs.length - 1;
   }
   /** The joint that carries the line on from every joint, or -1. */
@@ -143,9 +143,12 @@ export class Body {
     const q0 = T(s0), P = s.ring(v).map((h) => s.to(h)); let e = perp(q0.t), sx = 0, sy = 0; const f0 = cross(q0.t, e);
     P.forEach((p, i) => { const w: V3 = [s.x[p * 3] - q0.c[0], s.x[p * 3 + 1] - q0.c[1], s.x[p * 3 + 2] - q0.c[2]], a = Math.atan2(dot(w, f0), dot(w, e)) - (TAU * i) / n; sx += Math.cos(a); sy += Math.sin(a); });
     const turn = Math.atan2(sy, sx), g0 = s.g[P[0]] < 1e6 ? s.g[P[0]] : 1;
+    // Bark that is there already keeps its place: where another stem lies against the new tube, the tube is as flat as that leaves it.
+    const had = s.nv, wide = 2.5 * Math.max(...path.r) + 0.02, by: number[] = [], bn: V3[] = []; { const X = s.x, lo = [0, 1, 2].map((k) => Math.min(...path.p.map((p) => p[k])) - wide), hi = [0, 1, 2].map((k) => Math.max(...path.p.map((p) => p[k])) + wide), own = new Set([v, ...P]); for (const p of P) for (const h of s.ring(p)) own.add(s.to(h)); for (let w = 0; w < had; w++) { if (s.vh[w] < 0 || own.has(w)) continue; const o = w * 3; if (X[o] < lo[0] || X[o] > hi[0] || X[o + 1] < lo[1] || X[o + 1] > hi[1] || X[o + 2] < lo[2] || X[o + 2] > hi[2]) continue; const m: V3 = [0, 0, 0]; this.normal(w, m); by.push(w); bn.push(m); } }
+    const flat = (c: V3, d: V3, r: number, x: number): number => { let k = r; for (let i = 0; i < by.length; i++) { const o = by[i] * 3, X = s.x, m = bn[i], a = X[o] - c[0], b = X[o + 1] - c[1], z = X[o + 2] - c[2], h = s.sz[by[i]], al = dot([a, b, z], d), side = Math.sqrt(Math.max(0, a * a + b * b + z * z - al * al)); if (dot(m, d) > -0.1 || al < 0.1 * r || side > 1.4 * Math.max(h, 0.4 * r)) continue; k = Math.min(k, Math.max(0.3 * r, al - 0.4 * h)); } return x < s0 + 0.5 * r ? Math.max(k, 0.5 * r) : k; };
     for (const x of S) {
       const q = T(x), g = dot(e, q.t); e = norm([e[0] - q.t[0] * g, e[1] - q.t[1] * g, e[2] - q.t[2] * g]); const f = cross(q.t, e), M = s.tube(v), h = pace(q.r);
-      M.forEach((m, i) => { const a = turn + (TAU * i) / n, c = Math.cos(a) * q.r, d = Math.sin(a) * q.r; s.x[m * 3] = q.c[0] + e[0] * c + f[0] * d; s.x[m * 3 + 1] = q.c[1] + e[1] * c + f[1] * d; s.x[m * 3 + 2] = q.c[2] + e[2] * c + f[2] * d; this.fresh(m, q.l, g0 + x - s0 + h, h); });
+      M.forEach((m, i) => { const a = turn + (TAU * i) / n, C = Math.cos(a), D = Math.sin(a), R = by.length ? flat(q.c, [e[0] * C + f[0] * D, e[1] * C + f[1] * D, e[2] * C + f[2] * D], q.r, x) : q.r, c = C * R, d = D * R; s.x[m * 3] = q.c[0] + e[0] * c + f[0] * d; s.x[m * 3 + 1] = q.c[1] + e[1] * c + f[1] * d; s.x[m * 3 + 2] = q.c[2] + e[2] * c + f[2] * d; this.fresh(m, q.l, g0 + x - s0 + h, h); });
       s.x[v * 3] = q.c[0]; s.x[v * 3 + 1] = q.c[1]; s.x[v * 3 + 2] = q.c[2]; this.fresh(v, q.l, g0 + x - s0 + 2 * h, h);
     }
     s.pin[v] = pin ? 1 : 0; if (pin) this.limbs[path.l[path.l.length - 1]]!.cap = v;
@@ -159,11 +162,11 @@ export class Body {
     for (let i = 0; i < n; i++) ring.push(s.addV(Math.cos((-i * TAU) / n) * r, -DEEP, Math.sin((-i * TAU) / n) * r)); const lo = s.addV(0, -DEEP, 0), hi = s.addV(0, -DEEP, 0), up: number[] = [], down: number[] = [];
     for (let i = 0; i < n; i++) { const a = ring[i], b = ring[(i + 1) % n]; up.push(s.addF(hi, a, b)); down.push(s.addF(lo, b, a)); }
     for (let i = 0; i < n; i++) { const j = (i + 1) % n; s.join(up[i] + 1, down[i] + 1); s.join(up[i] + 2, up[j]); s.join(down[i], down[j] + 2); }
-    for (const v of [...ring, lo, hi]) this.fresh(v, 0, 0, pace(r)); this.pipe(hi, path, pace(r), this.limbs[path.l[path.l.length - 1]]!.u1 < 1); this.remesh(3);
+    for (const v of [...ring, lo, hi]) this.fresh(v, 0, 0, pace(r)); this.pipe(hi, path, pace(r), this.limbs[path.l[path.l.length - 1]]!.u1 < 1); this.remesh(3); this.wither(tree);
   }
 
   /** Wood that has become thick joins the sheet: at the end of a branch the skin goes on, and where a side branch stands it opens and rises around that. */
-  private adopt(tree: Tree) {
+  private adopt(tree: Tree): boolean {
     const N = tree.nodes, t = tree.t; tree.computePos(t); const next = this.mains(tree), s = this.s; let some = false;
     for (let j = 0, n = this.limbs.length; j < n; j++) {
       const l = this.limbs[j]; if (!l || l.cap < 0) continue; const i = tree.idx(l.id), q = N[i]; if (q.state !== ALIVE || !(q.area > this.least)) continue; const v = l.cap, P = tree.pos, b = tree.base, u0 = l.u1;
@@ -177,7 +180,8 @@ export class Body {
       if (!lists) { lists = this.limbs.map(() => []); for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0) lists[s.jt[v]].push(v); }
       if (this.open(tree, i, up, next, lists)) { some = true; lists = null; }
     }
-    if (some) this.remesh(2);
+    // The skin comes in whole. Where the joints were bare already, it is laid bare here.
+    if (some) { this.remesh(2); this.wither(tree); } return some;
   }
   /** The limbs around one, within two joints. */
   private about(up: number, kids = this.kids()): number[] { const out = new Set([up]); let last = [up]; for (let k = 0; k < 2; k++) { const more: number[] = []; for (const j of last) for (const q of [this.limbs[j]!.up, ...kids[j]]) if (q >= 0 && this.limbs[q] && !out.has(q)) { out.add(q); more.push(q); } last = more; } return [...out].sort((a, b) => a - b); }
@@ -230,9 +234,9 @@ export class Body {
       const l = this.limbs[j]; if (!l || gone.has(l.up)) continue; const set = new Set([j]); for (const k of [...gone].sort((a, b) => a - b)) if (this.limbs[k] && set.has(this.limbs[k]!.up)) set.add(k);
       const i = tree.idx(l.id), n = i >= 0 ? N[i] : null, up = l.up >= 0 ? this.limbs[l.up]! : null, r = Math.sqrt(l.area / Math.PI), d = l.d; let m: V3 = d, c: V3;
       const side = up ? cross(up.d, cross(d, up.d)) : d, lean = up ? Math.hypot(...side) : 0, seat = n ? n.seat >= 0 : lean > 0.4;
-      // A side branch is cut along the bark of its parent, a little outside it, and the end of a stem square to itself.
+      // A side branch is cut along the bark of its parent, outside its collar, and the end of a stem square to itself.
       if (up && seat && lean > 0.2) { const b = norm(side); m = norm([d[0] * 0.15 + b[0], d[1] * 0.15 + b[1], d[2] * 0.15 + b[2]]); }
-      const reach = up && seat ? (Math.sqrt(up.area / Math.PI) + 0.06 * r) / Math.max(0.35, lean) : n ? n.len : 1.3 * r; c = [l.B[0] + d[0] * reach, l.B[1] + d[1] * reach, l.B[2] + d[2] * reach]; this.cut(set, c, m, n ? n.id : l.id, tree.t, up ? l.up : -1, n ? Math.max(2, tree.t - n.birth) : 4);
+      const reach = n ? n.len : up && seat ? (Math.sqrt(up.area / Math.PI) + 0.06 * r) / Math.max(0.35, lean) : 1.3 * r; c = [l.B[0] + d[0] * reach, l.B[1] + d[1] * reach, l.B[2] + d[2] * reach]; this.cut(set, c, m, n ? n.id : l.id, tree.t, up ? l.up : -1, n ? Math.max(2, tree.t - n.birth) : 4);
       for (const k of set) { this.slot.delete(this.limbs[k]!.id); this.limbs[k] = null; }
     }
     this.stray(); this.remesh(2); for (const f of this.faces.values()) if (!f.side) { const b = this.bared(f); f.side = b.side || 1e-9; f.end = b.end; if (b.side + b.end > 0) f.area = b.side + b.end; }
@@ -322,7 +326,7 @@ export class Body {
     const Y = this.pose(tree, skip), B = tree.base; if (Y !== this.s.x) this.s.x = Y;
     for (let j = 0; j < this.limbs.length; j++) { const l = this.limbs[j]; if (!l) continue; const i = tree.idx(l.id); if (i < 0) continue; const n = tree.nodes[i]; if (skip?.has(j)) continue; l.d = [n.d[0], n.d[1], n.d[2]]; l.B = [B[i * 3], B[i * 3 + 1], B[i * 3 + 2]]; l.len = n.len; }
     // A bend presses the bark together on its inner side. What is folded there gives way.
-    if (far < 0.995) this.shut();
+    if (far < 0.995) { this.shut(); this.parted(); }
   }
 
   /* ---------- growth ---------- */
@@ -356,39 +360,41 @@ export class Body {
     const dA = new Float64Array(nl), node: (Node | null)[] = L.map((l) => (l ? N[tree.idx(l.id)] : null));
     L.forEach((l, j) => { if (!l) return; const n = node[j]!, o = j * 14, i = tree.idx(l.id) * 3, lo = l.up < 0 ? DEEP : 0, e: V3 = [E[i], E[i + 1], E[i + 2]], f = cross(n.d, e); G.set([l.B[0] - n.d[0] * lo, l.B[1] - n.d[1] * lo, l.B[2] - n.d[2] * lo, n.d[0], n.d[1], n.d[2], n.len * l.u1 + lo, Math.sqrt(n.area / Math.PI), e[0], e[1], e[2], f[0], f[1], f[2]], o); dA[j] = Math.max(0, n.area - l.area); l.area = n.area; });
     const rho = this.buf('rho', nv), al = this.buf('al', nv), rx = this.buf('rx', nv * 3); const q5 = new Float64Array(5);
+    // Under the soil the foot stands upright, however much the stem leans: that is where it began, and there nothing moves.
+    const foot = L.findIndex((l) => !!l && l.up < 0), footX = foot < 0 ? 0 : L[foot]!.B[0], footZ = foot < 0 ? 0 : L[foot]!.B[2];
     /** How far a point stands out of the bark of limb j, as if that were round. Leaves the way out from its heart, the distance to it and the place along it. */
-    const gap = (j: number, x: number, y: number, z: number): number => { const o = j * 14, a = x - G[o], b = y - G[o + 1], c = z - G[o + 2], len = G[o + 6], t = a * G[o + 3] + b * G[o + 4] + c * G[o + 5], u = t < 0 ? 0 : t > len ? len : t, X = a - G[o + 3] * u, Y = b - G[o + 4] * u, Z = c - G[o + 5] * u, r = Math.sqrt(X * X + Y * Y + Z * Z); q5[0] = X; q5[1] = Y; q5[2] = Z; q5[3] = r; q5[4] = t; return r - G[o + 7]; };
+    const gap = (j: number, x: number, y: number, z: number): number => { const o = j * 14; if (j === foot && y < 0) { const X = x - footX, Z = z - footZ, r = Math.sqrt(X * X + Z * Z); q5[0] = X; q5[1] = 0; q5[2] = Z; q5[3] = r; q5[4] = y + DEEP; return r - G[o + 7]; } const a = x - G[o], b = y - G[o + 1], c = z - G[o + 2], len = G[o + 6], t = a * G[o + 3] + b * G[o + 4] + c * G[o + 5], u = t < 0 ? 0 : t > len ? len : t, X = a - G[o + 3] * u, Y = b - G[o + 4] * u, Z = c - G[o + 5] * u, r = Math.sqrt(X * X + Y * Y + Z * Z); q5[0] = X; q5[1] = Y; q5[2] = Z; q5[3] = r; q5[4] = t; return r - G[o + 7]; };
     const om = new Float64Array(nl), mw = new Float64Array(nl), ww = new Float64Array(nl), aa = new Float64Array(nl), la = new Float64Array(nl), r0 = Math.sqrt(N[0].area / Math.PI), F = this.buf('F', nv), low = -0.2, sinks = this.buf('sinks', nv);
     const cs = this.buf('cs', nv), sn = this.buf('sn2', nv), T = tree.strains(), sec = new Float64Array(nl * 6), far0 = new Float64Array(nl).fill(9), main = (j: number) => { const n = node[j]!; return n.main || n.seat < 0; };
     // How far every joint of the trunk is from the roots that hold it, against its own thickness.
     for (let j = 0; j < nl; j++) { const l = L[j]; if (l && l.up < 0) { far0[j] = 0; for (let c = j; ; ) { const u = lead[c]; if (u < 0) break; far0[u] = far0[c] + (G[c * 14 + 6] - (L[c]!.up < 0 ? DEEP : 0)) / (1.2 * G[c * 14 + 7]); c = u; } } }
+    const ringed = node.map((n) => !!n && (n.state !== ALIVE || n.cam.every((c) => c < 0.03)));
     const roots = tree.d.roots.filter((q) => q.p < 0 && q.a > 0).map((q) => { const w = Math.sqrt(q.a / Math.PI) / r0; return { az: Math.atan2(q.d[2], q.d[0]), w, b: clamp(0.95 * w, 0.17, 0.4) }; }), grip = roots.reduce((a, q) => a + (q.w * q.b * Math.sqrt(Math.PI)) / TAU, 0) || 1; for (const q of roots) q.w /= grip;
     for (let v = 0; v < nv; v++) {
       if (vh[v] < 0) continue; const o = v * 3, x = X[o], y = X[o + 1], z = X[o + 2]; let nl0 = Math.sqrt(nn[o] * nn[o] + nn[o + 1] * nn[o + 1] + nn[o + 2] * nn[o + 2]); wa[v] = nl0 / (wa[v] || 1); nl0 ||= 1; nn[o] /= nl0; nn[o + 1] /= nl0; nn[o + 2] /= nl0;
       let j = jt[v], d = gap(j, x, y, z), gt = q5[4]; const R = G[j * 14 + 7];
-      // Which joint a cell belongs to follows from where it lies: a thickening trunk takes over the foot of its branches.
-      if (!(Math.abs(d) < 0.12 * R && gt >= 0 && gt <= G[j * 14 + 6]) && !pin[v]) { let best = d - 0.04 * R, to = j; const up = L[j]!.up; if (up >= 0) { d = gap(up, x, y, z); if (d < best) { best = d; to = up; } } for (const c of kids[j]) { d = gap(c, x, y, z); if (d < best) { best = d; to = c; } } jt[v] = j = to; gap(j, x, y, z); gt = q5[4]; }
-      const q = j * 14, u = gt; let gx = x - G[q] - G[q + 3] * u, gy = y - G[q + 1] - G[q + 4] * u, gz = z - G[q + 2] - G[q + 5] * u; const gr = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1e-6; rho[v] = gr; al[v] = gt; gx /= gr; gy /= gr; gz /= gr; rx[o] = gx; rx[o + 1] = gy; rx[o + 2] = gz;
+      // Which joint a cell belongs to follows from where it lies: a thickening trunk takes over the foot of its branches. The bare wood of a ring stays the ring, however the wood above it swells: by that the bark above knows that it has no way down.
+      if (!(!st[v] && ringed[j]) && !(Math.abs(d) < 0.12 * R && gt >= 0 && gt <= G[j * 14 + 6]) && !pin[v]) { let best = d - 0.04 * R, to = j; const up = L[j]!.up; if (up >= 0) { d = gap(up, x, y, z); if (d < best) { best = d; to = up; } } for (const c of kids[j]) { d = gap(c, x, y, z); if (d < best) { best = d; to = c; } } jt[v] = j = to; gap(j, x, y, z); gt = q5[4]; }
+      const q = j * 14, u = gt; let gx = x - G[q] - G[q + 3] * u, gy = y - G[q + 1] - G[q + 4] * u, gz = z - G[q + 2] - G[q + 5] * u; if (j === foot && y < 0) { gx = q5[0]; gy = 0; gz = q5[2]; } const gr = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1e-6; rho[v] = gr; al[v] = gt; gx /= gr; gy /= gr; gz /= gr; rx[o] = gx; rx[o + 1] = gy; rx[o + 2] = gz;
       // At the foot the whole pull on the tree goes over into its roots, and strains the wood above each of them most.
       const cx = gx * G[q + 8] + gy * G[q + 9] + gz * G[q + 10], cy = gx * G[q + 11] + gy * G[q + 12] + gz * G[q + 13]; cs[v] = cx; sn[v] = cy; const hold = far0[j] < 4 ? Math.exp(-(far0[j] + Math.max(0, L[j]!.up < 0 ? gt - DEEP : gt) / (1.2 * R))) : 0;
       if (hold > 0.02) { if (nn[o + 1] < 0 && y < r0) { const q = Math.sqrt(nn[o] * nn[o] + nn[o + 2] * nn[o + 2]); if (q > 0.1) { nn[o] /= q; nn[o + 2] /= q; nn[o + 1] = 0; } } let h = 0; const a = Math.atan2(z, x); for (const q of roots) { let e = Math.abs(a - q.az); if (e > Math.PI) e = TAU - e; h += q.w * Math.exp(-((e / q.b) ** 2)); } if (y < low + 0.02 && h > 0.5) sinks[v] = 1; F[v] = FLARE * hold * h; }
       const c = nn[o] * gx + nn[o + 1] * gy + nn[o + 2] * gz; if (c > 0 && gt > -1e-4 && gt < G[q + 6] + 1e-4 && !pin[v]) { const O = (ar[v] * c) / gr, q0 = hold > 0.15 ? gr : Math.min(gr, 1.1 * R); om[j] += O; if (gr < 1.8 * R) { const w = O / 2, r2 = gr * gr, k = j * 6; sec[k] += w * r2; const w3 = (w * r2 * gr * 2) / 3, w4 = (w * r2 * r2) / 2; sec[k + 1] += w3 * cx; sec[k + 2] += w3 * cy; sec[k + 3] += w4 * cx * cx; sec[k + 4] += w4 * cy * cy; sec[k + 5] += w4 * cx * cy; } if (gr < (hold > 0.15 ? 2.5 : 1.6) * R) { mw[j] += ar[v] * c * q0; ww[j] += (ar[v] * c) / q0; } } aa[j] += ar[v]; if (st[v]) la[j] += ar[v];
     }
     /* Auxin, from cell to cell down to the collar. */
-    const sink0 = low;
     const tie = this.buf('tie', nv), lim = this.buf('lim', nv), dam = this.dams(tree, node, G, by, at, nb, al, cs, sn, tie, lim); // A wire holds the bark under it, and a ring holds up what comes down.
     const src = this.buf('src', nv); this.sources(tree, node, src, ar, la, G);
-    this.ways(sink0, at, nb, dl, dam.stop); this.rung.clear(); for (const v of dam.stop) if (g[v] >= DAM && g[v] < FAR) for (let e = at[v]; e < at[v + 1]; e++) { const w = nb[e], n = st[w] ? null : node[jt[w]]; if (n && (n.state !== ALIVE || n.cam.every((c) => c < 0.03))) this.rung.add(n.id); }
+    this.ways(low, at, nb, dl, dam.stop); this.rung.clear(); for (const v of dam.stop) if (g[v] >= DAM && g[v] < FAR) for (let e = at[v]; e < at[v + 1]; e++) { const w = nb[e], n = st[w] ? null : node[jt[w]]; if (n && (n.state !== ALIVE || n.cam.every((c) => c < 0.03))) this.rung.add(n.id); }
      const pile = this.piled(at, nb, dl, dam.from, G);
-    const way = this.buf('way', nv * 3), fresh = tree.d.step % 48 === 2 * EVERY || s.verts < YOUNG || this.wounded(tree), { made, down } = fresh ? this.stream(src, way, at, nb, G, sink0, sp.weave, sinks, tie) : this;
+    const way = this.buf('way', nv * 3), fresh = tree.d.step % 48 === 2 * EVERY || s.verts < YOUNG || this.wounded(tree), { made, down } = fresh ? this.stream(src, way, at, nb, G, low, sp.weave, sinks, tie, al, cs, sn, rho, ar, sp.twist) : this;
     this.made = made; this.down = down;
     // In a large sheet the sap is followed once a year, in late August. By the winter a broadleaf has nothing more to lay, and would never get to it.
     // What passes for the width of a cell. It wears in: where much passes for long, the bark conducts better, and draws more.
-    const fm = new Float64Array(nl); for (let v = 0; v < nv; v++) if (vh[v] >= 0 && st[v]) { if (!fresh) { fm[jt[v]] += fl[v] * ar[v]; continue; } const w = Math.sqrt(ar[v] * 1.155) + 1e-6, x = 0.45 * (src[v] / w) + 0.55 * (0.35 * fl[v] + (0.65 * fs[v]) / dg[v]); fl[v] = x; fm[jt[v]] += x * ar[v]; }
+    const fm = new Float64Array(nl); for (let v = 0; v < nv; v++) if (vh[v] >= 0 && st[v]) { if (!fresh) { fm[jt[v]] += fl[v] * ar[v]; continue; } const w = Math.sqrt(ar[v] * 1.155) + 1e-6, x = 0.7 * (src[v] / w) + 0.3 * (0.35 * fl[v] + (0.65 * fs[v]) / dg[v]); fl[v] = x; fm[jt[v]] += x * ar[v]; }
     for (let j = 0; j < nl; j++) if (la[j] > 0) fm[j] /= la[j];
     const wear = fresh ? Math.min(1, dt * 1.6) : 0, canal = 0.15 + 0.9 * sp.flute; for (let v = 0; v < nv; v++) if (vh[v] >= 0 && st[v]) { const m = fm[jt[v]], x = m > 0 ? fl[v] / m : 1; kc[v] += (clamp(x ** canal, 0.25, 4) - kc[v]) * wear; }
     /* Wood. Each joint says how much, and the sheet where. */
-    const dr = new Float64Array(nl), even = clamp(sp.weave * 0.6, 0.4, 0.7), W = this.buf('W', nv), sunk = this.buf('sunk', nv), ws = new Float64Array(nl), ev = new Float64Array(nl);
+    const dr = new Float64Array(nl), even = clamp(sp.weave * 0.6, 0.4, 0.7), W = this.buf('W', nv), sunk = this.buf('sunk', nv), hol = this.buf('hol', nv), ws = new Float64Array(nl), ev = new Float64Array(nl);
     for (let j = 0; j < nl; j++) {
       const l = L[j]; if (!l) continue; const n = node[j]!, o = j * 14, len = G[o + 6], r = G[o + 7], c = om[j] / (TAU * len), miss = ww[j] > 0.05 * TAU * len ? r - Math.sqrt(mw[j] / ww[j]) : 0;
       const need = dA[j] / (TAU * r); dr[j] = la[j] > 0 ? Math.max(0, need + clamp(miss * 0.6, -need, r * 0.1)) * Math.min(3, (c * TAU * r * len) / la[j]) : 0; ev[j] = lerp(0.92, even, smooth(0.0012, 0.025, n.area));
@@ -398,20 +404,22 @@ export class Body {
     const rd = this.edges(at, nb, by, cs, sn, G);
     // Sap goes around a wound as water goes around a stone. Above it and below it stands still, and along the sides it runs fastest. The lip is built by what runs along it: not by what stands against it, and not by what leaves it.
     const past = (v: number): number => {
-      const o = v * 3, seen = [v]; let a = 0, b = 0, c = 0, n = 0, from = 0; for (let ring = 0; ring < 4; ring++) { const end = seen.length; for (; from < end; from++) for (let e = at[seen[from]]; e < at[seen[from] + 1]; e++) { const w = nb[e], i = w * 3; if (!st[w] || seen.includes(w)) continue; seen.push(w); const q = Math.sqrt(ar[w] * 1.155) + 1e-6; a += way[i] / q; b += way[i + 1] / q; c += way[i + 2] / q; n++; } }
+      const o = v * 3, seen = [v]; let a = 0, b = 0, c = 0, n = 0, from = 0; for (let ring = 0; ring < 1; ring++) { const end = seen.length; for (; from < end; from++) for (let e = at[seen[from]]; e < at[seen[from] + 1]; e++) { const w = nb[e], i = w * 3; if (!st[w] || seen.includes(w)) continue; seen.push(w); const q = Math.sqrt(ar[w] * 1.155) + 1e-6; a += way[i] / q; b += way[i + 1] / q; c += way[i + 2] / q; n++; } }
       if (!n) return 0; const q = a * rd[o] + b * rd[o + 1] + c * rd[o + 2], p = a * nn[o] + b * nn[o + 1] + c * nn[o + 2]; return Math.sqrt(Math.max(0, a * a + b * b + c * c - q * q - p * p)) / n;
     };
     // Over stripped or dead wood no lip rolls. The bark ends there, and swells up from that edge in a round, as a live vein does.
     const RISE = [1, 0.55, 0.85, 1], far = new Uint8Array(nv); { let L0: number[] = []; for (let v = 0; v < nv; v++) if (vh[v] >= 0 && st[v] && by[v] & 4) { far[v] = 1; L0.push(v); } for (let k = 2; k < RISE.length && L0.length; k++) { const L1: number[] = []; for (const v of L0) for (let e = at[v]; e < at[v + 1]; e++) { const w = nb[e]; if (st[w] && !far[w]) { far[w] = k; L1.push(w); } } L0 = L1; } }
     const pull = this.pulls(tree, T, node, sec, om, G, cs, sn, rho, F, at, nb, by);
     for (let v = 0; v < nv; v++) {
-      if (vh[v] < 0 || !st[v] || pin[v]) continue; const j = jt[v], o = v * 3, m = fm[j], dn = (lp[o] / dg[v] - X[o]) * nn[o] + (lp[o + 1] / dg[v] - X[o + 1]) * nn[o + 1] + (lp[o + 2] / dg[v] - X[o + 2]) * nn[o + 2], cur = (4 * dn) / (ar[v] * 1.155 + 1e-12), r = G[j * 14 + 7]; sunk[v] = smooth(0, 0.6, cur * r);
+      if (vh[v] < 0 || !st[v] || pin[v]) continue; const j = jt[v], o = v * 3, m = fm[j], dn = (lp[o] / dg[v] - X[o]) * nn[o] + (lp[o + 1] / dg[v] - X[o + 1]) * nn[o + 1] + (lp[o + 2] / dg[v] - X[o + 2]) * nn[o + 2], cur = (4 * dn) / (ar[v] * 1.155 + 1e-12), r = G[j * 14 + 7]; hol[v] = cur * r;
       // More where the auxin passes, and in a hollow, where cells are pressed together and both sides feed them. Less on an edge that stands out. Never more than brings it halfway level: a small cell would shoot past, and the next time back.
       let w = ev[j] + (1 - ev[j]) * (m > 0 ? Math.min(3, fl[v] / m) : 1); // At the edge of a wound nothing holds the bark back.
       if ((by[v] & 5) === 1) w = clamp(LIP * (m > 0 && fresh ? past(v) / m : 0.3), 0.1, 4); else if (X[o + 1] > 0.02) { const most = (0.5 * Math.abs(dn)) / (dr[j] * w + 1e-9); w *= cur > 0 ? 1 + Math.min(most, clamp(cur * Math.min(r, 0.12) * 1.1 - 0.3, 0, 3)) : Math.max(1 - most, 1 / (1 + 0.25 * Math.max(0, -cur * r - 1.2))); } w *= pull[v] * (1 + SWELL * pile[v]); w *= RISE[far[v]];
       // A scar that stands out of the stem gets less than the bark around it, until the rings run level over it.
       if (s.at[v] >= 0) w /= 1 + 14 * Math.max(0, rho[v] / r - 1.01); W[v] = w; ws[j] += w * ar[v];
     }
+    // Whether a cell lies in a valley shows over a few cells: one by one they lie a little deeper or higher than their neighbours anywhere.
+    for (let v = 0; v < nv; v++) if (vh[v] >= 0 && st[v]) { let q = hol[v], n = 1; for (let e = at[v]; e < at[v + 1]; e++) if (st[nb[e]]) { q += hol[nb[e]]; n++; } sunk[v] = smooth(0, 0.6, q / n); }
     const near = this.crowd(G), dh = this.buf('dh', nv), GC = 0.05, head = new Int32Array(65536).fill(-1), link = new Int32Array(nv), cell = (x: number, y: number, z: number) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & 65535;
     for (let v = 0; v < nv; v++) if (vh[v] >= 0 && near[jt[v]]) { const o = v * 3, c = cell(Math.floor(X[o] / GC), Math.floor(X[o + 1] / GC), Math.floor(X[o + 2] / GC)); link[v] = head[c]; head[c] = v; }
     /** How far point v can still go before it meets bark that comes the other way. */
@@ -434,7 +442,7 @@ export class Body {
       if (tie[v] > 0 || lim[v] > 0) x = lerp(x, clamp(lim[v] - rho[v], 0, x), Math.min(1, this.held[v]));
       dh[v] = x;
     }
-    { const sum = new Float64Array(nl * K), a = new Float64Array(nl * K); for (let v = 0; v < nv; v++) if (vh[v] >= 0 && !pin[v]) { const k = jt[v] * K + (Math.round((Math.atan2(sn[v], cs[v]) / TAU) * K + K) % K); if (st[v]) { a[k] += ar[v]; sum[k] += dh[v] * ar[v]; } } L.forEach((l, j) => { if (l) for (let k = 0; k < K; k++) if (a[j * K + k] > 0) l.laid[k] += sum[j * K + k] / a[j * K + k]; }); }
+    { const sum = new Float64Array(nl * K), a = new Float64Array(nl * K); for (let v = 0; v < nv; v++) if (vh[v] >= 0 && !pin[v] && (jt[v] !== foot || X[v * 3 + 1] >= SOIL)) { const k = jt[v] * K + (Math.round((Math.atan2(sn[v], cs[v]) / TAU) * K + K) % K); if (st[v]) { a[k] += ar[v]; sum[k] += dh[v] * ar[v]; } } L.forEach((l, j) => { if (l) for (let k = 0; k < K; k++) if (a[j * K + k] > 0) l.laid[k] += sum[j * K + k] / a[j * K + k]; }); }
     this.front(dh, by, far, rx);
     this.bark(tree, dt, dh, rho); { const half = dt > 0.5 ? 2 : 1; for (let i = 0; i < half; i++) this.heal(tree, dh, half); }
     // How far apart the points should stand, finer towards thin wood and at the lip of a wound.
@@ -498,50 +506,77 @@ export class Body {
     this.stress = out.slice(0, nv); return out;
   }
   /** How far every living cell is from the collar, through living cells alone. Each hands on what it knows to its neighbours, the nearest first. */
-  private ways(deep: number, at: Int32Array, nb: Int32Array, dl: Float32Array, stop: number[]) {
+  private ways(low: number, at: Int32Array, nb: Int32Array, dl: Float32Array, stop: number[]) {
     const s = this.s, X = s.x, { g, vh, st } = s, W = 0.008, nv = s.nv, B: number[][] = [], put = (v: number, d: number) => { const k = Math.min(40000, (d / W) | 0), l = B[k]; if (l) l.push(v); else B[k] = [v]; }, done = this.buf('done', nv).fill(-1, 0, nv);
-    for (let v = 0; v < nv; v++) if (vh[v] >= 0) { if (st[v] && X[v * 3 + 1] < deep) { g[v] = X[v * 3 + 1] + DEEP; put(v, g[v]); } else g[v] = FAR; }
+    for (let v = 0; v < nv; v++) if (vh[v] >= 0) { if (st[v] && X[v * 3 + 1] < low) { g[v] = X[v * 3 + 1] + DEEP; put(v, g[v]); } else g[v] = FAR; }
     for (const v of stop) if (g[v] === FAR) { g[v] = DAM; put(v, DAM); }
     for (let k = 0; k < B.length; k++) { const l = B[k]; if (l) for (let q = 0; q < l.length; q++) { const v = l[q], d = g[v]; if (done[v] === d) continue; done[v] = d; for (let e = at[v], z = at[v + 1]; e < z; e++) { const w = nb[e]; if (st[w] && g[w] > d) { const n = Math.fround(d + dl[e]); if (n < g[w]) { g[w] = n; put(w, n); } } } } }
   }
   /** Auxin runs down through the bark as water does through a cloth: from every cell to those around it, as steep as it is pushed, easily along the grain and less so across it, and nowhere else than to the collar, above the main roots. So it spreads below a branch, runs together beside a wound, and stands still above and below one. src holds what comes in, and after it what passes. way: which way that goes.
    *  The pressure that does this is found by conjugate gradients. What a whole stem has to pass on is known at once, by adding up along the joints; that is the short way into it. */
-  private stream(src: Float32Array, way: Float32Array, at: Int32Array, nb: Int32Array, G: Float64Array, low: number, weave: number, sinks: Float32Array, tie: Float32Array): { made: number; down: number } {
-    const s = this.s, X = s.x, { st, g, vh, jt, pr, k: kc } = s, nv = s.nv, L = this.limbs, nl = L.length, lat = 0.03 + 0.12 * weave, on = new Int32Array(nv).fill(-1), V: number[] = []; let made = 0, down = 0, some = false; for (let v = 0; v < nv; v++) if (sinks[v] && vh[v] >= 0 && st[v] && X[v * 3 + 1] < low) { some = true; break; }
-    // The parts of the stems, one after another along each joint: where a cell lies, and which part comes below it.
-    const first = new Int32Array(nl + 1), cut = new Float64Array(nl); for (let j = 0; j < nl; j++) { const l = L[j]; let n = 0; if (l) { n = Math.max(1, Math.round(G[j * 14 + 6] / (1.6 * this.grain * pace(G[j * 14 + 7])))); cut[j] = n / G[j * 14 + 6]; } first[j + 1] = first[j] + n; } const nc = first[nl], part = new Int32Array(nv).fill(-1);
-    for (let v = 0; v < nv; v++) if (vh[v] >= 0 && st[v] && g[v] < 1e6) { made += src[v]; if ((X[v * 3 + 1] < low && (sinks[v] || !some)) || g[v] === DAM) { down += src[v]; on[v] = -2; continue; } on[v] = V.length; V.push(v); const j = jt[v], o = j * 14, u = (X[v * 3] - G[o]) * G[o + 3] + (X[v * 3 + 1] - G[o + 1]) * G[o + 4] + (X[v * 3 + 2] - G[o + 2]) * G[o + 5]; part[v] = first[j] + clamp(Math.floor(u * cut[j]), 0, first[j + 1] - first[j] - 1); }
-    // How well two cells conduct: along the grain of the joints they lie on, and hardly across it.
-    const lead = (v: number, w: number) => { const o = v * 3, a = w * 3, q = jt[v] * 14, r = jt[w] * 14, x = X[a] - X[o], y = X[a + 1] - X[o + 1], c = X[a + 2] - X[o + 2], ax = G[q + 3] + G[r + 3], ay = G[q + 4] + G[r + 4], az = G[q + 5] + G[r + 5], t = x * ax + y * ay + c * az; return (t * t) / ((x * x + y * y + c * c) * (ax * ax + ay * ay + az * az) + 1e-12); };
-    // Sieve tubes run straight on, past many cells. On a net of triangles sap would go from side to side down the slanting walls and spread around the stem, so every cell also hands on to the one that lies two or three further down, straight along the grain.
-    const n = V.length, over: number[] = [], much: number[] = [], more = new Int32Array(n + 1); for (let i = 0; i < n; i++) {
-      const v = V[i], o = v * 3, q = jt[v] * 14 + 3, dx = -G[q], dy = -G[q + 1], dz = -G[q + 2]; let c = v, was = 0, to = -1, best = 0.92;
-      for (let k = 0; k < 3; k++) { let w0 = -1, off = FAR, l0 = 0; for (let e = at[c]; e < at[c + 1]; e++) { const w = nb[e], a = w * 3; if (on[w] < 0) continue; const x = X[a] - X[o], y = X[a + 1] - X[o + 1], z = X[a + 2] - X[o + 2], l = x * dx + y * dy + z * dz; if (l < was + 0.3 * s.sz[v]) continue; const d = (x * x + y * y + z * z) / (l * l); if (d < off) { off = d; w0 = w; l0 = l; } } if (w0 < 0) break; c = w0; was = l0; if (k && 1 / off > best) { best = 1 / off; to = c; } }
-      if (to >= 0) { const c = on[to]; over.push(i, c); much.push((1 - lat) * best ** 4); more[i]++; more[c]++; }
+  private stream(src: Float32Array, way: Float32Array, at: Int32Array, nb: Int32Array, G: Float64Array, low: number, weave: number, sinks: Float32Array, tie: Float32Array, al: Float32Array, cs: Float32Array, sn: Float32Array, rho: Float32Array, ar: Float32Array, twist: number): { made: number; down: number } {
+    const s = this.s, X = s.x, { st, g, vh, jt, pr, k: kc } = s, nv = s.nv, L = this.limbs, nl = L.length, lat = (0.785 * weave) ** 2, on = new Int32Array(nv).fill(-1), V: number[] = []; let made = 0, down = 0, some = false; for (let v = 0; v < nv; v++) if (sinks[v] && vh[v] >= 0 && st[v] && X[v * 3 + 1] < low) { some = true; break; }
+    // The parts of the stems, one after another along each joint, and in thick wood side by side around it: where a cell lies, and which part comes below it.
+    const first = new Int32Array(nl + 1), cut = new Float64Array(nl), sides = new Int32Array(nl).fill(1); for (let j = 0; j < nl; j++) { const l = L[j]; let n = 0; if (l) { const h = this.grain * pace(G[j * 14 + 7]); n = Math.max(1, Math.round(G[j * 14 + 6] / (1.6 * h))); cut[j] = n / G[j * 14 + 6]; const k = Math.round((TAU * G[j * 14 + 7]) / (2.5 * h)); sides[j] = k < 4 ? 1 : k; n *= sides[j]; } first[j + 1] = first[j] + n; } const nc = first[nl], part = new Int32Array(nv).fill(-1);
+    for (let v = 0; v < nv; v++) if (vh[v] >= 0 && st[v] && g[v] < 1e6) { made += src[v]; if ((X[v * 3 + 1] < low && (sinks[v] || !some)) || g[v] === DAM) { down += src[v]; on[v] = -2; continue; } on[v] = V.length; V.push(v); const j = jt[v], o = j * 14, u = (X[v * 3] - G[o]) * G[o + 3] + (X[v * 3 + 1] - G[o + 1]) * G[o + 4] + (X[v * 3 + 2] - G[o + 2]) * G[o + 5], k = sides[j]; part[v] = first[j] + k * clamp(Math.floor(u * cut[j]), 0, (first[j + 1] - first[j]) / k - 1) + (k > 1 ? ((Math.floor((Math.atan2(sn[v], cs[v]) / TAU) * k) % k) + k) % k : 0); }
+    // The grain follows the way along the stem, evened out over the skin: from joint to joint it would send the sap to one side at every kink. How steep that way is says how a bend presses or stretches the bark.
+    // Auxin is pumped on from cell to cell and does not seek the shorter way. On the inside of a bend there are fewer cells from joint to joint and on the outside more, so those there pass it on that much worse or better.
+    const run = new Float64Array(nl), ord = L.map((_, j) => j).filter((j) => L[j]), done = new Uint8Array(nl); for (let j of ord) { const up: number[] = []; for (; j >= 0 && !done[j]; j = L[j]!.up) up.push(j); while (up.length) { const c = up.pop()!, u = L[c]!.up, o = c * 14, q = u * 14; done[c] = 1; run[c] = u < 0 ? 0 : run[u] + clamp((G[o] - G[q]) * G[q + 3] + (G[o + 1] - G[q + 1]) * G[q + 4] + (G[o + 2] - G[q + 2]) * G[q + 5], 0, G[q + 6]); } }
+    let far = this.buf('far1', nv), fur = this.buf('far2', nv); for (let v = 0; v < nv; v++) if (vh[v] >= 0) far[v] = run[jt[v]] + al[v]; for (let it = 0; it < 12; it++) { for (let v = 0; v < nv; v++) { if (vh[v] < 0) continue; let q = far[v], n = 1; for (let e = at[v]; e < at[v + 1]; e++) { q += far[nb[e]]; n++; } fur[v] = q / n; } const x = far; far = fur; fur = x; }
+    const gn = this.buf('gn', nv * 3), wind = this.buf('wind', nv); for (const v of V) { const o = v * 3; let gx = 0, gy = 0, gz = 0, n = 0; for (let e = at[v]; e < at[v + 1]; e++) { const w = nb[e], i = w * 3, x = X[i] - X[o], y = X[i + 1] - X[o + 1], z = X[i + 2] - X[o + 2], f = (far[w] - far[v]) / (x * x + y * y + z * z + 1e-12); gx += f * x; gy += f * y; gz += f * z; n++; } const m = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1e-9; gx /= m; gy /= m; gz /= m; wind[v] = clamp(n / (2 * m), 0.3, 3);
+      // The grain of some wood winds around the stem, the same way as in the strips.
+      if (twist) { const q = jt[v] * 14, k = twist * rho[v], c = cs[v], d = sn[v]; gx -= k * (G[q + 11] * c - G[q + 8] * d); gy -= k * (G[q + 12] * c - G[q + 9] * d); gz -= k * (G[q + 13] * c - G[q + 10] * d); const l = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1; gx /= l; gy /= l; gz /= l; }
+      gn[o] = gx; gn[o + 1] = gy; gn[o + 2] = gz; }
+    // The bark conducts along the grain and hardly across it. That is worked out over every triangle as a piece of cloth. From cell to cell along the edges, sap would go from side to side down the slanting ones, and spread around any stem as if its bark had no grain.
+    const n = V.length, q6 = at[nv], how = new Float64Array(q6), slot = (a: number, b: number) => { let e = at[a]; while (nb[e] !== b) e++; return e; }, org = s.org, T9 = new Float64Array(9), T4 = new Float64Array(4);
+    /** One triangle: its edges, each across from its corner (T9), then twice its area, and how well it conducts across the grain, how much better along it, and which way that is for the slope of every corner (T4 and gs). */
+    const gs = new Float64Array(3), gg = new Float64Array(3), tri = (a: number, b: number, c: number) => {
+      const i = a * 3, j = b * 3, k = c * 3; for (let d = 0; d < 3; d++) { T9[d] = X[k + d] - X[j + d]; T9[3 + d] = X[i + d] - X[k + d]; T9[6 + d] = X[j + d] - X[i + d]; } let x = T9[7] * -T9[5] + T9[8] * T9[4], y = T9[8] * -T9[3] + T9[6] * T9[5], z = T9[6] * -T9[4] + T9[7] * T9[3]; const A = Math.sqrt(x * x + y * y + z * z) || 1e-12; x /= A; y /= A; z /= A;
+      let gx = gn[i] + gn[j] + gn[k], gy = gn[i + 1] + gn[j + 1] + gn[k + 1], gz = gn[i + 2] + gn[j + 2] + gn[k + 2]; const g = gx * x + gy * y + gz * z; gx -= g * x; gy -= g * y; gz -= g * z; const l = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1; gx /= l; gy /= l; gz /= l; gg[0] = gx; gg[1] = gy; gg[2] = gz;
+      const most = Math.max(T9[0] ** 2 + T9[1] ** 2 + T9[2] ** 2, T9[3] ** 2 + T9[4] ** 2 + T9[5] ** 2, T9[6] ** 2 + T9[7] ** 2 + T9[8] ** 2), A2 = Math.max(A, 0.2 * most), u = ((kc[a] + kc[b] + kc[c]) / 3 + 0.05) * (1 - Math.max(tie[a], tie[b], tie[c])); T4[0] = A2; T4[1] = u * lat; T4[2] = u * (1 - lat) * ((wind[a] + wind[b] + wind[c]) / 3); T4[3] = 0;
+      // The slope of a corner runs from the edge across from it towards that corner.
+      for (let q = 0; q < 3; q++) { const ex = T9[q * 3], ey = T9[q * 3 + 1], ez = T9[q * 3 + 2]; gs[q] = (gx * (y * ez - z * ey) + gy * (z * ex - x * ez) + gz * (x * ey - y * ex)) / A2; }
+      T9.set([y * T9[2] - z * T9[1], z * T9[0] - x * T9[2], x * T9[1] - y * T9[0], y * T9[5] - z * T9[4], z * T9[3] - x * T9[5], x * T9[4] - y * T9[3], y * T9[8] - z * T9[7], z * T9[6] - x * T9[8], x * T9[7] - y * T9[6]]); for (let q = 0; q < 9; q++) T9[q] /= A2;
+    };
+    // Where a triangle has a dead corner, the living edge of it still passes some.
+    const thin = (a: number, b: number) => { const o = a * 3, i = b * 3, x = X[i] - X[o], y = X[i + 1] - X[o + 1], z = X[i + 2] - X[o + 2], t = x * (gn[o] + gn[i]) + y * (gn[o + 1] + gn[i + 1]) + z * (gn[o + 2] + gn[i + 2]); return (0.5 * (kc[a] + kc[b]) + 0.05) * (1 - Math.max(tie[a], tie[b])) * 0.29 * (lat + (1 - lat) * Math.min(1, (t * t) / (4 * (x * x + y * y + z * z) + 1e-12)) * 0.5 * (wind[a] + wind[b])); };
+    for (let h = 0, e = s.nf * 3; h < e; h += 3) {
+      const a = org[h]; if (a < 0) continue; const b = org[h + 1], c = org[h + 2], p = on[a] !== -1, q = on[b] !== -1, z = on[c] !== -1; if (p && q && z) { tri(a, b, c); const A = T4[0] / 2; for (const [i, j, v, w] of [[0, 1, a, b], [1, 2, b, c], [2, 0, c, a]]) { const k = -A * (T4[1] * (T9[i * 3] * T9[j * 3] + T9[i * 3 + 1] * T9[j * 3 + 1] + T9[i * 3 + 2] * T9[j * 3 + 2]) + T4[2] * gs[i] * gs[j]); how[slot(v, w)] += k; how[slot(w, v)] += k; } }
+      else if (+p + +q + +z === 2) { const v = p ? a : b, w = z ? c : b, k = thin(v, w); how[slot(v, w)] += k; how[slot(w, v)] += k; }
     }
-    const beyond = new Int32Array(n + 1), other = new Int32Array(over.length), how = new Float64Array(over.length); for (let i = 0; i < n; i++) beyond[i + 1] = beyond[i] + more[i]; { const f = beyond.slice(); for (let e = 0; e < over.length; e += 2) { const c = over[e], d = over[e + 1], k = much[e / 2]; other[f[c]] = d; how[f[c]++] = k; other[f[d]] = c; how[f[d]++] = k; } }
-    const row = new Int32Array(n + 1); let m = 0; for (let i = 0; i < n; i++) m += at[V[i] + 1] - at[V[i]] + more[i]; const col = new Int32Array(m), cw = new Float64Array(m), dg = new Float64Array(n);
+    const row = new Int32Array(n + 1); let m = 0; for (let i = 0; i < n; i++) m += at[V[i] + 1] - at[V[i]]; const col = new Int32Array(m), cw = new Float64Array(m), dg = new Float64Array(n);
     const link = new Map<number, number>(), sunk = new Float64Array(nc); m = 0;
     for (let i = 0; i < n; i++) {
-      const v = V[i], join = (w: number, z: number, u: number) => { const k = (0.5 * (kc[v] + kc[w]) + 0.05) * u * (1 - Math.max(tie[v], tie[w])); col[m] = z; cw[m++] = k; dg[i] += k; if (z === -2) sunk[part[v]] += k; else if (part[w] < part[v]) { const key = part[v] * 65536 + part[w]; link.set(key, (link.get(key) ?? 0) + k); } };
-      for (let e = at[v]; e < at[v + 1]; e++) { const w = nb[e], z = on[w]; if (z !== -1) join(w, z, lat + (1 - lat) * lead(v, w) ** 4); } for (let e = beyond[i]; e < beyond[i + 1]; e++) join(V[other[e]], other[e], how[e]);
+      const v = V[i], join = (w: number, z: number, k: number) => { col[m] = z; cw[m++] = k; dg[i] += k; if (z === -2) sunk[part[v]] += k; else if (part[w] < part[v]) { const key = part[v] * 65536 + part[w]; link.set(key, (link.get(key) ?? 0) + k); } };
+      for (let e = at[v]; e < at[v + 1]; e++) { const w = nb[e], z = on[w]; if (z !== -1) join(w, z, how[e]); } if (!(dg[i] > 1e-9)) dg[i] = 1e-9;
       row[i + 1] = m;
     }
-    // Every part hangs on the one below it that it has most to do with.
-    const hang = new Int32Array(nc).fill(-1), hk = new Float64Array(nc), hp = new Map<number, number[]>(); for (const [key, k] of link) { const a = Math.floor(key / 65536), b = key % 65536; (hp.get(a) ?? hp.set(a, []).get(a)!).push(b, k); (hp.get(b) ?? hp.set(b, []).get(b)!).push(a, k); }
-    const order: number[] = [], seen = new Uint8Array(nc); for (let c = 0; c < nc; c++) if (sunk[c] > 0) { seen[c] = 1; order.push(c); } for (let q = 0; q < order.length; q++) for (let l = hp.get(order[q]) ?? [], z = 0; z < l.length; z += 2) { const c = l[z]; if (!seen[c]) { seen[c] = 1; hang[c] = order[q]; order.push(c); } hk[c] += hang[c] === order[q] ? l[z + 1] : 0; }
+    // Every part hangs on the one that it has most to do with, and so on down to the collar: the strongest links that make a tree.
+    const hang = new Int32Array(nc).fill(-1), hk = new Float64Array(nc), order: number[] = [], seen = new Uint8Array(nc); {
+      const from = Array.from({ length: nc + 1 }, (_, i) => i), top = (i: number) => { while (from[i] !== i) i = from[i] = from[from[i]]; return i; }, E: [number, number, number][] = []; for (const [key, k] of link) if (k > 0) E.push([k, Math.floor(key / 65536), key % 65536]); for (let c = 0; c < nc; c++) if (sunk[c] > 0) E.push([sunk[c], c, nc]); E.sort((x, y) => y[0] - x[0] || x[1] - y[1] || x[2] - y[2]);
+      const to: number[][] = Array.from({ length: nc }, () => []); for (const [k, a, b] of E) { const x = top(a), y = top(b); if (x === y) continue; from[x] = y; if (b === nc) { seen[a] = 1; order.push(a); } else { to[a].push(b, k); to[b].push(a, k); } }
+      for (let q = 0; q < order.length; q++) for (let l = to[order[q]], z = 0; z < l.length; z += 2) { const c = l[z]; if (!seen[c]) { seen[c] = 1; hang[c] = order[q]; hk[c] = l[z + 1]; order.push(c); } }
+    }
     const cd = Float64Array.from(sunk); for (const c of order) if (hang[c] >= 0) { cd[c] += hk[c]; cd[hang[c]] += hk[c]; } for (let q = order.length - 1; q >= 0; q--) { const c = order[q], b = hang[c]; if (b >= 0) cd[b] -= (hk[c] * hk[c]) / cd[c]; }
     const cb = new Float64Array(nc), pv = Int32Array.from(V, (v) => part[v]), ease = (r: Float64Array, z: Float64Array) => { cb.fill(0); for (let i = 0; i < n; i++) cb[pv[i]] += r[i]; for (let q = order.length - 1; q >= 0; q--) { const c = order[q], b = hang[c]; if (b >= 0) cb[b] += (cb[c] * hk[c]) / cd[c]; } for (let c = 0; c < nc; c++) if (!seen[c]) cb[c] = 0; for (const c of order) { const b = hang[c]; cb[c] = (cb[c] + (b >= 0 ? hk[c] * cb[b] : 0)) / cd[c]; } for (let i = 0; i < n; i++) z[i] = r[i] / dg[i] + cb[pv[i]]; };
     const mul = (x: Float64Array, y: Float64Array) => { for (let i = 0; i < n; i++) { let q = dg[i] * x[i]; for (let e = row[i], z = row[i + 1]; e < z; e++) { const c = col[e]; if (c >= 0) q -= cw[e] * x[c]; } y[i] = q; } }, by = (x: Float64Array, y: Float64Array) => { let q = 0; for (let i = 0; i < n; i++) q += x[i] * y[i]; return q; };
-    const x = new Float64Array(n), r = new Float64Array(n), z = new Float64Array(n), p = new Float64Array(n), Ap = new Float64Array(n), b = new Float64Array(n); for (let i = 0; i < n; i++) { x[i] = pr[V[i]]; b[i] = src[V[i]]; } mul(x, r); { const q = by(x, r), a = q > 0 ? by(x, b) / q : 0; for (let i = 0; i < n; i++) { x[i] *= a; r[i] = b[i] - a * r[i]; } } ease(b, z); const goal = 4e-3 * by(b, z); ease(r, z); p.set(z); let rz = by(r, z), it = 0;
-    for (; it < 60 && rz > goal; it++) { mul(p, Ap); const a = rz / (by(p, Ap) || 1); for (let i = 0; i < n; i++) { x[i] += a * p[i]; r[i] -= a * Ap[i]; } ease(r, z); const q = by(r, z), f = q / rz; rz = q; for (let i = 0; i < n; i++) p[i] = z[i] + f * p[i]; }
-    for (let i = 0; i < n; i++) { const v = V[i], o = v * 3; pr[v] = x[i]; let q = src[v]; for (let e = row[i], h = at[v]; e < row[i + 1]; e++) { const c = col[e], f = cw[e] * (x[i] - (c >= 0 ? x[c] : 0)); q += Math.abs(f); if (c < 0) down += f; let w = c >= 0 ? V[c] : -1; if (w < 0) { for (let u = h; u < at[v + 1]; u++) if (on[nb[u]] === -2) { w = nb[u]; h = u + 1; break; } } const a = w * 3, dx = X[a] - X[o], dy = X[a + 1] - X[o + 1], dz = X[a + 2] - X[o + 2], d = f / (2 * Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-9); way[o] += dx * d; way[o + 1] += dy * d; way[o + 2] += dz * d; } src[v] = q / 2; }
+    const x = new Float64Array(n), r = new Float64Array(n), z = new Float64Array(n), p = new Float64Array(n), Ap = new Float64Array(n), b = new Float64Array(n); for (let i = 0; i < n; i++) { x[i] = pr[V[i]]; b[i] = src[V[i]]; } mul(x, r); { const q = by(x, r), a = q > 0 ? by(x, b) / q : 0; for (let i = 0; i < n; i++) { x[i] *= a; r[i] = b[i] - a * r[i]; } } ease(b, z); const goal = 2e-4 * by(b, z); ease(r, z); p.set(z); let rz = by(r, z), it = 0;
+    for (; it < 120 && rz > goal; it++) { mul(p, Ap); const a = rz / (by(p, Ap) || 1); for (let i = 0; i < n; i++) { x[i] += a * p[i]; r[i] -= a * Ap[i]; } ease(r, z); const q = by(r, z), f = q / rz; rz = q; for (let i = 0; i < n; i++) p[i] = z[i] + f * p[i]; }
+    for (let i = 0; i < n; i++) { pr[V[i]] = x[i]; for (let e = row[i]; e < row[i + 1]; e++) if (col[e] < 0) down += cw[e] * x[i]; }
+    // What passes through every cell, and which way.
+    const P = (v: number) => (on[v] >= 0 ? x[on[v]] : 0), ta = this.buf('ta', nv), put = (v: number, A: number, x: number, y: number, z: number) => { ta[v] += A; way[v * 3] -= A * x; way[v * 3 + 1] -= A * y; way[v * 3 + 2] -= A * z; };
+    for (let h = 0, e = s.nf * 3; h < e; h += 3) {
+      const a = org[h]; if (a < 0) continue; const b = org[h + 1], c = org[h + 2], p = on[a] !== -1, q = on[b] !== -1, z = on[c] !== -1;
+      if (p && q && z) { tri(a, b, c); const A = T4[0], u = P(a), v = P(b), w = P(c), g = T4[2] * (u * gs[0] + v * gs[1] + w * gs[2]), k = T4[1], jx = k * (u * T9[0] + v * T9[3] + w * T9[6]) + g * gg[0], jy = k * (u * T9[1] + v * T9[4] + w * T9[7]) + g * gg[1], jz = k * (u * T9[2] + v * T9[5] + w * T9[8]) + g * gg[2]; put(a, A, jx, jy, jz); put(b, A, jx, jy, jz); put(c, A, jx, jy, jz); }
+      else if (+p + +q + +z === 2) { const v = p ? a : b, w = z ? c : b, i = v * 3, j = w * 3, x = X[j] - X[i], y = X[j + 1] - X[i + 1], t = X[j + 2] - X[i + 2], l2 = x * x + y * y + t * t + 1e-12, f = (2 * thin(v, w) * (P(w) - P(v))) / l2, A = 0.87 * l2; put(v, A, f * x, f * y, f * t); put(w, A, f * x, f * y, f * t); }
+    }
+    for (const v of V) { const o = v * 3, w = ta[v] > 0 ? Math.sqrt(ar[v] * 1.155) / ta[v] : 0; way[o] *= w; way[o + 1] *= w; way[o + 2] *= w; src[v] = src[v] / 2 + Math.sqrt(way[o] ** 2 + way[o + 1] ** 2 + way[o + 2] ** 2); }
     return { made, down };
   }
   /** Whether the joints have grown so much since the last wood was laid that one step would make up for too much at once. A young tree does in a season what an old one does in five. */
   private behind(tree: Tree): boolean { let a = 0, b = 0; for (const l of this.limbs) if (l) { const n = tree.nodes[tree.idx(l.id)]; if (n) { a += (n.area - l.area) * n.len; b += l.area * n.len; } } return a > 0.22 * b; }
   /** Whether a wound of some size is still open. Then it matters all through the year where the sap runs. */
-  private wounded(tree: Tree): boolean { const f = new Set<number>(); for (const q of this.faces.values()) if (q.r > 0.03 && tree.t - q.t < 25) f.add(q.id); if (f.size) { const { kn, st, vh } = this.s; for (let v = 0; v < this.s.nv; v++) if (kn[v] && !st[v] && vh[v] >= 0 && f.has(kn[v])) return true; } return false; }
+  private wounded(tree: Tree): boolean { const f = new Set<number>(); for (const q of this.faces.values()) if (q.area > 0.0016 && tree.t - q.t < 25) f.add(q.id); if (f.size) { const { kn, st, vh } = this.s; for (let v = 0; v < this.s.nv; v++) if (kn[v] && !st[v] && vh[v] >= 0 && f.has(kn[v])) return true; } return false; }
   /** The skin moves out, every point by what is laid under it (dh). It goes as a front does: where two flanks meet, the floor between them has further to go, by one over the sine of half the angle they stand at. It goes in strides no longer than a part of a cell, and between two strides the flanks that the floor has overtaken are shut in: that is the bark in a crotch. by: 1 beside bare wood, 2 beside the end of the sheet. far: how many cells from bare wood that no lip rolls over; there it goes straight out from the heart (rx), so that a live vein rises beside the bare wood and does not close over it. */
   private front(dh: Float32Array, by: Uint8Array, far: Uint8Array, rx: Float32Array) {
     const s = this.s, { st, pin, vh, org } = s, nv = s.nv; let far1 = 0, far2 = 0; for (let v = 0; v < nv; v++) if (vh[v] >= 0 && dh[v] > 0.3 * s.sz[v]) { far1++; if (dh[v] > 0.7 * s.sz[v]) far2++; } const few = 0.003 * s.verts, times = far2 > few ? 3 : far1 > few ? 2 : 1;
@@ -625,6 +660,29 @@ export class Body {
     }
     this.remesh(1); return left;
   }
+  /** Bark does not go through bark. Where two sides of a fork, or two stems, have come through each other as they were laid, both are pressed back until they only touch. */
+  private parted(): number {
+    const s = this.s, { org } = s, C = 0.03, M = 65535, head = new Int32Array(M + 1), next: number[] = [], who: number[] = [], bx = new Float32Array(s.nf * 6), key = (x: number, y: number, z: number) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & M, n: V3 = [0, 0, 0]; let from: Set<number> | null = null, all = 0, best = FAR, kept: Float32Array | null = null, stale = 0;
+    for (let it = 0; it < 24; it++) {
+      const X = s.x, seen = new Int32Array(s.nf).fill(-1), hit = new Set<number>(); head.fill(-1); next.length = who.length = 0; let lit: Uint8Array | null = null;
+      const span = (h: number, f: (k: number) => boolean | void) => { const o = h * 2, a = Math.floor(bx[o] / C), b = Math.floor(bx[o + 1] / C), c = Math.floor(bx[o + 2] / C), A = Math.floor(bx[o + 3] / C), B = Math.floor(bx[o + 4] / C), D = Math.floor(bx[o + 5] / C); for (let x = a; x <= A; x++) for (let y = b; y <= B; y++) for (let z = c; z <= D; z++) if (f(key(x, y, z))) return; };
+      for (let h = 0, e = s.nf * 3; h < e; h += 3) { if (org[h] < 0) continue; const a = org[h] * 3, b = org[h + 1] * 3, c = org[h + 2] * 3; for (let k = 0; k < 3; k++) { const p = X[a + k], q = X[b + k], r = X[c + k]; bx[h * 2 + k] = p < q ? (p < r ? p : r) : q < r ? q : r; bx[h * 2 + 3 + k] = p > q ? (p > r ? p : r) : q > r ? q : r; } }
+      if (from) { lit = new Uint8Array(M + 1); for (const h of from) span(h, (k) => { lit![k] = 1; }); }
+      const pierce = (i: number, j: number, h: number): boolean => { const a = org[h] * 3, p = org[h + 1] * 3, q = org[h + 2] * 3, dx = X[j] - X[i], dy = X[j + 1] - X[i + 1], dz = X[j + 2] - X[i + 2], ux = X[p] - X[a], uy = X[p + 1] - X[a + 1], uz = X[p + 2] - X[a + 2], wx = X[q] - X[a], wy = X[q + 1] - X[a + 1], wz = X[q + 2] - X[a + 2], px = dy * wz - dz * wy, py = dz * wx - dx * wz, pz = dx * wy - dy * wx, det = ux * px + uy * py + uz * pz; if (Math.abs(det) < 1e-16) return false; const tx = X[i] - X[a], ty = X[i + 1] - X[a + 1], tz = X[i + 2] - X[a + 2], u = (tx * px + ty * py + tz * pz) / det; if (u < 0 || u > 1) return false; const qx = ty * uz - tz * uy, qy = tz * ux - tx * uz, qz = tx * uy - ty * ux, v = (dx * qx + dy * qy + dz * qz) / det; if (v < 0 || u + v > 1) return false; const t = (wx * qx + wy * qy + wz * qz) / det; return t > 0 && t < 1; };
+      const meet = (f: number, g: number) => {
+        const p = f * 2, q = g * 2; if (bx[p + 3] < bx[q] || bx[q + 3] < bx[p] || bx[p + 4] < bx[q + 1] || bx[q + 4] < bx[p + 1] || bx[p + 5] < bx[q + 2] || bx[q + 5] < bx[p + 2]) return; const a = org[f], b = org[f + 1], c = org[f + 2], d = org[g], e = org[g + 1], i = org[g + 2]; if (a === d || a === e || a === i || b === d || b === e || b === i || c === d || c === e || c === i) return;
+        if (pierce(a * 3, b * 3, g) || pierce(b * 3, c * 3, g) || pierce(c * 3, a * 3, g) || pierce(d * 3, e * 3, f) || pierce(e * 3, i * 3, f) || pierce(i * 3, d * 3, f)) for (const v of [a, b, c, d, e, i]) hit.add(v);
+      };
+      for (let h = 0, e = s.nf * 3; h < e; h += 3) { if (org[h] < 0) continue; if (lit) { let on = false; span(h, (k) => (on = lit![k] > 0)); if (!on) continue; } span(h, (k) => { for (let q = head[k]; q >= 0; q = next[q]) { const g = who[q]; if (g === h || seen[g / 3] === h) continue; seen[g / 3] = h; meet(h, g); } next.push(head[k]); who.push(h); head[k] = who.length - 1; }); }
+      // Where pressing does not part them, it goes no further than it did good.
+      if (!hit.size) return all; if (hit.size < best) { best = hit.size; kept = X.slice(); stale = 0; } else if (++stale > 11) break; all += it ? 0 : hit.size;
+      // What pressing back does not part is a knot in the skin itself: that is drawn level with what lies around it.
+      if (stale > 5) { for (const v of [...hit]) for (const h of s.ring(v)) hit.add(s.to(h)); for (let i = 0; i < 2; i++) for (const v of hit) { if (s.pin[v] || X[v * 3 + 1] <= -DEEP + 1e-4) continue; const R = s.ring(v), o = v * 3; let x = 0, y = 0, z = 0; for (const h of R) { const w = s.to(h) * 3; x += X[w]; y += X[w + 1]; z += X[w + 2]; } X[o] += 0.5 * (x / R.length - X[o]); X[o + 1] += 0.5 * (y / R.length - X[o + 1]); X[o + 2] += 0.5 * (z / R.length - X[o + 2]); } from = new Set(); for (const v of hit) for (const h of s.ring(v)) from.add(h - (h % 3)); continue; }
+      const to: [number, V3][] = []; for (const v of hit) { if (s.pin[v] || X[v * 3 + 1] <= -DEEP + 1e-4) continue; this.normal(v, n); const o = v * 3, k = (it < 8 ? 0.12 : 0.25) * s.sz[v], R = s.ring(v); let x = 0, y = 0, z = 0; for (const h of R) { const w = s.to(h) * 3; x += X[w]; y += X[w + 1]; z += X[w + 2]; } const e = 0.25 / R.length; to.push([v, [X[o] * 0.75 + x * e - n[0] * k, X[o + 1] * 0.75 + y * e - n[1] * k, X[o + 2] * 0.75 + z * e - n[2] * k]]); }
+      from = new Set(); for (const [v, p] of to) { const o = v * 3; if (!s.turns(v, -1, p[0], p[1], p[2], 0)) { X[o] = p[0]; X[o + 1] = p[1]; X[o + 2] = p[2]; } } for (const v of hit) for (const h of s.ring(v)) from.add(h - (h % 3));
+    }
+    if (kept) s.x = kept; return all;
+  }
   /** No triangle may turn over: a point that would do that to one around it stays behind. */
   private guard(Y: Float32Array) {
     const s = this.s, X = s.x, org = s.org, e = s.nf * 3, bad = new Uint8Array(s.nv), seen = new Uint8Array(s.nf), list: number[] = [], out: number[] = [];
@@ -676,15 +734,18 @@ export class Body {
 
   /** The lip of a wound: living cells creep over bare wood beside them as fast as they lay wood themselves. So a wound closes from where sap passes, and one that no sap comes by stays open. */
   private heal(tree: Tree, dh: Float32Array, parts: number) {
-    const s = this.s, X = s.x, { st, kd, kn, cv, vh, org, tw } = s, call = HEAL * tree.sp.callus, done: number[] = [];
-    for (let v = 0; v < s.nv; v++) {
-      if (vh[v] < 0 || st[v]) continue; let h = vh[v], n = 0, sum = 0, near = FAR; const h0 = h, o = v * 3; do { const w = org[h % 3 === 2 ? h - 2 : h + 1]; if (st[w]) { n++; sum += dh[w]; near = Math.min(near, Math.sqrt((X[w * 3] - X[o]) ** 2 + (X[w * 3 + 1] - X[o + 1]) ** 2 + (X[w * 3 + 2] - X[o + 2]) ** 2)); } h = tw[h % 3 === 0 ? h + 2 : h - 1]; } while (h !== h0); if (!n) continue;
-      const q = kn[v] ? tree.byId(kn[v]) : undefined; cv[v] += (call * OVER[kd[v]] * (q?.sealed ? 2 : 1) * sum) / n / parts; if (cv[v] >= near) done.push(v);
-    }
-    const f: V3 = [0, 0, 0]; for (const v of done) {
-      const o = v * 3; this.normal(v, f); let up = 0, n = 0, fl = 0, g = FAR, j = s.jt[v]; for (const h of s.ring(v)) { const w = s.to(h); if (!st[w]) continue; const e = w * 3, x = X[e] - X[o], y = X[e + 1] - X[o + 1], z = X[e + 2] - X[o + 2]; up += x * f[0] + y * f[1] + z * f[2]; fl += s.fl[w]; const d = s.g[w] + Math.hypot(x, y, z); if (d < g) { g = d; j = s.jt[w]; } n++; }
-      if (!n) continue; const x = clamp((0.5 * up) / n, 0, s.sz[v]), p: V3 = [X[o] + f[0] * x, X[o + 1] + f[1] * x, X[o + 2] + f[2] * x]; if (!s.turns(v, -1, p[0], p[1], p[2], 0.05)) { X[o] = p[0]; X[o + 1] = p[1]; X[o + 2] = p[2]; }
-      st[v] = 1; kd[v] = 0; kn[v] = 0; cv[v] = 0; s.co[v] = 0; s.sn[v] = 0; s.tr[v] = 0; s.at[v] = this.t; s.fl[v] = (0.7 * fl) / n; s.g[v] = g; s.k[v] = 0.7; s.jt[v] = j;
+    const s = this.s, X = s.x, { st, kd, kn, cv, vh, org, tw } = s, call = HEAL * tree.sp.callus, f: V3 = [0, 0, 0]; let over = new Map<number, number>();
+    // What a lip has left when it has covered one point goes on to the next: small cells do not close slower than large ones.
+    for (let round = 0; round < 5; round++) {
+      const done: number[] = [], rest = new Map<number, number>(); for (let v = 0; v < s.nv; v++) {
+        if (vh[v] < 0 || st[v] || (round && !over.has(v))) continue; let h = vh[v], n = 0, sum = 0, near = FAR, ax = 0, ay = 0, az = 0; const h0 = h, o = v * 3; do { const w = org[h % 3 === 2 ? h - 2 : h + 1]; if (st[w]) { const x = X[w * 3] - X[o], y = X[w * 3 + 1] - X[o + 1], z = X[w * 3 + 2] - X[o + 2], l = Math.sqrt(x * x + y * y + z * z) + 1e-9; n++; sum += dh[w]; near = Math.min(near, l); ax += x / l; ay += y / l; az += z / l; } h = tw[h % 3 === 0 ? h + 2 : h - 1]; } while (h !== h0); if (!n) continue; near *= 0.5 + (0.5 * Math.sqrt(ax * ax + ay * ay + az * az)) / n; // Between two lips each has half the way to go.
+        const q = kn[v] ? tree.byId(kn[v]) : undefined; cv[v] += round ? over.get(v)! : (call * OVER[kd[v]] * (q?.sealed ? 2 : 1) * sum) / n / parts; if (cv[v] >= near) { done.push(v); rest.set(v, cv[v] - near); }
+      }
+      if (!done.length) break; over = new Map(); for (const v of done) {
+        const o = v * 3; this.normal(v, f); let up = 0, n = 0, fl = 0, g = FAR, j = s.jt[v]; for (const h of s.ring(v)) { const w = s.to(h); if (!st[w]) { if (kd[w] === kd[v]) over.set(w, Math.max(over.get(w) ?? 0, rest.get(v)!)); continue; } const e = w * 3, x = X[e] - X[o], y = X[e + 1] - X[o + 1], z = X[e + 2] - X[o + 2]; up += x * f[0] + y * f[1] + z * f[2]; fl += s.fl[w]; const d = s.g[w] + Math.hypot(x, y, z); if (d < g) { g = d; j = s.jt[w]; } n++; }
+        if (!n) continue; const x = clamp((0.5 * up) / n, 0, s.sz[v]), p: V3 = [X[o] + f[0] * x, X[o + 1] + f[1] * x, X[o + 2] + f[2] * x]; if (!s.turns(v, -1, p[0], p[1], p[2], 0.05)) { X[o] = p[0]; X[o + 1] = p[1]; X[o + 2] = p[2]; }
+        st[v] = 1; kd[v] = 0; kn[v] = 0; cv[v] = 0; s.co[v] = 0; s.sn[v] = 0; s.tr[v] = 0; s.at[v] = this.t; s.fl[v] = (0.7 * fl) / n; s.g[v] = g; s.k[v] = 0.7; s.jt[v] = j; dh[v] = 0;
+      }
     }
   }
 
@@ -737,9 +798,16 @@ export class Body {
   /* ---------- what it tells ---------- */
 
   /** What the sheet measures of every joint in it, by the joint's id. */
+  /** How far out the skin of a joint lies halfway along it, strip by strip. Where another stem stands on it, as far as beside that. */
+  shape(tree: Tree, id: number): Float32Array | null {
+    const j = this.slot.get(id), l = j === undefined ? null : this.limbs[j]; if (!l) return null; const s = this.s, i = tree.idx(id), n = tree.nodes[i], E = tree.frames(), e: V3 = [E[i * 3], E[i * 3 + 1], E[i * 3 + 2]], f = cross(n.d, e), R = Math.sqrt(n.area / Math.PI), a = new Float32Array(K), c = new Float32Array(K), mid = 0.5 * l.len, wide = Math.max(0.35 * l.len, 0.25 * R);
+    for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0 || s.pin[v] || (s.jt[v] !== j && this.limbs[s.jt[v]]?.up !== j && l.up !== s.jt[v])) continue; const o = v * 3, x = s.x[o] - l.B[0], y = s.x[o + 1] - l.B[1], z = s.x[o + 2] - l.B[2], t = x * l.d[0] + y * l.d[1] + z * l.d[2], w: V3 = [x - l.d[0] * t, y - l.d[1] * t, z - l.d[2] * t], r = Math.hypot(...w), g = 1 - Math.abs(t - mid) / wide; if (g <= 0 || r > 1.7 * R) continue; const q = ((Math.atan2(dot(w, f), dot(w, e)) / TAU) * K + K) % K, k = q | 0, u = q - k; a[k % K] += g * (1 - u) * r; c[k % K] += g * (1 - u); a[(k + 1) % K] += g * u * r; c[(k + 1) % K] += g * u; }
+    if (!c.some((x) => x > 0.5)) return null; return a.map((x, k) => { let p = x, q = c[k]; for (let e = 1; q < 0.5 && e < K / 2; e++) { p = a[(k + e) % K] + a[(k + K - e) % K]; q = c[(k + e) % K] + c[(k + K - e) % K]; } return q > 0 ? p / q : n.w[k]; });
+  }
+  /** What every joint looks like from outside, strip by strip. Under the soil the sap already spreads out to the roots: the foot is read above it, where they begin. */
   measure(tree: Tree): Map<number, Measure> {
     const s = this.s, out = new Map<number, Measure>(), E = tree.frames(), a = s.nv ? this.areas() : new Float32Array(0), F = this.limbs.map((l) => { if (!l) return null; const i = tree.idx(l.id), e: V3 = [E[i * 3], E[i * 3 + 1], E[i * 3 + 2]], n = tree.nodes[i], m = { w: new Float32Array(K), live: new Float32Array(K), flux: new Float32Array(K), all: new Float32Array(K), om: 0, e, f: cross(n.d, e), l }; return m; });
-    for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0 || s.pin[v]) continue; const q = F[s.jt[v]]; if (!q) continue; const o = v * 3, x = s.x[o] - q.l.B[0], y = s.x[o + 1] - q.l.B[1], z = s.x[o + 2] - q.l.B[2], t = x * q.l.d[0] + y * q.l.d[1] + z * q.l.d[2], w: V3 = [x - q.l.d[0] * t, y - q.l.d[1] * t, z - q.l.d[2] * t], r = Math.hypot(...w), k = Math.round((Math.atan2(dot(w, q.f), dot(w, q.e)) / TAU) * K + K) % K, A = a[v]; q.w[k] += r * A; q.all[k] += A; q.om += A / Math.max(r, 1e-4); if (s.st[v]) { q.live[k] += A; q.flux[k] += s.fl[v] * A; } }
+    for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0 || s.pin[v]) continue; const q = F[s.jt[v]]; if (!q || (q.l.up < 0 && s.x[v * 3 + 1] < SOIL)) continue; const o = v * 3, x = s.x[o] - q.l.B[0], y = s.x[o + 1] - q.l.B[1], z = s.x[o + 2] - q.l.B[2], t = x * q.l.d[0] + y * q.l.d[1] + z * q.l.d[2], w: V3 = [x - q.l.d[0] * t, y - q.l.d[1] * t, z - q.l.d[2] * t], r = Math.hypot(...w), k = Math.round((Math.atan2(dot(w, q.f), dot(w, q.e)) / TAU) * K + K) % K, A = a[v]; q.w[k] += r * A; q.all[k] += A; q.om += A / Math.max(r, 1e-4); if (s.st[v]) { q.live[k] += A; q.flux[k] += s.fl[v] * A; } }
     for (const q of F) if (q) { for (let k = 0; k < K; k++) if (q.all[k] > 0) { q.w[k] /= q.all[k]; q.flux[k] /= q.all[k]; q.live[k] /= q.all[k]; } out.set(q.l.id, { w: q.w, live: q.live, flux: q.flux, all: q.all, seen: Math.min(1, q.om / (TAU * q.l.len * q.l.u1)) }); }
     return out;
   }

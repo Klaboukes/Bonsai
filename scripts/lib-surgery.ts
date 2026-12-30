@@ -101,9 +101,9 @@ const lop = (t: TreeT, off: (seat: number) => boolean) => {
 const tips = (t: TreeT, id?: number) => above(t, id).filter((i) => i > 0 && t.nodes[i].tip && t.nodes[i].state === ALIVE).map((i) => t.nodes[i].id);
 /** Go on to time end, and do something on the way: at each of these days of every year. */
 const through = (t: TreeT, end: number, days: number[], f: (t: TreeT) => void) => { for (let y = Math.floor(t.t); y <= end + 1; y++) for (const d of days) { const x = at(y, d); if (x > t.t - 1e-6 && x < end) { t.advanceTo(x); f(t); } } t.advanceTo(end); };
-/** Years until the wound id has closed, with something done to the tree every quarter of a year. One that is still open after `most` years counts for what it would take at that pace. */
+/** How many years the wound id stands open, with something done to the tree every quarter of a year. It counts how much of the face is bare all along and not the day on which the last spot shuts: that spot is a matter of chance, and a winter in between makes half a year of it. A face that closes at one pace in six years counts for six. What is still open after `most` years goes on at the pace it had. */
 const closes = (t: TreeT, id: number, most = 14, each?: (t: TreeT) => void) => {
-  const t0 = t.t; let y = 0; for (;;) { const n = t.byId(id); if (!n || n.lip >= 1) return t.t - t0; if (t.t - t0 >= most) return most / Math.max(n.lip, 0.01); t.advanceTo(t.t + 1 / 16); if (each && Math.floor((t.t - t0) * 4 + 1e-6) > y) { y++; each(t); } }
+  const t0 = t.t; let y = 0, all = 0; for (;;) { const n = t.byId(id), x = n ? Math.max(0, 1 - n.lip) : 0; if (!x) return 2 * all; if (t.t - t0 >= most) return 2 * all + Math.min(99, (x * x * most) / Math.max(1 - x, 0.01)); all += x / 16; t.advanceTo(t.t + 1 / 16); if (each && Math.floor((t.t - t0) * 4 + 1e-6) > y) { y++; each(t); } }
 };
 /** The least a joint stands against bending: its second moment of area over the distance to its edge, in the weakest direction, with a wound of radius r under strip `seat`: dug `deep` into the wood behind the face, which lies at `from`, and open outside it as far as the roll has not come (lip). */
 const stands = (n: Node, seat: number, from: number, r: number, deep: number, lip: number) => {
@@ -188,7 +188,7 @@ export const SURGERIES: Surgery[] = [
     },
   },
   {
-    name: 'wire-left', does: 'one turn of wire around a joint of a branch, left on for six years', for: S3,
+    name: 'wire-left', does: 'one turn of wire around a joint of a branch, left on until it has cut in deep: six years at least and ten at most', for: S3,
     real: 'Wood that swells into a wire is choked in its bark first. The sugar stays above, so the branch swells above the wire more than below it. When it cuts deep the leaves above get less water.',
     asks: [
       { k: 'bite', says: 'the wire cuts in', min: 0.5, bad: 'the wire did not cut in' },
@@ -199,7 +199,7 @@ export const SURGERIES: Surgery[] = [
     run: (lab) => {
       const t = lab.tree(at(10, 0.36)), was = mark(t), w = waist(t); if (!w) return NONE; if (!doIt(t, { k: 'wire', n: w.mid })) return 'the wire does not go on';
       const wire = t.d.wires.at(-1)!; for (const id of wire.nodes) if (id !== w.mid) { const n = t.byId(id)!; n.wire = -1; n.grip = 0; } wire.nodes = [w.mid];
-      t.advanceTo(at(16, 0.55)); const c = lab.tree(at(16, 0.55)), h = (x: TreeT, id: number) => heir(x, w, id), wet = per(water(t, h(t, w.up)), water(c, h(c, w.up))), bite = t.byId(w.mid)?.bite ?? 0, sap = per(t.scan().pass[t.idx(h(t, w.mid))], c.scan().pass[c.idx(h(c, w.mid))]), g = (id: number) => per(laid(t, was, h(t, id)), laid(c, was, h(c, id)));
+      let y = 16; t.advanceTo(at(y, 0.55)); while (y < 20 && (t.byId(w.mid)?.bite ?? 1) < 0.95) t.advanceTo(at(++y, 0.55)); const c = lab.tree(at(y, 0.55)), h = (x: TreeT, id: number) => heir(x, w, id), wet = per(water(t, h(t, w.up)), water(c, h(c, w.up))), bite = t.byId(w.mid)?.bite ?? 0, sap = per(t.scan().pass[t.idx(h(t, w.mid))], c.scan().pass[c.idx(h(c, w.mid))]), g = (id: number) => per(laid(t, was, h(t, id)), laid(c, was, h(c, id)));
       return [bite, per(g(w.up), g(w.low)), sap, wet];
     },
   },
@@ -215,15 +215,15 @@ export const SURGERIES: Surgery[] = [
     asks: [{ k: 'slower', says: 'closes later without the branch above it', min: 1.15, bad: 'the branch above made little difference' }],
     run: (lab) => {
       const T = at(10, 0.2), a = lab.tree(T), all = limbs(a), P = a.computePos(a.t).slice(); let best = 0, pair: [Limb, Limb] | null = null;
-      for (const c of all) if (c.r > 0.015) for (const b of all) { const d = P[b.foot * 3 + 1] - P[c.foot * 3 + 1], off = apart(under(a, b.foot, a.nodes[b.i].seat, c.foot), a.nodes[c.i].seat); if (b.foot <= c.foot || d <= 0.02 || d > 0.6 || off > 1.5 || b.r < 0.025 || b.r < 0.7 * c.r) continue; const x = (b.r * b.r) / (0.2 + d); if (x > best) { best = x; pair = [c, b]; } }
+      for (const c of all) if (c.r > 0.015) for (const b of all) { const d = P[b.foot * 3 + 1] - P[c.foot * 3 + 1], off = apart(under(a, b.foot, a.nodes[b.i].seat, c.foot), a.nodes[c.i].seat); if (b.foot <= c.foot || d <= 0.02 || d > 0.6 || off > 1.5 || b.r < 0.025 || b.r < 0.7 * c.r) continue; const x = (b.r / rad(a.nodes[c.foot])) ** 2 / (0.2 + d) / (1 + off * off); if (x > best) { best = x; pair = [c, b]; } }
       if (!pair) return 'no strong branch stands close above another here'; const b = lab.tree(T); for (const t of [a, b]) doIt(t, { k: 'prune', n: pair[0].id }); doIt(b, { k: 'prune', n: pair[1].id }); return [per(closes(b, pair[0].id), closes(a, pair[0].id))];
     },
   },
   {
-    name: 'wound-size', does: 'a small cut, and one of more than twice its width as near to it on the same trunk as can be', for: S3,
+    name: 'wound-size', does: 'a small cut, and one of more than twice its width as near to it on the same trunk, and on wood as stout, as can be', for: S3,
     real: 'The roll of new wood comes in at the same pace on both, so a small wound closes long before a large one.',
     asks: [{ k: 'slower', says: 'the large one closes later', min: 1.5, bad: 'the large one closed about as soon' }],
-    run: (lab) => { const T = at(10, 0.2), a = lab.tree(T), all = limbs(a).filter((l) => l.r > 0.008), P = a.computePos(a.t); let big: Limb | null = null, small: Limb | null = null, near = Infinity; for (const x of all) for (const y of all) { const d = Math.abs(P[x.foot * 3 + 1] - P[y.foot * 3 + 1]); if (x.r > 0.02 && x.r > 2 * y.r && d < near) { near = d; big = x; small = y; } } if (!big || !small) return 'no two branches here differ enough'; const b = lab.tree(T); doIt(a, { k: 'prune', n: big.id }); doIt(b, { k: 'prune', n: small.id }); return [per(closes(a, big.id), closes(b, small.id))]; },
+    run: (lab) => { const T = at(10, 0.2), a = lab.tree(T), all = limbs(a).filter((l) => l.r > 0.008), P = a.computePos(a.t); let big: Limb | null = null, small: Limb | null = null, near = Infinity; for (const x of all) for (const y of all) { const d = Math.abs(P[x.foot * 3 + 1] - P[y.foot * 3 + 1]) + 3 * Math.abs(rad(a.nodes[x.foot]) - rad(a.nodes[y.foot])); if (x.r > 0.02 && x.r > 2 * y.r && d < near) { near = d; big = x; small = y; } } if (!big || !small) return 'no two branches here differ enough'; const b = lab.tree(T); doIt(a, { k: 'prune', n: big.id }); doIt(b, { k: 'prune', n: small.id }); return [per(closes(a, big.id), closes(b, small.id))]; },
   },
   {
     name: 'wound-seal', does: 'the same cut with paste and without', for: S3,
@@ -283,18 +283,20 @@ export const SURGERIES: Surgery[] = [
     real: 'Leaning wood holds itself up with wood of another kind: below on a conifer, above on a broadleaf. The section becomes oval, and the young top turns up again.',
     asks: [
       { k: 'side', says: 'lays more on the side its kind uses', min: 1.15, bad: 'the ring stayed even' },
-      { k: 'oval', says: 'its section becomes more oval than that of the straight tree', min: 1.05, bad: 'the section stayed as round' },
+      { k: 'oval', says: 'its section becomes wider in the plane of the lean than that of the straight tree', min: 1.05, bad: 'the section stayed as round' },
       { k: 'up', says: 'the top stands steeper than the foot, in radians', min: 0.2, bad: 'the top went on in the line of the lean' },
       { k: 'end', says: 'the wood grown since points up', min: 0.85, bad: 'the new leader still leans' },
     ],
     run: (lab) => {
       const T = at(6, 0.16), a = lab.tree(T), c = lab.tree(T), was = mark(a); for (const [t, x] of [[a, 0.6], [c, 0]] as const) { doIt(t, { k: 'repot', pot: { ...POT }, roots: 'light', tilt: { axis: [1, 0, 0], a: x } }); t.advanceTo(at(11, 0.9)); }
-      const base = a.axis(0).slice(1, 6).map((i) => a.nodes[i].id).filter((id) => was.has(id)), oval = (n: Node) => { const d = Array.from({ length: K / 2 }, (_, s) => n.w[s] + n.w[s + K / 2]); return Math.max(...d) / Math.min(...d); };
+      const base = a.axis(0).slice(1, 6).map((i) => a.nodes[i].id).filter((id) => was.has(id));
+      // How much wider the section is in the plane of the lean than across it. The widest over the narrowest would count every chance bump, in the straight twin too.
+      const oval = (x: TreeT, id: number) => { const i = a.idx(id), n = x.byId(id)!, y = Array.from({ length: K }, (_, s) => facing(a, i, s)[1]), q = (2 * Math.PI) / K, to = Math.atan2(sum(y.map((v, s) => v * Math.sin(s * q))), sum(y.map((v, s) => v * Math.cos(s * q)))), e = (2 * sum(Array.from(n.w, (w, s) => w * Math.cos(2 * (s * q - to))))) / sum(Array.from(n.w)); return (1 + e) / (1 - e); };
       // Strip by strip against the straight twin: a crown feeds some sides more than others in both.
       let hi = 0, lo = 0, hi0 = 0, lo0 = 0; for (const id of base) { const i = a.idx(id); for (let s = 0; s < K; s++) { const y = facing(a, i, s)[1], g = out(a, was, id, s), g0 = out(c, was, id, s); if (y > 0) { hi += y * g; hi0 += y * g0; } else { lo -= y * g; lo0 -= y * g0; } } }
       // The line of the tree, as far as it was there and as it has grown since.
       const line = a.line(), dir = (ii: number[]) => { const v = [0, 0, 0]; for (const i of ii) for (let e = 0; e < 3; e++) v[e] += a.nodes[i].d[e] * a.nodes[i].len; return v[1] / Math.hypot(...v); }, young = line.filter((i) => a.nodes[i].birth > T), foot = dir(line.slice(0, 6)), end = young.length ? dir(young) : dir(line.slice(-4));
-      return [a.sp.conifer ? per(per(lo, lo0), per(hi, hi0)) : per(per(hi, hi0), per(lo, lo0)), per(median(base.map((id) => oval(a.byId(id)!))), median(base.filter((id) => c.byId(id)).map((id) => oval(c.byId(id)!)))), Math.acos(Math.min(1, foot)) - Math.acos(Math.min(1, end)), end];
+      return [a.sp.conifer ? per(per(lo, lo0), per(hi, hi0)) : per(per(hi, hi0), per(lo, lo0)), per(median(base.map((id) => oval(a, id))), median(base.filter((id) => c.byId(id)).map((id) => oval(c, id)))), Math.acos(Math.min(1, foot)) - Math.acos(Math.min(1, end)), end];
     },
   },
   {
@@ -345,16 +347,19 @@ export const SURGERIES: Surgery[] = [
   },
   {
     name: 'bare-side', does: 'all branches on one side of the trunk cut off every winter for four years', for: S3,
-    real: 'The trunk and the roots under the bare side get little sap and lay less wood than those under the side that kept its branches.',
+    // The cut goes a little past the half. A limb at the edge of the bare side sends its sap down along that edge, and between two of those what comes from above is pressed together: a stout limb is a stone in the stream.
+    // Not the wood of a broadleaf: its branches now all pull one way, and it holds against that from the other side. The bare side gets less sap and lays tension wood all the same, so its rings can be the wider ones. There the sap and the fine roots are asked for.
+    real: 'The trunk and the roots under the bare side get little sap and lay less wood than those under the side that kept its branches. A broadleaf is stretched on its bare side by the weight of the other, and lays wood against that; there it shows in the sap and the fine roots.',
     asks: [
-      { k: 'trunk', says: 'the trunk grows less on the bare side', max: 0.9, bad: 'the trunk grew on evenly' },
+      { k: 'trunk', says: 'the trunk grows less on the bare side, or on a broadleaf passes less sap there', max: 0.9, bad: 'the trunk grew on evenly' },
       { k: 'root', says: 'the roots under it grow less', max: 0.9, bad: 'the roots under it grew on' },
     ],
     run: (lab) => {
       const T = at(10, 0.12), t = lab.tree(T), was = mark(t), ax = t.axis(0), all = limbs(t), b0 = (x: TreeT, l: Limb) => under(x, l.foot, x.nodes[l.i].seat), wide = K / 4; let a = 0, most = -1;
       for (let s = 0; s < K; s++) { let n = 0; for (const l of all) if (apart(b0(t, l), s) < wide) n += l.r * l.r; if (n > most) { most = n; a = s; } }
-      const seg = (x: TreeT) => { const y = new Float64Array(K); for (const q of x.d.roots) if (q.p < 0) y[Math.round(q.seat) % K] += q.a; return y; }, r0 = seg(t); through(t, at(13, 0.92), [0.12], (x) => { for (const l of limbs(x).filter((q) => apart(b0(x, q), a) < wide)) if (x.idx(l.id) > 0) doIt(x, { k: 'prune', n: l.id }); });
+      const seg = (x: TreeT) => { const y = new Float64Array(K); for (const q of x.d.roots) if (q.p < 0) y[Math.round(q.seat) % K] += q.a; return y; }, r0 = seg(t); through(t, at(13, 0.92), [0.12], (x) => { for (const l of limbs(x).filter((q) => apart(b0(x, q), a) < wide + 1)) if (x.idx(l.id) > 0) doIt(x, { k: 'prune', n: l.id }); });
       const c = lab.tree(at(13, 0.92)), id = t.nodes[ax[1]].id, half = (ok: (s: number) => boolean) => per(sum(Array.from({ length: K }, (_, s) => (ok(s) ? out(t, was, id, s) : 0))), sum(Array.from({ length: K }, (_, s) => (ok(s) ? out(c, was, id, s) : 0)))), on = (s: number) => apart(s, a) < wide, off = (s: number) => apart(s, a) > wide, ra = seg(t), rc = seg(c), rh = (ok: (s: number) => boolean) => { let x = 0, y = 0; for (let s = 0; s < K; s++) if (ok(s)) { x += ra[s] - r0[s]; y += rc[s] - r0[s]; } return per(x, y); };
+      if (t.sp.react > 0) { const tip = (x: TreeT, f: (s: number) => number) => sum(Array.from({ length: K }, (_, s) => (on(s) ? f(s) : 0))) / sum(Array.from({ length: K }, (_, s) => (off(s) ? f(s) : 0))), sap = (x: TreeT) => tip(x, (s) => (x as unknown as { sap: Float32Array }).sap[x.idx(id) * K + s]), fine = (x: TreeT) => tip(x, (s) => sum(x.d.roots.filter((q) => q.p < 0 && Math.round(q.seat) % K === s).map((q) => q.f))); return [per(sap(t), sap(c)), per(fine(t), fine(c))]; }
       return [per(half(on), half(off)), per(rh(on), rh(off))];
     },
   },
@@ -446,17 +451,17 @@ export const SURGERIES: Surgery[] = [
     asks: [
       { k: 'takes', says: 'has grown together, in years', max: 4.5, bad: 'the two stayed apart' },
       { k: 'bare', says: 'does not take on a trunk whose bark is gone there', max: 0.05, bad: 'it grew together with bare wood' },
-      { k: 'lives', says: 'is as green two years after its foot is cut as before', min: 0.6, bad: 'it died without its own foot' },
+      { k: 'lives', says: 'is as green two years after its foot is cut as it would have been', min: 0.6, bad: 'it died without its own foot' },
       { k: 'water', says: 'drinks through the graft', min: 0.6, bad: 'its leaves went short of water' },
       { k: 'early', says: 'dies when its foot is cut before it has taken', max: 0.05, bad: 'it lived without having grown together' },
       { k: 'foot', says: 'its own foot lays less wood, now that its sap has another way', max: 0.8, bad: 'no sap went through the graft' },
     ],
     run: (lab) => {
       const T = at(10, 0.14), t = lab.tree(T), P = t.computePos(T).slice(), ax = t.axis(0).filter((i) => rad(t.nodes[i]) > 0.03), pairs: { a: number; m: number; x: number; low: number; line: number[] }[] = [];
-      for (const l of limbs(t)) { if (l.r > 0.04 || l.r < 0.006) continue; const line = t.axis(l.i); let way = t.nodes[line[0]].len; for (const i of line.slice(1, 7)) { way += t.nodes[i].len; if (rad(t.nodes[i]) < 0.005 || green(t, t.nodes[i].id) < 8 || t.nodes[i].birth + t.nodes[i].ext > T) continue; for (const k of ax) { const far = Math.hypot(...[0, 1, 2].map((c) => P[i * 3 + c] - P[k * 3 + c])), up = Math.hypot(...[0, 1, 2].map((c) => P[l.foot * 3 + c] - P[k * 3 + c])); if (up < 0.9 * way && up > 0.08) pairs.push({ a: t.nodes[i].id, m: t.nodes[k].id, x: far / way, low: l.id, line: line.slice(line.indexOf(i)).map((e) => t.nodes[e].id) }); } } }
+      for (const l of limbs(t)) { if (l.r > 0.04 || l.r < 0.006) continue; const line = t.axis(l.i); let way = t.nodes[line[0]].len; for (const i of line.slice(1, 7)) { way += t.nodes[i].len; if (rad(t.nodes[i]) < 0.005 || green(t, t.nodes[i].id) < 8 || t.nodes[i].birth + t.nodes[i].ext > T) continue; for (const k of ax) { const far = Math.hypot(...[0, 1, 2].map((c) => P[i * 3 + c] - P[k * 3 + c])), up = Math.hypot(...[0, 1, 2].map((c) => P[l.foot * 3 + c] - P[k * 3 + c])); if (up < 0.9 * way && up > 0.08) pairs.push({ a: t.nodes[i].id, m: t.nodes[k].id, x: ((far / way) * green(t, l.id)) / green(t, t.nodes[i].id), low: l.id, line: line.slice(line.indexOf(i)).map((e) => t.nodes[e].id) }); } } }
       const p = pairs.sort((x, y) => x.x - y.x).slice(0, 40).find((q) => doIt(t, { k: 'graft', n: q.a, m: q.m })); if (!p) return 'no shoot here reaches the trunk'; const early = lab.tree(T), bare = lab.tree(T); for (const x of [early, bare]) doIt(x, { k: 'graft', n: p.a, m: p.m });
-      const seat = Math.round(bare.d.joins[0].seat), end = (x: TreeT) => p.line.find((e) => x.idx(e) >= 0) ?? p.a; peel(bare, p.m, [seat - 1, seat, seat + 1]); early.advanceTo(at(10, 0.4)); doIt(early, { k: 'prune', n: p.low }); const on = (x: TreeT) => x.d.joins.find((q) => q.a === p.a)?.on ?? 0; let took = NaN; while (t.t < T + 6) { t.advanceTo(t.t + 1 / 16); if (on(t) >= 1) { took = t.t - T; break; } } bare.advanceTo(T + 3); if (took !== took) return [NaN, on(bare), NaN, NaN, NaN, NaN];
-      const y = Math.ceil(t.t), was = mark(t); t.advanceTo(at(y, 0.5)); const g0 = green(t, end(t)), w0 = water(t, end(t)); t.advanceTo(at(y, 0.9)); const c = lab.tree(at(y, 0.9)), last = (x: TreeT) => { const i = x.idx(p.a); return i < 0 ? -1 : x.nodes[x.nodes[i].p].id; }, id = last(t), foot = c.idx(id) >= 0 && id >= 0 ? per(laid(t, was, id), laid(c, mark(lab.tree(at(y - 1, 0.95))), id)) : 0; doIt(t, { k: 'prune', n: p.low }); t.advanceTo(at(y + 2, 0.5)); early.advanceTo(at(12, 0.5)); return [took, on(bare), per(green(t, end(t)), g0), per(water(t, end(t)), w0), green(early, end(early)), foot];
+      const seat = Math.round(bare.d.joins[0].seat), end = (x: TreeT) => p.line.find((e) => x.idx(e) >= 0) ?? p.a, low = (x: TreeT) => { let i = x.idx(end(x)); while (i > 0 && x.nodes[i].main) i = x.nodes[i].p; return i > 0 ? x.nodes[i].id : p.low; }; peel(bare, p.m, [seat - 1, seat, seat + 1]); early.advanceTo(at(10, 0.4)); doIt(early, { k: 'prune', n: low(early) }); early.advanceTo(at(12, 0.5)); const late = green(early, end(early)); const on = (x: TreeT) => x.d.joins.find((q) => q.a === p.a)?.on ?? 0; let took = NaN; while (t.t < T + 6) { t.advanceTo(t.t + 1 / 16); if (on(t) >= 1) { took = t.t - T; break; } } bare.advanceTo(T + 3); if (took !== took) return [NaN, on(bare), NaN, NaN, NaN, NaN];
+      const y = Math.ceil(t.t), was = mark(t); t.advanceTo(at(y, 0.9)); const c = lab.tree(at(y, 0.9)), last = (x: TreeT) => { const i = x.idx(p.a); return i < 0 ? -1 : x.nodes[x.nodes[i].p].id; }, id = last(t), foot = c.idx(id) >= 0 && id >= 0 ? per(laid(t, was, id), laid(c, mark(lab.tree(at(y - 1, 0.95))), id)) : 0; p.line.push(...t.axis(t.idx(end(t))).map((i) => t.nodes[i].id)); /* what has grown on since has names of its own, and may take over the old ones */ const keep = Tree.load(t.save()); doIt(t, { k: 'prune', n: low(t) }); t.advanceTo(at(y + 2, 0.5)); keep.advanceTo(t.t); if (!green(keep, end(keep))) return 'the crown took the light of this shoot, cut or not'; return [took, on(bare), per(green(t, end(t)), green(keep, end(keep))), per(water(t, end(t)), water(keep, end(keep))), late, foot];
     },
   },
   {

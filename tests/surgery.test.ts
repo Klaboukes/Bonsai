@@ -12,6 +12,7 @@ const OPEN: Record<string, Record<string, string>> = {
   'long-life': { height: 'this elm still gains a tenth in height between forty and sixty' },
   'long-repotted': { height: 'as in long-life' },
   sacrifice: { below: 'the stoutest low branch of this elm is a twig in the shade of the crown, and it is let go within three years', limb: 'the same' },
+  graft: { foot: 'on an elm the strips send most of the sap on through the shoot\'s own foot, though the graft holds; of the elms that can be asked, few pass with the strips and most with the sheet' },
   hollow: { firm: 'the leader of this elm is a twig beside a branch as stout as the trunk: with that branch gone nothing is left to close the wound' },
 };
 /** Surgeries the sim has no way to ask. */

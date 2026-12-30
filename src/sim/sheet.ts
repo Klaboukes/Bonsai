@@ -3,6 +3,8 @@
  *  Points and triangles that are gone stay as holes (vh and org of -1) until pack() closes the ranks. */
 const FLOATS = ['g', 'fl', 'k', 'cv', 'co', 'sn', 'tr', 'sz', 'at', 'pr'] as const, BYTES = ['st', 'kd', 'pin'] as const;
 export type FloatField = (typeof FLOATS)[number];
+/** Places on the sheet are whole steps of one in this many. */
+export const GRID = 16384;
 /** What has to be kept to go on from here exactly. */
 export interface SavedSheet { nv: number; nf: number; f: Float32Array; i: Int32Array; b: Uint8Array }
 
@@ -126,14 +128,20 @@ export class Sheet {
     return mids;
   }
 
-  /** Close the ranks. Order is kept, so what follows does not depend on when it is done by more than its rounding: it is done at fixed times only. */
+  /** Close the ranks, and number the points along the skin, each beside the ones around it, and the triangles after their points: numbers that lie close together are quick to walk through and pack small. */
   pack() {
-    const mv = new Int32Array(this.nv).fill(-1), mf = new Int32Array(this.nf).fill(-1); let a = 0, b = 0;
-    for (let v = 0; v < this.nv; v++) if (this.vh[v] >= 0) { mv[v] = a; if (a !== v) { this.x.copyWithin(a * 3, v * 3, v * 3 + 3); for (const q of FLOATS) this[q][a] = this[q][v]; for (const q of BYTES) this[q][a] = this[q][v]; this.jt[a] = this.jt[v]; this.kn[a] = this.kn[v]; } this.vh[a] = this.vh[v]; a++; }
-    for (let f = 0; f < this.nf; f++) if (this.org[f * 3] >= 0) mf[f] = b++;
-    const m = (h: number) => mf[(h / 3) | 0] * 3 + (h % 3);
-    for (let f = 0; f < this.nf; f++) if (mf[f] >= 0) for (let e = 0; e < 3; e++) { this.org[mf[f] * 3 + e] = mv[this.org[f * 3 + e]]; this.tw[mf[f] * 3 + e] = m(this.tw[f * 3 + e]); }
-    for (let v = 0; v < a; v++) this.vh[v] = m(this.vh[v]); this.vh.fill(-1, a, this.nv); this.org.fill(-1, b * 3, this.nf * 3); this.tw.fill(-1, b * 3, this.nf * 3); this.nv = a; this.nf = b; return mv;
+    const n = this.nv, mv = new Int32Array(n).fill(-1), old: number[] = []; for (let s = 0; s < n; s++) { if (this.vh[s] < 0 || mv[s] >= 0) continue; mv[s] = old.length; old.push(s); for (let q = mv[s]; q < old.length; q++) { const h0 = this.vh[old[q]]; let h = h0; do { const w = this.to(h); if (mv[w] < 0) { mv[w] = old.length; old.push(w); } h = this.tw[this.prv(h)]; } while (h !== h0); } }
+    const tri: number[] = [], turn = new Uint8Array(this.nf), low = new Float64Array(this.nf); for (let f = 0; f < this.nf; f++) { const h = f * 3; if (this.org[h] < 0) continue; const p = [0, 1, 2].map((e) => mv[this.org[h + e]]), k = p[0] < p[1] && p[0] < p[2] ? 0 : p[1] < p[2] ? 1 : 2; turn[f] = k; low[f] = p[k] * 65536 + p[(k + 1) % 3]; tri.push(f); }
+    tri.sort((a, b) => low[a] - low[b]); const mf = new Int32Array(this.nf).fill(-1); tri.forEach((f, i) => (mf[f] = i)); const m = (h: number) => { const f = (h / 3) | 0; return mf[f] * 3 + (((h % 3) + 3 - turn[f]) % 3); };
+    const at = (A: Float32Array | Uint8Array | Int32Array, k = 1) => { const B = A.slice(0, n * k); old.forEach((v, i) => { for (let c = 0; c < k; c++) A[i * k + c] = B[v * k + c]; }); }; at(this.x, 3); for (const q of FLOATS) at(this[q]); for (const q of BYTES) at(this[q]); at(this.jt); at(this.kn); at(this.vh);
+    const O = this.org.slice(0, this.nf * 3), W = this.tw.slice(0, this.nf * 3); this.org.fill(-1, 0, O.length); this.tw.fill(-1, 0, O.length); for (const f of tri) for (let e = 0; e < 3; e++) { const h = m(f * 3 + e); this.org[h] = mv[O[f * 3 + e]]; this.tw[h] = m(W[f * 3 + e]); }
+    this.vh.fill(-1, old.length, n); this.nv = old.length; this.nf = tri.length; this.settle(); return mv;
+  }
+  /** Round everything to what bark can tell apart: places to a two hundredth of a millimetre, the rest to a part in 256. A saved tree carries no more than that, so one that was not saved carries no more either, and both go on the same. */
+  settle() {
+    const { x, org, vh } = this; for (let i = 0, n = this.nv * 3; i < n; i++) x[i] = Math.round(x[i] * GRID) / GRID + 0;
+    for (const q of FLOATS) { const f = this[q], u = new Uint32Array(f.buffer, f.byteOffset, this.nv); for (let v = 0; v < u.length; v++) if (Math.abs(f[v]) < 1e6) u[v] = (u[v] + 0x8000) & 0xffff0000; }
+    vh.fill(-1, 0, this.nv); for (let h = this.nf * 3 - 1; h >= 0; h--) if (org[h] >= 0) vh[org[h]] = h;
   }
   save(): SavedSheet {
     const n = this.nv, m = this.nf * 3, f = new Float32Array(n * (3 + FLOATS.length)), i = new Int32Array(n * 3 + m * 2), b = new Uint8Array(n * BYTES.length); f.set(this.x.subarray(0, n * 3));

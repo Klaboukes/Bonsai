@@ -32,6 +32,9 @@ if (q.get('ring')) { const n = tree.byId(+g('ring', '0')); if (n) { n.cam.fill(0
 // later=1.5 lets the tree grow on for that many years after the acts, with left=1 without its keeper.
 if (g('left', '') === '1') tree.keeper = false;
 if (q.get('later')) tree.advanceTo(T + +g('later', '0'));
+// then=[...] does these after that, and more=1 grows on once again: a wire that comes off after five years.
+for (const a of JSON.parse(g('then', '[]')) as Action[]) console.log(JSON.stringify(tree.apply(a)));
+if (q.get('more')) tree.advanceTo(tree.t + +g('more', '0'));
 let last: ReturnType<typeof buildMesh> | undefined;
 const show = () => { const r = Math.sqrt(tree.nodes[0].area / Math.PI); const m = last = buildMesh(tree, Math.max(T, tree.t), g('q', 'high') === 'low' ? 0.75 : 1, was); if (q.get('bare') || spec) m.leaves = m.flowers = { m: new Float32Array(0), data: new Float32Array(0), count: 0 };
   if (spec) {

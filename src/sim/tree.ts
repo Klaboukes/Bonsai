@@ -11,6 +11,8 @@ const DT = 1 / STEPS_PER_YEAR;
 const NODE_CAP = 7600, NODE_MAX = 8000;
 /** RINGS: the most years a joint remembers. `codec.ts` holds the same number. */
 const RINGS = 512;
+/** Rings are kept in whole steps of one in this many, three thousandths of a millimetre. `codec.ts` holds the same number. */
+const RING = 65536;
 /** The most buds around one joint. */
 const SLOTS = 5;
 /** Year 0 of every tree is a late winter. */
@@ -660,10 +662,9 @@ export class Tree {
     const E = new Float32Array(N * 3); this.facing = { d: this.nodes.map((n) => n.d), E };
     for (let i = 0; i < N; i++) {
       const n = this.nodes[i], b = n.d; let e: V3;
-      if (n.p < 0) e = perp(b);
-      else {
-        // The shortest turn that takes the parent's direction to this one.
-        const a = this.nodes[n.p].d, o = n.p * 3, q: V3 = [E[o], E[o + 1], E[o + 2]], c = cross(a, b), cd = dot(a, b);
+      {
+        // The shortest turn that takes the parent's direction to this one. The foot is turned from upright, so that a tree that is planted at another angle keeps its strips where they are.
+        const a: V3 = n.p < 0 ? [0, 1, 0] : this.nodes[n.p].d, o = n.p * 3, q: V3 = n.p < 0 ? perp(a) : [E[o], E[o + 1], E[o + 2]], c = cross(a, b), cd = dot(a, b);
         if (cd > -0.999) { const x = cross(c, q), g = dot(c, q) / (1 + cd); e = [q[0] * cd + x[0] + c[0] * g, q[1] * cd + x[1] + c[1] * g, q[2] * cd + x[2] + c[2] * g]; } else e = q;
         const al = dot(e, b); e = [e[0] - b[0] * al, e[1] - b[1] * al, e[2] - b[2] * al];
         e = len(e) > 1e-6 ? norm(e) : perp(b);
@@ -718,7 +719,7 @@ export class Tree {
     const c = n.cam; let live = 0; if (n.whole) { b.fill(1); return; } if (n.state === ALIVE) for (let s = 0; s < K; s++) live += c[s];
     if (!live) { b.fill(n.state === ALIVE || (n.state === DEAD && n.wet > 0) ? 1 - smooth(DRAIN[0], DRAIN[1], n.dry) : 0); return; }
     // Bare wood does not grow, so the rings that end where it ends now are the winters it has stood bare.
-    const y = n.rings.length / K; for (let s = 0; s < K; s++) { b[s] = 1; if (c[s] < 1) { let j = 0; while (j < BARE.length - 1 && j < y && n.rings[(y - 1 - j) * K + s] >= n.w[s] - 1e-7) j++; b[s] = c[s] + (1 - c[s]) * BARE[j]; } }
+    const y = n.rings.length / K; for (let s = 0; s < K; s++) { b[s] = 1; if (c[s] < 1) { let j = 0; while (j < BARE.length - 1 && j < y && n.rings[(y - 1 - j) * K + s] >= n.w[s] - 1 / RING) j++; b[s] = c[s] + (1 - c[s]) * BARE[j]; } }
   }
   /** A stream that comes down strip by strip (f, from o on) leaves the strips that do not take it, for the nearest ones on either side that do. c: how much of it each takes. */
   private aside(f: Float32Array, o: number, c: ArrayLike<number>) {
@@ -1201,7 +1202,7 @@ export class Tree {
     const poor = Math.min(0.7, sp.shade * (1 + 2.5 * smooth(0.4, 0.05, this.d.reserve)));
     const doomed: number[] = [], starved: number[] = [], now = this.auxin(t);
     // The year's wood is finished: where it ends is a ring from now on.
-    for (const n of this.nodes) if (n.state === ALIVE && n.birth <= t && n.rings.length < K * RINGS) { const r = new Float32Array(n.rings.length + K); r.set(n.rings); r.set(n.w, n.rings.length); n.rings = r; }
+    for (const n of this.nodes) if (n.state === ALIVE && n.birth <= t && n.rings.length < K * RINGS) { const r = new Float32Array(n.rings.length + K); r.set(n.rings); for (let s = 0; s < K; s++) r[n.rings.length + s] = Math.round(n.w[s] * RING) / RING; n.rings = r; }
     for (let i = N - 1; i >= 0; i--) {
       const n = this.nodes[i];
       size[i]++;
@@ -2035,7 +2036,9 @@ export class Tree {
   slice(id: number): Slice | null {
     const n = this.byId(id); if (!n) return null; const at = this.idx(id), feet: Slice['feet'] = [];
     this.nodes.forEach((c, j) => { if (c.p === at && c.seat >= 0 && c.birth <= this.t) feet.push({ seat: c.seat, from: this.born(j), r: Math.sqrt(c.area / Math.PI), state: c.state, lip: c.lip }); });
-    return { id, feet, state: n.state, order: n.order, age: this.t - n.birth, w: Array.from(n.w), cam: Array.from(n.cam), rings: Array.from(n.rings), lip: n.lip, rot: n.state === KNOT ? n.dry : 0, cut: n.cut >= 0, sealed: n.sealed, wired: n.wire >= 0, bite: n.bite };
+    // With a sheet, the joint keeps how much wood it has laid and on which side, and the sheet has the shape: with the collar of a branch, the flare over a root and what has filled up in a valley. The rings are drawn into that shape, the outer ones most.
+    const w = Array.from(n.w), rings = Array.from(n.rings), out = this.heeds && n.state !== KNOT ? this.skin?.shape(this, id) : null; if (out) for (let y = 0; y <= rings.length / K; y++) for (let s = 0; s < K; s++) { const q = y * K + s, r = q < rings.length ? rings[q] : n.w[s], x = r * (1 + (out[s] / n.w[s] - 1) * Math.min(1, r / n.w[s])); if (q < rings.length) rings[q] = x; else w[s] = x; }
+    return { id, feet, state: n.state, order: n.order, age: this.t - n.birth, w, cam: Array.from(n.cam), rings, lip: n.lip, rot: n.state === KNOT ? n.dry : 0, cut: n.cut >= 0, sealed: n.sealed, wired: n.wire >= 0, bite: n.bite };
   }
 
   /* ---------- saving ---------- */

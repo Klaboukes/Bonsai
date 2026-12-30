@@ -801,10 +801,11 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     // A thin shoot turns in a curve, not in a corner at every bud. It stays within its own thickness of the buds, so what grows there still sits in the wood.
     const bends = (P: V3[], R: Float32Array): V3[] => P.map((p, k) => { if (!k || k === P.length - 1) return p; const r = R[chain[k - 1]], a = P[k - 1], b = P[k + 1], w = 0.3 * smooth(0.04, 0.02, r), d = p.map((v, c) => ((a[c] + b[c]) / 2 - v) * w) as V3, l = Math.hypot(...d), g = l > r * 0.7 ? (r * 0.7) / l : 1; return p.map((v, c) => v + d[c] * g) as V3; });
     // A shoot at the very end of its parent breaks from the bark just below that end, not from the middle of the cut.
-    if (!isTrunk && mainOf[n0.p] < 0) {
+    if (!isTrunk && mainOf[n0.p] < 0 && !hide?.in[n0.p]) {
       const pn = nodes[n0.p], lp = pn.len * tree.extension(pn, t), back = Math.max(0, Math.min(lp * 0.8, rad[i] * 1.8 + 0.002) - n0.at * lp); pts[0] = [pts[0][0] - pn.d[0] * back, pts[0][1] - pn.d[1] * back, pts[0][2] - pn.d[2] * back];
       if (from) { const pa = nodesA[n0.p], la = pa.len * tree.extension(pa, tA), bk = Math.max(0, Math.min(la * 0.8, radA[i] * 1.8 + 0.002) - nodesA[i].at * la); ptsA[0] = [ptsA[0][0] - pa.d[0] * bk, ptsA[0][1] - pa.d[1] * bk, ptsA[0][2] - pa.d[2] * bk]; }
     }
+    if (hide && !isTrunk && hide.in[n0.p]) { const d = hide.under(pts[0], rad[i]); if (d) for (const P of from ? [pts, ptsA] : [pts]) P[0] = [P[0][0] + d[0], P[0][1] + d[1], P[0][2] + d[2]]; }
     // The same holds for its width: below a stout branch the wood is wider, but it narrows over a length that suits its thickness, not from one joint to the next.
     const along = [0]; for (let k = 1; k < pts.length; k++) along.push(along[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1], pts[k][2] - pts[k - 1][2]));
     /** Rows of n numbers for every joint of the chain, each the mean over the wood around it. ok says which may count for which. */

@@ -1,9 +1,19 @@
 import { GLAZES, POT_SHAPES, SPECIES, STYLES } from './species.ts';
-import { packSkin, unpackSkin } from './bodycodec.ts';
+import { bytes, comb, packSkin, unpackSkin } from './bodycodec.ts';
 import type { Root, SavedTree } from './tree.ts';
 
-/** Saved trees travel as gzip( u32 header length | JSON header | float32 nodes | float32 rings | sheet of cambium ). The header says how many numbers the nodes and the rings take. */
-const FIELDS = 53, STRIPS = 8, MAX_NODES = 8192, MAX_YEARS = 512, MAX_BYTES = 6.4e7;
+/** Saved trees travel as gzip( u32 header length | JSON header | float32 nodes | float32 rings | sheet of cambium ). The header says how many numbers the nodes and the rings take. The nodes lie field by field, the rings are steps from year to year, and of both all first bytes come first: what is alike then lies together. */
+const FIELDS = 53, STRIPS = 8, MAX_NODES = 8192, MAX_YEARS = 512, MAX_BYTES = 6.4e7, RING = 65536;
+
+/** Rows of w numbers as columns, and back. */
+const turned = <T extends Float32Array>(a: T, w: number, back: boolean) => { const n = a.length / w, o = new Float32Array(a.length); for (let i = 0; i < n; i++) for (let k = 0; k < w; k++) if (back) o[i * w + k] = a[k * n + i]; else o[k * n + i] = a[i * w + k]; return o; };
+/** How far out the wood of a joint is on its strips, each against the first: on round wood they are the same, bit for bit. */
+const evened = (a: Float32Array): Float32Array => { const o = a.slice(), u = new Uint32Array(o.buffer); for (let i = 0; i < u.length; i += FIELDS) for (let k = 1; k < STRIPS; k++) u[i + 29 + k] ^= u[i + 29]; return o; };
+/** Rings as whole steps of the grid they are rounded to: how much wood a strip laid in a year, against the strip beside it, folded so that a small step either way is a small number. years: how many rings every joint has. */
+const ringed = (years: number[], n: number, at: (i: number, was: number) => number) => { let i = 0; const was = new Int32Array(STRIPS); for (const y of years) { was.fill(0); let first = 0; for (let q = 0; q < y && i < n; q++) { let left = first; for (let k = 0; k < STRIPS; k++, i++) { const x = at(i, was[k] + left); left = x - was[k]; was[k] = x; if (!k) first = left; } } } };
+const ringsOut = (r: Float32Array, years: number[]) => { const o = new Int32Array(r.length); ringed(years, r.length, (i, p) => { const x = Math.round(r[i] * RING), d = x - p; o[i] = (d << 1) ^ (d >> 31); return x; }); return o; };
+const ringsIn = (o: Int32Array, years: number[]) => { const r = new Float32Array(o.length); ringed(years, o.length, (i, p) => { const x = (p + ((o[i] >>> 1) ^ -(o[i] & 1))) | 0; r[i] = x / RING; return x; }); return r; };
+const yearsOf = (n: Float32Array) => { const y: number[] = []; for (let i = 28; i < n.length; i += FIELDS) y.push(n[i]); return y; };
 
 export const pack = (s: SavedTree) => packWith(s);
 /** The same, with something extra in the header. Readers that do not know about it skip it. */
@@ -12,7 +22,7 @@ export async function packWith(s: SavedTree, extra?: Record<string, unknown>): P
   let head = new TextEncoder().encode(JSON.stringify({ d: s.d, log: s.log, extra, nn: s.n.length, nr: s.r.length, living: s.skin !== undefined, heeds: s.heeds, skin: skin?.head }));
   const pad = (4 - (head.length % 4)) % 4; if (pad) { const h = new Uint8Array(head.length + pad).fill(32); h.set(head); head = h; }
   const out = new Uint8Array(4 + head.length + s.n.byteLength + s.r.byteLength + tail.length);
-  new DataView(out.buffer).setUint32(0, head.length, true); out.set(head, 4); out.set(new Uint8Array(s.n.buffer, s.n.byteOffset, s.n.byteLength), 4 + head.length); out.set(new Uint8Array(s.r.buffer, s.r.byteOffset, s.r.byteLength), 4 + head.length + s.n.byteLength); out.set(tail, out.length - tail.length);
+  new DataView(out.buffer).setUint32(0, head.length, true); out.set(head, 4); out.set(comb(bytes(turned(evened(s.n), FIELDS, false)), 4, false), 4 + head.length); out.set(comb(bytes(ringsOut(s.r, yearsOf(s.n))), 4, false), 4 + head.length + s.n.byteLength); out.set(tail, out.length - tail.length);
   return new Uint8Array(await new Response(new Blob([out]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
 }
 
@@ -27,8 +37,8 @@ export async function unpackWith(b: Uint8Array<ArrayBuffer>): Promise<{ saved: S
   if (n < 8) throw new Error('Tree data is empty');
   const h = new DataView(a.buffer).getUint32(0, true); if (h > n - 4 || h % 4) throw new Error('Tree data is damaged');
   const j = JSON.parse(new TextDecoder().decode(a.subarray(4, 4 + h)));
-  const nn = j.nn, nr = j.nr; if (![nn, nr].every((x) => Number.isInteger(x) && x >= 0) || 4 + h + (nn + nr) * 4 > n) throw new Error('Tree data is damaged');
-  const all = new Float32Array(a.slice(4 + h, 4 + h + (nn + nr) * 4).buffer), s: SavedTree = { d: j.d, log: Array.isArray(j.log) ? j.log : [], n: all.slice(0, nn), r: all.slice(nn) };
+  const nn = j.nn, nr = j.nr; if (![nn, nr].every((x) => Number.isInteger(x) && x >= 0) || nn % FIELDS || nr % STRIPS || 4 + h + (nn + nr) * 4 > n) throw new Error('Tree data is damaged');
+  const part = (at: number, k: number) => comb(a.subarray(at, at + k * 4), 4, true).buffer, joints = evened(turned(new Float32Array(part(4 + h, nn)), FIELDS, true)), s: SavedTree = { d: j.d, log: Array.isArray(j.log) ? j.log : [], n: joints, r: ringsIn(new Int32Array(part(4 + h + nn * 4, nr)), yearsOf(joints)) };
   check(s); if (j.living) { const ids = new Set<number>(); for (let i = 0; i < nn; i += FIELDS) ids.add(s.n[i]); s.heeds = !!j.heeds; s.skin = j.skin ? unpackSkin(j.skin, a.subarray(4 + h + (nn + nr) * 4), ids) : null; }
   return { saved: s, extra: j.extra && typeof j.extra === 'object' ? j.extra : {} };
 }

@@ -13,7 +13,7 @@ describe('a saved sheet of bark', () => {
   }, 30_000);
   it('is refused when it is not whole, or lies on joints that are not there', async () => {
     const t = grow('pine', 6.2), s = t.save(), n = s.skin!.s.nv; const hurt = async (f: (q: typeof s) => void) => { const q = structuredClone(s); f(q); await expect(unpack(await pack(q))).rejects.toThrow('bark'); }; await unpack(await pack(s));
-    await hurt((q) => { q.skin!.s.i[n * 3 + 4] = (q.skin!.s.i[n * 3 + 4] + 7) % n; }); await hurt((q) => { q.skin!.s.f[5] = NaN; }); await hurt((q) => { q.skin!.s.i[3] = 60000; }); await hurt((q) => { q.skin!.limbs[0]!.id = 99999; }); await hurt((q) => { q.skin!.limbs[1]!.up = 1; }); await hurt((q) => { q.skin!.s.b[2] = 9; });
+    await hurt((q) => { q.skin!.s.i[n * 3 + 4] = (q.skin!.s.i[n * 3 + 4] + 7) % n; }); await hurt((q) => { q.skin!.s.f[n * 3 + 5] = NaN; }); await hurt((q) => { q.skin!.s.f[5] = 30; }); /* places are packed as whole numbers, so there NaN cannot come in */ await hurt((q) => { q.skin!.s.i[3] = 60000; }); await hurt((q) => { q.skin!.limbs[0]!.id = 99999; }); await hurt((q) => { q.skin!.limbs[1]!.up = 1; }); await hurt((q) => { q.skin!.s.b[2] = 9; });
   }, 30_000);
 });
 
