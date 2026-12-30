@@ -2,7 +2,7 @@ import { GLAZES, POT_SHAPES, SPECIES, STYLES } from './species.ts';
 import type { SavedTree } from './tree.ts';
 
 /** Saved trees travel as gzip( u32 header length | JSON header | float32 nodes | float32 rings ). The header says how many numbers the nodes take. */
-const FIELDS = 53, STRIPS = 8, MAX_NODES = 8192, MAX_YEARS = 64, MAX_BYTES = 1.6e7;
+const FIELDS = 53, STRIPS = 8, MAX_NODES = 8192, MAX_YEARS = 512, MAX_BYTES = 6.4e7;
 
 export const pack = (s: SavedTree) => packWith(s);
 /** The same, with something extra in the header. Readers that do not know about it skip it. */
@@ -37,7 +37,7 @@ export function check(s: SavedTree) {
   if (!Object.hasOwn(SPECIES, d.species)) bad('species');
   if (!STYLES.some((x) => x.id === d.style)) bad('style');
   if (d.aim !== '' && !STYLES.some((x) => x.id === d.aim)) bad('aim');
-  const nums = ['seed', 'start', 'durationMs', 'step', 'rng', 'nextId', 'nextWire', 'water', 'food', 'rootAge', 'rootWork', 'leafiness', 'rootMass', 'store', 'body', 'reserve', 'flower', 'mature', 'spin', 'due', 'shelter', 'dark', 'pest', 'foe', 'mould', 'damp', 'rot', 'hurt', 'hurtBy'] as const;
+  const nums = ['seed', 'start', 'durationMs', 'step', 'rng', 'nextId', 'nextWire', 'water', 'food', 'rootAge', 'rootWork', 'leafiness', 'rootMass', 'store', 'body', 'reserve', 'flower', 'spin', 'due', 'shelter', 'dark', 'pest', 'foe', 'mould', 'damp', 'rot', 'hurt', 'hurtBy'] as const;
   for (const k of nums) if (typeof d[k] !== 'number' || !Number.isFinite(d[k])) bad(k);
   if (d.durationMs < 6e4 || d.step < 0 || d.step > 1e5 || d.due < 0 || d.due > d.step + 48 || !(d.hurt >= 0 && d.hurt <= d.step) || ![0, 1, 2, 3, 4].includes(d.hurtBy)) bad('time');
   if (![0, 1].includes(d.shelter) || !(d.dark >= 0 && d.dark <= 2) || !(d.pest >= 0 && d.pest <= 1) || !(d.foe >= 0 && d.foe <= 2) || ![d.mould, d.damp, d.rot].every((x) => x >= 0 && x <= 1)) bad('season');

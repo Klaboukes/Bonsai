@@ -2,7 +2,7 @@
 
 What was learned while building the tree, that the code does not say by itself. `CLAUDE.md` holds the rules; this holds how to check a change, why some numbers are what they are, and what is still open. Add to it after a piece of work, and take out what is no longer true.
 
-Last brought up to date on 29 December 2026, after the work on storms, snow, mould, root rot, the stores of old trees and the line of thick trunks.
+Last brought up to date on 30 December 2026, after wood began to follow strain and height the water, and the last year of a tree was taken away.
 
 ## How to check a change
 
@@ -12,6 +12,7 @@ Last brought up to date on 29 December 2026, after the work on storms, snow, mou
 - To compare with the tree before a change, put a copy of the old `src/sim` somewhere (`git worktree`, or `git show` into a folder) and point `SIM` at it: `SIM=file:///C:/path/src/sim node scripts/shoots.ts elm`. The same trick works in any script that imports `Tree` from an address.
 - Look at size as well as clashes: trunk radius, the number of joints, the height of the top and `reserve` at a few ages, for the same seed before and after.
 - Count the new joints of each year up to the last one. A mature tree left alone should make 200 to 500 a year. Before, trees stood still from about year 14 (12 to 60 a year) while everything else looked fine. The tests in "a year in a tree" guard this and the rest of the calendar.
+- `node scripts/form.ts [species] [ages] [seeds] [style]` measures the shape: height, the radius of the trunk at the foot and at a quarter, half and three quarters, the stoutest branches against the trunk there, new joints, stores and `wet`. `SIM=` works here too. Go to 60 and 100 years with it: what goes wrong slowly does not show at 23.
 - Look at the trees bare in winter as well (`t=23.85&bare=1`): spikes, gaps and stubs hide under leaves.
 - Most trees are followed with their caretaker (`relaxed`), and then no frost and few pests reach them. For the weather, grow one without, and set `d.water` and `d.food` back up every few steps, or it only dies of thirst. In the lab that is `alone=1`; `pest=0.6` puts pests on the leaves, `mould=0.6` a fungus.
 - In winter `fuse()` joins short joints, so a shoot can later stand on older wood than it grew from. Count what opens on old wood before the winter.
@@ -53,19 +54,28 @@ Last brought up to date on 29 December 2026, after the work on storms, snow, mou
 - **`cost` and `larder` in the species.** Needles that stay for years are dear to build (4 times a maple leaf) and hold part of the stores. A pine pinched three times a year therefore goes into winter with about 0.8 to 0.9 of its stores, against 0.99 left alone, and in most winters loses branches of up to 25 joints. It forks more in return.
 - **`MOST = 0.6` and `HUNGRY = 0.55`.** When the roots paid for every bud, a pinched branch never ran out. Paying locally, a juniper pinched three times a year has half the joints of an untouched one after seven years.
 - **`spur` and `sapwood`: 0.5 and 0.055 for cherry and larch.** Both carry full tufts on old wood, and both turn most of their wood into dead heartwood. Treated like a maple, they burned more than they made from their twelfth year on. A juniper has narrow sapwood too (0.06).
+- **`larder` 0.3 and `cost` 3 for a juniper.** At 0.5 and 4 its needles burned and cost so much that the roots never filled again, at any vigour.
+- **`sapwood` 0.045 for a larch and 0.06 for a ficus.** Deeper, and an old one burns more in its living wood than it makes: a larch of a hundred years went into winter with half its stores.
+- **`HEAL = 1.8`.** Cambium beside a wound lays more now, so the same wound closed in half a season at 2.5.
+- **A joined joint gets the mean girth of the two (`fuse()`).** With the girth of the outer one, a row became as thin as its end after some winters.
 - **`FLOWER = 0.12`.** At 0.3 the blossom of a cherry cost two thirds of what all its leaves did.
-- **`TOUGH = 2.8e6` and `SNOW = 0.12`.** Load times lever over the cube of the radius. A grown cherry is hurt in half of the storms, a juniper or azalea in a quarter to a half, maple, elm, ficus, larch and pine seldom, and it costs 1 to 5% of the joints; a tree of seven years can lose 18%. At most three branches go at once. Snow falls heavy in one winter in four, a storm comes in 30% of the years.
+- **`TOUGH = 1.4e6` and `SNOW = 0.12`.** Load times lever over the cube of the radius. It was twice that before wood was laid by strain: a tree now builds against the wind, and its branches stand twice as firm. In a year with a hard storm a branch breaks on about half the cherries and azaleas, one maple in seventeen and no larch; in a year of heavy snow on one juniper in twenty-four and one pine in eight. `omen` can be wrong when the pull is close to what the wood stands. A grown cherry is hurt in half of the storms, a juniper or azalea in a quarter to a half, maple, elm, ficus, larch and pine seldom, and it costs 1 to 5% of the joints; a tree of seven years can lose 18%. At most three branches go at once. Snow falls heavy in one winter in four, a storm comes in 30% of the years.
 - **Root rot is slow.** An elm kept wet all the time in soil of five years shows nothing for a year and a half, and has lost a third of its roots after three. In fresh soil nothing happens.
 - **`DRY = 0.08`.** Below that share of its water living wood dries out: within the season on a conifer, within a year and a half on a broadleaf.
-- **`SWAY = 16` and `BRANCH = 0.7`, in `room()`.** Height follows the girth of the foot to the power 1/3, and a branch the length of its trunk. Without the first a cherry stood 2.5 high on a stem as thin as a shoot in its fifth year, and that first leader stayed as a bare spike above the crown for life. Without the second a branch of a ficus grew as long as the tree is high; now it stays at 0.55 to 0.75. An old leader of a broadleaf forks more often as well, and its joints get shorter.
+- **`EASE = 20`, `BRACE = 1`, `TAUT = 4.5`, `SLACK = 0.1`: wood grows to where it is strained.** A strip lays wood in proportion to its strain, between a tenth and four and a half times what its sap alone would give. Since strain falls with the cube of the radius, a stem slows down by itself: about 0.045 in radius at 5 years, 0.25 at 23, 0.35 at 60. With `TAUT` at 3 saplings stayed thin and grew half as fast as they used to.
+- **The strain of a strip is worked out with the mean radius, not its own.** With its own, a strip that got ahead was strained more and ran away into a ridge.
+- **`react` is 0.75, not 1.** At 1 the slack side of a leaning stem lays nothing for its weight. Its sapwood falls behind, the leaves over it come short of water, and pines, larches and cherries went into winter with half their stores from their fortieth year on. The median of `wet` shows it first.
+- **`FLARE = 0.9`.** At 1.5 the foot of an old maple became a skirt with eight corners, one for each strip.
+- **`draw`, `WAY`, `FORK = 0.7` and `SPARE_PULL = 0.5`, in `stretch()`.** Water is what ends height. `FORK` counts by how much thinner a side shoot is than its parent, so two equal arms of a fork are not held back. Below 0.4 the low branches of a maple overtook its leader.
+- **`SWAY = 32`, squared.** It holds a tall thin sapling back and is gone by the tenth year. As a plain share it slowed every young tree. The old rule set height by the girth of the foot; this one asks how strained the wood below the tip is.
+- **`thicken` is no measure of girth any more.** A species whose leaves catch little wind for their sap needs a low one: azalea 0.35, elm 0.62.
 - **An evergreen conifer opens no buds on wood that has been bare for more than a year.** Before, a pine cut hard shot from wood of seven years.
 - **The weather is a `hash` of seed and year (`weather.ts`).** It takes no draw from the `Rng` and is not saved. A late frost comes in one spring in four. January is cold enough to hurt the roots of a maple in one winter in five, for a larch hardly ever.
 - **Pests: 16 for how fast they grow, 34 for what is eaten, 45 and 3 for what eats them.** Tried over 600 summers each: a strong tree peaks at 0.14 in a middling year and at 0.38 in the worst of ten, a weak one at 0.43 and 0.49. Under cover nothing eats them and they reach 0.5 to 0.9. They take sugar and auxin both: with sugar alone an outbreak on a strong tree left no trace in the ring.
 - **`creep` in the species.** Weak end buds in the light open as one short joint. Without it a full crown stopped dividing. `fuse()` joins rows of such joints again, or a tree runs to 8000 of them.
 - **Buds are dropped a third at a time in `flush()`.** After a loss of all leaves every bud is equally weak, and dropping all the weak ones at once left a stripped maple bare.
 - **`ROUSE = 0.065` and `HARDEN = 0.64`.** Buds that are let go open three to four weeks later, and none after late August.
-- **`RIGHT = 0.045`.** At 0.09 a young trunk turned up faster than a keeper could train it, and slanting and cascade failed. At 0.025 a sapling laid over hardly rose.
-- **`thicken` is about 0.6 for juniper and azalea.** They lay narrower rings than the rest and end at a radius of about 0.22, against 0.23 to 0.30.
+- **`RIGHT = 0.04`.** It works by the share of the new ring, `react`, the pull of the weight against the wind, and length over radius. At 0.02 a young pine that was laid over did not rise. At twice this a young trunk turned up faster than a keeper could train it, and slanting, windswept and cascade failed.
 - **A bend sets in the growing season only by its wood.** Cambium stops in late August, so a bend made in September waits for spring.
 
 - **`SPARE = 2`, and a strip helped by its neighbours, in `lift()`.** With every strip held to its own sapwood, 70 to 98% of the leafy joints of healthy trees came short of water. A strip now counts twice its own sapwood and that of the living strips beside it.
@@ -98,5 +108,9 @@ What still falls short of real trees, and what is left to check on a device, is 
 
 ### In the model
 
+- Rules that still go by the order of a shoot, by age or by a count, where a cause inside the tree would do: how much a side shoot gets for its order (`apical()`), how fine a crown is by its number of tips (`grown`), the leader that turns up and opens in half shade only on the trunk, branch angles by order, the two winters in the dark after which a twig is let go and the five of stout wood, `RIGHT` for the trunk alone, and storms that never break the trunk.
+- Trees of 80 years and more crowd low down, and many of their outer twigs stand straight up.
+- The stores of a tree of a hundred years go into winter at 0.65 to 0.9, below the 0.75 to 0.98 of a tree of 23.
+- A tree of a hundred years takes 25 to 60 seconds to regrow, so its time-lapse starts slowly. Packed it is over 2 MB; past about 130 years it can go over the 4 MB the server takes.
 - `rootWork` is still a number beside the roots. The review reads it for the nebari, and the mesh for how high the roots stand at the trunk.
 - `born()` is used in the cross-section and the strands. The face of a knot in the mesh still shows the branch's own rings from its heart.
