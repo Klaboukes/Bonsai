@@ -1,4 +1,5 @@
 import { clamp, cross, dot, hash, lerp, noise3, norm, perp, smooth, type V3 } from '../sim/math.ts';
+import { skinOf } from './body.ts';
 import { JIN, ALIVE, DEAD, KNOT, K, collarOf, phaseOf, STEPS_PER_YEAR, type Node, type Tree, type TreeData } from '../sim/tree.ts';
 
 /** The tree as it stood a moment ago. A mesh built with it also says where every point was then, so the picture can grow from one into the other. */
@@ -118,6 +119,8 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
   const feet = d.roots.filter((q) => q.p < 0).map((q) => ({ az: Math.atan2(q.d[2], q.d[0]), w: clamp(Math.sqrt(q.a / Math.PI) / (0.4 * r0), 0, 1.4) }));
   /** Sets the muscles of this trunk apart from those of any other tree. */
   const own = (d.seed >>> 0) % 7919 * 0.317;
+  // Thick wood that grows as a sheet of cells is drawn from that. What stands on it begins there.
+  const hide = skinOf(tree, t, TILE, packReps); if (hide) for (let i = 0; i < N; i++) if (hide.in[i]) mainOf[i] = -1;
   const chainOf: (Chain | undefined)[] = new Array(N), ringOf = new Int32Array(N);
   /** Which way the strips of cambium of every joint face, and which joints are not simply round and whole. */
   const SE = tree.frames(), lump = new Uint8Array(N);
@@ -779,7 +782,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
 
   /* ---- wood ---- */
   // Thick wood first, so that thin shoots find the surface it makes together.
-  const swept = new Uint8Array(N);
+  const swept = hide ? hide.in.slice() : new Uint8Array(N);
   for (const thin of [false, true]) for (let i = 0; i < N; i++) {
     const n0 = nodes[i];
     if (!live[i] || swept[i] || (n0.p >= 0 && mainOf[n0.p] === i)) continue;
@@ -992,12 +995,13 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
   }
 
   /* ---- nebari ---- */
+  const nebari: Ring[][] = [];
   if (r0 > 0.028) {
     /** One surface root, read from the roots the tree has: a main root along its first line, as thick as its wood. Close to the trunk that wood has grown upward and stands above the soil. Further out the root goes under, and is drawn no further. */
     const root = (R: TreeData['roots'], i: number, R0: number, work: number, tt: number): { c: V3; r: number; s: number; age: number; rr: number }[] => {
       const pts: V3[] = [[0, 0, 0]], rad: number[] = [], cum: number[] = [0], seed = R[i].seed;
       for (let j = i; j >= 0; j = R.findIndex((c, x) => x > j && c.p === j)) { const q = R[j], a = pts[pts.length - 1]; pts.push([a[0] + q.d[0] * q.len, a[1] + q.d[1] * q.len, a[2] + q.d[2] * q.len]); rad.push(Math.sqrt(q.a / Math.PI)); cum.push(cum[cum.length - 1] + q.len); }
-      const tot = cum[cum.length - 1], rr = rad[0], show = smooth(0.028, 0.15, R0), top = R0 * (0.75 + 0.35 * work) * show, s0 = Math.min(R0 * 0.35, tot * 0.3), L = Math.max(0.02, Math.min(tot - s0, R0 * 4.2 + 0.08)), M = 16;
+      const tot = cum[cum.length - 1], rr = rad[0], show = smooth(0.028, 0.15, R0), top = R0 * (0.75 + 0.35 * work) * show * (hide ? 0.45 : 1), s0 = Math.min(R0 * 0.35, tot * 0.3), L = Math.max(0.02, Math.min(tot - s0, R0 * 4.2 + 0.08)), M = 16;
       const joint = (s: number) => { let k = 0; while (k < rad.length - 1 && cum[k + 1] < s) k++; return k; };
       const lin = (s: number): V3 => { s = clamp(s, 0, tot); const k = joint(s), u = (s - cum[k]) / (cum[k + 1] - cum[k]), a = pts[k], b = pts[k + 1]; return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]; };
       const thick = (s: number) => { const k = joint(s), mid = (cum[k] + cum[k + 1]) / 2, o = s < mid ? Math.max(0, k - 1) : Math.min(rad.length - 1, k + 1), mo = (cum[o] + cum[o + 1]) / 2; return o === k ? rad[k] : lerp(rad[k], rad[o], clamp((s - mid) / (mo - mid))); };
@@ -1016,9 +1020,12 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       const l = d.roots[i]; if (l.p >= 0) continue;
       const now = root(d.roots, i, r0, d.rootWork, t), then = from && dA.roots[i]?.p === -1 ? root(dA.roots, i, r0A, dA.rootWork, tA) : now;
       const rings: Ring[] = now.map((q, k) => ({ c: q.c, r: q.r, s: q.s, node: 0, nb: -1, nf: 0, age: q.age, young: 0, dead: 0, bite: 0, h: 1, c0: then[k].c, r0: then[k].r, s0: then[k].s, age0: then[k].age, young0: 0 }));
-      sweep(rings, { base: false, end: 'bud', cutAge: 0, sealed: false, seed: l.seed % 977, thick: now[0].rr, dir: norm([l.d[0], 0, l.d[2]]) });
+      if (hide) for (const [k, q] of rings.entries()) { const w = 1 + 0.5 * (1 - k / (rings.length - 1)) ** 2; q.r *= w; q.r0 *= w; }
+      nebari.push(rings); sweep(rings, { base: false, end: 'bud', cutAge: 0, sealed: false, seed: l.seed % 977, thick: now[0].rr, dir: norm([l.d[0], 0, l.d[2]]) });
     }
   }
+
+  hide?.emit((i) => chainOf[i]?.rings, nebari, { pos, nor, uv, data, node: nodeB, join, rep, ...(from ? { pos0, was } : {}) }, index);
 
   /* ---- foliage ---- */
   /**

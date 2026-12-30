@@ -10,6 +10,8 @@ const v = new Viewer(document.getElementById('c') as HTMLCanvasElement, g('q', '
 const ex = q.get('ex');
 const tree = ex ? Tree.load(await unpack(new Uint8Array(await (await fetch(`/server/examples/${ex}.bonsai`)).arrayBuffer()))) : Tree.create({ species: g('sp', 'juniper') as 'juniper', style: g('style', 'informal') as 'informal', seed: +g('seed', '42'), start: g('start', 'seed') as 'seed', durationMs: 36e5, relaxed: g('alone', '') !== '1', pot: { shape: g('pot', 'oval') as 'oval', glaze: g('glaze', 'tokoname'), size: +g('size', '1') } });
 tree.keeper = g('keep', '') === '1';
+// body=1 grows the thick wood as a sheet of cells and draws that.
+if (g('body', '')) { tree.living = g('body', '') !== '0'; tree.heeds = g('body', '') === '2'; }
 // alone=1 grows a tree without its caretaker: frost and pests reach it, and it has to be watered with acts. pest=0.6 puts that many pests on its leaves, mould=0.6 a fungus.
 // grow=0.3 also builds where everything was 0.3 years earlier; g=0..1 shows a fixed moment between the two, loop=4 plays it every 4 seconds.
 // spec=leaf (or spec=flower) shows single ones in a row instead of a tree, one for each stage in stages=0.1,0.5,1,1.6 (for flowers
