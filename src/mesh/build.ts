@@ -56,7 +56,9 @@ const MELT = 0.9;
 /** The thinnest wood that leaves keep clear of. */
 const LEAFWOOD = 0.007;
 /** How thick the shoot of this year is where it carries its end bud. */
-const TIP = 0.0027;
+const TIP = 0.0024;
+/** How wide wood of this radius is drawn. A joint of a young shoot stands for several leaves and their twigs, and has the wood to carry the sap of them all. Drawn at that width every twig is a peg. */
+const slim = (r: number) => r * lerp(0.58, 1, smooth(0.004, 0.022, r));
 /** Width of a tile of old bark. Wide enough that the pattern does not come back within sight, and thinner wood has finer bark. */
 const TILE = 0.95;
 /** Whole repeats around the wood of thickness R: branch bark, shoots and the finest grain, for every repeat of old bark. */
@@ -76,7 +78,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     const n = nodes[i];
     const e = tree.extension(n, t);
     live[i] = e > 0.01 && (n.p < 0 || live[n.p]) ? 1 : 0;
-    rad[i] = Math.sqrt(n.area / Math.PI) * (0.55 + 0.45 * e);
+    rad[i] = slim(Math.sqrt(n.area / Math.PI)) * (0.55 + 0.45 * e);
     full[i] = smooth(0, 0.1, e);
     if (live[i] && n.main && n.p >= 0) mainOf[n.p] = i;
   }
@@ -91,7 +93,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       const n = nodesA[i], e = tree.extension(n, tA), l = n.len * e, b = n.p * 3;
       if (n.p < 0) { PA[0] = n.d[0] * l; PA[1] = n.d[1] * l; PA[2] = n.d[2] * l; }
       else { const q = nodesA[n.p], back = n.at * q.len * tree.extension(q, tA); for (let c = 0; c < 3; c++) { BA[i * 3 + c] = PA[b + c] - q.d[c] * back; PA[i * 3 + c] = BA[i * 3 + c] + n.d[c] * l; } }
-      radA[i] = Math.sqrt(n.area / Math.PI) * (0.55 + 0.45 * e); fullA[i] = smooth(0, 0.1, e); liveA[i] = e > 0.01 && (n.p < 0 || liveA[n.p]) ? 1 : 0;
+      radA[i] = slim(Math.sqrt(n.area / Math.PI)) * (0.55 + 0.45 * e); fullA[i] = smooth(0, 0.1, e); liveA[i] = e > 0.01 && (n.p < 0 || liveA[n.p]) ? 1 : 0;
     }
   }
   const atA = (i: number): V3 => (i < 0 ? [0, 0, 0] : [PA[i * 3], PA[i * 3 + 1], PA[i * 3 + 2]]);
@@ -857,7 +859,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     // Only an end that is a growing tip: one that carries side shoots keeps its width for them. A strong leader ends in a stouter shoot, and so does a conifer.
     // And only beyond its last side shoot, which would stand out of wood that thin.
     let room = arc[total]; for (let k = total - 1; k >= 0; k--) if (sideR[chain[k]]) { room -= arc[k + 1] + sideR[chain[k]] * 2; break; }
-    const len = arc[total], budEnd = !jin && last.tip && room > 0.012, tipR = Math.max(TIP * (sp.conifer ? 1.5 : 1), rp[total] * 0.5);
+    const len = arc[total], budEnd = !jin && last.tip && room > 0.012, tipR = Math.max(TIP * (sp.conifer ? 1.3 : 1), rp[total] * 0.5);
     // The old wood grows thinner towards it over some length, and then quickly: a twig is no pencil with a point.
     const spur = Math.min(0.012, room * 0.3), shoulder = Math.min(clamp(3 * (rp[total] * 0.65 - tipR), 0.006, 0.1), room * 0.3), lean = Math.min(rp[total] * 8, room * 0.3);
     // Rings stand close where the shape changes fast: at the foot, where a side shoot of some size leaves, and at the end. Elsewhere a thin shoot gets by with few.
@@ -872,7 +874,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       else if (budEnd) { const e = len - lerp(arc[k], arc[k + 1], u); rr *= 1 - 0.2 * smooth(spur + shoulder + lean, spur + shoulder, e); const tp = Math.min(rr * 0.8, tipR); rr = tp + (rr - tp) * smooth(spur, spur + shoulder, e); }
       else rr *= 1 - 0.3 * smooth(0.7, 1, along) * (last.cut >= 0 ? 0 : 1);
       if (!isTrunk) { rr *= 1 + 0.2 * Math.exp(-Math.max(0, sd - pR * 0.9) / (R0 * 1.3 + 1e-4)); rr = Math.min(rr, Math.max(pR * 0.98, R0)); }
-      return Math.max(rr, 0.0024) * lerp(F[chain[Math.max(0, k - 1)]], F[chain[k]], u);
+      return Math.max(rr, 0.0022) * lerp(F[chain[Math.max(0, k - 1)]], F[chain[k]], u);
     };
     /** Lay the rings of the chain. foot: close together at its foot too, for a branch that flows out of its parent; one with a collar loses that part. */
     const lay = (foot: boolean) => {

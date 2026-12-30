@@ -2,7 +2,7 @@
 
 What was learned while building the tree, that the code does not say by itself. `CLAUDE.md` holds the rules; this holds how to check a change, why some numbers are what they are, and what is still open. Add to it after a piece of work, and take out what is no longer true.
 
-Last brought up to date on 30 December 2026, after twigs began to fork every spring and the keeper learned to leave stout wood alone.
+Last brought up to date on 30 December 2026, after the keeper learned to lay every branch joint by joint and to divide the trunk of a broadleaf.
 
 ## How to check a change
 
@@ -64,7 +64,7 @@ Last brought up to date on 30 December 2026, after twigs began to fork every spr
 - **`full` in `flush()`.** On full wood and in good light the end bud of every twig opens in spring, if only with one pair of leaves, and two times in three a bud beside it does too. That is what makes a pad: before, a third of the ends stayed shut each spring and a kept maple stopped at 500 ends, now it has 900 to 1600 at 23. These short shoots draw on the same sap: more than 0.9 of what the pot can open and the least lit stay shut. Without that budget untended maples and elms ran into `NODE_MAX` by their thirteenth year.
 - **A leader sends three times the auxin of another end, seldom forks, and a limb that lies out counts for less as a rival (`top` in `share()`).** The last is what matters after a cut: by the leaves on it alone, a large low limb was taken for the new leader.
 - **`KNOTTY = 0.011`.** A cut through wood thinner than 2 mm of radius leaves no wound. At half of that every pad was full of sawn faces.
-- **A cut close to the foot of a stout shoot takes the whole shoot (`cutAt()`).** `taken()` in the keeper looks ahead for that. Before, a cut at the end of a short limb took the limb with 300 ends on it.
+- **A cut close to the foot of a stout shoot takes the whole shoot (`cutAt()`).** `taken()` in the keeper looks ahead for that. Before, a cut at the end of a short limb took the limb with 300 ends on it. It looks no further than one and a half times the girth past the stem it stands on: measured to the endless line through that stem, a small cut straight above a stump took the whole crown, and an azalea of 20 lost nine tenths of its ends in a day.
 - **`fine` damps the buds of a pinched end.** Without that every pinch of a pine gave a whorl of strong shoots.
 - **The needles of a pine stay 2.8 years.** At 1.9 its stores were too tight for any pruning.
 - **Weak buds are dropped an eighth at a time**, over at most 24 rounds. At a third the strong ones of a whole region went with the weak.
@@ -133,21 +133,26 @@ What still falls short of real trees, and what is left to check on a device, is 
 - A conifer that is cut back to its last green dies from there down, and the first version killed the tops of pines and junipers that way: on the trunk three ends always stay, on a branch one. A branch that is bare all the way in goes as a whole.
 - A root cut of `normal` every other time emptied the stores of old trees. From year 20 every one is `light`.
 - The top of a leaning tree rises to the light every year. The keeper sets it at its angle again when it repots. The mesh runs a leaning trunk on into the soil along its own line (`sunk` in `build.ts`); straight down, a corner of its foot stood out of the moss.
-- A cascade is turned down past the rim while its trunk is under 6 mm thick, and where its leader has stopped, the shoot that runs on is laid down in its place. With the limit for other trunks, pines stayed level for good.
+- A cascade rises from the soil, turns over the rim and falls (`fall()`), and is laid along that line three times a year while it is young. Where its leader has stopped, the shoot that runs on is laid down in its place.
+- **It ties a cascade and a windswept tree at two places (`tie`).** Wood that hangs out is strained and lays more, so the trunk of a maple cascade was 54 mm at its foot at 23 years, half the width of its pot. With the ties and a shorter fall it is 30 mm.
 - A cascade whose crown was cut away at once every year starved: a larch became a bare line of eleven units, and a pine died before 60. Now a conifer loses at most 12% of its ends there at a time and a broadleaf 30%, the highest first.
 - Until year 9 it cuts branches and tops, from 15 on only twigs (`FINE`). Before, it went on cutting stout wood for life, and every tree of 80 was a post with stubs. What stands far outside the outline may still be cut up to 8 mm thick.
 - Every shoot of last summer is cut back to two joints, on a low branch that has not reached its place to four. A branch that carries more ends than its room in the outline is thinned from above, or the top takes all the sap and gets coarse.
-- `tie` is of no use to it: a tie stops the sway and does not pull a branch down. Needles cannot be thinned: there is no action for it.
-- A jin at the top of a trunk leaves the tree without a leader, as no shoot is named to follow. So the keeper only makes them of side branches.
+- Needles cannot be thinned: there is no action for it.
+- **Branches are laid joint by joint (`lay()` in `spread()`), every year.** Before, a wire turned three stretches of a branch towards three directions, and nearly all of the bend came to lie in a joint or two: hooks. Now every joint has a direction of its own along a gentle wave, and gets as much nearer to it each year as its girth allows. The line of a branch is its thickest wood, not the axis it began as: after a cut the two differ, and with the axis the sharpest turn stayed near 55 degrees however often it was wired.
+- **The trunk of a broadleaf divides (`FORK`).** Above that height a limb is not cut for its place or its girth, it is wired up instead of out, and the outline is a dome. With one outline for all, an elm was a pole with tiers. No trunk is cut without a side shoot to take over after year 7: a bare cut on an elm of nine left a sawn post that showed for thirty years.
+- A limb that is cut back to the same place every year ends as a post with a few thin shoots on it. From year 12 it goes at the fork below, if it carries no more than 0.6% of the ends. With a fixed number of ends instead, the limbs of an elm, which carry few, were taken off one by one.
+- **A stout top of a conifer goes as a jin (`crop()`).** `line()` follows the thickest living wood, so the branch below becomes the trunk and is wired up.
+- **What makes the bare pole of a juniper is the cutting beside it.** The shoots along the leader stood out of the outline and were taken off, the leader itself was not, and each year it had one joint more without a fork to be cut back to. Now those shoots are left, the top has more room, and the leader is stopped early every other summer so that it forks low. One that still gets away hands over to the highest good branch under the outline, and one that is a third too high to any above 0.44 of the height. With 0.64 for all, a juniper kept a whip half as long again as the tree for thirty years. It was tuned on four seeds and holds on two others to 80 years.
 - **The leader of a conifer has to be pinched every summer (`slow`).** Cutting it back each winter was not enough: the shoot that followed ran 10 to 15 cm, left bare wood behind it, and the only fork to cut back to stood a little higher every year. The trunk went to twice its height without a branch, or was sawn off and died back. With the leader and all lone shoots outside the outline pinched, the top stays full.
-- **A bare pole with a tuft on it is taken off at its foot.** Pinching did not cure a juniper that had one already at ten: it kept it for sixty years. Between years 9 and 15, and later on a tree that has run a third past its height, the top goes down to the last branch with eight ends or more. This is the one stout cut an old tree still gets. On eight junipers grown to 80 years none stays out of its outline, though some show a short bare stretch under the top.
+- **A bare pole with a tuft on it is taken off at its foot.** Pinching did not cure a juniper that had one already at ten: it kept it for sixty years. This is the one stout cut an old conifer still gets.
 - A conifer that is cut at its side shoots alone is left with bare whips, because the end of a whip has nothing green to be cut back to. One that has got too far or too high goes at its fork.
 - Conifers have fewer ends than broadleaves of their age, junipers fewest, from 250 to 700. Hanging twigs of a ficus curl.
 - Laying a cascade over its rim could press a low side branch through the wall of the pot, on two pines of six. The keeper takes it off (`potOut`).
 - `bare-side` fails on an elm: it has some twenty limbs now instead of five, and their sap mixes on its way down the trunk.
 - **`draw` of the juniper is 1.6.** At 2.2 one left alone stood 5 to 6 units high at 24 years, well above a pine.
 - **Judge a change to buds on seeds it was not tuned on.** Which bud leads turns on small things, so with three seeds the number of surgeries that pass swings by four or five between variants that are the same on average. `SEEDS=1,5,8,11,19,23 node scripts/surgery.ts` is steadier.
-- **`sp.twig` is what a new twig measures, and thin twigs dry out first.** At 0.85 of it pads looked finer, and an elm lost far more of them in a drought.
+- **`sp.twig` is what a new twig measures, and thin twigs dry out first.** At 0.85 of it pads looked finer, and an elm lost far more of them in a drought. So the mesh draws thin wood slimmer than it is reckoned (`slim()` in `build.ts`), and the sap does not know of it.
 
 ### In the strands
 

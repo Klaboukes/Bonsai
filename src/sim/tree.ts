@@ -1541,7 +1541,7 @@ export class Tree {
       const s = this.nodes[b].p;
       if (s >= 0) {
         const P = this.computePos(this.t), c = this.nodes[i].p * 3, sd = this.nodes[s].d, v: V3 = [P[c] - P[s * 3], P[c + 1] - P[s * 3 + 1], P[c + 2] - P[s * 3 + 2]], al = dot(v, sd);
-        if (Math.hypot(v[0] - sd[0] * al, v[1] - sd[1] * al, v[2] - sd[2] * al) < Math.sqrt(this.nodes[s].area / Math.PI) * 1.1 + Math.sqrt(this.nodes[b].area / Math.PI) * 0.5) i = b;
+        if (al < Math.sqrt(this.nodes[s].area / Math.PI) * 1.5 && Math.hypot(v[0] - sd[0] * al, v[1] - sd[1] * al, v[2] - sd[2] * al) < Math.sqrt(this.nodes[s].area / Math.PI) * 1.1 + Math.sqrt(this.nodes[b].area / Math.PI) * 0.5) i = b;
       }
     }
     const n = this.nodes[i], par = this.nodes[n.p], pid = par.id, wasMain = n.main, r = Math.sqrt(n.area / Math.PI);

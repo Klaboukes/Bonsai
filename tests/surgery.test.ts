@@ -8,7 +8,6 @@ const SEED = 42, ON: Partial<Record<string, SpeciesId>> = { shari: 'juniper', le
 const OPEN: Record<string, Record<string, string>> = {
   'cut-leader': { top: 'a shoot beside the new leader ends a tenth higher: which bud takes over is settled by light, not by its place (relay(), apical())' },
   'pinch-branch': { store: 'its stores fill again every autumn' },
-  'long-life': { height: 'this elm still gains a fifth in height between forty and sixty' },
   sacrifice: { below: 'the stoutest low branch of this elm is a twig in the shade of the crown, and it is let go within three years', limb: 'the same' },
   'bare-side': { trunk: 'an elm has some twenty limbs now, and the sap of the other side spreads over the trunk on its way down', root: 'the same' },
   drought: { back: 'its rings are back to 0.84 after two years, not 0.9. On six other elms it was 0.86 to 1.04' },
