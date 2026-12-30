@@ -85,7 +85,7 @@ const lean = (full: number) => 0.4 + 0.6 * Math.min(1, full);
  *  FLARE: how much the strips over the roots are strained beyond the rest, where the whole pull on the tree goes over into them. NOTCH: how much the strips beside an open wound are, since the pull goes around it. RIM: how much those beside and over a hollow are, by how deep it goes: at the edge of a hole wood is pulled some three times as hard. */
 export const GUST = 8e-5, EASE = 20, BRACE = 1, TAUT = 4.5, DULL = 0.2, SLACK = 0.1, FLARE = 0.9, NOTCH = 0.8, RIM = 5;
 /** Whether a new tree grows its thick wood as a sheet of living bark (body.ts), or as strips around each joint alone. */
-export const SHEET: boolean = false;
+export const SHEET: boolean = true;
 /** KNIT: how much new wood two stems that are pressed together have to lay between them, against the thickness of the thinner one, before their cambium has met and runs through. It takes more than one summer in any case. */
 const KNIT = 0.8;
 /** RIGHT: how far the wood of another kind that a leaning trunk lays on one side turns it up in a year, for a joint as long as it is thick. */
@@ -95,7 +95,7 @@ export const PLUMB = 1;
 /** TIE: how much of the give of the wood a tie takes away. A stake bends too, and a tie has some slack. */
 const TIE = 0.5;
 /** STRAY: the radius of a stem in which sap strays as far around it as `weave` of the species says. */
-const STRAY = 0.04;
+export const STRAY = 0.04;
 const COS = Array.from({ length: K }, (_, s) => Math.cos((s * TAU) / K)), SIN = Array.from({ length: K }, (_, s) => Math.sin((s * TAU) / K));
 /** BUDSET: when the flowers of the next year are laid down, late July. FLOWER: what a cluster of them costs to open: petals are thin, about a third of the leaves of a tip. */
 const BUDSET = 0.56, FLOWER = 0.12;

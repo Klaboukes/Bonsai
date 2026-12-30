@@ -21,7 +21,7 @@ export function Landing() {
   const has = G.garden.value.length > 0, dock = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const [species, style, seed, t, light] = HEROES[new Date().getDate() % HEROES.length], s = new Sim(); let on = true;
-    void (async () => { await s.ask({ k: 'create', o: { species, style, seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: potFor(species, style) }, keep: true }); const q = await s.ask({ k: 'advance', t, mesh: true }); if (!on || !viewer) return; viewer.scenery = 'garden'; viewer.light = light as 'morning'; viewer.inset = { top: 64, bottom: (dock.current?.offsetHeight ?? 90) + 28 }; G.show(q.snap!, 'jump'); viewer.autoOrbit = 0.35; viewer.start(); s.close(); })();
+    void (async () => { /* Seen from afar, and grown while the visitor waits: without the sheet it is there in half the time. */ await s.ask({ k: 'create', o: { species, style, seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: potFor(species, style), sheet: false }, keep: true }); const q = await s.ask({ k: 'advance', t, mesh: true }); if (!on || !viewer) return; viewer.scenery = 'garden'; viewer.light = light as 'morning'; viewer.inset = { top: 64, bottom: (dock.current?.offsetHeight ?? 90) + 28 }; G.show(q.snap!, 'jump'); viewer.autoOrbit = 0.35; viewer.start(); s.close(); })();
     void G.loadTrees(); return () => { on = false; s.close(); if (viewer) { viewer.autoOrbit = 0; viewer.inset = { top: 0, bottom: 0 }; } };
   }, []);
   return <div class="deck"><div class="dock hero" ref={dock}><div><h1>Plant a seed. Time does the rest.</h1><p>Shape your tree over an hour, or over a year.</p></div>

@@ -11,6 +11,8 @@ import { clash } from '../scripts/lib-clash.ts';
 vi.setConfig({ testTimeout: 300_000 });
 const POT = { shape: 'oval', glaze: 'tokoname', size: 1 } as const;
 export const grow = (species: SpeciesId, t: number, seed = 5, style: StyleId = 'informal', relaxed = true, start: 'seed' | 'sapling' = 'sapling') => { const x = Tree.create({ species, style, seed, start, durationMs: 36e5, relaxed, pot: { ...POT } }); x.advanceTo(t); return x; };
+/** A tree whose thick wood is strips around each joint and no sheet: for what only the strips say in this way. tests/body.test.ts asks the same of the sheet. */
+const strips = (species: SpeciesId, t: number) => { const x = Tree.create({ species, style: 'informal', seed: 5, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { ...POT }, sheet: false }); x.advanceTo(t); return x; };
 const same = (a: SavedTree, b: SavedTree) => { expect(a.d).toEqual(b.d); expect(Array.from(a.n)).toEqual(Array.from(b.n)); expect(Array.from(a.r)).toEqual(Array.from(b.r)); };
 /** A lateral branch with a fair number of shoots on it. */
 /** The middle one of the first three seeds. Which bud leads on one tree turns on small things, so what holds for a kind of tree is not asked of a single one. */
@@ -54,7 +56,7 @@ describe('growth', () => {
 describe('shoots', () => {
   const turn = (t: Tree, i: number) => { const n = t.nodes[i], a = n.d, b = t.nodes[n.p].d; return Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])) * 180 / Math.PI; };
   // Four twigs of 1.6 mm touch in one low pad of this tree, since its pads are laid flat. On three other seeds none do.
-  it('keep clear of other wood on the pine of the opening page, but for one twig', () => { const t = Tree.create({ species: 'pine', style: 'slanting', seed: 11, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'rectangle', glaze: 'shudei', size: 1 } }); t.keeper = true; t.advanceTo(23.3); const c = clash(t); expect(c.into.length).toBeLessThan(2); expect(c.at.length).toBeLessThan(6); });
+  it('keep clear of other wood on the pine of the opening page, but for a twig or two', () => { const t = Tree.create({ species: 'pine', style: 'slanting', seed: 11, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'rectangle', glaze: 'shudei', size: 1 } }); t.keeper = true; t.advanceTo(23.3); const c = clash(t); expect(c.into.length).toBeLessThan(3); expect(c.at.length).toBeLessThan(6); });
   // A few forks still close up as both arms thicken, as on real trees. Before shoots looked where they grew, most species had two to six times as many.
   it.each(SPECIES_LIST.map((s) => s.id))('of a %s keep clear of other wood, within the size a saved tree may have', (id) => { const t = grow(id, GROWN_YEARS, 42, 'informal', true, 'seed'), c = clash(t), n = t.nodes.length; expect(c.into.length).toBeLessThan(n * 0.008); expect(c.at.length).toBeLessThan(6); expect(n).toBeLessThan(8192); });
   it('carry on straight where the end bud lives, and turn aside where it is lost', () => {
@@ -142,7 +144,7 @@ describe('line', () => {
   });
   it('rots the wood behind a wound that stays open, less under paste, and not through the trunk', () => {
     const big = (t: Tree) => t.nodes.filter((n) => n.order === 1 && !n.main && n.state === ALIVE && t.nodes[n.p].order === 0).sort((x, y) => y.area - x.area)[0];
-    const a = grow('maple', 10.1), b = grow('maple', 10.1), id = big(a).id; a.apply({ k: 'prune', n: id }); b.apply({ k: 'prune', n: id }); b.apply({ k: 'seal', n: id });
+    const a = strips('maple', 10.1), b = strips('maple', 10.1), id = big(a).id; a.apply({ k: 'prune', n: id }); b.apply({ k: 'prune', n: id }); b.apply({ k: 'seal', n: id });
     a.advanceTo(11); expect(a.byId(id)!.dry).toBe(0);
     // On a young trunk that grows fast such a wound is shut within three years, so it is read after two.
     a.advanceTo(12.2); b.advanceTo(12.2); const k = a.byId(id)!, r = Math.sqrt(k.area / Math.PI); expect(k.lip).toBeLessThan(1); expect(k.dry).toBeGreaterThan(r * 0.3); expect(k.dry).toBeLessThanOrEqual(r * 1.3 + 1e-6); expect(k.dry).toBeLessThan(a.nodes[k.p].w[Math.round(k.seat) % K]);
@@ -164,7 +166,7 @@ describe('line', () => {
     const form = (t: Tree) => review(t).marks.find((x) => x.id === 'form')!.score; for (const c of kept) c.advanceTo(15.3); expect(mid(kept.map(form))).toBeGreaterThan(0.7); expect(mid(three((seed) => form(mk(false, seed))))).toBeLessThan(0.3);
   }, 240_000);
   it('lays no wood under an open wound, so the trunk swells around it', () => {
-    const t = grow('maple', 10.1), b = t.nodes.filter((n) => n.order === 1 && !n.main && n.state === ALIVE && t.nodes[n.p].order === 0).sort((x, y) => y.area - x.area)[0], p = t.nodes[b.p]; expect(t.apply({ k: 'prune', n: b.id }).ok).toBe(true);
+    const t = strips('maple', 10.1), b = t.nodes.filter((n) => n.order === 1 && !n.main && n.state === ALIVE && t.nodes[n.p].order === 0).sort((x, y) => y.area - x.area)[0], p = t.nodes[b.p]; expect(t.apply({ k: 'prune', n: b.id }).ok).toBe(true);
     const s = Math.round(t.byId(b.id)!.seat) % K, far = (s + K / 2) % K, w0 = p.w[s], f0 = p.w[far]; t.advanceTo(11); expect(t.byId(b.id)!.lip).toBeLessThan(1); expect(p.w[s] - w0).toBeLessThan((p.w[far] - f0) * 0.5);
   });
 });

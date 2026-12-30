@@ -1,5 +1,5 @@
 import { clamp, cross, dot, lerp, norm, perp, smooth, type V3 } from './math.ts';
-import { ALIVE, CHOKE, DEAD, FLARE, JIN, K, KNOT, NOTCH, PLUMB, RIM, braced, type Node, type Tree } from './tree.ts';
+import { ALIVE, CHOKE, DEAD, FLARE, JIN, K, KNOT, NOTCH, PLUMB, RIM, STRAY as REACH, braced, type Node, type Tree } from './tree.ts';
 import { coil, type Turn } from './coil.ts';
 import { Sheet, type SavedSheet } from './sheet.ts';
 
@@ -26,7 +26,7 @@ const DAM = 128;
 const ADRIFT = -2;
 /** In how many places around a stem a cut through it is drawn. */
 const AROUND = 48;
-/** Sap handed on from cell to cell strays to the sides by itself, for the cells do not lie in rows along the grain: about this much of the width of a cell. What the wood of a kind asks for beyond that is leaked. SPILL: the least that leaks, as a part of the girth, or sap would stand still in a pocket above a wound. */
+/** How far sap strays to the sides does not grow with the stem (REACH, as in mingle()): in a thick trunk it stays on its side for a long way. Sap handed on from cell to cell strays to the sides by itself, for the cells do not lie in rows along the grain: about this much of the width of a cell. What the wood of a kind asks for beyond that is leaked. SPILL: the least that leaks, as a part of the girth, or sap would stand still in a pocket above a wound. */
 const STRAY = 0.8, SPILL = 0.03;
 /** How far apart the points stand on wood of radius r. */
 export const pace = (r: number) => 0.0082 + 0.17 * r;
@@ -563,7 +563,7 @@ export class Body {
       for (const v of V) { let all = 0; for (let e = at[v]; e < at[v + 1]; e++) if (net[e] > 0) { const w = nb[e]; if (on[w] === -1) continue; if (on[w] !== -2 && far[w] >= far[v]) { net[e] = 0; net[slot(w, v)] = 0; } else all += net[e]; } const d = Math.sqrt(ar[v] * 1.155), u = under[v]; if (u >= 0 && all < 0.25 * d) { const e = slot(v, u); net[e] = Math.max(net[e], 0) + 0.5 * d; net[slot(u, v)] = 0; } } }
     // Those that are pumped from come first, so that one pass from the tips down is nearly the answer.
     V.sort((a, b) => far[b] - far[a] || a - b); const n = V.length; V.forEach((v, i) => { on[v] = i; }); const row = new Int32Array(n + 1); let m = 0; for (let i = 0; i < n; i++) m += at[V[i] + 1] - at[V[i]]; const col = new Int32Array(m), cin = new Float64Array(m), out = new Float64Array(q6), dg = new Float64Array(n); m = 0;
-    for (let v = 0; v < nv; v++) if (on[v] !== -1) for (let e = at[v]; e < at[v + 1]; e++) { const w = nb[e]; if (on[w] === -1) continue; const k = 0.5 * (kc[v] + kc[w]) + 0.05, R = 0.5 * (G[jt[v] * 14 + 7] + G[jt[w] * 14 + 7]); out[e] = Math.max(0, net[e]) + (mix[e] * Math.max(SPILL * R, 0.785 * weave * R - STRAY * this.grain * pace(R)) * k) / (kc[v] + 0.05); }
+    for (let v = 0; v < nv; v++) if (on[v] !== -1) for (let e = at[v]; e < at[v + 1]; e++) { const w = nb[e]; if (on[w] === -1) continue; const k = 0.5 * (kc[v] + kc[w]) + 0.05, R = 0.5 * (G[jt[v] * 14 + 7] + G[jt[w] * 14 + 7]); out[e] = Math.max(0, net[e]) + (mix[e] * Math.max(SPILL * R, 0.785 * weave * REACH - STRAY * this.grain * pace(R)) * k) / (kc[v] + 0.05); }
     for (let i = 0; i < n; i++) { const v = V[i]; for (let e = at[v]; e < at[v + 1]; e++) { const w = nb[e], z = on[w]; if (z === -1) continue; dg[i] += out[e]; if (z >= 0) { col[m] = z; cin[m++] = out[slot(w, v)]; } } if (!(dg[i] > 1e-9)) dg[i] = 1e-9; row[i + 1] = m; }
     const mul = (x: Float64Array, y: Float64Array) => { for (let i = 0; i < n; i++) { let q = dg[i] * x[i]; for (let e = row[i], z = row[i + 1]; e < z; e++) q -= cin[e] * x[col[e]]; y[i] = q; } }, by = (x: Float64Array, y: Float64Array) => { let q = 0; for (let i = 0; i < n; i++) q += x[i] * y[i]; return q; };
     /** Down the tree once, and up again. */

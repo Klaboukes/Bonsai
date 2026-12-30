@@ -3,7 +3,7 @@ import type { TreeMesh } from '../mesh/build.ts';
 import type { Review } from '../sim/evaluate.ts';
 import type { V3 } from '../sim/math.ts';
 
-export interface CreateOpts { species: TreeData['species']; /** how a sapling was started, and its first aim. A seed has none. */ style?: TreeData['style']; seed: number; start: 'seed' | 'sapling'; durationMs: number; relaxed: boolean; pot: TreeData['pot'] }
+export interface CreateOpts { species: TreeData['species']; /** how a sapling was started, and its first aim. A seed has none. */ style?: TreeData['style']; seed: number; start: 'seed' | 'sapling'; durationMs: number; relaxed: boolean; pot: TreeData['pot']; /** whether its thick wood grows as a sheet of cells; left out, as SHEET says */ sheet?: boolean }
 export interface Vitals {
   t: number; phase: number; year: number; progress: number; water: number; food: number; reserve: number; turgor: number; rootbound: number; rootAge: number;
   tips: number; nodes: number; trunkR: number; height: number; wires: { id: number; set: number; bite: number; root: number }[]; wounds: number; canUndo: boolean; dead: boolean;

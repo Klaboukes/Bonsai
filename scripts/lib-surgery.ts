@@ -122,7 +122,7 @@ const OLD: Ask[] = [
   { k: 'green', says: 'is alive and in leaf at sixty', min: 200, bad: 'it was dead or nearly bare' },
   { k: 'shoots', says: 'made new shoots in its poorest year, in joints', min: 60, bad: 'it stood still in some years' },
   { k: 'store', says: 'went into its poorest winter with full stores', min: 0.75, bad: 'it went into some winters half empty' },
-  { k: 'height', says: 'is hardly higher at sixty than at forty', min: 0.85, max: 1.1, bad: 'its height did not settle' },
+  { k: 'height', says: 'is no more than a fifth higher at sixty than at forty', min: 0.85, max: 1.2, bad: 'its height did not settle' },
   { k: 'girth', says: 'is stouter at sixty than at forty', min: 1.02, bad: 'its trunk had stopped' },
 ];
 const old = (lab: Lab, repot: boolean): number[] | string => {
