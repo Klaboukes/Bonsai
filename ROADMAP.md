@@ -17,14 +17,18 @@ What is still open after the work on storms, mould, stores and trunks (December 
 - **Roots cut on one side hardly show in the crown.** Water mixes sideways on its way up, so the branches above the cut barely notice. Whether it mixes too much has not been judged against real trees.
 - **Roots are round.** They have no strips of cambium as the wood above them has, so a root cannot be alive on one side and dead on the other.
 
-## To try: wood laid by cells
+## The sheet of living bark
 
-`cells/` holds an experiment that grows a whole tree from single cells, without a skeleton or a mesh (`cells/README.md`). It is good at the shape of wood: the flare at the foot, collars, rings and closing wounds follow from a few rules, and it can be cut anywhere. It has no water, weather, pests or wire, it is slow with age, and old limbs show torn bark close up; `cells/notes.md` lists what is still open. So it should not replace the model of the game. The idea is to join the two:
+The thick wood of a new tree grows as a sheet of cells now (`src/sim/body.ts`), fed by the flows of the simulation, as was the idea of the experiment in `cells/`. `docs/notes.md` says how it compares with the strips. What is still open there:
 
-- **The game's simulation stays the organism.** It decides how much sap, sugar and water reaches each part, as now.
-- **A sheet of cells lays the wood** on the trunk, the main limbs and the surface roots, fed by those flows. Twigs and leaves stay as they are.
-- **First a small test, in `cells/` and apart from the game:** one trunk with a few cut branches, grown both ways from the same flows and shown side by side.
-- **What the test has to answer:** whether the wood looks better than what the game draws now, whether the seam where cells meet an ordinary branch can be hidden, and how long it takes to grow and to draw. If one of these fails, the experiment stays an experiment.
+- **Three operations go a little worse than with the strips**, on ten seeds: the height of an old juniper settles less often, an old repotted pine goes into more winters half empty, and the neighbours of a pinched pine branch gain less often.
+- **The crown above a half stripped trunk** is a few hundredths short of water for years, where the strips keep it full.
+- **A low bough of a pine sags onto the soil** on about half the pines of 23 years, and hides the trunk.
+- **Cascades stay short** on an elm, and a juniper cascade grows whips.
+- **The opening page grows its tree without the sheet**, since a visitor waits for it. Trees grown beforehand would let it show the sheet.
+- **A packed tree is 150 to 420 kB** at 23 years, against the 4 MB the server takes. Not measured at 100 years.
+- **Moss, a tie, a wall and a graft have no button yet.** They are actions of the simulation that only the lab and the tests reach.
+- **Bark does not blend in the time-lapse**, and the main roots are not part of the sheet.
 
 ## Still to check
 
