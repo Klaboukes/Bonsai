@@ -73,7 +73,7 @@ const LICHEN = { juniper: 0.35, pine: 0.3, maple: 0.25, elm: 0.2, ficus: 0.2, az
 /** steps: how finely the depth of the cracks is followed up close. None on slow machines. */
 export function barkMaterial(bark: TreeBark, sp: Species, u: TreeUniforms, seed: number, steps: number): THREE.MeshStandardMaterial {
   u.uBark.value = bark.rel; u.uGap.value.set(...bark.look.gap); u.uWay.value.set(...bark.way); u.uFold.value.set(...bark.look.fold); u.uLift.value.set(bark.relief[0] * 1.15, Math.log2(bark.width / 2048) + 5.5, sp.plates ?? 0);
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 }), t = (x: THREE.Texture) => ({ value: x });
+  const plates = (sp.plates ?? 0) > 0.5, m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 }), t = (x: THREE.Texture) => ({ value: x });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u, {
       tRel: t(bark.rel), uFloor: { value: new THREE.Vector3(...bark.look.floor) }, uAged: { value: new THREE.Vector3(...bark.look.aged) }, uLip: { value: new THREE.Vector4(...bark.look.lip) }, tOld: t(bark.old.map), tOldN: t(bark.old.nor), tMid: t(bark.mid.map), tMidN: t(bark.mid.nor), tSho: t(bark.shoot.map), tShoN: t(bark.shoot.nor), tDead: t(bark.dead.map), tDeadN: t(bark.dead.nor), tFine: t(bark.fine), tCloud: t(cloudTable()),
@@ -91,16 +91,16 @@ export function barkMaterial(bark: TreeBark, sp: Species, u: TreeUniforms, seed:
       // The same noise as vn3 and fbm3, looked up instead of worked out: this material asks for it so often that phones feel it.
       float cn3(vec3 p){ vec3 i=floor(p),f=p-i; f=f*f*(3.-2.*f); vec2 a=textureLod(tCloud,(mod(i.xy+vec2(37.,151.)*mod(i.z,256.),256.)+f.xy+.5)/256.,0.).rg; return mix(a.x,a.y,f.z); }
       float cf3(vec3 p){ return cn3(p)*.5+cn3(p*2.03+7.)*.25+cn3(p*4.1+3.)*.125+cn3(p*8.3)*.0625; }
-      vec3 bkU,bkV,bjU,bjV,bkN0,bkS,bkN1; vec2 bkB,bkE; vec4 bkQ,bkG; float bkO,bkW,bkAO,bkR,bkD,bkOld,bkIn,bkFade,bkZ,bkLod,bkCut,bkDead,bkJ;
+      vec3 bkU,bkV,bjU,bjV,bkN0,bkS,bkN1; vec2 bkB,bkE; vec4 bkQ,bkG; float bkO,bkW,bkAO,bkR,bkD,bkOld,bkIn,bkFade,bkZ,bkLod,bkCut,bkDead;
       // How often the finer stages repeat within a tile this wide, as packReps in build.ts has it.
       float packAt(float w){ return clamp(floor(w/.4+.5),1.,15.)+16.*clamp(floor(w/.16+.5),1.,15.)+256.*clamp(floor(w/.13+.5),1.,60.); }
       // How bark coordinates run over the surface: movement along these vectors changes u and v.
       void grads(vec3 N,vec3 q0,vec3 q1,vec2 a,vec2 b,out vec3 gu,out vec3 gv){ vec3 c1=cross(q1,N),c0=cross(N,q0); float d=dot(q0,c1); d=abs(d)<1e-14?0.:1./d; gu=(c1*a.x+c0*b.x)*d; gv=(c1*a.y+c0*b.y)*d; }
       float heightOf(vec2 b){ vec4 t=textureLod(tRel,vec2(b.x,b.y*.5),bkLod); float h=t.r*wallAt(t.g,bkG); return bkD>.02?mix(h,textureLod(tDead,vec2(b.x,b.y*.5),max(0.,bkLod-1.)).a,bkD):h; }
-      // Which of two barks shows, 0 for its own and 1 for the other. Fine bark mixes. Plates do not: the higher one stays whole, and they part along a crack (crk).
-      float pick(float h1,float h2,out float crk){ float z=bkW,e=z*(1.-z),j=clamp(z+(h2-h1)*2.4*e,0.,1.); j=j*j*(3.-2.*j); crk=0.; if(uPlates<.01) return j; float q=bkJ+(h2-h1)*1.5*e; crk=(1.-smoothstep(.0,.13,abs(q-.5)))*smoothstep(.0,.12,e)*uPlates*(1.-bkD); return mix(j,smoothstep(.44,.56,q),uPlates); }
+      // Which of two fine barks shows, 0 for its own and 1 for the other: the higher one a little more.
+      float pick(float h1,float h2){ float z=bkW,j=clamp(z+(h2-h1)*2.4*z*(1.-z),0.,1.); return j*j*(3.-2.*j); }
       // Height of the bark a step s away along the surface.
-      float heightAt(vec3 s){ float h=heightOf(bkB+vec2(dot(bkU,s),dot(bkV,s))); if(bkW<=.04) return h; float h2=heightOf(bkE+vec2(dot(bjU,s),dot(bjV,s))); if(uPlates<.01) return mix(h,h2,bkW); float crk,j=pick(h,h2,crk); return mix(h,h2,j)*(1.-.75*crk); }
+      float heightAt(vec3 s){ return heightOf(bkB+vec2(dot(bkU,s),dot(bkV,s))); }
       // The cracks throw their own shadow, too fine for the shadow map.
       float bkSun(vec3 L){ if(bkFade<.02||bkZ<.02) return 1.; float nl=dot(bkN0,L); if(nl<.03) return 1.; vec3 lt=(L-bkN0*nl)/max(nl,.22)*bkIn; float o=0.;
         for(int i=1;i<=${Math.max(4, Math.round(steps * 0.4))};i++){ float k=float(i)/${Math.max(4, Math.round(steps * 0.4)).toFixed(1)},z=bkZ*(1.-k); o=max(o,(heightAt(bkS+lt*(bkZ-z))-(1.-z))*(1.6-k)); } return 1.-sat1(o*7.)*.88*bkFade; }
@@ -126,21 +126,26 @@ export function barkMaterial(bark: TreeBark, sp: Species, u: TreeUniforms, seed:
       if(vRep.y<0.){ bkO=clamp(-1.-vRep.y,0.,1.); float L=vRep.x+(cn3((vW+uOwn)*7.)-.5)*.12,f=fract(L),n=floor(L)+step(.5,f),hb=.07*(1.-smoothstep(0.,.1,bkW))*smoothstep(.012,.008,max(length(dx),length(dy))),wl=vData.z>.02||hb<.001?0.:max(0.,.5-abs(f-.5)/hb*.5),n2; vec2 a=lev(n); 
         if(vData.z<.02){ if(wl>.003){ n2=n+(f<.5?1.:-1.); vec2 c=lev(n2); bkE=vBk*c; jx=dx*c; jy=dy*c; bkW=wl; } else { n2=floor(vRep.z+.5); vec2 c=lev(n2); bkE*=c; jx*=c; jy*=c; } } else { n2=0.; bkW=0.; }
         bkB*=a; dx*=a; dy*=a; bkQ=vec4(packAt(.95*exp2(min(n,0.))),.95*exp2(min(n,0.)),packAt(.95*exp2(min(n2,0.))),.95*exp2(min(n2,0.))); }
-      bool jn=bkW>.003;
+      // The other bark is as dear as the first. Plates do not mix: a look at both heights says whose stands here, they part along a crack, and only that one is worked out. The way for two is left out of their shader altogether, for its mere length slows down the rest. Fine bark mixes; on the sheet only where that can show, and from afar the nearer of the two will do.
+      bkCut=vData.z; bkD=smoothstep(.3,.7,vData.y); bkG=wallOf(bkO); float bkK=0.; if(vData.z<.02&&bkW>.003){ float ft=max(length(dx),length(dy)),q=bkW;
+        ${plates ? `float e=bkW*(1.-bkW); if(abs(bkW-.5)<.45){ bkLod=max(0.,log2(ft*uTexW)+.2); q+=(cn3((vW+uOwn)*19.)-.5)*3.*e*clamp((bkQ.w-bkQ.y)/max(bkQ.w,bkQ.y)*3.,-1.,1.)+(heightOf(bkE)-heightOf(bkB))*1.5*e; bkK=(1.-smoothstep(.0,.13,abs(q-.5)))*smoothstep(.0,.12,e)*(1.-bkD); }
+        if(q>.5){ bkB=bkE; dx=jx; dy=jy; bkQ.xy=bkQ.zw; }` : `bool one=ft>.008; if(vRep.y<0.){ if(one?q>.5:q>.95){ bkB=bkE; dx=jx; dy=jy; bkQ.xy=bkQ.zw; bkW=0.; } else if(one||q<.05) bkW=0.; }`} }
+      ${plates ? 'bkW=0.; const bool jn=false;' : 'bool jn=bkW>.003;'}
       grads(bkN0,q0,q1,dx,dy,bkU,bkV); bjU=bjV=vec3(0.); if(jn) grads(bkN0,q0,q1,jx,jy,bjU,bjV);
-      bkG=wallOf(bkO); bkCut=vData.z; bkD=smoothstep(.3,.7,vData.y); bkOld=smoothstep(.12,.6,vData.x)*(1.-bkD)*(1.-bkCut); float foot=max(length(dx),length(dy)); bkLod=max(0.,log2(foot*uTexW)+.2);
-      bkIn=(uRel.x*bkOld+uRel.y*bkD*(1.-bkCut))/max(length(bkU),1e-4); bkFade=smoothstep(.006,.0025,foot)*smoothstep(.02,.2,bkOld+bkD)*(1.-smoothstep(.0,.05,bkCut)); bkS=vec3(0.); bkZ=0.; bkJ=bkW;
-      // The edge between the two barks wanders. Both skins of a joint see the same edge, so what counts for one as more counts for the other as less.
-      if(jn&&uPlates>.01) bkJ+=(cn3((vW+uOwn)*19.)-.5)*3.*bkW*(1.-bkW)*clamp((bkQ.w-bkQ.y)/max(bkQ.w,bkQ.y)*3.,-1.,1.);
+      bkOld=smoothstep(.12,.6,vData.x)*(1.-bkD)*(1.-bkCut); float foot=max(length(dx),length(dy)); bkLod=max(0.,log2(foot*uTexW)+.2);
+      bkIn=(uRel.x*bkOld+uRel.y*bkD*(1.-bkCut))/max(length(bkU),1e-4); bkFade=smoothstep(.006,.0025,foot)*smoothstep(.02,.2,bkOld+bkD)*(1.-smoothstep(.0,.05,bkCut)); bkS=vec3(0.); bkZ=0.;
+      // Fine bark lies flat where it runs into another, so that both sides see the same.
+      if(jn) bkIn*=1.-2.*min(bkW,1.-bkW);
       // Look down into the cracks: follow the ray from the eye until it meets the bark.
-      ${steps ? `if(bkFade>.02){ vec3 V=normalize(vViewPosition); float nv=max(dot(bkN0,V),.24); vec3 vt=-(V-bkN0*dot(bkN0,V))/nv*bkIn*bkFade; float z=0.,pz=0.,pd=1.-heightAt(vec3(0.)); const float dz=1./${steps.toFixed(1)};
-        for(int i=0;i<${steps};i++){ float d=1.-heightAt(vt*z)-z; if(d<=0.){ z=mix(pz,z,pd/max(pd-d,1e-4)); break; } pz=z; pd=d; z+=dz; } z=min(z,1.); bkS=vt*z; bkZ=z; }` : ''}
-      vec2 b1=bkB+vec2(dot(bkU,bkS),dot(bkV,bkS)),b2=bkE+vec2(dot(bjU,bkS),dot(bjV,bkS)); vec3 pW=vW+uOwn; float big=cf3(pW*2.6);
+      ${steps ? `if(bkFade>.02){ vec3 V=normalize(vViewPosition); float nv=max(dot(bkN0,V),.24); vec3 vt=-(V-bkN0*dot(bkN0,V))/nv*bkIn*bkFade; float z=0.,pz=0.,pd; const float dz=1./${steps.toFixed(1)};
+        pd=1.-heightAt(vec3(0.)); for(int i=0;i<${steps};i++){ float d=1.-heightAt(vt*z)-z; if(d<=0.){ z=mix(pz,z,pd/max(pd-d,1e-4)); break; } pz=z; pd=d; z+=dz; } z=min(z,1.); bkS=vt*z; bkZ=z; }` : ''}
+      vec2 b1=bkB+vec2(dot(bkU,bkS),dot(bkV,bkS)); vec3 pW=vW+uOwn; float big=cf3(pW*2.6);
       barkAt(b1,dx,dy,bkQ.x,big,col,bkSl,bkAO,bkR,bkH); vec3 bn=bkSl.x*normalize(bkU+1e-9)+bkSl.y*normalize(bkV+1e-9);
       // Where a branch leaves its parent, the parent's bark runs up over the collar and gives way along its own cracks.
-      if(jn){ vec3 c2; vec2 s2; float a2,r2,h2,dd=bkDead; barkAt(b2,jx,jy,bkQ.z,big,c2,s2,a2,r2,h2); float crk,j=pick(bkH,h2,crk); col=mix(col,c2,j)*(1.-.8*crk); bkAO=mix(bkAO,a2,j)*(1.-.5*crk); bkR=mix(bkR,r2,j); bkH=mix(bkH,h2,j); bkDead=mix(dd,bkDead,j); bn=mix(bn,s2.x*normalize(bjU+1e-9)+s2.y*normalize(bjV+1e-9),j); }
+      if(jn){ vec2 b2=bkE+vec2(dot(bjU,bkS),dot(bjV,bkS)); vec3 c2; vec2 s2; float a2,r2,h2,dd=bkDead; barkAt(b2,jx,jy,bkQ.z,big,c2,s2,a2,r2,h2); float j=pick(bkH,h2); col=mix(col,c2,j); bkAO=mix(bkAO,a2,j); bkR=mix(bkR,r2,j); bkH=mix(bkH,h2,j); bkDead=mix(dd,bkDead,j); bn=mix(bn,s2.x*normalize(bjU+1e-9)+s2.y*normalize(bjV+1e-9),j); }
       // Wood that has dried for years is split along its grain, in cracks as long as a hand.
       if(bkDead>.3&&vData.z<.02&&foot<.03){ vec2 cg=b1*vec2(6.,.5)+vec2((cn3(vec3(b1.y*9.,1.,5.))-.5)*.5,0.); float ci=mod(floor(cg.x),6.),cy=cg.y+cn3(vec3(ci*7.3+.5,2.5,9.5))*9.,cj=floor(cy),cf=cy-cj,ch=cn3(vec3(ci*3.7+.5,mod(cj,64.)*5.3+.5,4.5)),cw=.11*sin(cf*3.1416)*smoothstep(.3,.7,ch),cx=fract(cg.x)-.5-(ch-.5)*.4; if(cw>.004){ float k=smoothstep(cw,cw*.35,abs(cx))*bkDead*smoothstep(.03,.012,foot); col*=1.-.86*k; bkAO*=1.-.7*k; bn+=normalize(bkU+1e-9)*sign(cx)*1.4*k*(1.-k); bkH*=1.-.6*k; } }
+      col*=1.-.8*bkK; bkAO*=1.-.5*bkK;
       // Bark that a lip has just laid over a wound is thin, smooth and of its own colour.
       if(vRep.y<0.&&vData.z<.02){ float lp=smoothstep(0.,.55,vRep.w)*(1.-bkDead); if(lp>.01){ col=mix(col,uLip.rgb*(.62+.55*bkH+.25*big),lp*uLip.w); bn*=1.-.55*lp; bkAO=mix(bkAO,1.,.4*lp); }
       }
@@ -178,7 +183,7 @@ export function barkMaterial(bark: TreeBark, sp: Species, u: TreeUniforms, seed:
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=bkSun(directLight.direction);'))
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${MARK_FRAG}`);
   };
-  m.customProgramCacheKey = () => 'bark' + steps;
+  m.customProgramCacheKey = () => 'bark' + steps + plates;
   return m;
 }
 
