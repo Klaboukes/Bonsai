@@ -54,15 +54,15 @@ const CRACK = 'vec2 lev(float n){ return vec2(exp2(max(n,0.)),exp2(max(-n,0.)));
 /** Wood and wire grow from where each point was (aPos0) to where it is. */
 export const GROW_PARS = 'attribute vec3 aPos0; uniform float uGrow;', GROW_POS = 'vec3 transformed=mix(aPos0,position,uGrow);';
 /** Old bark stands out for real: its larger plates and ribbons move the mesh, so the outline and the shadows are as rough as the surface. Wire has none of these attributes and stays as it is. */
-const LIFT_PARS = `attribute vec4 aData; attribute vec3 aJoin; attribute vec4 aWas; attribute vec4 aRep; attribute vec4 aFold; uniform sampler2D uBark; uniform vec3 uLift; uniform vec4 uGap,uWay,uFold,uNear; uniform float uNearK; float nearer; ${CRACK}
-  // On the sheet three numbers share one (see build.ts).
-  vec4 wasOf(){ if(aRep.y>=0.) return aWas; vec3 n=floor(aWas.y/vec3(262144.,4096.,64.)); return vec4(aWas.x,vec3(n.x,n.y-n.x*64.,n.z-n.y*64.)/63.); }
+const LIFT_PARS = `attribute vec4 aData; attribute vec3 aJoin; attribute vec4 aWas; attribute vec4 aRep; attribute vec4 aFold; attribute vec4 aNor0; attribute vec4 aJoin0; attribute vec4 aFold0; attribute vec4 aData0; uniform sampler2D uBark; uniform vec3 uLift; uniform vec4 uGap,uWay,uFold,uNear; uniform float uNearK; float nearer; ${CRACK}
+  // The light a moment ago and now. Wire and what stands still have none of the numbers of a moment ago, and stay as they are.
+  vec3 facing(){ vec3 n=mix(aNor0.xyz,normal,uGrow); float l=dot(n,n); return l>1e-4?n/sqrt(l):normal; }
   float liftAt(vec2 b,float tile,vec4 o){ vec4 t=textureLod(uBark,vec2(b.x,b.y*.5),uLift.y-nearer+(tile<.3?1.:0.)); return (t.r*wallAt(t.g,o)-.6)*tile; }
   float liftOn(vec2 b,float L,vec4 o){ float n=floor(L),f=smoothstep(.4,.6,L-n),h=0.; if(f<.99) h=liftAt(b*lev(n),.95*exp2(min(n,0.)),o)*(1.-f); if(f>.01) h+=liftAt(b*lev(n+1.),.95*exp2(min(n+1.,0.)),o)*f; return h; }`;
-const LIFT = `bool sh=aRep.y<0.; nearer=uNearK>0.?uNearK*clamp(log2(.02/max(${LEAST},uNear.w*distance(position,uNear.xyz))),0.,3.):0.; vec4 was=wasOf(); { vec2 lb=vec2(uv.x,uv.y); if(sh) lb-=aWas.zw*(1.-uGrow); else lb.y=mix(aWas.x,uv.y,uGrow); vec3 lj=vec3(aJoin.x,sh?aJoin.y:mix(aWas.y,aJoin.y,uGrow),aJoin.z); vec4 lo=wallOf(sh?mix(was.y,-1.-aRep.y,uGrow):uGap.w); float lk=smoothstep(.12,.6,mix(was.z,aData.x,uGrow))*(1.-aData.y)*(1.-aData.z)*uLift.x;
-  if(lk>.0004){ float lh=sh?liftOn(lb,mix(aWas.x,aRep.x,uGrow),lo):liftAt(lb,aRep.y,lo); if(lj.z>.003){ float l2=sh?liftOn(lj.xy,aRep.z,lo):liftAt(lj.xy,aRep.w,lo); lh=mix(lh,l2,mix(lj.z,smoothstep(.3,.7,lj.z),uLift.z)); } transformed+=normal*lh*lk; }
+const LIFT = `bool sh=aRep.y<0.,cutf=sh&&aJoin.z<-.5; vec3 nrm=facing(); vec4 dat=aData,fld=mix(aFold0*8.,aFold,uGrow); float rep2=aRep.z; vec3 lj=aJoin; if(!sh&&lj.z>0.) lj.y=mix(aWas.y,lj.y,uGrow); if(sh){ dat.y=mix(aNor0.w,aData.y,uGrow); if(cutf){ dat.z=mix(aJoin0.z,aData.z,uGrow); lj=aJoin; } else { lj=mix(aJoin0.xyz,aJoin,uGrow); rep2=mix(aJoin0.w,aRep.z,uGrow); } } nearer=uNearK>0.?uNearK*clamp(log2(.02/max(${LEAST},uNear.w*distance(position,uNear.xyz))),0.,3.):0.; vec4 was=sh?vec4(aWas.x,aData0.xyz):aWas; { vec2 lb=vec2(uv.x,uv.y); if(sh) lb-=aWas.zw*(1.-uGrow); else lb.y=mix(aWas.x,uv.y,uGrow); vec4 lo=wallOf(sh?mix(was.y,-1.-aRep.y,uGrow):uGap.w); float lk=smoothstep(.12,.6,mix(was.z,aData.x,uGrow))*(1.-dat.y)*(1.-dat.z)*uLift.x;
+  if(lk>.0004){ float lh=sh?liftOn(lb,mix(aWas.x,aRep.x,uGrow),lo):liftAt(lb,aRep.y,lo); if(lj.z>.003){ float l2=sh?liftOn(lj.xy,rep2,lo):liftAt(lj.xy,aRep.w,lo); lh=mix(lh,l2,mix(lj.z,smoothstep(.3,.7,lj.z),uLift.z)); } transformed+=nrm*lh*lk; }
   // Bark that is pushed up stands out.
-  transformed+=normal*uFold.x*(aFold.x*aFold.x+aFold.y*(smoothstep(1.1,.35,length(aFold.zw))-.7*exp(-aFold.z*aFold.z*30.)*smoothstep(.9,.5,abs(aFold.w)))); }`;
+  transformed+=nrm*uFold.x*(fld.x*fld.x+fld.y*(smoothstep(1.1,.35,length(fld.zw))-.7*exp(-fld.z*fld.z*30.)*smoothstep(.9,.5,abs(fld.w)))); }`;
 /** Shadows of wood and wire have to grow along with them. */
 export function growDepth(u: TreeUniforms): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
@@ -87,9 +87,9 @@ export function barkMaterial(bark: TreeBark, sp: Species, u: TreeUniforms, seed:
       attribute float aNode; ${GROW_PARS}${LIFT_PARS} varying vec4 vData; varying vec2 vBk; varying vec3 vJoin; varying vec4 vRep; varying vec4 vFold; varying vec3 vW; varying vec3 vWN; varying float vNear; float lifted;${STATE_VERT}`)
       // Facets of lifted bark would fall into their own shadow in blocks. The cracks draw their own.
       .replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace('directionalLightShadows[ i ].shadowNormalBias', '( directionalLightShadows[ i ].shadowNormalBias + lifted )'))
-      .replace('#include <begin_vertex>', `${GROW_POS}${LIFT}
-      vData=vec4(mix(was.z,aData.x,uGrow),aData.yz,mix(was.w,aData.w,uGrow)); vBk=sh?uv-aWas.zw*(1.-uGrow):vec2(uv.x,mix(aWas.x,uv.y,uGrow)); vJoin=vec3(aJoin.x,sh?aJoin.y:mix(aWas.y,aJoin.y,uGrow),aJoin.z); vRep=aRep; vFold=aFold; if(sh) vRep.xy=vec2(mix(aWas.x,aRep.x,uGrow),-1.-mix(was.y,-1.-aRep.y,uGrow)); if(sh&&aData.z<.5) vRep.w=mix(mod(aWas.y,64.)/63.,aRep.w,uGrow); lifted=smoothstep(.12,.6,vData.x)*min(.016,uLift.x*(sh?.95*exp2(min(vRep.x,0.)):aRep.y)*.5);
-      vW=(modelMatrix*vec4(transformed,1.)).xyz; vWN=normalize(mat3(modelMatrix)*normal); vNear=smoothstep(.5,3.,nearer); vMark=readMark(aNode);`);
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=facing();').replace('#include <begin_vertex>', `${GROW_POS}${LIFT}
+      vData=vec4(mix(was.z,aData.x,uGrow),dat.yz,mix(was.w,aData.w,uGrow)); vBk=sh?uv-aWas.zw*(1.-uGrow):vec2(uv.x,mix(aWas.x,uv.y,uGrow)); vJoin=lj; vRep=aRep; vRep.z=rep2; vFold=fld; if(sh) vRep.xy=vec2(mix(aWas.x,aRep.x,uGrow),-1.-mix(was.y,-1.-aRep.y,uGrow)); if(sh&&aData.z<.5) vRep.w=mix(aData0.w,aRep.w,uGrow); lifted=smoothstep(.12,.6,vData.x)*min(.016,uLift.x*(sh?.95*exp2(min(vRep.x,0.)):aRep.y)*.5);
+      vW=(modelMatrix*vec4(transformed,1.)).xyz; vWN=normalize(mat3(modelMatrix)*nrm); vNear=smoothstep(.5,3.,nearer); vMark=readMark(aNode);`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       uniform vec4 uGap,uWay,uFold,uLip,uScar,uGird; uniform vec3 uFloor,uAged,uSap,uHeart,uRing; ${CRACK} uniform sampler2D tRel,tOld,tOldN,tMid,tMidN,tSho,tShoN,tDead,tDeadN,tFine,tCloud; uniform vec4 uRel; uniform vec3 uOwn; uniform float uPlates; uniform float uPulse,uSnow,uTexW; varying float vNear; varying vec4 vData; varying vec2 vBk; varying vec3 vJoin; varying vec4 vRep; varying vec4 vFold; varying vec3 vW; varying vec3 vWN; varying float vMark; ${NOISE}
       // The same noise as vn3 and fbm3, looked up instead of worked out: this material asks for it so often that phones feel it.

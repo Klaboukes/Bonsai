@@ -12,10 +12,10 @@ export function remember(tree: Tree, t: number): Was { trace(tree, t); return { 
 export interface TreeMesh {
   /** join: where a branch leaves its parent, the parent's bark coordinates (xy) and how much of the parent's bark shows (z).
    *  rep: how often the finer textures repeat within a tile of old bark, packed by packReps, and the width of that tile; then the same for the parent.
-   *  On the sheet (src/mesh/body.ts) uv is turns around the stem and tiles along it, and rep how many doublings a turn is wider than a tile, then -1 and how far its cracks stand open below that, then the doublings of the other bark, then how lately a lip laid this bark over a wound (1 for just now). On the face of a cut join is the place in its wood as if all its rings were as wide as each other (face.ts), the third of rep how many it has, or -1 for an old one that is not on record, the last how many years it has dried, and the fourth of data how far out its heartwood reaches. was holds the first of those a moment ago, then in one whole number, to 63 each, how far the cracks stood open, age, youth and that of the lip, and how far uv has crept since.
+   *  On the sheet (src/mesh/body.ts) uv is turns around the stem and tiles along it, and rep how many doublings a turn is wider than a tile, then -1 and how far its cracks stand open below that, then the doublings of the other bark, then how lately a lip laid this bark over a wound (1 for just now). On the face of a cut join is the place in its wood as if all its rings were as wide as each other (face.ts), the third of rep how many it has, or -1 for an old one that is not on record, the last how many years it has dried, and the fourth of data how far out its heartwood reaches. was holds the first of those a moment ago, then nothing, then how far uv has crept since. data0 is how far the cracks stood open a moment ago, age, youth and that of the lip, nor0 is the light there a moment ago and how bare it was, join0 the other bark then (join, and the third of rep) or, on the face of a cut, in its third number how far it belonged to that, fold0 what fold was, an eighth of it. Without pos0 there are none of these.
    *  fold, on the sheet: how far bark is pushed up in a fork, how much it lies over a closed wound, and where on that, across and along, from its middle to its edge.
    *  skin: where in index the sheet begins, after all the tubes and splinters. pos0, was: the same points a moment ago; was holds bark v, the parent's bark v, age and youth. */
-  bark: { pos: Float32Array; nor: Float32Array; uv: Float32Array; data: Float32Array; node: Float32Array; join: Float32Array; rep: Float32Array; index: Uint32Array; skin?: number; pos0?: Float32Array; was?: Float32Array; fold?: Float32Array };
+  bark: { pos: Float32Array; nor: Float32Array; uv: Float32Array; data: Float32Array; node: Float32Array; join: Float32Array; rep: Float32Array; index: Uint32Array; skin?: number; pos0?: Float32Array; was?: Float32Array; fold?: Float32Array; nor0?: Int16Array; data0?: Int16Array; join0?: Float32Array; fold0?: Int16Array };
   wire: { pos: Float32Array; nor: Float32Array; node: Float32Array; index: Uint32Array; pos0?: Float32Array };
   leaves: { m: Float32Array; data: Float32Array; count: number; m0?: Float32Array; data0?: Float32Array };
   flowers: { m: Float32Array; data: Float32Array; count: number; m0?: Float32Array; data0?: Float32Array };
@@ -83,7 +83,7 @@ const packReps = (R: number, reps: number) => { const w = (2 * Math.PI * R) / re
 export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeMesh {
   const nodes = tree.nodes, N = nodes.length, sp = tree.sp, d = tree.d;
   const P = tree.computePos(t), B = tree.base.slice(0, N * 3);
-  const pos = new Buf(), nor = new Buf(), uv = new Buf(), data = new Buf(), nodeB = new Buf(), join = new Buf(), rep = new Buf(), fold: number[] = [], pos0 = new Buf(), was = new Buf();
+  const pos = new Buf(), nor = new Buf(), uv = new Buf(), data = new Buf(), nodeB = new Buf(), join = new Buf(), rep = new Buf(), fold: number[] = [], pos0 = new Buf(), was = new Buf(), nor0 = new Buf(), join0 = new Buf(), fold0 = new Buf(), data0 = new Buf();
   const index: number[] = [];
   const mainOf = new Int32Array(N).fill(-1);
   const rad = new Float32Array(N);
@@ -1105,7 +1105,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       left.push(h); const k = 0.12 / l - d / (3 * l * l); for (const q of [a, b, c]) { const nx = n[q] + x * k, ny = n[q + 1] + y * k, nz = n[q + 2] + z * k, g = Math.hypot(nx, ny, nz) || 1; n[q] = nx / g; n[q + 1] = ny / g; n[q + 2] = nz / g; }
     } if (!left.length) break; list = left; } }
   const back = (i: number, p: V3): V3 => { const a = foot(i), b = at(i), c = footA(i), e = atA(i), l: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = clamp(dot([p[0] - a[0], p[1] - a[1], p[2] - a[2]], l) / (dot(l, l) || 1)), k = rad[i] > 0 ? Math.min(1.2, radA[i] / rad[i]) : 1; return [0, 1, 2].map((q) => lerp(c[q], e[q], f) + (p[q] - lerp(a[q], b[q], f)) * k) as V3; };
-  const foldAt = pos.n / 3, into: Parameters<Skin['emit']>[3] = { pos, nor, uv, data, node: nodeB, join, rep, fold, ...(from ? { pos0, was } : {}) }; hide?.emit((i) => chainOf[i]?.rings, nebari, back, into, index);
+  const foldAt = pos.n / 3, into: Parameters<Skin['emit']>[3] = { pos, nor, uv, data, node: nodeB, join, rep, fold, ...(from ? { pos0, was, nor0, join0, fold0, data0 } : {}) }; hide?.emit((i) => chainOf[i]?.rings, nebari, back, into, index);
 
   /* ---- foliage ---- */
   /**
@@ -1381,8 +1381,15 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     parent[i] = n.p; ids[i] = n.id;
     if (live[i]) for (let k = 0; k < 3; k++) { box[k] = Math.min(box[k], b[k]); box[k + 3] = Math.max(box[k + 3], b[k]); }
   }
+  /** What the picture needs to know of a moment ago beside places and age, for all points. Thin shoots know where they were: how far their light has turned since shows from their triangles, then and now. */
+  const earlier = () => {
+    const n = pos.n / 3, shine = new Int16Array(n * 4), jo = new Float32Array(n * 4), fo = new Int16Array(n * 4), da = new Int16Array(n * 4), whole = (x: number) => Math.round(clamp(x, -1, 1) * 32767), P = pos.a, Q = pos0.a, M = nor.a, turned = new Float32Array(foldAt * 6);
+    for (let i = 0; i < index.length && index[i] < foldAt; i += 3) for (const [A, o] of [[P, 0], [Q, 3]] as const) { const a = index[i] * 3, b = index[i + 1] * 3, c = index[i + 2] * 3, ux = A[b] - A[a], uy = A[b + 1] - A[a + 1], uz = A[b + 2] - A[a + 2], vx = A[c] - A[a], vy = A[c + 1] - A[a + 1], vz = A[c + 2] - A[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const v of [a, b, c]) { const k = v * 2 + o; turned[k] += x; turned[k + 1] += y; turned[k + 2] += z; } }
+    for (let v = 0; v < foldAt; v++) { const k = v * 6, i = v * 3, a = Math.hypot(turned[k], turned[k + 1], turned[k + 2]), b = Math.hypot(turned[k + 3], turned[k + 4], turned[k + 5]); let x = M[i], y = M[i + 1], z = M[i + 2]; if (a > 1e-14 && b > 1e-14) { x += turned[k + 3] / b - turned[k] / a; y += turned[k + 4] / b - turned[k + 1] / a; z += turned[k + 5] / b - turned[k + 2] / a; } const l = Math.hypot(x, y, z); if (l > 0.2) { x /= l; y /= l; z /= l; } else { x = M[i]; y = M[i + 1]; z = M[i + 2]; } shine[v * 4] = whole(x); shine[v * 4 + 1] = whole(y); shine[v * 4 + 2] = whole(z); shine[v * 4 + 3] = whole(data.a[v * 4 + 1]); }
+    for (let k = 0; k < nor0.n; k++) { shine[foldAt * 4 + k] = whole(nor0.a[k]); fo[foldAt * 4 + k] = whole(fold0.a[k] / 8); da[foldAt * 4 + k] = whole(data0.a[k]); } jo.set(join0.done(), foldAt * 4); return { nor0: shine, join0: jo, fold0: fo, data0: da };
+  };
   return {
-    bark: { pos: pos.done(), nor: nor.done(), uv: uv.done(), data: data.done(), node: nodeB.done(), join: join.done(), rep: rep.done(), ...(fold.length ? { fold: spread(fold, foldAt * 4, (pos.n / 3) * 4) } : {}), index: new Uint32Array(index), skin: into.skin ?? index.length, ...(from ? { pos0: pos0.done(), was: was.done() } : {}) },
+    bark: { pos: pos.done(), nor: nor.done(), uv: uv.done(), data: data.done(), node: nodeB.done(), join: join.done(), rep: rep.done(), ...(fold.length ? { fold: spread(fold, foldAt * 4, (pos.n / 3) * 4) } : {}), index: new Uint32Array(index), skin: into.skin ?? index.length, ...(from ? { pos0: pos0.done(), was: was.done(), ...earlier() } : {}) },
     wire: { pos: wp.done(), nor: wn.done(), node: wi.done(), index: new Uint32Array(widx), ...(from ? { pos0: wp0.done() } : {}) },
     leaves: pair(leaf, leafA), flowers: pair(bloom, bloomA),
     seg, parent, ids, box, ...(from ? { from: tA } : {}),
@@ -1391,5 +1398,5 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
 /** Numbers that only the points of the sheet have, as one row for all points. */
 const spread = (a: number[], from: number, n: number) => { const b = new Float32Array(n); b.set(a, from); return b; };
 export const transferables = (m: TreeMesh): ArrayBuffer[] =>
-  [m.bark.pos, m.bark.nor, m.bark.uv, m.bark.data, m.bark.node, m.bark.join, m.bark.rep, m.bark.index, m.bark.pos0, m.bark.was, m.bark.fold, m.wire.pos, m.wire.nor, m.wire.node, m.wire.index, m.wire.pos0, m.leaves.m, m.leaves.data, m.leaves.m0, m.leaves.data0, m.flowers.m, m.flowers.data, m.flowers.m0, m.flowers.data0, m.seg, m.parent, m.ids]
+  [m.bark.pos, m.bark.nor, m.bark.uv, m.bark.data, m.bark.node, m.bark.join, m.bark.rep, m.bark.index, m.bark.pos0, m.bark.was, m.bark.fold, m.bark.nor0, m.bark.join0, m.bark.fold0, m.bark.data0, m.wire.pos, m.wire.nor, m.wire.node, m.wire.index, m.wire.pos0, m.leaves.m, m.leaves.data, m.leaves.m0, m.leaves.data0, m.flowers.m, m.flowers.data, m.flowers.m0, m.flowers.data0, m.seg, m.parent, m.ids]
     .filter((a): a is Float32Array<ArrayBuffer> => !!a).map((a) => a.buffer as ArrayBuffer);

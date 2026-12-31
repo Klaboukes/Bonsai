@@ -63,6 +63,9 @@ describe('the bark a cell carries', () => {
     const m = buildMesh(t, t.t).bark, was = remember(t, t.t), g = buildMesh(t, t.t, 1, was).bark; let n = 0, off = 0;
     // The same tree drawn once more: at its beginning (was) and at its end it has to show the same bark.
     expect(g.uv.length).toBe(m.uv.length); for (let i = 0; i < m.uv.length / 2; i++) { if (g.rep[i * 4 + 1] >= 0) continue; n++; if (Math.hypot(g.was![i * 4 + 2], g.was![i * 4 + 3]) > 1e-3 || Math.abs(g.uv[i * 2 + 1] - m.uv[i * 2 + 1]) > 1e-3) off++; } expect(n).toBeGreaterThan(1000); expect(off).toBe(0);
+    // And it has to stand in the same place, in the same light, with the same bark across its seams and the same cracks and folds.
+    const worst = { place: 0, light: 0, seam: 0, folds: 0, cracks: 0 }, see = (k: keyof typeof worst, d: number) => { if (!(d <= worst[k])) worst[k] = d; }; for (let i = 0; i < g.uv.length / 2; i++) { const a = i * 4, b = i * 3, sheet = g.rep[a + 1] < 0; for (let k = 0; k < 3; k++) { see('place', Math.abs(g.pos[b + k] - g.pos0![b + k])); see('light', Math.abs(g.nor[b + k] - g.nor0![a + k] / 32767)); } if (!sheet) continue; for (let k = 0; k < 4; k++) see('folds', Math.abs(g.fold![a + k] - (g.fold0![a + k] / 32767) * 8)); if (g.join[b + 2] < -0.5) continue; for (let k = 0; k < 3; k++) see('seam', Math.abs(g.join[b + k] - g.join0![a + k])); see('seam', Math.abs(g.rep[a + 2] - g.join0![a + 3])); see('cracks', Math.abs(-1 - g.rep[a + 1] - g.data0![a] / 32767)); see('cracks', Math.abs(g.data[a] - g.data0![a + 1] / 32767)); }
+    for (const [k, d] of Object.entries(worst)) expect(d, k).toBeLessThan(1e-3);
   }, 150_000);
 });
 

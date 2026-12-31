@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Viewer } from './render/viewer.ts';
 import { Tree, phaseOf, type Action } from './sim/tree.ts';
 import { buildMesh, remember, type Was } from './mesh/build.ts';
+import { handOn } from './mesh/body.ts';
 import { gearOf } from './render/gear.ts';
 import { unpack, unpackWith } from './sim/codec.ts';
 import { closeTree, spots, type Deeds, type Place } from './close.ts';
@@ -13,7 +14,7 @@ const v = new Viewer(document.getElementById('c') as HTMLCanvasElement, g('q', '
 const ex = q.get('ex');
 // close=maple grows the tree the close pictures are taken of (src/close.ts), and kept=/some/file opens one that was grown before. place=foot, collar, wound, twig or jin looks at that place, always from as far and in the same light: the tree is turned, not the camera.
 const packed = q.get('kept'), one = packed ? await unpackWith(new Uint8Array(await (await fetch(packed)).arrayBuffer())) : null, close = one ? { tree: Tree.load(one.saved), deeds: one.extra as unknown as Deeds } : q.get('close') ? closeTree(g('close', '') as SpeciesId) : null;
-const tree = close ? close.tree : ex ? Tree.load(await unpack(new Uint8Array(await (await fetch(`/server/examples/${ex}.bonsai`)).arrayBuffer()))) : Tree.create({ species: g('sp', 'juniper') as 'juniper', style: g('style', 'informal') as 'informal', seed: +g('seed', '42'), start: g('start', 'seed') as 'seed', durationMs: 36e5, relaxed: g('alone', '') !== '1', pot: { shape: g('pot', 'oval') as 'oval', glaze: g('glaze', 'tokoname'), size: +g('size', '1') } });
+let tree = close ? close.tree : ex ? Tree.load(await unpack(new Uint8Array(await (await fetch(`/server/examples/${ex}.bonsai`)).arrayBuffer()))) : Tree.create({ species: g('sp', 'juniper') as 'juniper', style: g('style', 'informal') as 'informal', seed: +g('seed', '42'), start: g('start', 'seed') as 'seed', durationMs: 36e5, relaxed: g('alone', '') !== '1', pot: { shape: g('pot', 'oval') as 'oval', glaze: g('glaze', 'tokoname'), size: +g('size', '1') } });
 tree.keeper = g('keep', '') === '1';
 // body=2 grows the thick wood as a sheet of cells and draws that, body=1 has the joints take nothing from it, body=0 goes without. Left out, the tree is as the game makes it.
 if (g('body', '')) { tree.living = g('body', '') !== '0'; tree.heeds = g('body', '') === '2'; if (!tree.living) tree.skin = null; }
@@ -78,5 +79,7 @@ if (q.get('scan')) v.setScan(g('scan', 'sugar') as 'sugar', tree.scan());
 if (q.get('freeze')) (v as unknown as { adapt: () => void }).adapt = () => {};
 if (q.get('freeze')) Object.defineProperty((v as unknown as { u: { uTime: { value: number } } }).u.uTime, 'value', { get: () => 0, set: () => {} });
 v.start();
+// film(0.2) from the console grows the tree on by that many years and shows it as the next drawing of a time-lapse, still in the shape of the last one; grow(k) brings it from there (0) to its new shape (1). film(0.2, 'leap') goes on with other cells, as from waymark to waymark, and film(0.2, 'hand') with a tree that was never drawn, as another hand does that takes over at one. scripts/jump.mjs plays a life with it and measures what jumps.
+const film = (years: number, how = '') => { const from = Math.max(T, tree.t), old = tree; if (how) { tree = Tree.load(tree.save()); tree.keeper = old.keeper; } was = remember(how === 'leap' ? old : tree, from); tree.advanceTo(from + years); if (how === 'leap') handOn(old, tree); show(); inner.growth = null; inner.u.uGrow.value = 0; return tree.t; }, grow = (k: number) => { inner.u.uGrow.value = k; };
 if (q.get('photo')) v.beginPhoto({ aperture: +g('ap', '0.02'), focus: null, samples: +g('photo', '120') });
-Object.assign(window, { v, tree, THREE, show, look, only: (id: number) => { only = id; show(); }, lab: true });
+Object.assign(window, { v, tree, THREE, show, look, film, grow, only: (id: number) => { only = id; show(); }, lab: true });
