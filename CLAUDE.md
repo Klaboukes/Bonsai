@@ -14,12 +14,20 @@ Needs Node 26 (`server/` and `scripts/*.ts` run as TypeScript directly, without 
 | `npm run build`, `npm start` | Server version, built to `dist`, served on 8787 |
 | `npm run build:pages` | GitHub Pages version, built to `dist-pages` |
 | `npm test` | All tests |
-| `npx vitest run tests/sim.test.ts` | One file. The simulation tests are the slow ones |
+| `npx vitest run tests/wood.test.ts` | One file. The slow ones are the tests of the simulation (`growth`, `shoots`, `wood`, `sim`, `roots`, `weather`, with what they share in `tests/lib-sim.ts`), `body` and `surgery` |
+| `KEPT=0 npm test` | The same without the grown trees that are kept from earlier runs, see below. In PowerShell: `$env:KEPT='0'; npm test` |
 | `LIVING=0 npm test` | The same on trees without the sheet of living bark, with a list of their own of what is expected to fail. In PowerShell: `$env:LIVING='0'; npm test` |
 | `npm run typecheck` | Types, except in `scripts/`. Both builds do this too |
 | `node scripts/smoke.mjs [out-dir]` | Plays through a running server version in Chrome. Set `BASE` for another address |
 
 `npm test` also picks up the copies in `.claude/worktrees`, if there are any. Add `-- --exclude ".claude/**"` to skip them.
+
+What takes long is worked out once and kept in `.claude/kept` of the main checkout, for all worktrees together. Nobody has to do anything for it:
+
+- Grown trees for the tests: ask for one with `kept(what it is made of, age)` from `tests/kept.ts`, or with `grow()` of the file, not with `Tree.create()` and `advanceTo()`. Every call gives a copy that the test may change. A test of growing itself, or of what `save()` and `load()` keep, takes `fresh()`, which always grows from the seed.
+- What the jobs of `scripts/batch.ts` and `scripts/surgery.ts` printed. So take the numbers from before a change through those two, also for a single job: whoever asks the same of the same code gets them at once, with "kept" beside them.
+
+It goes by the content of all code that has a say, by every setting and by the version of Node, so after a change to `src/sim` everything is grown anew by itself. `KEPT=0` goes without, `KEPT=folder` keeps elsewhere, and the folder may be thrown away at any time. `docs/notes.md`, "What is kept", says when not to trust it.
 
 ## Two versions from one source
 

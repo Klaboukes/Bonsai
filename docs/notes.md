@@ -6,6 +6,16 @@ Last brought up to date on 31 December 2026, after the opening page was given tr
 
 ## How to check a change
 
+### What is kept
+
+- Grown trees and the output of jobs lie in `.claude/kept` of the main checkout, shared by all worktrees (`scripts/lib-kept.ts`). `KEPT=0` goes without, `KEPT=folder` keeps elsewhere. It holds at most 4 GB: what was not read for longest goes first, and what belongs to a version of the code that nobody used for three days goes as well.
+- **Trees**, by `tests/kept.ts`: under a hash of everything that `Tree.create()` and a step import, with whatever is set from outside under a name that stands in it, of `tests/kept.ts`, `tests/setup.ts` and `scripts/lib-kept.ts` themselves, and of Node; and of all that the tree was made with, its keeper and its sheet included. A tree that is not there grows on from the oldest younger one of the same kind. It is `save()` and the numbers that a tree has only just after a step (the flow of its sap, what the sheet is strained by), so a test can read those too. `tests/kept.test.ts` lays trees by way of kept ages beside ones that were grown straight, field by field.
+- A run reads the code once, when it begins. When a file of it is written during the run, trees are grown and not kept from then on. The same goes for a test that puts a function of its own into `Tree`, `Body` or `Sheet`, or another number into a species.
+- **Jobs**, by `scripts/batch.ts` and `scripts/surgery.ts`: under a hash of the script and all it imports, of the sim and the mesh it is pointed at (`SIM` and `MESH` count by what is in them, not by where they are), of its arguments, and of every setting whose name stands anywhere in that code. The surgeries are kept for each species and seed. A job that failed is not kept.
+- Never kept: `meshtime.ts` and `simstats.ts`, which measure speed, `opening.ts`, which writes files, everything that is no `.ts` of `scripts/` (`bench.mjs`, `opentime.mjs`), a script that is started by itself and not through `batch.ts`, and a job with `OUT`, `TREES`, `IN` or another place on this disk among its settings. A new script that measures speed or reads files must be added to `NEVER` in `scripts/lib-kept.ts`.
+- **When not to trust it.** `form.ts`, `shoots.ts`, `body.ts` and `size.ts` print times among their numbers: in a kept output those are of the day it was worked out, perhaps on the other computer. Take `KEPT=0` for a time. Take it as well when a test fails with kept trees and you do not see why, and once before something goes to `main`: it should make no difference, and when it does, that is a fault to find. It knows nothing of what is outside the code, such as a graphics driver or a file that a script opens by itself.
+- `scripts/batch.ts` refuses a setting in front of a job that the script does not look at. `LIVING=0 form.ts` and `LIVING=0 body.ts` ran the same as without for a long time and nobody was told, and so did `MESH=` with `meshcheck.ts`.
+
 ### Growth
 
 - `node scripts/shoots.ts <species> [style] [year] [seeds]` counts shoots that run into other wood. As it stands, "into" per tree at 23 years, for seeds 3, 42 and 77: 0 to 2 for every species, on 2500 to 4600 joints. A stem within its own thickness of the fork it shares does not count: the first joint of a branch is swallowed by the trunk that thickens around it, and counting those gave 2 to 10. A change to growth should not raise these.
@@ -266,7 +276,7 @@ Four simple things that hold on real trees and that nothing in the model knows, 
 - **Model.** Over stems of more than 3 mm the middle fork stands at 1.93 to 2.27 in all 48 groups of species, age and hand. A pine of eight years is highest. The arms come to 1.00 to 1.05 of the stem at 3 to 8 mm in most groups, and to 1.05 to 1.2 above 20 mm.
 - **Off:** stems under 3 mm. There the arms have 1.2 to 1.8 times the wood of the stem, most on young pine, ficus and azalea, and the power goes over 5. Old trees left alone grow out of it, kept trees do not, because the keeper makes new twigs every year. The cause is `sprout()`: every new shoot begins at the girth `twig`, 1 to 1.15 times, however weak it is and however thin the wood it stands on. Two shoots on a twig of last year are then twice its wood on the day they open. A girth that goes by how strongly the shoot grows and what leaf it carries would mend it. It would also make weak twigs finer, and it changes every tree.
 - Between forks a stem over 3 mm keeps only 0.2 to 0.65 of its wood over 10 cm at eight years and 0.03 to 0.25 later. A tree of 35 cm on a trunk of 4 cm must taper about like that, so this is no fault, but the rule holds at the forks and not from the trunk to the twigs. No measure of bonsai was found to set beside it.
-- `tests/sim.test.ts` guards the rule on a juniper of nine years ("adds up at a fork").
+- `tests/wood.test.ts` guards the rule on a juniper of nine years ("adds up at a fork").
 
 ### Sapwood for leaf: right on young conifers, far over on the others, and it drifts
 

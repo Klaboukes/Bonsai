@@ -87,11 +87,12 @@ $env:FAR='desktop'; node scripts/surgery.ts
 Other scripts go through `scripts/batch.ts`, one job for each argument, or for each line of a file with `@file`:
 
 ```powershell
-$env:FAR='desktop:2'; node scripts/batch.ts "form.ts elm 60 4" "form.ts pine 60 4" "LIVING=0 body.ts juniper 23.4 31"
+$env:FAR='desktop:2'; node scripts/batch.ts "form.ts elm 60 4" "form.ts pine 60 4" "LIVING=0 buried.ts juniper 23.4 31"
 ```
 
 It prints what each job said under a line with its name and where it ran. `NAME=value` before a script holds for that job alone; what is set for the whole batch goes along too. `SIM` and `MESH`, another copy of the sim or the mesh to compare with, go along as a copy. A job with a setting that names a place on this disk (`OUT`, `TREES`, `IN`) stays here, and `JOBS=0` leaves everything else to the other computers. Give a job one tree or one species, since a script that starts processes of its own takes more room there than one job. It is not for timings, as the other computer has another speed, nor for the tests, the builds or anything that needs a browser.
 
+- What a job printed is kept, wherever it ran, and the next one who asks the same of the same code gets it at once (`docs/notes.md`, "What is kept"). When all jobs of a batch are kept the other computers are not even called. `KEPT=0` works everything out again.
 - Every batch begins with one tree grown here and on every other computer, compared to the last digit. One that grows another tree, has another version of Node or does not answer is left out, and it says so.
 - When a computer falls away, its jobs go back in the row for the rest.
 - Jobs there run below normal priority. On a computer that is busy already they hardly move, and the batch waits for them.
