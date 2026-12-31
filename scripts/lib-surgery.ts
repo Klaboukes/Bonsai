@@ -621,7 +621,7 @@ export const SURGERIES: Surgery[] = [
       { k: 'flowers', says: 'sets fewer flower buds', max: 0.8, bad: 'it flowered as before' },
       { k: 'roots', says: 'keeps its roots', min: 0.95, bad: 'one feed too many burned the roots' },
     ],
-    run: (lab) => { const T = at(8, 0.2), a = lab.tree(T), b = lab.tree(T); for (const t of [a, b]) { t.d.relaxed = false; t.d.shelter = 0; } for (let x = T; x < at(9, 0.62); x += 1 / 48) { for (const t of [a, b]) { t.water = 0.9; t.d.pest = 0; t.d.mould = 0; } b.food = 0.8; if (phaseOf(a.t) < 0.65 && a.food < 1.3) { a.food = Math.max(0.8, a.food); doIt(a, { k: 'feed' }); } a.advanceTo(x); b.advanceTo(x); } const buds = (t: TreeT) => t.nodes.filter((n) => n.flo && n.state === ALIVE).length; return [per(reach(a, undefined, T), reach(b, undefined, T)), per(buds(a), buds(b)), per(a.d.rootMass, b.d.rootMass)]; },
+    run: (lab) => { const T = at(8, 0.2), a = lab.tree(T), b = lab.tree(T); for (const t of [a, b]) { t.d.relaxed = false; t.d.shelter = 0; } /* Poured by hand as the soil dries, so that some of the salt goes with it: soil that is set wet keeps it all at the top. */ for (let x = T; x < at(9, 0.62); x += 1 / 48) { for (const t of [a, b]) { if (t.moist < 0.5) doIt(t, { k: 'water' }); t.d.pest = 0; t.d.mould = 0; } b.food = 0.8; if (phaseOf(a.t) < 0.65 && a.food < 1.3) { a.food = Math.max(0.8, a.food); doIt(a, { k: 'feed' }); } a.advanceTo(x); b.advanceTo(x); } const buds = (t: TreeT) => t.nodes.filter((n) => n.flo && n.state === ALIVE).length; return [per(reach(a, undefined, T), reach(b, undefined, T)), per(buds(a), buds(b)), per(a.d.rootMass, b.d.rootMass)]; },
   },
   {
     name: 'pot-size', does: 'one tree moved to a pot half as large again, one to a pot of 0.6, one kept', for: S3,
