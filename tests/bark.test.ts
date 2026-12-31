@@ -11,6 +11,12 @@ describe('a saved sheet of bark', () => {
     const t = grow('elm', 7.6); for (const n of t.nodes.filter((q) => q.order === 1 && !q.main && t.skin!.has(q.id))) if (t.apply({ k: 'prune', n: n.id }).ok) break;
     const u = Tree.load(await unpack(await pack(t.save()))); u.keeper = true; expect(u.living && u.heeds).toBe(true); expect(Buffer.compare(all(t), all(u))).toBe(0); t.advanceTo(8.7); u.advanceTo(8.7); expect(Buffer.compare(all(t), all(u))).toBe(0);
   }, 150_000);
+  it('of more points than two bytes can count comes back whole, and is still looked over', async () => {
+    // An old conifer that has died back in parts grew one of 67,000 (docs/notes.md). Here every edge of a small one is divided until there are as many.
+    const t = grow('elm', 6.2), s = t.skin!.s; while (s.nv <= 66000) for (let h = 0, n = s.nf * 3; h < n && s.nv <= 66000; h++) if (s.org[h] >= 0 && h < s.tw[h]) s.split(h); s.settle(); expect(s.faults()).toEqual([]);
+    const q = t.save(), b = await pack(q), u = Tree.load(await unpack(b)); expect(Buffer.compare(all(t), all(u))).toBe(0); expect(b.length).toBeLessThan(4e6);
+    const n = q.skin!.s.nv; for (const x of [n + 5, -9]) { const w = structuredClone(q); w.skin!.s.i[n * 3 + 4] = x; await expect(unpack(await pack(w))).rejects.toThrow('bark'); }
+  }, 150_000);
   it('is refused when it is not whole, or lies on joints that are not there', async () => {
     const t = grow('pine', 6.2), s = t.save(), n = s.skin!.s.nv; const hurt = async (f: (q: typeof s) => void) => { const q = structuredClone(s); f(q); await expect(unpack(await pack(q))).rejects.toThrow('bark'); }; await unpack(await pack(s));
     await hurt((q) => { q.skin!.s.i[n * 3 + 4] = (q.skin!.s.i[n * 3 + 4] + 7) % n; }); await hurt((q) => { q.skin!.s.f[n * 3 + 5] = NaN; }); await hurt((q) => { q.skin!.s.f[5] = 30; }); /* places are packed as whole numbers, so there NaN cannot come in */ await hurt((q) => { q.skin!.s.i[3] = 60000; }); await hurt((q) => { q.skin!.limbs[0]!.id = 99999; }); await hurt((q) => { q.skin!.limbs[1]!.up = 1; }); await hurt((q) => { q.skin!.s.b[2] = 9; });

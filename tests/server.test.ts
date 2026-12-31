@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, openDb } from '../server/index.ts';
 import { addExamples } from '../server/examples.ts';
-import { pack } from '../src/sim/codec.ts';
+import { pack, unpack } from '../src/sim/codec.ts';
 import { Tree } from '../src/sim/tree.ts';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -31,6 +31,7 @@ describe('garden', () => {
   it('saves, returns and removes a tree, privately', async () => { const a = await join('Aiko'), b = await join('Ben'); expect((await send('/garden/tree-0001', { method: 'PUT', as: a, form: save() })).status).toBe(200); expect(new Uint8Array(await (await send('/garden/tree-0001', { as: a })).arrayBuffer())).toEqual(data); expect((await send('/garden/tree-0001', { as: b })).status).toBe(404); await send('/garden/tree-0001', { method: 'DELETE', as: a }); expect((await (await send('/garden', { as: a })).json()).trees).toHaveLength(0); });
   it('holds ten trees and no more', async () => { const a = await join('Aiko'); for (let i = 0; i < 10; i++) expect((await send('/garden/tree-000' + i, { method: 'PUT', as: a, form: save() })).status).toBe(200); expect((await send('/garden/tree-0010', { method: 'PUT', as: a, form: save() })).status).toBe(409); expect((await send('/garden/tree-0003', { method: 'PUT', as: a, form: save(1) })).status).toBe(200); });
   it('never overwrites a newer copy', async () => { const a = await join('Aiko'); await send('/garden/tree-0001', { method: 'PUT', as: a, form: save() }); await send('/garden/tree-0001', { method: 'PUT', as: a, form: save(1) }); const r = await send('/garden/tree-0001', { method: 'PUT', as: a, form: save(1) }); expect(r.status).toBe(409); expect((await r.json()).rev).toBe(2); });
+  it('takes a tree that was cut from another, and not one cut off in its future', async () => { const a = await join('Aiko'), s = t.save(), put = async (cutting: number, first = true) => { s.d.cutting = cutting; s.first = first ? { ...structuredClone(s), log: [], first: undefined } : undefined; const f = await pack(s); return send('/garden/tree-0001', { method: 'PUT', as: a, form: save(0, f) }); }; expect((await put(s.d.step + 1)).status).toBe(400); expect((await put(s.d.step, false)).status).toBe(400); expect((await put(s.d.step)).status).toBe(200); });
   it('refuses damaged trees', async () => { const a = await join('Aiko'); expect((await send('/garden/tree-0001', { method: 'PUT', as: a, form: save(0, new Uint8Array([9, 9, 9])) })).status).toBe(400); });
 });
 
@@ -49,5 +50,14 @@ describe('showcase', () => {
   it('hides an entry after four reports, except from its owner', async () => { const a = await join('Aiko'), id = await publish(a); for (const n of ['Ben', 'Cleo', 'Dana', 'Evi']) { const c = await join(n); await send(`/showcase/${id}/report`, { as: c, method: 'POST' }); await send(`/showcase/${id}/report`, { as: c, method: 'POST' }); } expect((await send('/showcase/' + id)).status).toBe(404); expect((await send('/showcase/' + id, { as: a })).status).toBe(200); });
   it('lets only the owner take an entry down', async () => { const a = await join('Aiko'), b = await join('Ben'), id = await publish(a); expect((await send('/showcase/' + id, { method: 'DELETE', as: b })).status).toBe(404); expect((await send('/showcase/' + id, { method: 'DELETE', as: a })).status).toBe(200); expect((await send('/showcase/' + id)).status).toBe(404); });
   it('puts the nursery on show once, below the entries of players', async () => { expect(await addExamples(db)).toBe(10); expect(await addExamples(db)).toBe(0); const a = await join('Aiko'); await publish(a, 'Mine'); const { posts } = await (await send('/showcase')).json(); expect(posts).toHaveLength(11); expect(posts[0].name).toBe('Mine'); expect(posts[5]).toMatchObject({ author: 'The nursery', example: true }); });
+  it('brings the nursery of an older database up to date, and leaves what players have there alone', async () => {
+    // The tree a player holds is one this version cannot open either: it stays as it is all the same.
+    const a = await join('Aiko'), b = await join('Ben'), id = await publish(a, 'Mine'), old = new Uint8Array([9, 9, 9]), at = Date.now() - 9e7, row = (n: string) => db.prepare('SELECT * FROM posts WHERE id=?').get(n) as Record<string, unknown> | undefined, all = (t: string) => db.prepare(`SELECT * FROM ${t}`).all();
+    await send('/garden/tree-0001', { method: 'PUT', as: a, form: save() }); db.prepare('UPDATE trees SET data=?').run(old); await send(`/showcase/${id}/vote`, { as: b, json: { category: 'trunk', on: true } }); await addExamples(db);
+    db.prepare("UPDATE posts SET data=?,image=?,name='Old Name',years=3,created=? WHERE id='nursery-elm'").run(old, jpg, at); db.prepare("INSERT INTO posts SELECT 'nursery-gone',NULL,1,name,caption,species,style,years,grown,image,data,created,0 FROM posts WHERE id='nursery-elm'").run(); await send('/showcase/nursery-elm/report', { as: b, method: 'POST' });
+    const still = () => ['users', 'sessions', 'trees', 'votes', 'reports', "posts WHERE example=0 OR id IN ('nursery-maple','nursery-pine')"].map(all), was = still(); expect(was.every((x) => x.length > 0)).toBe(true);
+    expect(await addExamples(db)).toBe(2); expect(still()).toEqual(was); expect(row('nursery-gone')).toBeUndefined(); expect(row('nursery-elm')).toMatchObject({ created: at, example: 1, user: null }); expect(row('nursery-elm')!.name).not.toBe('Old Name'); expect(row('nursery-elm')!.years).toBeGreaterThan(3);
+    const r = await send('/showcase/nursery-elm/data'); expect((await unpack(new Uint8Array(await r.arrayBuffer()))).d.species).toBe('elm'); expect(await addExamples(db)).toBe(0);
+  });
   it('keeps nursery examples out of the voting', async () => { const a = await join('Aiko'), id = await publish(a); db.prepare('UPDATE posts SET example=1,user=NULL WHERE id=?').run(id); expect((await send(`/showcase/${id}/vote`, { as: a, json: { category: 'trunk', on: true } })).status).toBe(403); });
 });

@@ -1,12 +1,15 @@
 import { clamp, smooth } from './math.ts';
-import { ALIVE, JIN, phaseOf, type Tree } from './tree.ts';
+import { ALIVE, JIN, phaseOf, type Death, type Tree } from './tree.ts';
 import { GLAZES, POT_SHAPES } from './species.ts';
 
 export interface Mark { id: string; name: string; score: number; note: string }
 export interface Review { overall: number; title: string; marks: Mark[]; advice: string[] }
 
 /** A teacher's eye: measures the tree against the proportions bonsai growers commonly aim for. */
+/** What a dead tree died of, for its player. */
+export const EPITAPH: Record<Death, string> = { dry: 'The soil ran dry and stayed dry. The fine roots died first, then the twigs, and the trunk last.', salt: 'There was more feed in the soil than the roots could stand. Its salt kept the water from them and burned them.', rot: 'The soil stayed wet, and the roots rotted in it until no water came up any more.', roots: 'Its fine roots were gone, and no water came up any more.', spent: 'Its stores ran out, and there was nothing left to open a bud on.' };
 export function review(tree: Tree): Review {
+  if (tree.dead) return { overall: 0, title: 'Dead', marks: [], advice: [...(tree.d.died ? [EPITAPH[tree.d.died.by]] : []), 'Nothing in the wood lives any more. It keeps its shape, as deadwood.'] };
   const P = tree.computePos(), N = tree.nodes, sp = tree.sp, d = tree.d, t = tree.t;
   const r = (i: number) => Math.sqrt(N[i].area / Math.PI);
   const trunk = N.map((_, i) => i).filter((i) => N[i].order === 0);
@@ -77,21 +80,24 @@ export function review(tree: Tree): Review {
   const overall = marks.reduce((s, m) => s + m.score * w[m.id], 0) / marks.reduce((s, m) => s + w[m.id], 0);
   const p = phaseOf(t), adv: string[] = [];
   if (d.water < 0.3) adv.push('The soil is dry. Water first.');
+  if (d.food > 1.3) adv.push('There is more feed in the soil than the roots can use, and it lies there as salt. Water the tree through until it has run out, or give it new soil, and do not feed it.');
   if (d.rot > 0.15) adv.push('The roots rot in soil that stays wet. Water less, and repot into fresh soil.');
   if (tree.omen && tree.omen !== 'heat') adv.push(`${{ frost: 'Frost', cold: 'Hard frost', snow: 'Wet snow', storm: 'A storm' }[tree.omen]} is on its way. Bring the tree under cover.`);
   else if (d.shelter && !tree.omen && p > 0.37 && p < 0.86 && tree.weather().sun < 0.4) adv.push('The danger is past. Put the tree back in the open, for the light.');
-  if (d.pest > 0.1) adv.push(`${sp.pest.name} are feeding on the leaves. Rinse them off, and look again in a few weeks.`);
+  if (d.pest > 0.1) adv.push(`${tree.bug.name} are feeding on the leaves. Rinse them off, and look again in a few weeks.`);
   if (d.mould > 0.1) adv.push(`${sp.mould.name} is on the leaves. It needs still, damp air: ${d.shelter ? 'put the tree back in the open.' : 'thin the crown, so the wind can dry it.'}`);
   if (d.food < 0.25) adv.push('Feed the tree. Growth is slowing.');
-  if (d.food > 1.3) adv.push('There is more feed in the soil than the roots can use. Leave it, and water it through.');
   for (const x of d.wires) if (x.bite > 0) { adv.push('Wire is cutting into the bark. Remove it now.'); break; } else if (x.set >= 1) { adv.push('A wired branch has set. The wire can come off.'); break; }
+  if (d.packs.some((x) => x.moss && x.mass > 0.5)) adv.push('The moss is full of roots. The branch above it can be planted as a tree of its own.');
+  if (d.joins.some((x) => x.on >= 1)) adv.push('A tied shoot has grown in. Cut its own foot, and it lives on the wood it was tied to.');
+  if (d.wall && !young) adv.push('One side stands in the shade of the screen and falls behind. Take the screen away once the other side has caught up.');
   if (tree.rootbound > 0.95) adv.push(sp.tropical || (p > 0.12 && p < 0.34) ? 'The pot is full of roots and the season is right: repot.' : 'The pot is full of roots. Plan to repot in early spring.');
   if (young) adv.push('Still young. Free growth builds the trunk faster than anything else.');
   else if (ratio > goal * 1.5) adv.push('Leave a strong shoot unpruned as a sacrifice branch. It thickens the wood below it.');
   if (!young && p > 0.24 && p < 0.6 && ram < 0.6) adv.push(sp.tips.pinch);
   else if (p < 0.2 || p > 0.88) adv.push(sp.tips.prune);
+  if (d.stays.length && t > 8) adv.push('Tied wood stays thinner than what it carries. Take a tie off as soon as the wood stands by itself.');
   if (!sp.conifer && t > 8 && d.reserve > 0.6 && p > 0.4 && p < 0.55) adv.push('Strong enough to defoliate this summer.');
-  if (tree.dead) return { overall: 0, title: 'Dead', marks: [], advice: ['Nothing in the wood lives any more. It keeps its shape, as deadwood.'] };
   const title = overall > 0.86 ? 'Masterpiece' : overall > 0.74 ? 'Exhibition quality' : overall > 0.6 ? 'Refined' : overall > 0.45 ? 'Taking shape' : t < 3 ? 'A beginning' : 'In development';
   return { overall, title, marks, advice: adv.slice(0, 4) };
 }

@@ -124,7 +124,7 @@ export function createApp(db: DatabaseSync) {
   const visible = (id: string, me: User | null) => { const r = db.prepare(`SELECT ${COLS},p.hidden FROM posts p LEFT JOIN users u ON u.id=p.user WHERE p.id=?`).get(id) as (Row & { hidden: number }) | undefined; if (!r || (r.hidden && r.user !== me?.id)) return null; const { hidden, ...x } = r; void hidden; return x as Row; };
   app.get('/api/showcase/:id', (c) => { const r = visible((c.req.param('id') ?? ''), c.get('user')); return r ? c.json(shape(r, c.get('user'))) : fail(c, 404, 'This tree is no longer on show.'); });
   for (const [kind, type] of [['image', 'image/jpeg'], ['data', 'application/octet-stream']] as const)
-    app.get(`/api/showcase/:id/${kind}`, (c) => { if (!visible((c.req.param('id') ?? ''), c.get('user'))) return fail(c, 404, 'Not found.'); const r = db.prepare(`SELECT ${kind} b FROM posts WHERE id=?`).get((c.req.param('id') ?? '')) as { b: Uint8Array<ArrayBuffer> }; return c.body(r.b, 200, { 'Content-Type': type, 'Cache-Control': 'public, max-age=86400' }); });
+    app.get(`/api/showcase/:id/${kind}`, (c) => { const p = visible((c.req.param('id') ?? ''), c.get('user')); if (!p) return fail(c, 404, 'Not found.'); const r = db.prepare(`SELECT ${kind} b FROM posts WHERE id=?`).get((c.req.param('id') ?? '')) as { b: Uint8Array<ArrayBuffer> }; return c.body(r.b, 200, { 'Content-Type': type, 'Cache-Control': `public, max-age=${p.example ? 300 : 86400}` }); }); // A nursery tree can be another one after the next start.
   app.post('/api/showcase', need, async (c) => {
     const u = c.get('user')!; if (!allow('p' + u.id, 12, 864e5)) return fail(c, 429, 'That is enough entries for one day.');
     const f = await c.req.formData().catch(() => null), img = f?.get('image'), dat = f?.get('data'); if (!(img instanceof File) || !(dat instanceof File)) return fail(c, 400, 'A photograph and a tree are needed.');
@@ -152,6 +152,8 @@ export function createApp(db: DatabaseSync) {
 
 if (import.meta.main) {
   const port = Number(process.env.PORT ?? 8787), file = process.env.BONSAI_DB ?? path.join(import.meta.dirname, '..', 'data', 'bonsai.db');
-  const db = openDb(file); await addExamples(db);
+  const db = openDb(file);
+  // The gardens of players do not wait for the nursery.
+  await addExamples(db).catch((e) => console.error('The nursery trees could not be brought up to date.', e));
   serve({ fetch: createApp(db).fetch, port }, () => console.log(`Bonsai is listening on http://localhost:${port}`));
 }

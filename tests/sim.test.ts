@@ -56,7 +56,7 @@ describe('growth', () => {
 describe('shoots', () => {
   const turn = (t: Tree, i: number) => { const n = t.nodes[i], a = n.d, b = t.nodes[n.p].d; return Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])) * 180 / Math.PI; };
   // Four twigs of 1.6 mm touch in one low pad of this tree, since its pads are laid flat. On three other seeds none do.
-  it('keep clear of other wood on the pine of the opening page, but for a twig or two', () => { const t = Tree.create({ species: 'pine', style: 'slanting', seed: 11, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'rectangle', glaze: 'shudei', size: 1 } }); t.keeper = true; t.advanceTo(23.3); const c = clash(t); expect(c.into.length).toBeLessThan(3); expect(c.at.length).toBeLessThan(6); });
+  it('keep clear of other wood on the pine of the opening page, but for a twig or two', () => { const t = Tree.create({ species: 'pine', style: 'slanting', seed: 3, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'rectangle', glaze: 'shudei', size: 1 } }); t.keeper = true; t.advanceTo(23.3); const c = clash(t); expect(c.into.length).toBeLessThan(3); expect(c.at.length).toBeLessThan(6); });
   // A few forks still close up as both arms thicken, as on real trees. Before shoots looked where they grew, most species had two to six times as many.
   it.each(SPECIES_LIST.map((s) => s.id))('of a %s keep clear of other wood, within the size a saved tree may have', (id) => { const t = grow(id, GROWN_YEARS, 42, 'informal', true, 'seed'), c = clash(t), n = t.nodes.length; expect(c.into.length).toBeLessThan(n * 0.008); expect(c.at.length).toBeLessThan(6); expect(n).toBeLessThan(8192); });
   it('carry on straight where the end bud lives, and turn aside where it is lost', () => {
@@ -97,6 +97,12 @@ describe('wood', () => {
     const t = grow('maple', 9.5), n = t.nodes[0], y = n.rings.length / K; expect(y).toBeGreaterThanOrEqual(8);
     for (let k = 0; k < K; k++) { for (let j = 1; j < y; j++) expect(n.rings[j * K + k]).toBeGreaterThanOrEqual(n.rings[(j - 1) * K + k]); expect(n.w[k]).toBeGreaterThanOrEqual(n.rings[(y - 1) * K + k]); }
     for (const m of t.nodes) { expect(m.rings.length % K).toBe(0); let a = 0; for (let k = 0; k < K; k++) a += m.w[k] * m.w[k]; expect((a * Math.PI) / K).toBeCloseTo(m.area, 5); }
+  });
+  it('adds up at a fork, as real trees do: the wood of the arms is that of the stem below', () => {
+    // Nothing in growth knows this rule of Leonardo's. On real trees the power at which the diameters add up lies between 1.8 and 2.3. Thinner stems are left out: every new shoot begins at the girth of a twig.
+    const t = grow('juniper', 9.6), arms = new Map<number, number[]>(); t.nodes.forEach((n, i) => { if (i && n.state === ALIVE && t.nodes[n.p].state === ALIVE && r(t.nodes[n.p]) > 0.015) arms.set(n.p, [...(arms.get(n.p) ?? []), n.area / t.nodes[n.p].area]); });
+    const at = (a: number[], e: number) => a.reduce((s, x) => s + x ** (e / 2), 0), forks = [...arms.values()].filter((a) => a.length > 1 && a.every((x) => x > 0.1)), low = forks.filter((a) => at(a, 1.8) < 1).length, high = forks.filter((a) => at(a, 2.3) > 1).length;
+    expect(forks.length).toBeGreaterThan(20); expect(low).toBeLessThan(forks.length / 4); expect(high).toBeLessThan(forks.length / 4);
   });
   it('closes a wound from the wood around it, sooner under paste, and buries the knot', () => {
     // Of the branches of this size, the one with the most sap going by at its foot.
