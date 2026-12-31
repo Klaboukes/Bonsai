@@ -5,7 +5,7 @@ import { hash, noise3, smooth, clamp } from '../sim/math.ts';
 import { GLAZES, POT_SHAPES, type PotShape } from '../sim/species.ts';
 import type { Ground, Pot } from '../sim/tree.ts';
 
-const RIM = -0.035;
+export const RIM = -0.035;
 export const FOOT = 0.09;
 
 /** Evenly spaced outline of a pot, inset from its largest edge. */

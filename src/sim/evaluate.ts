@@ -85,11 +85,15 @@ export function review(tree: Tree): Review {
   if (d.food < 0.25) adv.push('Feed the tree. Growth is slowing.');
   if (d.food > 1.3) adv.push('There is more feed in the soil than the roots can use. Leave it, and water it through.');
   for (const x of d.wires) if (x.bite > 0) { adv.push('Wire is cutting into the bark. Remove it now.'); break; } else if (x.set >= 1) { adv.push('A wired branch has set. The wire can come off.'); break; }
+  if (d.packs.some((x) => x.moss && x.mass > 0.5)) adv.push('The moss is full of roots. The branch above it can be planted as a tree of its own.');
+  if (d.joins.some((x) => x.on >= 1)) adv.push('A tied shoot has grown in. Cut its own foot, and it lives on the wood it was tied to.');
+  if (d.wall && !young) adv.push('One side stands in the shade of the screen and falls behind. Take the screen away once the other side has caught up.');
   if (tree.rootbound > 0.95) adv.push(sp.tropical || (p > 0.12 && p < 0.34) ? 'The pot is full of roots and the season is right: repot.' : 'The pot is full of roots. Plan to repot in early spring.');
   if (young) adv.push('Still young. Free growth builds the trunk faster than anything else.');
   else if (ratio > goal * 1.5) adv.push('Leave a strong shoot unpruned as a sacrifice branch. It thickens the wood below it.');
   if (!young && p > 0.24 && p < 0.6 && ram < 0.6) adv.push(sp.tips.pinch);
   else if (p < 0.2 || p > 0.88) adv.push(sp.tips.prune);
+  if (d.stays.length && t > 8) adv.push('Tied wood stays thinner than what it carries. Take a tie off as soon as the wood stands by itself.');
   if (!sp.conifer && t > 8 && d.reserve > 0.6 && p > 0.4 && p < 0.55) adv.push('Strong enough to defoliate this summer.');
   if (tree.dead) return { overall: 0, title: 'Dead', marks: [], advice: ['Nothing in the wood lives any more. It keeps its shape, as deadwood.'] };
   const title = overall > 0.86 ? 'Masterpiece' : overall > 0.74 ? 'Exhibition quality' : overall > 0.6 ? 'Refined' : overall > 0.45 ? 'Taking shape' : t < 3 ? 'A beginning' : 'In development';

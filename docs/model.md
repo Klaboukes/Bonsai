@@ -64,7 +64,10 @@ None of these is written as a rule. Each follows from what the action takes away
 | Cut a branch | Bare wood with no cambium under it | The bark beside it rolls over the face at its own pace. A wide wound takes years, and the trunk swells around it |
 | Leave a wire on | The wood swells past it | Sap is held up there first, water only when it is deep. The bend sets as new wood grows over it |
 | Take a ring of bark off | Sugar and auxin cannot get down | The wood above swells, the roots starve, the tree dies from below. In moss, the bark above the ring makes roots: an air layer |
-| Strip bark on one side (shari) | That side lays no wood and carries water for a season or two more | The living side grows into a vein. A branch with no living bark at its foot dries out |
+| Strip bark on one side (shari) | That side lays no wood and carries water for a season or two more | The living side grows into a vein. A branch with no living bark at its foot dries out. A narrow strip under a branch does not do that, its foot has to be bare over its full width |
+| Tie wood to a stake or to the pot | The tie takes part of the pull off the wood below it | That wood is strained less, lays less and stays thinner |
+| Bind a shoot against other wood | Where living bark lies on living bark, the new wood of both closes the seam | Sap and water cross it. When the foot of the shoot is cut, it lives on as a branch of the other stem |
+| Stand a screen beside the tree | It hides part of the sky from the leaves that face it | They make less sugar, and that side falls behind |
 | Take the leaves off | No sugar for a while, and a new set to pay for | The buds behind them open, and the stores are emptier next spring |
 | Cut roots | Fewer fine roots, so less water and less cytokinin | Shorter shoots until the roots are back |
 | Feed too much | Salt in the soil | Long soft shoots at first, then the roots burn |

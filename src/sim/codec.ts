@@ -64,6 +64,7 @@ export function check(s: SavedTree) {
   if (!Array.isArray(d.stays) || d.stays.length > 16 || !d.stays.every((x) => Number.isInteger(x))) bad('ties');
   if (!Array.isArray(d.packs) || d.packs.length > 12) bad('moss');
   for (const p of d.packs) { if (!p || !Number.isInteger(p.n) || (p.moss !== 0 && p.moss !== 1) || ![p.near, p.mass].every((x) => typeof x === 'number' && x >= 0 && x <= 1) || !Array.isArray(p.roots) || p.roots.length > 64) bad('moss'); rooty(p.roots); }
+  if (d.cutting !== undefined && !(Number.isInteger(d.cutting) && d.cutting >= 0 && d.cutting <= d.step)) bad('cutting');
   if (d.wall !== null && (!d.wall || ![d.wall.az, d.wall.off, d.wall.high].every((x) => typeof x === 'number' && Number.isFinite(x)) || !(Math.abs(d.wall.az) < 100 && d.wall.off > 0 && d.wall.off < 50 && d.wall.high >= 0 && d.wall.high < 50))) bad('wall');
   const N = s.n.length / FIELDS; if (!Number.isInteger(N) || N < 1 || N > MAX_NODES) bad('size');
   for (let i = 0; i < s.n.length; i++) if (!Number.isFinite(s.n[i])) bad('values');

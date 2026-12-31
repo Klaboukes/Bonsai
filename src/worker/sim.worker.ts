@@ -28,7 +28,7 @@ function snap(t: Tree, time: number, quality = 1, grow = false, keep = true): Sn
   };
 }
 
-function handle(m: Req): Res {
+export function handle(m: Req): Res {
   switch (m.k) {
     case 'create': tree = Tree.create(m.o); tree.keeper = !!m.keep; now = tree.t; before = null; return { snap: snap(tree, now), saved: tree.save() };
     case 'load': tree = Tree.load(m.s); now = tree.t; before = null; return {};
@@ -51,6 +51,13 @@ function handle(m: Req): Res {
       tree!.nodes.forEach((n, i) => { n.d = keep[i]; }); tree!.d.wires.forEach((x, i) => { x.bends.length = w[i]; });
       return { snap: s };
     }
+    case 'try': { const c = Tree.load(tree!.save()), result = c.apply(m.a); const dark = result.ok && m.a.k === 'graft' && c.gloomy(c.d.joins.at(-1)!.a); return result.ok && m.mesh ? { result, dark, snap: snap(c, now, 0.7, false, false) } : { result, dark }; }
+    case 'strip': { const { lost, ...result } = tree!.bared(m.n, m.az); return { result, lost }; }
+    case 'sever': {
+      const old = tree!.save(), { tree: young, ...result } = tree!.sever(m.n, m.pot); if (!result.ok || !young) { tree = Tree.load(old); return { result, snap: snap(tree, now) }; }
+      before = old; return { result, snap: snap(tree!, now), saved: young.save() };
+    }
+    case 'settle': before = null; return {};
     case 'save': return { saved: tree!.save() };
     case 'review': return { review: review(tree!) };
     case 'scan': scanning = m.on; return m.on ? { scan: tree!.scan() } : {};
@@ -64,7 +71,7 @@ function handle(m: Req): Res {
   }
 }
 
-self.onmessage = (e: MessageEvent<{ id: number; m: Req; detail: number }>) => {
+if (typeof self !== 'undefined') self.onmessage = (e: MessageEvent<{ id: number; m: Req; detail: number }>) => {
   detail = e.data.detail;
   try {
     const r = handle(e.data.m);

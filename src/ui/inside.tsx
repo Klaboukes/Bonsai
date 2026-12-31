@@ -26,14 +26,27 @@ function today(l: LensId, s: Scan): string {
   const cm = sum(s.bud) * 10; return `${rest ? 'The tree rests, and no wood is laid. ' : ''}${cm >= 1 ? `If the buds opened today, the tree would put on about ${Math.round(cm)} cm of new shoot.` : 'Hardly a bud would open today.'}`;
 }
 
+/** What moss, a tie, a screen or a seam does in this tree, under the lens where it shows. Nothing when there is none of it. */
+export function beside(l: LensId, s: Scan): string {
+  const out: string[] = [], roots = s.packs.filter((p) => p.moss && p.seg.length), bare = s.packs.filter((p) => p.moss && !p.seg.length), seam = s.joins.filter((j) => j.x > 0.02);
+  if (l === 'water' && roots.length) { const m = Math.max(...roots.map((p) => p.mass)); out.push(`The roots in the moss drink too: ${m >= 0.95 ? 'all' : pct(m)} of what the leaves above them ask for.`); }
+  if (l === 'sugar' && roots.length) out.push('Above the ring the sugar turns into the roots in the moss.'); if (l === 'sugar' && bare.length) out.push('Sugar cannot pass the ring under the moss. It piles up above it, and that is what roots are made from.');
+  if (l === 'signal' && bare.length) out.push('The signal of the tips stops at the ring. Where it gathers, wet bark makes roots.');
+  if (seam.length && l !== 'growth') out.push(l === 'water' ? 'Water crosses where two stems have grown together.' : `Where two stems have grown together, ${pct(Math.max(...seam.map((j) => j.x)))} of what the shoot sends down goes into the other one.`);
+  if (l === 'growth' && s.joins.some((j) => j.on > 0 && j.on < 1)) out.push('Under the band both stems lay wood over the seam between them.');
+  if (l === 'growth' && s.eased.length) { const m = s.eased.reduce((a, b) => Math.max(a, b), 0); if (m > 0.02) out.push(`The pale wood is held by a tie. It is strained up to ${pct(m)} less, and lays less wood for it.`); }
+  if (l === 'sugar' && s.hid.length) { let on = 0, all = 0; for (let i = 0; i < s.n; i++) if (s.leaf[i] > 0) { all++; on += s.hid[i]; } if (all) out.push(`The screen takes ${pct(on / all)} of the light, most on the side that faces it. The leaves there make less sugar.`); }
+  return out.join(' ');
+}
+
 export function Inside() {
   const l = G.lens.value, s = G.inside.value; if (!l) return null; const x = LENSES.find((q) => q.id === l)!, c = LENS[l];
   const dot = (k: string) => css(k === 'leaf' ? c.leaf : k === 'mark' ? c.mark : k === 'pot' ? (l === 'signal' ? c.mark : c.mid) : c.mid);
   return <section class="inside" aria-label="Inside the tree">
     <div class="lenses" role="radiogroup" aria-label="What to look at">{LENSES.map((q) => <button type="button" role="radio" aria-checked={q.id === l} class={q.id === l ? 'on' : ''} onClick={() => void G.look(q.id)}><i style={{ background: css(LENS[q.id].mid) }} />{q.name}</button>)}
       <IconButton icon="close" label="Stop looking inside" onClick={() => void G.look(null)} /></div>
-    <p>{x.what}</p>{s && <p class="now" aria-live="polite">{today(l, s)}</p>}
-    <ul>{x.key.map(([k, n]) => <li><i class={k} style={{ '--c': dot(k) }} />{n}</li>)}</ul>
+    <p>{x.what}</p>{s && <p class="now" aria-live="polite">{today(l, s)}{beside(l, s) && ` ${beside(l, s)}`}</p>}
+    <ul>{x.key.map(([k, n]) => <li><i class={k} style={{ '--c': dot(k) }} />{n}</li>)}{l === 'growth' && s && s.eased.length > 0 && <li><i class="pot" style={{ '--c': dot('mark') }} />Wood that a tie holds</li>}</ul>
     {!G.probe.value && <p class="fine">Select any wood to look at it closely.</p>}
   </section>;
 }
@@ -78,6 +91,9 @@ export function Probe() {
     rows.push(['Next flush', grow * 10 >= 0.5 ? `${Math.max(1, Math.round(grow * 10))} cm of new shoot from here up` : 'Nothing from here up']);
     if (s.active > 0.05 || years) rows.push(['Ring this year', `${ring < 0.1 ? 'Under 0.1' : ring.toFixed(1)} mm so far`]);
     if (c.cam.some((x) => x <= 0.5)) rows.push(['Bark', `Gone on ${c.cam.filter((x) => x <= 0.5).length} of ${K} sides. The rest carries everything.`]);
+    { const k = s.packs.find((x) => x.i === i), j = s.joins.find((x) => x.a === i || x.b === i); if (k) rows.push([k.moss ? 'Moss' : 'On the soil', k.seg.length ? `Rooted, for ${pct(k.mass)} of what the leaves above need` : `${pct(k.near)} of the way to its first roots`]); if (j) rows.push(['Graft', j.on >= 1 ? (j.a === i && j.x > 0 ? `Grown together. ${pct(j.x)} of its sap goes through` : 'Grown together') : j.on > 0.02 ? `Growing together, ${pct(j.on)}` : 'Bark on bark still']); }
+    if (s.eased.length && s.eased[i] > 0.01) rows.push(['Tie', `Takes ${pct(s.eased[i])} of the strain off this wood`]);
+    if (s.hid.length && s.hid[i] > 0.02) rows.push(['Light', `The screen takes ${pct(s.hid[i])} of it here`]);
     if (c.wired) rows.push(['Wire', c.bite > 0.05 ? 'Cutting in' : 'On']);
   } else if (c.state === KNOT) {
     rows.push(['Closed over', c.lip >= 1 ? 'Wholly' : pct(c.lip)]); if (c.rot > 0) rows.push(['Rot', `${Math.max(1, Math.round(c.rot * 100))} mm deep`]); rows.push(['Paste', c.sealed ? 'Sealed' : 'None']);
