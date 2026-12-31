@@ -156,12 +156,12 @@ const SHOOT: Record<SpeciesId, string> = {
   maple: `void bark(vec2 U,out vec3 c,out float h,out float r){ float a=fb(U,vec2(2,6),3,1.), st=fb(U,vec2(26,12),3,5.), f=fb(U,vec2(60,150),3,10.); vec3 s=spots(U,vec2(12,60),20.,vec2(.18,.24),.3,0.); float p=ss(.0,.6,s.x); h=.5+.05*a+.05*st+.03*f+.12*p; c=mix(vec3(.27,.055,.045),vec3(.25,.22,.08),ss(-.1,.75,a)); c=mix(c,c*1.25+.05,ss(.1,.8,st)*.4); c=mix(c,vec3(.62,.48,.4),p*.6+.12*ss(.3,.8,f)); r=.4; }`,
   // Brown and downy, speckled with pores.
   elm: `void bark(vec2 U,out vec3 c,out float h,out float r){ float f=fb(U,vec2(70,170),3,1.), hair=fb(U,vec2(60,40),3,5.), g=fb(U,vec2(6,18),3,8.); vec3 s=spots(U,vec2(9,48),20.,vec2(.26,.32),.5,.1*f); float p=ss(.0,.5,s.x); h=.42+.1*hair+.07*f+.06*g+.26*p; c=mix(vec3(.29,.155,.085),vec3(.4,.27,.15),sat(.5+.5*g)); c=mix(c,vec3(.56,.47,.37),ss(.25,.9,hair)*.4); c=mix(c,vec3(.56,.33,.16),p*.75); r=.76; }`,
-  // Fresh green, with a ring at every leaf.
-  ficus: `void bark(vec2 U,out vec3 c,out float h,out float r){ float a=fb(U,vec2(2,8),3,1.), f=fb(U,vec2(50,140),3,5.), y=fract(U.y*2.), ring=ss(.02,.0,abs(y-.5)); vec3 s=spots(U,vec2(9,50),20.,vec2(.2,.3),.35,0.); float p=ss(.0,.6,s.x); h=.5+.05*a+.03*f+.25*ring+.12*p; c=mix(vec3(.27,.4,.11),vec3(.42,.52,.2),sat(.5+.4*a+.1*f)); c=mix(c,vec3(.42,.27,.14),ring*.7); c=mix(c,vec3(.6,.6,.38),p*.6); r=.42; }`,
+  // Fresh green. The ring at every leaf stands where the leaf stood, see marks in species.ts.
+  ficus: `void bark(vec2 U,out vec3 c,out float h,out float r){ float a=fb(U,vec2(2,8),3,1.), f=fb(U,vec2(50,140),3,5.); vec3 s=spots(U,vec2(9,50),20.,vec2(.2,.3),.35,0.); float p=ss(.0,.6,s.x); h=.5+.05*a+.03*f+.12*p; c=mix(vec3(.27,.4,.11),vec3(.42,.52,.2),sat(.5+.4*a+.1*f)); c=mix(c,vec3(.6,.6,.38),p*.6); r=.42; }`,
   // Covered in flat brown bristles that point to the tip.
   azalea: `void bark(vec2 U,out vec3 c,out float h,out float r){ vec4 s=scales(U+vec2(fb(U,vec2(6,14),2,1.)*.05,0.),vec2(15,34),3.4,1.2,10.); float f=fb(U,vec2(40,80),3,20.), b=ss(.45,.6,s.z)*ss(.0,.16,s.w); h=.35+.5*b*s.y+.05*f; c=mix(vec3(.33,.38,.14),vec3(.42,.34,.16),.5+.5*f); c=mix(c,mix(vec3(.31,.14,.06),vec3(.5,.29,.14),s.y),b*.85); r=.66; }`,
-  // Bronze and glossy, dotted with pale pores.
-  cherry: `void bark(vec2 U,out vec3 c,out float h,out float r){ float a=fb(U,vec2(2,7),3,1.), f=fb(U,vec2(50,150),3,5.); vec3 s=spots(U,vec2(8,50),20.,vec2(.24,.26),.45,.05*f); float p=ss(.0,.5,s.x); h=.48+.05*a+.03*f+.2*p; c=mix(vec3(.3,.12,.06),vec3(.37,.29,.12),ss(-.2,.8,a)); c=mix(c,vec3(.6,.47,.33),p*.75); c*=1.+.08*f; r=.36; }`,
+  // Bronze and glossy, with pale pores drawn out around it.
+  cherry: `void bark(vec2 U,out vec3 c,out float h,out float r){ float a=fb(U,vec2(2,7),3,1.), f=fb(U,vec2(50,150),3,5.); vec3 s=spots(U,vec2(4,70),20.,vec2(.36,.26),.5,.05*f); float p=ss(.0,.5,s.x); h=.48+.05*a+.03*f+.2*p; c=mix(vec3(.3,.12,.06),vec3(.37,.29,.12),ss(-.2,.8,a)); c=mix(c,vec3(.6,.47,.33),p*.75); c*=1.+.08*f; r=.36; }`,
 };
 
 /** Bare wood: silver grain with long drying cracks that follow its twist. */

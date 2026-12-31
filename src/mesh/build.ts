@@ -1,8 +1,9 @@
 import { under } from '../sim/body.ts';
 import { coil } from '../sim/coil.ts';
 import { clamp, cross, dot, hash, lerp, noise3, norm, perp, smooth, type V3 } from '../sim/math.ts';
-import { skinOf, trace } from './body.ts';
-import { ALONG, dried, splinters, stands, tearOf, tornBy, woodOf } from './face.ts';
+import { skinOf, trace, type Skin } from './body.ts';
+import { inOrder, placed } from './order.ts';
+import { ALONG, dried, heartAt, heartOf, shadeAt, splinters, stands, tearOf, tornBy, woodOf } from './face.ts';
 import { JIN, ALIVE, DEAD, KNOT, K, collarOf, phaseOf, STEPS_PER_YEAR, type Node, type Tree, type TreeData } from '../sim/tree.ts';
 
 /** The tree as it stood a moment ago. A mesh built with it also says where every point was then, so the picture can grow from one into the other. */
@@ -14,8 +15,8 @@ export interface TreeMesh {
    *  rep: how often the finer textures repeat within a tile of old bark, packed by packReps, and the width of that tile; then the same for the parent.
    *  On the sheet (src/mesh/body.ts) uv is turns around the stem and tiles along it, and rep how many doublings a turn is wider than a tile, then -1 and how far its cracks stand open below that, then the doublings of the other bark, then how lately a lip laid this bark over a wound (1 for just now). On the face of a cut join is the place in its wood as if all its rings were as wide as each other (face.ts), the third of rep how many it has, or -1 for an old one that is not on record, the last how many years it has dried, and the fourth of data how far out its heartwood reaches. was holds the first of those a moment ago, then in one whole number, to 63 each, how far the cracks stood open, age, youth and that of the lip, and how far uv has crept since.
    *  fold, on the sheet: how far bark is pushed up in a fork, how much it lies over a closed wound, and where on that, across and along, from its middle to its edge.
-   *  pos0, was: the same points a moment ago; was holds bark v, the parent's bark v, age and youth. */
-  bark: { pos: Float32Array; nor: Float32Array; uv: Float32Array; data: Float32Array; node: Float32Array; join: Float32Array; rep: Float32Array; index: Uint32Array; pos0?: Float32Array; was?: Float32Array; fold?: Float32Array };
+   *  skin: where in index the sheet begins, after all the tubes and splinters. pos0, was: the same points a moment ago; was holds bark v, the parent's bark v, age and youth. */
+  bark: { pos: Float32Array; nor: Float32Array; uv: Float32Array; data: Float32Array; node: Float32Array; join: Float32Array; rep: Float32Array; index: Uint32Array; skin?: number; pos0?: Float32Array; was?: Float32Array; fold?: Float32Array };
   wire: { pos: Float32Array; nor: Float32Array; node: Float32Array; index: Uint32Array; pos0?: Float32Array };
   leaves: { m: Float32Array; data: Float32Array; count: number; m0?: Float32Array; data0?: Float32Array };
   flowers: { m: Float32Array; data: Float32Array; count: number; m0?: Float32Array; data0?: Float32Array };
@@ -37,7 +38,9 @@ class Buf {
 }
 
 /** node, nb, nf: the joints it lies between, and how far towards the second; nb is -1 for wood that has no joints. c0, r0, s0, age0, young0: the same ring a moment ago. */
-interface Ring { c: V3; r: number; s: number; node: number; nb: number; nf: number; age: number; young: number; dead: number; bite: number; h: number; c0: V3; r0: number; s0: number; age0: number; young0: number }
+interface Ring { c: V3; r: number; s: number; node: number; nb: number; nf: number; age: number; young: number; dead: number; bite: number; h: number; c0: V3; r0: number; s0: number; age0: number; young0: number; mark?: Mark }
+/** The joint next to a ring of a thin shoot, where a leaf stood or a year began: how far beyond it the ring lies, two ways across the shoot, the first of them to the side of its leaf, and how clearly it shows: up to 1 for a leaf, up to 2 where a year ended as well. */
+interface Mark { d: number; e: V3; f: V3; w: number }
 /** A finished skin, kept so that side branches can find its surface. */
 interface Chain { rings: Ring[]; E1: Float32Array; T: Float32Array; V: Float32Array; V0: Float32Array; segs: number; reps: number; pack: number; seed: number; base: boolean; plain: boolean; up?: Chain; upHint: number;
   /** Its points and triangles in the buffers: the first point, rows of collar before the first ring, points a row, points in all, and the stretch of the index. */
@@ -277,6 +280,8 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
   /** Sweep one skin along rings, displaced by flutes, plates and deadwood. Returns what side branches need to grow out of it. */
   /** Hollows: where rot has eaten into a face. The skin of the wood around it has to make room. */
   const pits: { c: V3; tan: V3; fl: V3 | null; lr: number; top: number; lean: number; flc: number; pit: number; a: number; b: number }[] = [];
+  /** Wood without bark: a jin, and the stub of an old cut at its end. */
+  const stripped = (n: Node) => n.state === JIN || (n.state === KNOT && n.p >= 0 && nodes[n.p].state === JIN);
   const sweep = (rings: Ring[], o: { base: boolean; end: 'bud' | 'cut' | 'point' | 'snap'; flush?: V3; cutAge: number; sealed: boolean; heal?: number; rot?: number; seed: number; thick: number; dir: V3; fr?: { E1: Float32Array; T: Float32Array }; skirt?: Skirt | null; fork?: Fork | null; v0?: number; up?: Chain; upHint?: number }): Chain | null => {
     if (rings.length < 2) return null;
     const R = o.thick, J = o.skirt?.J ?? 0;
@@ -320,10 +325,10 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         grid[w] = q.c[0] + nx * r; grid[w + 1] = q.c[1] + ny * r; grid[w + 2] = q.c[2] + nz * r;
         uv.p2((j / segs) * reps, v);
         data.p4(q.age, shDead, 0, q.young);
-        const fk = o.fork && k < o.fork.rows ? o.fork : null, fm = k * W + j;
+        const fk = o.fork && k < o.fork.rows ? o.fork : null, fm = k * W + j, mk = !fk && k > 0 && q.mark ? q.mark : null;
         was.p4(vWas, k === 0 && o.skirt ? o.skirt.v20[J * W + j] : fk ? fk.v20[fm] : 0, q.age0, q.young0);
-        if (k === 0 && o.skirt) join.p3(o.skirt.uv2[(J * W + j) * 2], o.skirt.uv2[(J * W + j) * 2 + 1], 0); else if (fk) join.p3(fk.uv2[fm * 2], fk.uv2[fm * 2 + 1], fk.z[k]); else join.p3(0, 0, 0);
-        rep.p4(pack, (2 * Math.PI * Math.max(q.r, 0.004)) / reps, o.skirt?.pack ?? o.fork?.pack ?? pack, o.skirt?.tile ?? o.fork?.tile ?? 0);
+        if (k === 0 && o.skirt) join.p3(o.skirt.uv2[(J * W + j) * 2], o.skirt.uv2[(J * W + j) * 2 + 1], 0); else if (fk) join.p3(fk.uv2[fm * 2], fk.uv2[fm * 2 + 1], fk.z[k]); else if (mk) join.p3((nx * mk.e[0] + ny * mk.e[1] + nz * mk.e[2]) * mk.w, (nx * mk.f[0] + ny * mk.f[1] + nz * mk.f[2]) * mk.w, 0); else join.p3(0, 0, 0);
+        rep.p4(pack, (2 * Math.PI * Math.max(q.r, 0.004)) / reps, o.skirt?.pack ?? o.fork?.pack ?? pack, mk ? 3 + clamp(mk.d, -0.9, 0.9) : o.skirt?.tile ?? o.fork?.tile ?? 0);
         nodeB.p1(q.node);
       }
     }
@@ -355,7 +360,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     // The face shows the rings this wood really laid down: one row of points for every winter, out to where the roll of new wood covers them.
     const e2 = cross(tan, e1), fn = o.end === 'cut' && L.nb >= 0 ? nodes[L.node] : null, years = fn ? fn.rings.length / K : 0, edge = lerp(0.8, 0.06, heal), rho: number[] = [], lo = L.node * 3, wood = fn && woodOf(fn, L.c, tan, [SE[lo], SE[lo + 1], SE[lo + 2]], 0.8 * lr, sp.sapwood), spot: [number, number] = [0.5, 0.5], aged = fn ? dried(fn, t) : 0;
     // Wood that broke, or was pulled off for a jin, ends in splinters.
-    const jin = o.end === 'point' && L.nb >= 0 && nodes[L.node].state === JIN && lr > 0.006, torn = jin || (fn && tornBy(tree, fn)) ? tearOf(L.c, tan, jin ? lr : 0.8 * lr, L.node >= 0 ? nodes[L.node].id : o.seed, jin ? 3 : aged, jin ? 1 : (1 - heal) * Math.exp(-aged / 25), jin) : null;
+    const jin = o.end === 'point' && !!nodes[L.node] && stripped(nodes[L.node]) && lr > 0.0022, torn = jin || (fn && tornBy(tree, fn)) ? tearOf(L.c, tan, jin ? lr : 0.8 * lr, L.node >= 0 ? nodes[L.node].id : o.seed, jin ? 8 : aged, jin ? 1 : (1 - heal) * Math.exp(-aged / 25), jin, fn ? heartOf(fn, sp.sapwood) : 0) : null;
     for (let y = 0; y < years; y++) { let a = 0, b = 0; for (let k = 0; k < K; k++) { a += fn!.rings[y * K + k]; b += fn!.w[k]; } rho.push((0.8 * a) / b); }
     // The roll of new wood stands above the face it covers. Where it has met in the middle, the wound is a low dome.
     // The roll is as thick as a few years of wood, whatever the size of the wound: around a large face it is a low rim, and the face lies in the hollow the trunk grows around it.
@@ -363,7 +368,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     // Rotten wood has fallen out of the face: a bowl inside the roll, as deep as the rot went and no steeper than its opening lets one see.
     const pit = o.end === 'cut' ? Math.min(Math.max(0, (o.rot ?? 0) - (torn ? 0.3 : 0)), edge * 2.2) : 0, bowl = (x: number) => (x < edge ? pit * (1 - (x / edge) * (x / edge)) : 0);
     /** Rows of the end: how wide, how high, whether it is bare wood, and the ring it follows. */
-    const prof: number[][] = torn && !jin ? [[1.04, 0.06 * hk, 0, -1], [0.98 - heal * 0.1, (0.16 + heal * 0.1) * hk, 0.1, -1], ...[1, 0.9, 0.76, 0.6, 0.44, 0.28, 0.13, 0].map((x) => [edge * x, 0.08 * hk + dome, 1, -1])] : jin ? [[0.8, 0.5, 0], [0.45, 1.4, 0], [0, 2.4, 0]]
+    const prof: number[][] = torn && !jin ? [[1.04, 0.06 * hk, 0, -1], [0.98 - heal * 0.1, (0.16 + heal * 0.1) * hk, 0.1, -1], ...[1, 0.9, 0.76, 0.6, 0.44, 0.28, 0.13, 0].map((x) => [edge * x, 0.08 * hk + dome, 1, -1])] : jin ? [[1, 0.02, 0], [0.975, 0.05, 1], [0.8, 0.25, 1], [0.62, 0.2, 1], [0.42, 0.2, 1], [0.2, 0.2, 1], [0, 0.2, 1]]
       : o.end === 'cut'
       ? [[1.04, 0.06 * hk, 0, -1], [0.98 - heal * 0.1, (0.16 + heal * 0.1) * hk, 0.1, -1], [edge, 0.08 * hk + dome, 1, -1], ...(pit > 0.05 ? [[edge * 0.93, 0.075 * hk + dome, 1, -1]] : []), ...rho.map((x, y) => [x, 0.075 * hk + dome, 1, y]).filter((x) => x[0] < edge * 0.9).reverse(), ...(pit > 0.05 && rho.length < 4 ? [[edge * 0.6, 0.07 * hk + dome, 1, -1], [edge * 0.3, 0.07 * hk + dome, 1, -1]] : []), [0, 0.07 * hk + dome, 1, -1]].sort((a, b) => (a[2] > 0.5 && b[2] > 0.5 ? b[0] - a[0] : 0))
       : o.end === 'bud' ? [[0.99, 0.3, 0], [0.93, 0.75, 0], [0.78, 1.2, 0], [0.5, 1.7, 0], [0.2, 2.05, 0], [0, 2.15, 0]]
@@ -384,7 +389,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         let pr = pr0; if (ring >= 0 && lump[L.node]) { const x = stripAt(L.node, th, e1[0], e1[1], e1[2], e2[0], e2[1], e2[2]); pr = Math.min(edge, (0.8 * sec(fn!.rings, ring * K, x)) / sec(fn!.w, 0, x)); }
         // It has the outline of the stem it closes, which stands out where the strips have grown most.
         if (o.end === 'cut') pr *= wide[(rings.length - 1) * segs + (j % segs)] / Math.max(lr, 1e-6);
-        const hole = face > 0.5 ? bowl(pr) : 0, ta = torn ? (n[0] * torn.e[0] + n[1] * torn.e[1] + n[2] * torn.e[2]) * pr * lr : 0, tb = torn ? (n[0] * torn.f[0] + n[1] * torn.f[1] + n[2] * torn.f[2]) * pr * lr : 0, rough = torn && !jin && face > 0.5 ? (stands(torn, ta / torn.r, tb / torn.r) * torn.r * (pi === 2 ? 0.45 : 1)) / lr : 0, ph = rough + (o.end === 'snap' || jin ? ph0 * (0.3 + 1.6 * hash(o.seed + pi * 7, (j % segs) + 60)) : ph0) - hole + (fl ? (lean - (n[0] * fl[0] + n[1] * fl[1] + n[2] * fl[2]) * pr) / flc : 0);
+        const hole = face > 0.5 ? bowl(pr) : 0, ta = torn ? (n[0] * torn.e[0] + n[1] * torn.e[1] + n[2] * torn.e[2]) * pr * lr : 0, tb = torn ? (n[0] * torn.f[0] + n[1] * torn.f[1] + n[2] * torn.f[2]) * pr * lr : 0, up1 = torn ? stands(torn, ta / torn.r, tb / torn.r) : 0, rough = torn && face > 0.5 ? (up1 * torn.r * (!jin && pi === 2 ? 0.45 : 1)) / lr : 0, ph = rough + (o.end === 'snap' || (jin && !pi) ? ph0 * (0.3 + 1.6 * hash(o.seed + pi * 7, (j % segs) + 60)) : ph0) - hole + (fl ? (lean - (n[0] * fl[0] + n[1] * fl[1] + n[2] * fl[2]) * pr) / flc : 0);
         const px = L.c[0] + n[0] * lr * pr + tan[0] * lr * ph, py = L.c[1] + n[1] * lr * pr + tan[1] * lr * ph, pz = L.c[2] + n[2] * lr * pr + tan[2] * lr * ph; pos.p3(px, py, pz);
         pos0.p3(L.c0[0] + (n[0] * lr * pr + tan[0] * lr * ph) * lg, L.c0[1] + (n[1] * lr * pr + tan[1] * lr * ph) * lg, L.c0[2] + (n[2] * lr * pr + tan[2] * lr * ph) * lg);
         // On a sawn face the last number says how far out its heartwood reaches.
@@ -393,15 +398,15 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         const steep = hole > 0 ? (2 * pit * pr) / (edge * edge) : 0, up0 = fl ?? tan, up: V3 = steep ? norm([up0[0] - n[0] * steep, up0[1] - n[1] * steep, up0[2] - n[2] * steep]) : up0, m = o.end === 'bud' ? norm([n[0] * bn + tan[0] * bt, n[1] * bn + tan[1] * bt, n[2] * bn + tan[2] * bt]) : norm([n[0] * (1 - f) + up[0] * f, n[1] * (1 - f) + up[1] * f, n[2] * (1 - f) + up[2] * f]);
         nor.p3(m[0], m[1], m[2]);
         uv.p2((j / segs) * reps, v + run / tileL);
-        data.p4(L.age, face > 0.5 ? 0.25 * clamp((o.rot ?? 0) * 2) * (0.35 + 0.65 * clamp(hole / Math.max(pit, 1e-4))) : L.dead, face > 0.5 ? 1 - heal * 0.4 : 0, sawn ? wood.heart : o.end === 'bud' ? Math.max(L.young, 0.35) : L.young);
+        data.p4(L.age, face > 0.5 ? 0.25 * clamp((o.rot ?? 0) * 2) * (0.35 + 0.65 * clamp(hole / Math.max(pit, 1e-4))) : L.dead, face > 0.5 ? 1 - heal * 0.4 : 0, torn && pi > 0 ? heartAt(torn, ta / torn.r, tb / torn.r) : sawn ? wood.heart : o.end === 'bud' ? Math.max(L.young, 0.35) : L.young);
         // Only a sawn face reads these: where in its wood this lies, how many years that has, and how long it has dried.
-        if (torn && !jin && pi > 0) { join.p3(ta + rough * lr * ALONG, tb - rough * lr * ALONG, 0); rep.p4(pack, tileL, -2, aged); } else if (sawn) { wood.lay([px, py, pz], spot); join.p3(spot[0], spot[1], 0); rep.p4(pack, tileL, wood.tot, aged); } else { join.p3(ct * pr * 0.5 + 0.5, st * pr * 0.5 + 0.5, 0); rep.p4(pack, tileL, pack, 0); }
+        if (torn && pi > 0) { join.p3(ta + rough * lr * ALONG, tb - rough * lr * ALONG, 0); rep.p4(pack, tileL, -2 - shadeAt(torn, up1), torn.age); } else if (sawn) { wood.lay([px, py, pz], spot); join.p3(spot[0], spot[1], 0); rep.p4(pack, tileL, wood.tot, aged); } else { join.p3(ct * pr * 0.5 + 0.5, st * pr * 0.5 + 0.5, 0); rep.p4(pack, tileL, pack, 0); }
         nodeB.p1(L.node);
       }
       for (let j = 0; j < segs; j++) index.push(prev + j, prev + j + 1, s0 + j, prev + j + 1, s0 + j + 1, s0 + j);
       prev = s0;
     }
-    if (torn) splinters(torn, (a, b) => (jin ? 0.4 : Math.max(0, stands(torn, a, b)) + 0.08 * hk), (p, n, u, w) => { const at = pos.n / 3; pos.p3(...p); pos0.p3(...[0, 1, 2].map((k) => L.c0[k] + (p[k] - L.c[k]) * lg) as V3); nor.p3(...n); uv.p2(u, w); was.p4(0, 0, 1, 0); data.p4(1, 0, 1, 0); join.p3(u, w * ALONG, 0); rep.p4(pack, tileL, -2, torn.age); nodeB.p1(L.node); return at; }, (a, b, c) => index.push(a, b, c));
+    if (torn) splinters(torn, (a, b) => (jin ? 0.2 : 0.08 * hk) + Math.max(0, stands(torn, a, b)), (p, n, u, w, heart, shade) => { const at = pos.n / 3; pos.p3(...p); pos0.p3(...[0, 1, 2].map((k) => L.c0[k] + (p[k] - L.c[k]) * lg) as V3); nor.p3(...n); uv.p2(u, w); was.p4(0, 0, 1, 0); data.p4(1, 0, 1, heart); join.p3(u, w, 0); rep.p4(pack, tileL, -2 - shade, torn.age); nodeB.p1(L.node); return at; }, (a, b, c) => index.push(a, b, c));
     // A shoot that was not there a moment ago rises out of the patch of bark it breaks through.
     if (o.skirt && o.skirt.here < 1) {
       const f0 = o.skirt.pos0, h = o.skirt.here, a = pos0.a;
@@ -820,6 +825,9 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       if (from) { const pa = nodesA[n0.p], la = pa.len * tree.extension(pa, tA), bk = Math.max(0, Math.min(la * 0.8, radA[i] * 1.8 + 0.002) - nodesA[i].at * la); ptsA[0] = [ptsA[0][0] - pa.d[0] * bk, ptsA[0][1] - pa.d[1] * bk, ptsA[0][2] - pa.d[2] * bk]; }
     }
     if (hide && !isTrunk && hide.in[n0.p]) { const d = hide.under(pts[0], rad[i]); if (d) for (const P of from ? [pts, ptsA] : [pts]) P[0] = [P[0][0] + d[0], P[0][1] + d[1], P[0][2] + d[2]]; }
+    // On wood that is a tube itself a thin shoot stands on the line that tube is drawn along. That line runs round where the joints make a corner, and a foot beside it would show its end.
+    const stem = !isTrunk && !hide?.in[n0.p] && mainOf[n0.p] >= 0 && rad[i] < 0.45 * rad[n0.p] ? chainOf[n0.p]?.rings : undefined; let girth = 0;
+    if (stem && stem.length > 1) { let b = Infinity, go: V3 = [0, 0, 0]; for (let k = 1; k < stem.length; k++) { const a = stem[k - 1].c, e = stem[k].c, x = [e[0] - a[0], e[1] - a[1], e[2] - a[2]] as V3, q = [pts[0][0] - a[0], pts[0][1] - a[1], pts[0][2] - a[2]] as V3, u = clamp(dot(q, x) / Math.max(1e-12, dot(x, x))), d = [x[0] * u - q[0], x[1] * u - q[1], x[2] * u - q[2]] as V3, l = dot(d, d); if (l < b) { b = l; go = d; girth = lerp(stem[k - 1].r, stem[k].r, u); } } if (b < (girth * 2) ** 2) for (const P of from ? [pts, ptsA] : [pts]) P[0] = [P[0][0] + go[0], P[0][1] + go[1], P[0][2] + go[2]]; else girth = 0; }
     // The same holds for its width: below a stout branch the wood is wider, but it narrows over a length that suits its thickness, not from one joint to the next.
     const along = [0]; for (let k = 1; k < pts.length; k++) along.push(along[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1], pts[k][2] - pts[k - 1][2]));
     /** Rows of n numbers for every joint of the chain, each the mean over the wood around it. ok says which may count for which. */
@@ -859,7 +867,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     const parent = isTrunk ? undefined : chainOf[n0.p], pAge = isTrunk ? 0 : clamp((t - nodes[n0.p].birth) / 8) * smooth(0.006, 0.06, pr), pAge0 = isTrunk ? 0 : clamp((tA - nodes[n0.p].birth) / 8) * smooth(0.006, 0.06, prA);
     /** Stripped wood is bare. Wood that died by itself loses its bark over the years. */
     // Dead wood sheds its bark in a few years.
-    const bareOf = (n: Node) => (n.state === JIN ? 1 : n.state === DEAD ? clamp(0.2 + n.dry * 0.3) : 0);
+    const bareOf = (n: Node) => (stripped(n) ? 1 : n.state === DEAD ? clamp(0.2 + n.dry * 0.3) : 0);
     const push = (c: V3, r: number, k: number, f: number, c0: V3, r0: number) => {
       const a = nodes[chain[Math.min(total - 1, Math.max(0, k))]], b = nodes[chain[Math.min(total - 1, k + 1)]];
       if (rings.length) { const l = rings[rings.length - 1]; s += Math.hypot(c[0] - l.c[0], c[1] - l.c[1], c[2] - l.c[2]); sA += Math.hypot(c0[0] - l.c0[0], c0[1] - l.c0[1], c0[2] - l.c0[2]); }
@@ -885,14 +893,28 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     for (let k = 0; k < total; k++) { const c = sideR[chain[k]]; if (c > rp[k + 1] * 0.3 && c > MELT * 0.014 / quality) hot.push(arc[k + 1], c * 2 + rp[k + 1] * 0.3, Math.max(0.004, c * 0.8)); }
     if (budEnd) hot.push(len - spur - shoulder * 0.5, shoulder * 0.7, Math.max(0.0035, shoulder / 3.5));
     const stepAt = (x: number, far: number) => { let st = far; for (let j = 0; j < hot.length; j += 3) { const st1 = hot[j + 2] / quality; if (st1 < st) st = Math.min(st, lerp(st1, far, smooth(hot[j + 1], hot[j + 1] * 1.5 + 0.004, Math.abs(x - hot[j])))); } return st; };
+    // Where a thin shoot comes out of the sheet both barks have laid wood in the corner between them: a small collar, wider the older the shoot. Its foot lies deeper or less deep in there, so the place is looked for.
+    let brim = -1; if (hide && !isTrunk && !jin && hide.in[n0.p] && total && rad[i] < 0.02) { const d = norm([pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]]), way = (x: number) => { const q = hide.off([pts[0][0] + d[0] * x, pts[0][1] + d[1] * x, pts[0][2] + d[2] * x]); return q ? Math.max(0, x - q.h / Math.max(0.35, dot(q.n, d))) : -1; }; brim = way(0); if (brim > 0) brim = way(brim); if (brim > arc[1]) brim = -1; }
+    if (girth && total && !jin) { const d = norm([pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]]), c = dot(d, nodes[n0.p].d); brim = girth / Math.max(0.5, Math.sqrt(Math.max(0, 1 - c * c))); if (brim > arc[1] * 0.9) brim = -1; }
+    const swells = 0.45 + 0.5 * smooth(0.5, 5, t - n0.birth), swell = (x: number, r: number) => (brim < 0 ? 0 : swells * (x < brim ? 1 : (1 - smooth(0, 3.2 * r, x - brim)) ** 2)); if (brim >= 0) hot.push(brim + rs[0], rs[0] * 2.6, Math.max(0.0022, rs[0] * 0.55));
     /** Width of the wood at one spot along the chain, now (R, P) or a moment ago. */
     const width = (R: number[], F: Float32Array, k: number, u: number, along: number, sd: number, pR: number, R0: number): number => {
       let rr = lerp(R[k], R[k + 1], u);
-      if (jin) { const tail = nodes[chain[k]].state === JIN ? smooth(1.02, 0.35, (along - bare) / (1 - bare)) : 1; rr *= 0.12 + 0.88 * tail; }
+      if (jin) { const tail = nodes[chain[k]].state === JIN ? smooth(1.02, 0.35, (along - bare) / (1 - bare)) : 1; rr *= 0.5 + 0.5 * tail; }
       else if (budEnd) { const e = len - lerp(arc[k], arc[k + 1], u); rr *= 1 - 0.2 * smooth(spur + shoulder + lean, spur + shoulder, e); const tp = Math.min(rr * 0.8, tipR); rr = tp + (rr - tp) * smooth(spur, spur + shoulder, e); }
       else rr *= 1 - 0.3 * smooth(0.7, 1, along) * (last.cut >= 0 ? 0 : 1);
-      if (!isTrunk) { rr *= 1 + 0.2 * Math.exp(-Math.max(0, sd - pR * 0.9) / (R0 * 1.3 + 1e-4)); rr = Math.min(rr, Math.max(pR * 0.98, R0)); }
+      if (!isTrunk) { rr *= 1 + (brim < 0 ? 0.2 * Math.exp(-Math.max(0, sd - pR * 0.9) / (R0 * 1.3 + 1e-4)) : swell(sd, R0)); rr = Math.min(rr, Math.max(pR * 0.98, R0)); }
       return Math.max(rr, 0.0022) * lerp(F[chain[Math.max(0, k - 1)]], F[chain[k]], u);
+    };
+    // Every joint within a thin shoot was the place of a leaf, and where the next one is of a later year, that of an end bud.
+    const marked = !jin && !isTrunk && (sp.marks.scar[1] > 0 || sp.marks.ring[0] > 0) && total > 1 && rp[total] < 0.014 ? chain.slice(0, -1).map((c, k) => { const n = nodes[c], e0 = perp(n.d), f0 = cross(n.d, e0), az = n.az + (hash(n.id, 3) - 0.5) * (sp.phyll === 'pairs' ? 0.5 : 1.1), x = Math.cos(az), y = Math.sin(az), e = [0, 1, 2].map((i) => e0[i] * x + f0[i] * y) as V3; return { at: arc[k + 1], e, f: cross(n.d, e), year: nodes[chain[k + 1]].birth - n.birth > 0.5 }; }) : null;
+    // A joint shorter than this has no room for a scar at both its ends, and a ring in the middle of it would fold where the shoot bends. There one of the two shows, the end of a year before a leaf.
+    const roomy = (k: number) => k > 0 && arc[k + 1] - arc[k] > 3.5 * rp[k], shown = marked?.map(() => false);
+    if (marked) for (const year of [true, false]) marked.forEach((m, k) => { if (m.year === year && (roomy(k) || !shown![k - 1]) && (roomy(k + 1) || !shown![k + 1])) shown![k] = true; });
+    const markAt = (x: number, k: number, r: number): Mark | undefined => {
+      if (!marked || r > 0.014) return undefined; let j = -1, l = Infinity; for (let i = Math.max(0, k - 2); i <= Math.min(marked.length - 1, k + 1); i++) if (shown![i] && Math.abs(x - marked[i].at) < l) { l = Math.abs(x - marked[i].at); j = i; } if (j < 0) return undefined;
+      // It counts beside the joint alone, and says so on the next ring too, or what is drawn between the rings would show a third.
+      const m = marked[j], d = x - m.at, s = d > 0 ? j + 1 : j, w = smooth(roomy(s) ? 0.33 : 0.99, 0.1, l / Math.max(1e-6, arc[s + 1] - arc[s])) * smooth(0.045, 0.03, l) * smooth(0.014, 0.008, r); return { d, e: m.e, f: m.f, w: m.year ? w * 2 : w };
     };
     /** Lay the rings of the chain. foot: close together at its foot too, for a branch that flows out of its parent; one with a collar loses that part. */
     const lay = (foot: boolean) => {
@@ -904,7 +926,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       const r = rp[k];
       const step = Math.max(r > 0.035 ? 0.014 : 0.024, Math.min(0.018, r * 0.3)) / quality;
       const turn = (p: V3, q: V3, o: V3) => { const x = norm([q[0] - p[0], q[1] - p[1], q[2] - p[2]]), y = norm([o[0] - q[0], o[1] - q[1], o[2] - q[2]]); return dot(x, y) < 0.8; };
-      const m = Math.max(r > 0.01 ? 2 : 1, Math.ceil(L / step)) + (r > 0.006 && r < 0.035 && ((k && turn(a, b, c)) || turn(b, c, e)) ? 2 : 0);
+      const m = Math.max(r > 0.01 ? 2 : 1, Math.ceil(L / step), marked && roomy(k) ? 3 : 1) + (r > 0.006 && r < 0.035 && ((k && turn(a, b, c)) || turn(b, c, e)) ? 2 : 0);
       // Where along this stretch the rings stand: evenly, or closer near a joint.
       const us: number[] = [0]; if (hot.length) { for (let x = 0; x < L; ) { x += Math.min(L / m, stepAt(arc[k] + x, L / m)); us.push(x); } const g = us[us.length - 1]; for (let q = 0; q < us.length; q++) us[q] /= g; } else for (let q = 1; q <= m; q++) us.push(q / m);
       for (let q = k === 0 ? 0 : 1; q < us.length; q++) {
@@ -918,11 +940,16 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
           const cw: V3 = [cat(a0[0], b0[0], c0[0], e0[0], u), cat(a0[1], b0[1], c0[1], e0[1], u), cat(a0[2], b0[2], c0[2], e0[2], u)];
           push(cc, rr, k, u, cw, width(rpA, fullA, k, u, along, isTrunk ? 0 : Math.hypot(cw[0] - ptsA[0][0], cw[1] - ptsA[0][1], cw[2] - ptsA[0][2]), prA, rsA[0]));
         } else push(cc, rr, k, u, cc, rr);
+        if (marked) rings[rings.length - 1].mark = markAt(lerp(arc[k], arc[k + 1], u), k, rr);
       }
     }
     if (budEnd && last.state === ALIVE) { const e = rings[rings.length - 1].s; for (let k = rings.length - 1; k >= 0 && e - rings[k].s < spur + shoulder; k--) { const q = rings[k], w = 0.3 * smooth(spur + shoulder * 0.4, spur * 0.9, e - q.s); q.young = Math.max(q.young, w); q.young0 = Math.max(q.young0, w); } }
     };
     lay(false);
+    // The first ring is the open end of the tube. A foot nearly as thick as the wood it stands in would show that edge at its side, so it is drawn no wider than it lies deep.
+    if (hide && !isTrunk && hide.in[n0.p] && rings.length) { const q = rings[0], d = hide.off(q.c), w = d ? clamp((-d.h * 0.9) / q.r, 0.15, 1) : 1; q.r *= w; q.r0 *= w; }
+    // The bark of the wood below runs up over a thin foot. On a stouter one that would end in a dark band.
+    const over = 1.2 * smooth(0.02, 0.01, rs[0]); if (brim >= 0 && over > 0) for (const q of rings) { const w = over * swell(Math.hypot(q.c[0] - pts[0][0], q.c[1] - pts[0][1], q.c[2] - pts[0][2]), rs[0]); if (w > 0) { q.age = Math.max(q.age, lerp(q.age, pAge, clamp(w))); q.age0 = Math.max(q.age0, lerp(q.age0, pAge0, clamp(w))); q.young *= 1 - clamp(w); q.young0 *= 1 - clamp(w); } }
     let fr = frames(rings, n0.d), skirt: Skirt | null = null, fork: Fork | null = null;
     let par = parent, hint = isTrunk ? 0 : ringOf[n0.p], melts = false, big = 0;
     if (par && rings.length >= 2) {
@@ -950,7 +977,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
             const u = i / n, e = u * u * (3 - 2 * u), h00 = 2 * u * u * u - 3 * u * u + 1, h10 = u * u * u - 2 * u * u + u, h11 = u * u * u - u * u;
             const c = h.map((v, a) => v + ((b[a] - v) / bl) * L * (h00 - h10) + fr.T[a] * L * h11) as V3; probe(par, c[0], c[1], c[2], hint);
             const r = Math.min(q0.r * (w0 + (1 - w0) * e), S.R * (0.35 + (melts ? 0.63 : 0.55) * e));
-            lead.push({ ...q0, c, r, s: L * u, h: c[1], c0: [c[0] + q0.c0[0] - q0.c[0], c[1] + q0.c0[1] - q0.c[1], c[2] + q0.c0[2] - q0.c[2]], r0: (r * q0.r0) / Math.max(q0.r, 1e-6), s0: L * u });
+            lead.push({ ...q0, mark: undefined, c, r, s: L * u, h: c[1], c0: [c[0] + q0.c0[0] - q0.c[0], c[1] + q0.c0[1] - q0.c[1], c[2] + q0.c0[2] - q0.c[2]], r0: (r * q0.r0) / Math.max(q0.r, 1e-6), s0: L * u });
           }
           for (const q of rings) { q.s += L; q.s0 += L; }
           rings = [...lead, ...rings]; fr = frames(rings, n0.d);
@@ -1064,7 +1091,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       left.push(h); const k = 0.12 / l - d / (3 * l * l); for (const q of [a, b, c]) { const nx = n[q] + x * k, ny = n[q + 1] + y * k, nz = n[q + 2] + z * k, g = Math.hypot(nx, ny, nz) || 1; n[q] = nx / g; n[q + 1] = ny / g; n[q + 2] = nz / g; }
     } if (!left.length) break; list = left; } }
   const back = (i: number, p: V3): V3 => { const a = foot(i), b = at(i), c = footA(i), e = atA(i), l: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = clamp(dot([p[0] - a[0], p[1] - a[1], p[2] - a[2]], l) / (dot(l, l) || 1)), k = rad[i] > 0 ? Math.min(1.2, radA[i] / rad[i]) : 1; return [0, 1, 2].map((q) => lerp(c[q], e[q], f) + (p[q] - lerp(a[q], b[q], f)) * k) as V3; };
-  const foldAt = pos.n / 3; hide?.emit((i) => chainOf[i]?.rings, nebari, back, { pos, nor, uv, data, node: nodeB, join, rep, fold, ...(from ? { pos0, was } : {}) }, index);
+  const foldAt = pos.n / 3, into: Parameters<Skin['emit']>[3] = { pos, nor, uv, data, node: nodeB, join, rep, fold, ...(from ? { pos0, was } : {}) }; hide?.emit((i) => chainOf[i]?.rings, nebari, back, into, index);
 
   /* ---- foliage ---- */
   /**
@@ -1340,8 +1367,9 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     parent[i] = n.p; ids[i] = n.id;
     if (live[i]) for (let k = 0; k < 3; k++) { box[k] = Math.min(box[k], b[k]); box[k + 3] = Math.max(box[k + 3], b[k]); }
   }
+  const line = inOrder(index, pos.n / 3), put = (a: Float32Array) => placed(a, line.from);
   return {
-    bark: { pos: pos.done(), nor: nor.done(), uv: uv.done(), data: data.done(), node: nodeB.done(), join: join.done(), rep: rep.done(), ...(fold.length ? { fold: spread(fold, foldAt * 4, (pos.n / 3) * 4) } : {}), index: new Uint32Array(index), ...(from ? { pos0: pos0.done(), was: was.done() } : {}) },
+    bark: { pos: put(pos.done()), nor: put(nor.done()), uv: put(uv.done()), data: put(data.done()), node: put(nodeB.done()), join: put(join.done()), rep: put(rep.done()), ...(fold.length ? { fold: put(spread(fold, foldAt * 4, (pos.n / 3) * 4)) } : {}), index: line.index, skin: into.skin ?? index.length, ...(from ? { pos0: put(pos0.done()), was: put(was.done()) } : {}) },
     wire: { pos: wp.done(), nor: wn.done(), node: wi.done(), index: new Uint32Array(widx), ...(from ? { pos0: wp0.done() } : {}) },
     leaves: pair(leaf, leafA), flowers: pair(bloom, bloomA),
     seg, parent, ids, box, ...(from ? { from: tA } : {}),
