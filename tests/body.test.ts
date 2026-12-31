@@ -36,8 +36,8 @@ describe('the sheet of living bark', () => {
     const w = [42, 77, 7, 11, 13].map((x) => heal('elm', x)), mid = (k: 'sides' | 'shut' | 'out') => { const a = w.map((x) => x[k]).filter(Number.isFinite).sort((x, y) => x - y); expect(a.length).toBeGreaterThan(3); return a[a.length >> 1]; };
     expect(mid('sides')).toBeGreaterThan(0); expect(mid('shut')).toBeGreaterThan(0.9); expect(mid('out')).toBeLessThan(0.3);
   }, 480_000);
-  it.each(['maple', 'pine'] as const)('of a grown %s does not run through itself, and sap runs through nearly all of it', (id) => {
-    const t = grow(id, 13.4), b = t.skin!, s = b.s; let on = 0, all = 0; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v]) { all++; if (s.fl[v] > 0) on++; } expect(s.verts).toBeGreaterThan(6000); expect(on / all).toBeGreaterThan(0.8); expect(look(t, b).hits).toBeLessThan(5);
+  it.each([['maple', 42], ['pine', 7]] as const)('of a grown %s does not run through itself, and sap runs through nearly all of it', (id, seed) => {
+    const t = grow(id, 13.4, seed), b = t.skin!, s = b.s; let on = 0, all = 0; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v]) { all++; if (s.fl[v] > 0) on++; } expect(s.verts).toBeGreaterThan(6000); expect(on / all).toBeGreaterThan(0.8); expect(look(t, b).hits).toBeLessThan(5);
   }, 240_000);
   it('takes in the leader that goes on beside a cut', () => {
     // Of this maple the leader was cut back at six years, and the shoot that took over stood half on the face of that cut. It waited outside for good, and let the sap of half the crown in at one cell.

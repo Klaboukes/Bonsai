@@ -1,4 +1,4 @@
-// node scripts/body.ts <species> [years, as 8,15,23.4] [seeds, as 3,42]   Looks the sheet of living bark (src/sim/body.ts) over: whether it is whole, how it lies, and what it costs. One process per species saves time.
+// node scripts/body.ts <species> [years, as 8,15,23.4] [seeds, as 3,42]   Looks the sheet of living bark (src/sim/body.ts) over: whether it is whole, how it lies, and what it costs. One process per species saves time. WHERE=1 names the joints that run through each other.
 // proof=cut, proof=shari, proof=bend and proof=save instead of a species do one thing to a tree and follow what becomes of it: node scripts/body.ts proof=cut [seed] [species].
 import { KNOT, Tree, type Action } from '../src/sim/tree.ts';
 import type { Body } from '../src/sim/body.ts';
@@ -76,6 +76,8 @@ if (process.argv[1]?.replace(/\\/g, '/').endsWith('scripts/body.ts')) {
     for (const y of years.split(',').map(Number)) {
       let t0 = performance.now(); t.advanceTo(y); ms = performance.now() - t0; t0 = performance.now(); p.advanceTo(y); bare = performance.now() - t0; const b = t.skin; if (!b) { console.log(`${sp} ${seed} ${y}: no thick wood`); continue; } const f = b.s.faults(), q = look(t, b), thick = t.nodes.filter((n) => n.area > 0.0014 && n.state !== KNOT).length;
       console.log(`${sp.padEnd(8)} ${seed.padStart(3)} ${String(y).padStart(5)}: ${f.length ? 'BROKEN ' + f.slice(0, 3).join('; ') : 'whole'} | points ${b.s.verts} faces ${q.faces} joints ${b.limbs.filter((l) => l).length} of ${thick} | folded ${q.folded} creased ${q.creased} thin ${q.thin} through ${q.hits} | edge ${q.lo.toFixed(4)} ${q.mean.toFixed(4)} ${q.hi.toFixed(4)} | volume ${(q.vol / q.want).toFixed(3)} | auxin ${(b.down / b.made).toFixed(3)} | ms a year ${(ms / (y - last)).toFixed(0)}, without ${(bare / (y - last)).toFixed(0)}`); last = y;
+      // WHERE=1 names the wood that runs through other wood, joint by joint, with its height and how much of the skin that meets there is bare.
+      if (process.env.WHERE) { const ax = new Set(t.axis(0)), at = new Map<string, number[]>(), say = (h: number) => { const l = b.limbs[b.s.jt[b.s.org[h]]]!, i = t.idx(l.id), n = t.nodes[i]; return n ? `joint ${n.id} (${n.state === 0 ? 'alive' : n.state === KNOT ? 'a cut' : 'dead'}, ${ax.has(i) ? 'on the trunk' : 'on a branch'}, ${Math.sqrt(n.area / Math.PI).toFixed(3)} thick)` : `joint ${l.id} (gone)`; }; for (const [f, g] of crossed) { const k = [say(f), say(g)].sort().join(' and '), a = at.get(k) ?? [0, 0, 0]; a[0]++; for (const h of [f, g]) for (let e = h; e < h + 3; e++) { a[1] += b.s.x[b.s.org[e] * 3 + 1] / 6; if (!b.s.st[b.s.org[e]]) a[2]++; } at.set(k, a); } for (const [k, [c, y0, d]] of [...at].sort((x, y) => y[1][0] - x[1][0])) console.log(`    ${c} pairs at height ${(y0 / c).toFixed(2)}, ${((d / c / 6) * 100).toFixed(0)}% bare: ${k}`); }
     }
   }
 }

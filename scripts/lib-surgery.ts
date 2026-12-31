@@ -96,7 +96,7 @@ const doIt = (t: TreeT, a: Parameters<TreeT['apply']>[0]) => t.apply(a).ok;
 /** Cut the roots on one side to a stub, as `lop` does in the lab. off says of every main root whether it goes. */
 const lop = (t: TreeT, off: (seat: number) => boolean) => {
   const R = t.d.roots, top: number[] = [], map: number[] = [], left: typeof R = []; let lost = 0;
-  R.forEach((r, j) => { top[j] = r.p < 0 ? j : top[r.p]; const go = off(R[top[j]].seat); if (go && r.p >= 0) { lost += r.f; return; } if (go) { lost += r.f * 0.8; r.f *= 0.2; r.cut = 1; } map[j] = left.length; if (r.p >= 0) r.p = map[r.p]; left.push(r); });
+  R.forEach((r, j) => { top[j] = r.p < 0 ? j : top[r.p]; const go = off(R[top[j]].seat); if (go && r.p >= 0) { lost += r.f; return; } if (go) { lost += r.f * 0.8; r.f *= 0.2; r.st *= 0.2; r.cut = 1; } map[j] = left.length; if (r.p >= 0) r.p = map[r.p]; left.push(r); });
   t.d.roots = left; t.d.rootMass = Math.max(0.05, t.d.rootMass - lost); t.d.store *= 1 - lost;
 };
 const tips = (t: TreeT, id?: number) => above(t, id).filter((i) => i > 0 && t.nodes[i].tip && t.nodes[i].state === ALIVE).map((i) => t.nodes[i].id);
@@ -352,6 +352,44 @@ export const SURGERIES: Surgery[] = [
       // The ring is counted for the leaves it comes from. What stands over the cut roots loses twigs, and a crown takes longer than its roots to fill up again: with a quarter less leaf a ring is a quarter narrower on a tree in perfect health.
       let all = 1, sd = 1; for (const ph of [0.26, 0.28, 0.3, 0.34]) { t.advanceTo(at(10, ph)); const c = lab.tree(at(10, ph)), side = (ids: number[]) => median(ids.map((id) => per(water(t, id), water(c, id))).filter((x) => x === x)); all = Math.min(all, per(water(t), water(c))); sd = Math.min(sd, per(side(near), side(far))); } t.advanceTo(at(10, 0.9)); const cr = per(reach(t, undefined, T), reach(lab.tree(at(10, 0.9)), undefined, T));
       t.advanceTo(at(12, 0)); const c1 = lab.tree(at(12, 0)), a0 = t.nodes[0].area, b0 = c1.nodes[0].area; t.advanceTo(at(12, 0.95)); const c2 = lab.tree(at(12, 0.95)); return [all, sd, cr, per(t.d.rootMass, c2.d.rootMass), per(per(t.nodes[0].area - a0, c2.nodes[0].area - b0), per(t.d.leafiness, c2.d.leafiness))];
+    },
+  },
+  {
+    name: 'roots-side', does: 'the roots under one half of the trunk cut to stubs, as the buds swell, and both sides of the crown watched for five summers', for: ['elm', 'juniper', 'pine', 'maple'],
+    // Dye from one root reaches 38% of the branches of a red oak and 94% of a paper birch. Trees trenched on one side die back there and not on the other, live, and have not made up for it after four years.
+    real: 'Water rises in its own part of the wood. The crown over the cut roots goes short and grows less, more in wood with wide vessels and in a juniper than in a maple. New root grows from the stubs, and the side fills up again.',
+    asks: [
+      { k: 'first', says: 'the side over the cut roots gets less water than the other in the first summer', max: 0.9, bad: 'both sides drank the same by summer' },
+      { k: 'shoots', says: 'and has made less shoot by the end of the second year', max: 0.85, bad: 'both sides grew the same' },
+      { k: 'level', says: 'both sides drink the same again in the fifth summer', min: 0.95, bad: 'the side stayed short of water' },
+      { k: 'lives', says: 'the side has not died back to nothing', min: 0.35, bad: 'most of that side died' },
+      { k: 'store', says: 'the tree has filled its stores again', min: 0.8, bad: 'its stores stayed low' },
+    ],
+    run: (lab) => {
+      const T = at(10, 0.22), t = lab.tree(T), sides = (x: TreeT) => { const s = new Float32Array(x.nodes.length).fill(-1), ax = new Set(x.axis(0)); x.nodes.forEach((n, i) => { if (n.p < 0 || ax.has(i)) return; s[i] = ax.has(n.p) ? (n.seat >= 0 ? under(x, n.p, n.seat) : -1) : s[n.p]; }); return s; }, s0 = sides(t), w = new Float64Array(K);
+      t.nodes.forEach((n, i) => { if (s0[i] >= 0 && t.leafy(n)) w[Math.round(s0[i]) % K]++; }); let a = 0, best = -1; for (let s = 0; s < K; s++) { const x = w[s] + 0.7 * (w[mod(s + 1)] + w[mod(s - 1)]); if (x > best) { best = x; a = s; } }
+      const near = (s: number) => apart(s, a) < K / 4, far = (s: number) => apart(s, a) > K / 4 + 0.5; lop(t, near);
+      const look = (x: TreeT, ok: (s: number) => boolean) => { const s = sides(x), wet: number[] = []; let g = 0; x.nodes.forEach((n, i) => { if (s[i] < 0 || !ok(s[i])) return; if (x.leafy(n)) wet.push(Math.min(1, n.wet * x.turgor)); if (n.state === ALIVE && n.birth > T) g += n.len; }); return { wet: median(wet) || 0, g, n: wet.length }; };
+      const see = (y: number, ph: number) => { t.advanceTo(at(y, ph)); const c = lab.tree(at(y, ph)), f = (ok: (s: number) => boolean) => { const p = look(t, ok), q = look(c, ok); return { wet: per(p.wet, q.wet), g: per(p.g, q.g), n: per(p.n, q.n) }; }; return { a: f(near), b: f(far), c }; };
+      const x = see(10, 0.5), y = see(11, 0.8), z = see(14, 0.5); return [per(x.a.wet, x.b.wet), per(y.a.g, y.b.g), per(z.a.wet, z.b.wet), z.a.n, per(t.d.reserve, z.c.d.reserve)];
+    },
+  },
+  {
+    name: 'strip-foot', does: 'the bark off three strips of the trunk, from the soil to the sixth joint', for: S3,
+    real: 'Sugar comes down in the bark. The roots under the bare side get none: their fine roots die, and their bark after them. The other roots live on, and so does the tree.',
+    asks: [
+      { k: 'starve', says: 'the roots under the bare side lose their fine roots', max: 0.5, bad: 'the roots under bare wood lived on' },
+      { k: 'bark', says: 'and the bark on them dies, on the side that hung on the bare strips', max: 0.7, bad: 'their bark stayed alive' },
+      { k: 'others', says: 'the roots under living bark keep theirs', min: 0.9, bad: 'the other roots went with them' },
+      { k: 'crown', says: 'the crown lives', min: 0.6, bad: 'the crown died back' },
+    ],
+    run: (lab) => {
+      const T = at(10, 0.4), t = lab.tree(T), ax = t.axis(0).slice(0, 6), mains = (x: TreeT) => { const top: number[] = [], f = new Map<number, number>(), b = new Map<number, number>(); let all = 0; x.d.roots.forEach((q, j) => { top[j] = q.p < 0 ? j : top[q.p]; const seat = x.d.roots[top[j]].seat; f.set(seat, (f.get(seat) ?? 0) + q.f); all += q.f; if (q.p < 0) b.set(seat, q.cam?.length ? sum(q.cam) / K : 1); }); for (const [k, v] of f) f.set(k, (v * x.d.rootMass) / all); return { f, b }; };
+      // On the side where the fewest branches hang on those strips, over the root that stands furthest from its neighbours' bark.
+      let a = 0, best = Infinity; const seats = t.d.roots.filter((q) => q.p < 0).map((q) => q.seat); for (const s of seats) { let x = 0; for (const i of ax) for (const b of kids(t, i)) if (apart(under(t, i, t.nodes[b].seat), s) < 2) x += t.nodes[b].area; if (x < best) { best = x; a = Math.round(s) % K; } }
+      for (const i of ax) { const o = Math.round(a - under(t, i, 0)); peel(t, t.nodes[i].id, [o - 1, o, o + 1]); }
+      const E = at(13, 0.5); t.advanceTo(E); const c = lab.tree(E), p = mains(t), q = mains(c), side = (ok: (s: number) => boolean, m: Map<number, number>) => sum(seats.filter(ok).map((s) => m.get(s) ?? 0)), in1 = (s: number) => apart(s, a) < 0.75, out1 = (s: number) => apart(s, a) > 2;
+      return [per(side(in1, p.f), side(in1, q.f)), per(side(in1, p.b), side(in1, q.b)), per(side(out1, p.f), side(out1, q.f)), per(green(t), green(c))];
     },
   },
   {
