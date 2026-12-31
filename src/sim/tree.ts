@@ -1277,7 +1277,7 @@ export class Tree {
       if (n.lb > 0 && t - n.birth > Math.max(3, sp.spurs) && now[i] > n.aux * 0.95 && hash(n.id, 5) > sp.backbud * (n.rank === 0 || n.rank === 1 ? 1 : 0.4)) n.lb = 0;
     }
     // Swelling wood smothers the thin shoots it grows over, and an end bud that stopped short of a stem years ago dries up.
-    const P = this.computePos(t), W = woodGrid(this, P, true), tied = this.tied();
+    const P = this.computePos(t), W = woodGrid(this, P, 0.92), tied = this.tied();
     for (let i = 1; i < N; i++) {
       const n = this.nodes[i], p = i * 3, B = this.base;
       if (n.state === ALIVE && !tied.has(i) && n.order > 0 && n.wire < 0 && n.area < SMOTHER && t > n.birth + n.ext && W.over(i, B[p], B[p + 1], B[p + 2], P[i * 3], P[i * 3 + 1], P[i * 3 + 2], n.tip, n.tip && t - n.birth > 3 ? 0.025 : 0)) doomed.push(n.id);
@@ -1441,7 +1441,7 @@ export class Tree {
     const d = this.d, sp = this.sp, N = this.nodes.length, t = this.t;
     const P = this.computePos(t + 1);
     const S = shadeGrid(this, P), W = woodGrid(this, P);
-    this.E = this.frames();
+    this.E = this.frames(); const D = woodGrid(this, P, 1), skin = this.heeds && this.skin && bark(this), near = this.near = !skin ? D.deep : (x, y, z, less) => (D.deep(x, y, z) > -SWELL ? Math.max(D.deep(x, y, z, less), skin(x, y, z, less)) : -SWELL); this.clear = clearing(this, near);
     const able = this.stretch(P);
     const Qs = new Float32Array(N);
     /** How much auxin an end makes follows how strongly it grew last year: a long shoot is a strong source, and stays ahead of the many short ones beside it. */
@@ -1452,6 +1452,8 @@ export class Tree {
       const n = this.nodes[i];
       foot[i] = n.order === 0 || n.p < 0 ? i : foot[n.p];
     }
+    // The buds of a twig that other wood grows over do not open again.
+    const under = new Uint8Array(N); for (let i = 1; i < N; i++) { const n = this.nodes[i]; if (!n.tip && n.area < 0.004 && t - n.birth > 0.5 && this.near(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], (j) => (j === i || this.nodes[j].p === i ? 1 : j === n.p ? Math.sqrt(n.area / Math.PI) + PEEL : 0)) > -PEEL) { under[i] = 1; n.lb = 0; } }
     const budQ = new Float32Array(N), tipQ = new Float32Array(N), slot = new Float32Array(N * SLOTS), heir = new Int8Array(N).fill(-1), free = new Float32Array(N), ahead = sp.internode * 2.2;
     // Auxin from the buds and leaves above holds the buds of a joint back. Where less comes down than the wood is used to, they are let go: below a cut, a pinched end or stripped leaves.
     const now = this.auxin(t), back = sp.backbud;
@@ -1472,7 +1474,7 @@ export class Tree {
           Qs[i] += tipQ[i] = n.q * lerp(0.7, 1.08, 0.5 + 0.5 * n.d[1]) * (1 + go * 2) * (0.03 + 0.97 * far) * (1 - 0.5 * n.fine) * verve(i) * (n.order === 0 ? 3 : 1);
         }
         // Bark that has lost the shoots above it makes new buds, in species that can: elm, ficus and azalea in wood of any age, others less as it grows old, pine and juniper not at all.
-        if (go > 0.2 && back > 0.3 && t - n.birth > 1 && !n.lb && hash(n.id, d.step) < back * go * (back > 0.8 ? 1 : lerp(1, 0.35, smooth(3, 14, t - n.birth)))) this.rebud(n, sp.phyll === 'whorl' ? 0b1001 << Math.floor(hash(n.id, 8) * 2) : 3);
+        if (go > 0.2 && back > 0.3 && t - n.birth > 1 && !n.lb && !under[i] && hash(n.id, d.step) < back * go * (back > 0.8 ? 1 : lerp(1, 0.35, smooth(3, 14, t - n.birth)))) this.rebud(n, sp.phyll === 'whorl' ? 0b1001 << Math.floor(hash(n.id, 8) * 2) : 3);
         if (n.lb > 0 && !shut) {
           if (sp.spurs > 4 && !n.tip && this.leafy(n)) fed += n.q * 0.2;
           const young = t - n.birth < 2.4 ? 1 : 0;
@@ -1544,11 +1546,13 @@ export class Tree {
       if (n.tip && this.vTip[i] > 0) {
         const v = Math.max(this.vTip[i] * force(i) * free[i], first && this.top[i] > 0.5 && n.q > 0.25 && n.q < 0.75 && free[i] > 0.6 ? force(i) : 0), h = heir[i], go = loose(i);
         // Where buds stand in pairs, the two beside a lost end bud are equals: as a rule both open, and the shoot forks. The leader forks seldom: one of the two has the start of the other. A slow twig in the light forks now and then too: that is how a crown gets finer, and how the top of an old tree rounds off.
-        if (this.sprout(i, v, true, h, span, S, W, P, able[i], go, false, this.top[i]) && n.lb) {
+        const shot = this.sprout(i, v, true, h, span, S, W, P, able[i], go, false, this.top[i]);
+        if (shot && n.lb) {
           const even = sp.phyll === 'pairs' && h >= 0, b = even ? 1 - h : [0, 1, 2, 3, 4].find((q) => n.lb & (1 << q))!;
           if (n.lb & (1 << b) && hash(n.id, 9) < (even ? 0.6 : Math.max(v < 1.5 ? 0.3 * n.q : 0, 0.65 * this.full[i])) * (1 - 0.9 * smooth(0.4, 0.9, this.top[i]))) { this.twin = true; if (this.sprout(i, v * 0.9, false, b, span, S, W, P, able[i], go, false, this.top[i] * 0.5)) { n.lb &= ~(1 << b); slot[i * SLOTS + b] = 0; } this.twin = false; }
         }
       }
+      if (n.tip && first && t > 1) this.spur(i, S, P);
       let next = !n.tip && n.cut >= 0 && !led[i]; // the first to open below a cut leader carries the line on
       if (n.lb > 0 && this.vBud[i] > 0) for (let b = 0; b < SLOTS; b++) {
         const w = slot[i * SLOTS + b]; if (!(n.lb & (1 << b)) || w <= 0) continue;
@@ -1574,7 +1578,7 @@ export class Tree {
     d.reserve = clamp((held + d.store) / (d.body + pantry + (d.body + SEED) * d.rootMass + 1e-9));
     this.index = null;
   }
-  private made = 0;
+  private made = 0; private near: Wood['deep'] = () => -1; private clear: Clear = () => [];
   private creep = 0; private twin = false; private full = new Float32Array(0);
   /** How far each joint leads the tree, 0 to 1: whether at every fork on the way to it no other side was stronger. */
   private top = new Float32Array(0);
@@ -1674,7 +1678,7 @@ export class Tree {
     let x = P[i * 3] - from.d[0] * back, y = P[i * 3 + 1] - from.d[1] * back, z = P[i * 3 + 2] - from.d[2] * back;
     const stepT = (span * 0.55) / n;
     for (let k = 0; k < n; k++) {
-      const l = sp.internode * (0.5 + 0.5 * strong) * (0.8 + 0.4 * r.next()) * lerp(0.55, 1, able) * (from.fine > 0.3 ? 0.6 : 1) * (short ? 0.45 : 1) * this.joint(n > 1 ? k / (n - 1) : 0.75) + (k ? 0 : deep);
+      let l = sp.internode * (0.5 + 0.5 * strong) * (0.8 + 0.4 * r.next()) * lerp(0.55, 1, able) * (from.fine > 0.3 ? 0.6 : 1) * (short ? 0.45 : 1) * this.joint(n > 1 ? k / (n - 1) : 0.75) + (k ? 0 : deep);
       const g = S.grad(x, y, z);
       const jitter: V3 = [r.gauss() * sp.wander, r.gauss() * sp.wander * 0.8, r.gauss() * sp.wander];
       if (heir && k === 0) dir = norm(add(dir, mul(jitter, 0.3)));
@@ -1700,6 +1704,9 @@ export class Tree {
       // Soil, pot and table are in the way like wood is: a shoot runs along them until it is past.
       const pm = potOut(d.pot, x + dir[0] * l, y + dir[1] * l, z + dir[2] * l);
       if (pm) { dir = norm(add(dir, mul(pm, 0.4 - dot(dir, pm)))); if (potOut(d.pot, x + dir[0] * l, y + dir[1] * l, z + dir[2] * l)) break; }
+      // The first joint comes out into the open. Where a branch or a collar has grown out around the bud, that is further than the bark of its own stem.
+      if (!k && this.near(x, y, z) > -PEEL) { const out = this.clear(x, y, z, [dir], CLEAR)[0]; if (out > REACH) break; l = Math.max(l, out + CLEAR); }
+      if (this.near(x + dir[0] * l, y + dir[1] * l, z + dir[2] * l) > -PEEL) break;
       const prev = this.nodes[parent].az, fresh = !on && k === 0;
       // The first leaves of a side shoot stand left and right of it.
       const az = sp.phyll === 'pairs' ? (fresh ? 0 : prev + Math.PI / 2) + r.gauss() * 0.12 : sp.phyll === 'ranks' ? (fresh ? 0 : prev + 1.1 * lead) + r.gauss() * 0.15 : prev + 2.39996;
@@ -1717,6 +1724,20 @@ export class Tree {
     for (let c = parent, a = 0.9, k = made; k > 0; k--, c = this.nodes[c].p) this.nodes[c].aux = a += 0.6;
     if (apical) { from.tip = false; if (b >= 0) from.lb &= ~(1 << b); }
     return true;
+  }
+
+  /** An end bud that got too little for a shoot still opens its leaves in spring, on a stalk of wood that is as a rule too short to count. Not where the wood around it has grown stout: there the bud is carried outward with the bark, and what it stands on has to come along, or its leaves would hang on bare bark or lie under it.
+   *  So it grows a short joint that ends in the open, the shortest way out and rather along its stem than away from it. Where the wood has long gone on through another shoot, that is a side shoot like any other. */
+  private spur(i: number, S: Shade, P: Float32Array): boolean {
+    const sp = this.sp, from = this.nodes[i], r = Math.sqrt(from.area / Math.PI), x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; if (r < STOUT * sp.twig && !(this.near(x, y, z, (j) => (j === i ? 1 : j === from.p ? r + PEEL : 0)) > -CLEAR) || this.nodes.length >= NODE_MAX) return false;
+    const g = S.grad(x, y, z), fore = norm([from.d[0] + g[0] * 0.3, from.d[1] + g[1] * 0.3 + 0.15, from.d[2] + g[2] * 0.3]), side = perp(fore), ways: V3[] = [fore], turn = TAU * hash(from.id, 21);
+    for (const a of [0.6, 1.1, 1.5]) for (let k = 0; k < 8; k++) ways.push(norm(add(mul(fore, Math.cos(a)), mul(rot(side, fore, turn + (k * TAU) / 8 + a), Math.sin(a)))));
+    const out = this.clear(x, y, z, ways, CLEAR); let best = -1, least = REACH; out.forEach((o, k) => { const c = o + (0.5 * r + 0.01) * (1 - dot(ways[k], fore)); if (c < least) { least = c; best = k; } }); if (best < 0) return false;
+    let arm = 0; for (let j = i + 1; j < this.nodes.length; j++) if (this.nodes[j].p === i && this.nodes[j].state === ALIVE) arm = Math.max(arm, this.nodes[j].area);
+    const on = arm < 0.25 * from.area, d = ways[best], len = out[best] + CLEAR * (1 + 0.5 * hash(from.id, 22)), k = sp.phyll;
+    if (potOut(this.d.pot, x + d[0] * len, y + d[1] * len, z + d[2] * len)) return false;
+    this.nodes.push(this.make({ p: i, d, len, birth: this.t, ext: 0.12, order: on ? from.order : from.order + 1, main: on, tip: true, lb: k === 'pairs' || k === 'ranks' ? 3 : k === 'whorl' ? 0b10101 : 1, az: TAU * hash(from.id, 23), rank: 1, fine: from.fine * 0.8, area: Math.PI * sp.twig ** 2, seat: on ? -1 : this.strip(this.E, i, d), aux: 1.5 }));
+    from.tip = false; this.made++; return true;
   }
 
   /* ---------- surgery ---------- */
@@ -2254,31 +2275,37 @@ function shadeGrid(tree: Tree, P: Float32Array): Shade {
 
 /* ---------- wood in the way ---------- */
 
+/** How far one has to go from a point, each of these ways, to come out of all wood as it stands today and to have room beyond. Infinity when that is further than REACH. */
+type Clear = (x: number, y: number, z: number, ways: V3[], room: number) => number[];
 interface Wood {
   /** Does a step from a to b run into wood? Gives the way out of it, or null when the way is clear. */
   hit(ax: number, ay: number, az: number, bx: number, by: number, bz: number): V3 | null;
   add(ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number): void;
+  /** How far a point lies inside wood, less than 0 outside, and no further than a cell of the grid. less: how much of that does not count, for each joint. */
+  deep(x: number, y: number, z: number, less?: (j: number) => number): number;
   /** Has the wood grown over the end of joint i, which runs from a to b? Only its very end counts when the foot is covered too. */
   over(i: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, tip: boolean, stuck: number): boolean;
 }
 const CW = 0.2;
 /** Wood thinner than this, in area, dies when thicker wood grows over it. */
 const SMOTHER = 0.0011;
+/** How far the end of a new shoot stands clear of the bark around it: more than that wood lays in a year. An end that stands closer than that in spring goes on growing. A bud that lies deeper than REACH does not come out. PEEL: how near to other bark the end of a joint may come. SWELL: how far the sheet of cells is looked for beyond the girth of the joints. STOUT: from so many times the thickness of a twig a stem is wood that leaves do not stand on. */
+const CLEAR = 0.02, PEEL = 0.01, REACH = 0.5, STOUT = 3, SWELL = 0.1;
 /** The girth up to which two joints of older wood become one. */
 const FUSE = 0.01;
 /** Room that a young stem keeps around it, for the wood it will put on. */
 const berth = (order: number) => (order === 0 ? 0.09 : order === 1 ? 0.07 : order === 2 ? 0.045 : 0.03);
 /** Every stem, as thick as it will be in some years, so that a shoot does not settle where the wood will grow. Thin shoots keep a little distance too. With now, only the wood that is there. */
-function woodGrid(tree: Tree, P: Float32Array, now = false): Wood {
+function woodGrid(tree: Tree, P: Float32Array, now = 0): Wood {
   const cells = new Map<number, number[]>(), seg: number[] = [], own: number[] = [], key = (x: number, y: number, z: number) => ((x + 128) * 256 + y + 128) * 256 + z + 128, c = (x: number) => Math.floor(x / CW);
   const girth = Math.sqrt(tree.nodes[0].area / Math.PI), more = clamp(0.24 / Math.max(girth, 0.02), 1.15, 2.2);
   const add = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, R: number) => {
     const id = seg.length; seg.push(ax, ay, az, bx, by, bz, R);
     const m = R + 0.025; for (let x = c(Math.min(ax, bx) - m), X = c(Math.max(ax, bx) + m); x <= X; x++) for (let y = c(Math.min(ay, by) - m), Y = c(Math.max(ay, by) + m); y <= Y; y++) for (let z = c(Math.min(az, bz) - m), Z = c(Math.max(az, bz) + m); z <= Z; z++) { const k = key(x, y, z), l = cells.get(k); if (l) l.push(id); else cells.set(k, [id]); }
   };
-  tree.nodes.forEach((n, i) => { const w = Math.sqrt(n.area / Math.PI); if (n.p >= 0 && !(now && (w < 0.02 || n.birth > tree.t))) { own[seg.length] = i; add(tree.base[i * 3], tree.base[i * 3 + 1], tree.base[i * 3 + 2], P[i * 3], P[i * 3 + 1], P[i * 3 + 2], now ? w * 0.92 : Math.max(berth(n.order), w * more + 0.015)); } });
+  tree.nodes.forEach((n, i) => { const w = Math.sqrt(n.area / Math.PI); if (n.p >= 0 && !(now && (w < (now < 1 ? 0.02 : 0.012) || n.birth > tree.t))) { own[seg.length] = i; add(tree.base[i * 3], tree.base[i * 3 + 1], tree.base[i * 3 + 2], P[i * 3], P[i * 3 + 1], P[i * 3 + 2], now ? w * now : Math.max(berth(n.order), w * more + 0.015)); } });
   const far = (s: number, x: number, y: number, z: number) => { const ux = seg[s + 3] - seg[s], uy = seg[s + 4] - seg[s + 1], uz = seg[s + 5] - seg[s + 2], vx = x - seg[s], vy = y - seg[s + 1], vz = z - seg[s + 2], f = clamp((vx * ux + vy * uy + vz * uz) / (ux * ux + uy * uy + uz * uz + 1e-12)); return Math.hypot(vx - ux * f, vy - uy * f, vz - uz * f) - seg[s + 6]; };
-  return { add, over: (i, ax, ay, az, bx, by, bz, tip, stuck) => (cells.get(key(c(bx), c(by), c(bz))) ?? []).some((s) => { if (own[s] === i) return false; const d = far(s, bx, by, bz); return d < stuck && (d < 0 ? tip || far(s, ax, ay, az) > 0 : far(s, ax, ay, az) > d + 0.3 * Math.hypot(bx - ax, by - ay, bz - az)); }), hit(ax, ay, az, bx, by, bz) {
+  return { add, deep: (x, y, z, less) => { let d = -CW; for (const s of cells.get(key(c(x), c(y), c(z))) ?? []) d = Math.max(d, -far(s, x, y, z) - (less ? less(own[s]) : 0)); return d; }, over: (i, ax, ay, az, bx, by, bz, tip, stuck) => (cells.get(key(c(bx), c(by), c(bz))) ?? []).some((s) => { if (own[s] === i) return false; const d = far(s, bx, by, bz); return d < stuck && (d < 0 ? tip || far(s, ax, ay, az) > 0 : far(s, ax, ay, az) > d + 0.3 * Math.hypot(bx - ax, by - ay, bz - az)); }), hit(ax, ay, az, bx, by, bz) {
     let out: V3 | null = null, worst = 0;
     for (const s of cells.get(key(c(bx), c(by), c(bz))) ?? []) {
       const x = seg[s], y = seg[s + 1], z = seg[s + 2], ux = seg[s + 3] - x, uy = seg[s + 4] - y, uz = seg[s + 5] - z, uu = ux * ux + uy * uy + uz * uz + 1e-12;
@@ -2290,4 +2317,39 @@ function woodGrid(tree: Tree, P: Float32Array, now = false): Wood {
     }
     return out;
   } };
+}
+/** The same question as deep(), asked of the sheet of cells: by the cell nearest to the point, and which way that faces. */
+function bark(tree: Tree): Wood['deep'] {
+  const s = tree.skin!.s, X = s.x, at = tree.skin!.limbs.map((l) => (l ? tree.idx(l.id) : -1)), cells = new Map<number, number[]>(), face = new Map<number, V3>(), c = (v: number) => Math.floor(v / SWELL) + 512, key = (x: number, y: number, z: number) => (x * 1024 + y) * 1024 + z;
+  for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0) { const k = key(c(X[v * 3]), c(X[v * 3 + 1]), c(X[v * 3 + 2])), l = cells.get(k); if (l) l.push(v); else cells.set(k, [v]); }
+  return (x, y, z, less) => {
+    let best = SWELL * SWELL, v0 = -1; for (let i = c(x) - 1; i < c(x) + 2; i++) for (let j = c(y) - 1; j < c(y) + 2; j++) for (let k = c(z) - 1; k < c(z) + 2; k++) for (const v of cells.get(key(i, j, k)) ?? []) { const d = (X[v * 3] - x) ** 2 + (X[v * 3 + 1] - y) ** 2 + (X[v * 3 + 2] - z) ** 2; if (d < best) { best = d; v0 = v; } }
+    if (v0 < 0) return -SWELL; let n = face.get(v0); if (!n) { const R = s.ring(v0).map((h): V3 => { const w = s.to(h); return [X[w * 3] - X[v0 * 3], X[w * 3 + 1] - X[v0 * 3 + 1], X[w * 3 + 2] - X[v0 * 3 + 2]]; }); n = [0, 0, 0]; for (let i = 0; i < R.length; i++) n = add(n, cross(R[i], R[(i + 1) % R.length])); face.set(v0, (n = norm(n))); }
+    return n[0] * (X[v0 * 3] - x) + n[1] * (X[v0 * 3 + 1] - y) + n[2] * (X[v0 * 3 + 2] - z) - (less ? less(at[s.jt[v0]] ?? -1) : 0);
+  };
+}
+/** Wood as it stands today is the joints at their girth, and the sheet of cells around the thick ones: that swells out where branches meet, beyond what the joints say. */
+function clearing(tree: Tree, deep: Wood['deep']): Clear {
+  const s = tree.heeds ? tree.skin?.s : undefined;
+  return (x, y, z, ways, room) => {
+    // The faces around: a corner seen from the point, two sides and the way the face looks.
+    const near: number[] = [], X = s?.x, far = REACH + room; if (s && X) for (let f = 0; f < s.nf; f++) {
+      const a = s.org[f * 3] * 3; if (a < 0) continue; const wx = X[a] - x, wy = X[a + 1] - y, wz = X[a + 2] - z; if (wx > far || wx < -far || wy > far || wy < -far || wz > far || wz < -far) continue;
+      const b = s.org[f * 3 + 1] * 3, c = s.org[f * 3 + 2] * 3, ux = X[b] - X[a], uy = X[b + 1] - X[a + 1], uz = X[b + 2] - X[a + 2], vx = X[c] - X[a], vy = X[c + 1] - X[a + 1], vz = X[c + 2] - X[a + 2]; near.push(wx, wy, wz, ux, uy, uz, vx, vy, vz, uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+    }
+    return ways.map((d) => {
+      // Where the way passes through the sheet: from the inside out (2) or into it (1).
+      const hits: [number, number][] = [], [dx, dy, dz] = d; for (let h = 0; h < near.length; h += 12) {
+        const nx = near[h + 9], ny = near[h + 10], nz = near[h + 11], q = nx * dx + ny * dy + nz * dz; if (q < 1e-14 && q > -1e-14) continue; const wx = near[h], wy = near[h + 1], wz = near[h + 2], at = (wx * nx + wy * ny + wz * nz) / q; if (at <= 0 || at > far) continue;
+        const ex = wy * dz - wz * dy, ey = wz * dx - wx * dz, ez = wx * dy - wy * dx, g = (ex * near[h + 6] + ey * near[h + 7] + ez * near[h + 8]) / q, k = -(ex * near[h + 3] + ey * near[h + 4] + ez * near[h + 5]) / q; if (g >= 0 && k >= 0 && g + k <= 1) hits.push([at, q > 0 ? 2 : 1]);
+      }
+      hits.sort((a, b) => a[0] - b[0]);
+      let at = 0; for (let it = 0; it < 80 && at <= REACH; it++) {
+        const next = hits.find((h) => h[0] > at); let on = at; if (next && (next[1] === 2 || next[0] < at + room)) on = next[0] + 1e-4;
+        for (const k of [0, 0.5, 1]) { const u = at + room * k, p = deep(x + d[0] * u, y + d[1] * u, z + d[2] * u) + PEEL; if (p > 0) on = Math.max(on, at + Math.max(p * (k ? 0.5 : 1), 1e-3)); }
+        if (on === at) return at; at = on;
+      }
+      return Infinity;
+    });
+  };
 }

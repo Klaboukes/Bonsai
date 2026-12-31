@@ -127,10 +127,10 @@ describe('wood', () => {
     const w = Array.from(n.w); t.advanceTo(18); for (const k of bare) expect(n.w[k]).toBe(w[k]); for (const k of live) expect(n.w[k]).toBeGreaterThan(w[k] * 1.1); expect(n.state).toBe(ALIVE);
   });
   it('dries out a branch that has no living bark left at its foot, says so, and leaves the rest of the tree alone', () => {
-    const t = grow('juniper', 13.05, 9), b = branch(t, 60), i = t.idx(b.id), q = t.nodes[t.nodes[i].p], d = t.nodes[i].d, az = Math.atan2(d[2], d[0]), said: string[] = [], rest = t.nodes.length - b.size; for (let k = 0; k < 3; k++) said.push(t.apply({ k: 'shari', n: q.id, az }).msg ?? '');
+    const t = grow('juniper', 13.05, 9), b = branch(t, 60), i = t.idx(b.id), q = t.nodes[t.nodes[i].p], d = t.nodes[i].d, az = Math.atan2(d[2], d[0]), said: string[] = [], rest = t.nodes.length - b.size, line = t.axis(i).map((j) => t.nodes[j].id); for (let k = 0; k < 3; k++) said.push(t.apply({ k: 'shari', n: q.id, az }).msg ?? '');
     expect(said.some((s) => s.includes('dry out'))).toBe(true); 
-    // The wood under the bare strip still brings it water for some seasons. Once that has dried, the branch dies.
-    t.advanceTo(14.5); expect(t.byId(b.id)!.state).toBe(ALIVE); t.advanceTo(16.5); expect(t.byId(b.id)!.state).toBe(DEAD); expect(t.nodes[0].state).toBe(ALIVE); expect(t.nodes.filter((n) => n.state === ALIVE).length).toBeGreaterThan(rest * 0.9); expect(t.d.reserve).toBeGreaterThan(grow('juniper', 16.5, 9).d.reserve * 0.85);
+    // The wood under the bare strip still brings it water for some seasons. Once that has dried, the branch dies. Its first joint can go into the next one in winter, so it is followed along its line.
+    const foot = () => t.byId(line.find((id) => t.byId(id))!)!; t.advanceTo(14.5); expect(foot().state).toBe(ALIVE); t.advanceTo(16.5); expect(foot().state).toBe(DEAD); expect(t.nodes[0].state).toBe(ALIVE); expect(t.nodes.filter((n) => n.state === ALIVE).length).toBeGreaterThan(rest * 0.9); expect(t.d.reserve).toBeGreaterThan(grow('juniper', 16.5, 9).d.reserve * 0.85);
   });
   it('keeps thin wood round', () => { const t = grow('elm', 14); for (const n of t.nodes) if (n.state === ALIVE && r(n) < 0.03) expect(most(n.w) / least(n.w)).toBeLessThan(1.25); });
 });
@@ -238,12 +238,12 @@ describe('sap', () => {
     expect(mid(got.map((x) => x.bite))).toBeGreaterThan(0.6); expect(mid(got.map((x) => x.wet))).toBeLessThan(0.8);
   }, 240_000);
   it('keeps the crown above a half stripped trunk in water: bare wood still carries some for two winters, and by then the living veins have grown to carry it all', () => {
-    // Where the strip runs under a large branch, that one dries out, so of three trees the middle one counts.
+    // Where the strip runs under a large branch, that one dries out, so of five trees the middle one counts.
     // In the second summer, when the bare wood has dried and the veins are not yet wide, the crown is a few hundredths short.
-    const at = [12.45, 13.45, 14.45, 18.45], got = three((seed) => { const t = grow('juniper', 12.05, seed), tr = t.axis(0), n = t.nodes[tr[Math.floor(tr.length * 0.3)]]; for (const az of [1, 1.9, 2.8]) t.apply({ k: 'shari', n: n.id, az });
+    const at = [12.45, 13.45, 14.45, 18.45], got = [1, 2, 3, 4, 5].map((seed) => { const t = grow('juniper', 12.05, seed), tr = t.axis(0), n = t.nodes[tr[Math.floor(tr.length * 0.3)]]; for (const az of [1, 1.9, 2.8]) t.apply({ k: 'shari', n: n.id, az });
       const live = t.nodes[t.idx(n.id)].cam.map((c) => (c > 0.5 ? 1 : 0)), was = n.w.slice(); expect(live.reduce((a, b) => a + b)).toBeLessThan(6); const drunk = at.map((y) => { t.advanceTo(y); return wet(t, t.subtree(t.idx(n.id)), true); });
       const now = t.byId(n.id)!.w, mean = (on: number) => { let x = 0, c = 0; for (let s = 0; s < K; s++) if (live[s] === on) { x += now[s] - was[s]; c++; } return x / c; }; return { drunk, vein: mean(1) / mean(0) }; });
-    at.forEach((y, i) => expect(mid(got.map((x) => x.drunk[i]))).toBeGreaterThan(y < 13 ? 0.85 : 0.95)); expect(mid(got.map((x) => x.vein))).toBeGreaterThan(1.5);
+    const mid = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]; at.forEach((y, i) => expect(mid(got.map((x) => x.drunk[i]))).toBeGreaterThan(y < 13 ? 0.85 : 0.95)); expect(mid(got.map((x) => x.vein))).toBeGreaterThan(1.5);
   }, 240_000);
 });
 
