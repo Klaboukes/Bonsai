@@ -4,6 +4,9 @@ import { pack, unpack } from '../src/sim/codec.ts';
 import type { SpeciesId } from '../src/sim/species.ts';
 import { turn } from '../src/sim/sheet.ts';
 import { buildMesh, remember } from '../src/mesh/build.ts';
+import { inOrder } from '../src/mesh/order.ts';
+import { finer } from '../src/render/near.ts';
+import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
 
 const grow = (species: SpeciesId, t: number, seed = 42) => { const x = Tree.create({ species, style: 'informal', seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 } }); x.keeper = true; x.living = x.heeds = true; x.advanceTo(t); return x; };
 const all = (t: Tree) => { const s = t.save(); return Buffer.concat([Buffer.from(s.n.buffer), Buffer.from(s.r.buffer), Buffer.from(s.skin!.s.f.buffer), Buffer.from(s.skin!.s.i.buffer), Buffer.from(JSON.stringify([s.d, s.skin!.limbs, s.skin!.faces]))]); };
@@ -60,5 +63,23 @@ describe('the bark a cell carries', () => {
     const m = buildMesh(t, t.t).bark, was = remember(t, t.t), g = buildMesh(t, t.t, 1, was).bark; let n = 0, off = 0;
     // The same tree drawn once more: at its beginning (was) and at its end it has to show the same bark.
     expect(g.uv.length).toBe(m.uv.length); for (let i = 0; i < m.uv.length / 2; i++) { if (g.rep[i * 4 + 1] >= 0) continue; n++; if (Math.hypot(g.was![i * 4 + 2], g.was![i * 4 + 3]) > 1e-3 || Math.abs(g.uv[i * 2 + 1] - m.uv[i * 2 + 1]) > 1e-3) off++; } expect(n).toBeGreaterThan(1000); expect(off).toBe(0);
+  }, 150_000);
+});
+
+describe('the drawn wood', () => {
+  it('keeps every triangle, and which way it faces, when its order changes', () => {
+    const ix: number[] = []; for (let y = 0; y < 30; y++) for (let x = 0; x < 30; x++) { const a = y * 31 + x; ix.push(a, a + 1, a + 31, a + 1, a + 32, a + 31); } const nv = 31 * 31 + 3, mixed = Array.from({ length: ix.length / 3 }, (_, i) => i).sort((a, b) => ((a * 7919) % 1801) - ((b * 7919) % 1801)).flatMap((i) => ix.slice(i * 3, i * 3 + 3));
+    const o = inOrder(mixed, nv), name = (a: number, b: number, c: number) => (a < b && a < c ? [a, b, c] : b < c ? [b, c, a] : [c, a, b]).join(), set = (I: ArrayLike<number>, f: (v: number) => number) => Array.from({ length: I.length / 3 }, (_, i) => name(f(I[i * 3]), f(I[i * 3 + 1]), f(I[i * 3 + 2]))).sort();
+    expect(set(o.index, (v) => o.from[v])).toEqual(set(mixed, (v) => v)); expect(new Set(o.from).size).toBe(o.from.length);
+  });
+  it('is divided near the eye without a gap', () => {
+    const t = grow('larch', 9.4), m = buildMesh(t, t.t).bark, g = new BufferGeometry(); for (const [n, a, k] of [['position', m.pos, 3], ['normal', m.nor, 3], ['uv', m.uv, 2], ['aData', m.data, 4], ['aNode', m.node, 1], ['aJoin', m.join, 3], ['aRep', m.rep, 4]] as const) g.setAttribute(n, new BufferAttribute(a, k));
+    // As if all of it were old enough to have a bark that stands out.
+    for (let i = 0; i < m.data.length; i += 4) m.data[i] = 1;
+    // How long the edges are that only one triangle has: the ends of tubes, and every gap.
+    const open = (L: [ArrayLike<number>, ArrayLike<number>][]) => { const E = new Map<string, number>(), at = (P: ArrayLike<number>, v: number) => [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]].map((x) => (Math.round(x * 1e6) || 0) / 1e6).join(); for (const [P, I] of L) for (let i = 0; i < I.length; i += 3) for (let e = 0; e < 3; e++) { const a = at(P, I[i + e]), b = at(P, I[i + ((e + 1) % 3)]); if (a === b) continue; const r = `${b}|${a}`, n = E.get(r) ?? 0; if (n > 0) E.set(r, n - 1); else E.set(`${a}|${b}`, (E.get(`${a}|${b}`) ?? 0) + 1); } let l = 0; for (const [k, n] of E) if (n) { const [p, q] = k.split('|').map((x) => x.split(',').map(Number)); l += n * Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); } return l; };
+    const eye = new Vector3(0.35, 0.4, 0.3), f = finer(g, m.index, { eye, way: new Vector3(0, 0.35, 0).sub(eye).normalize(), wide: 0.8, fine: 0.006 })!; expect(f).not.toBeNull();
+    const I = f.near.index!.array, P = f.near.getAttribute('position'), Q = new Float32Array(P.count * 3); for (let v = 0; v < P.count; v++) { Q[v * 3] = P.getX(v); Q[v * 3 + 1] = P.getY(v); Q[v * 3 + 2] = P.getZ(v); }
+    expect(I.length).toBeGreaterThan((m.index.length - f.rest.length) * 2); expect(Math.abs(open([[m.pos, f.rest], [Q, I]]) - open([[m.pos, m.index]]))).toBeLessThan(0.002);
   }, 150_000);
 });
