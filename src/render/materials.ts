@@ -172,6 +172,8 @@ export function barkMaterial(bark: TreeBark, sp: Species, u: TreeUniforms, seed:
       // moss creeping up from the soil on the shaded side, first in the cracks
       if(vW.y<.5&&vData.x>.02&&bkCut<.999){ float mg=cn3(pW*110.),ms=smoothstep(.3,.02,vW.y+.12*cf3(pW*9.)+.34*(bkH-.45))*smoothstep(.4,.66,cf3(pW*7.+4.)+.1*(mg-.5))*(1.-bkDead); col=mix(col,vec3(.13,.17,.045)*(.55+.9*mg),ms*.7); }
       col*=mix(.55,1.,smoothstep(-.06,.14,vW.y));
+      // A young shoot that died: brown when it dried out, black from frost.
+      if(vData.w<-.01){ float k=-vData.w; col=mix(col,mix(vec3(.13,.085,.045),vec3(.036,.028,.02),smoothstep(.5,1.,k))*(.75+.5*cn3(vW*60.)),smoothstep(0.,.5,k)*.93); bkAO=mix(bkAO,1.,.5); bkR=.9; }
       float cz=0.,mk=0.; vec2 cjx=dFdx(vJoin.xy),cjy=dFdy(vJoin.xy); float cwx=dFdx(vRep.w),cwy=dFdy(vRep.w);
       // On a thin shoot join points to the side where a leaf stood and rep.w counts the marks along it, see Mark in build.ts: the nearest one is at the nearest whole number, and y, how far beyond it this is, follows from how fast that count runs over the bark. There the leaf has left a scar of cork, with a dot for every strand that ran into it, and the scales of an end bud a ring of fine lines.
       if(vRep.y>=0.&&vJoin.z<-.24&&vData.z<.02){ float mw=length(vJoin.xy),px=max(length(q0),length(q1)),du=vRep.w-floor(vRep.w+.5),qa=dot(q0,q0),qb=dot(q0,q1),qc=dot(q1,q1),run=sqrt(max(0.,cwy*cwy*qa-2.*cwx*cwy*qb+cwx*cwx*qc)/max(1e-24,qa*qc-qb*qb)); mk=smoothstep(.15,.45,mw)*smoothstep(.5,.36,abs(du))*(1.-bkD)*(1.-smoothstep(.12,.55,vData.x)); if(mk>.01&&px<.0016){ float yr=max(uGird.w,smoothstep(1.1,1.4,mw)),y=du/max(run,1e-3),wob=cn3(vW*160.)-.5;

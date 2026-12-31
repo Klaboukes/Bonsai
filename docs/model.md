@@ -39,7 +39,7 @@ flowchart TB
 
 Two more things decide where wood goes. **Strain**: wood that is bent by wind and by what hangs on it lays more, which gives the taper of a trunk and the flare at its foot. **What cannot get past stays above**: where bark is gone or a wire bites, sugar and auxin pile up above it, the wood swells there, and the roots below go hungry.
 
-There is no health number and no greatest height or girth. A part dies when it gets no sugar for seasons or no water for weeks. A tree stops getting taller because the water at its top runs short.
+There is no health number and no greatest height or girth. A part dies when it gets no sugar for seasons or no water for weeks. A young shoot that dies, in a late frost for one, hangs limp and dark on the tree for some weeks before it falls. A tree stops getting taller because the water at its top runs short.
 
 ## One step, and one year
 
@@ -47,7 +47,7 @@ The year has 48 steps. In each one (`step()` in `tree.ts`):
 
 1. The leaves work, by the season, their light and their water; the stores fill or empty.
 2. The weather of that week does what it does: heat, frost, snow, storm. Pests and mould grow or shrink.
-3. In its season a **flush** opens buds on the stores: new shoots, paid for with sugar. A bud on thick wood first grows a shoot that reaches out of the bark, however short, and its leaves stand on that.
+3. In its season a **flush** opens buds on the stores: new shoots and new leaves. They are paid for with sugar as they unfold, over some three weeks, and make some of it themselves by then. A bud on thick wood first grows a shoot that reaches out of the bark, however short, and its leaves stand on that.
 4. Every second step the cambium **lays wood** (`thicken()`), from spring until late August.
 5. Wires bite or bends set.
 6. Once a year, at the turn into **winter**: wood bows under its load, short joints are joined, roots lengthen, bare wet wood rots a little deeper, and twigs that lived on nothing are let go.
@@ -72,6 +72,7 @@ None of these is written as a rule. Each follows from what the action takes away
 | Pull the needles of a strong shoot | Its leaf makes less sugar, holds less and shades less, and the bud beside it is filled less | It opens fewer buds in spring, light comes in, and the shoots that kept their needles catch up |
 | Stand a screen beside the tree | It hides part of the sky from the leaves that face it, more of it when it is higher or wider | They make less sugar, and that side falls behind |
 | Take the leaves off | No sugar for a while, and a new set to pay for | The buds behind them open, and the stores are emptier next spring |
+| A limb starves and dies | Its bark dies, but for a strip where the sap of other wood comes down through it | It stands as bare wood. What lives above it keeps a way down to the roots, so an old juniper can live on along a narrow vein |
 | Cut roots | Fewer fine roots, so less water and less cytokinin | Shorter shoots until the roots are back. Cut on one side, it is that side of the crown that goes short, for two or three years. An elm shows it more than a maple |
 | Take the bark off down to the soil on one side | No sugar for the roots under it | Their fine roots die, then their bark. The other roots and the crown live on |
 | Feed too much | Salt in the soil | Long soft shoots at first, then the roots burn |
