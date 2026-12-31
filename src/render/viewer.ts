@@ -136,6 +136,8 @@ export class Viewer {
 
   /* ---- content ---- */
 
+  /** Hand all materials to the graphics driver at once, so that it can work on them side by side. Left to the first picture it takes them one after another, and that picture waits for seconds. */
+  private prepare() { const r = this.renderer, was = r.getRenderTarget(); r.setRenderTarget(this.composer.inputBuffer); r.compile(this.scene, this.camera); r.setRenderTarget(was); }
   setScenery(s: SceneId, l: LightId) { this.scenery = s; this.light = l; this.surround(); this.photo?.restart(); }
   private surround() {
     const ph = this.look?.phase ?? 0.35, garden = this.scenery === 'garden';
@@ -210,9 +212,6 @@ export class Viewer {
     this.photo?.restart();
     if (fresh) this.prepare();
   }
-
-  /** Hand all materials to the graphics driver at once, so that it can work on them side by side. Left to the first picture it takes them one after another, and that picture waits for seconds. */
-  private prepare() { const r = this.renderer, was = r.getRenderTarget(); r.setRenderTarget(this.composer.inputBuffer); r.compile(this.scene, this.camera); r.setRenderTarget(was); }
 
   /* ---- looking inside ---- */
 
