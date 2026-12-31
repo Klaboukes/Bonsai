@@ -62,7 +62,7 @@ export class Viewer {
   private wire: THREE.Mesh | null = null;
   private gear: THREE.Mesh | null = null; private gearMat: THREE.Material | null = null; private grips: Grip[] = [];
   /** The screen beside the tree, as it stands and as a veil from behind, and what is only being tried. */
-  private screen: THREE.Mesh | null = null; private screenKey = ''; private veil: THREE.Material | null = null; private glassGear: THREE.Material | null = null; private trial: THREE.Group | null = null; private trialKey = ''; private trialOf: TreeMesh | null = null;
+  private screen: THREE.Mesh | null = null; private screenKey = ''; private veil: THREE.Material | null = null; private ghostly: THREE.Material | null = null; private glassGear: THREE.Material | null = null; private trial: THREE.Group | null = null; private trialKey = ''; private trialOf: TreeMesh | null = null;
   private leaves: Foliage | null = null;
   private flowers: Foliage | null = null;
   private litter: Foliage | null = null;
@@ -229,12 +229,12 @@ export class Viewer {
   /** Seen from behind, the screen must not stand before the tree: then it is a veil, and in a photograph only its shadow is left. */
   part(cam: THREE.Camera, photo: boolean) {
     const s = this.screen, w = this.look?.gear?.wall; if (!s || !w) return; const behind = cam.position.x * Math.cos(w.az) + cam.position.z * Math.sin(w.az) > w.off - 0.2;
-    s.visible = !(behind && photo); s.material = this.lens ? (this.glassGear ??= gearGlass(this.u)) : behind ? this.veil ??= gearMaterial(this.u, true) : this.gearMat!;
+    s.visible = !(behind && photo); s.material = this.lens ? (this.glassGear ??= gearGlass(this.u)) : behind ? this.veil ??= gearMaterial(this.u, 0.09) : this.gearMat!;
   }
   /** Show something on the tree before it is there, or nothing. */
   tryOn(g: Partial<Gear> | null) {
     const key = g ? JSON.stringify(g) : ''; if (key === this.trialKey && (!g || this.trialOf === this.mesh)) return; this.trialKey = key; this.trialOf = this.mesh; if (this.trial) { this.trial.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); this.trial.removeFromParent(); this.trial = null; } if (!g || !this.mesh || !this.look) return;
-    const m = this.veil ??= gearMaterial(this.u, true); this.trial = new THREE.Group(); if (g.wall) { this.trial.add(new THREE.Mesh(screenAt(g.wall, this.floor()), m)); this.scene.add(this.trial); } else { const x = new THREE.Mesh(gearOn(this.mesh, { stays: [], packs: [], joins: [], ...g }, this.look.pot, this.look.spin).geo, m); x.frustumCulled = false; this.trial.add(x); this.tree.add(this.trial); }
+    const m = this.ghostly ??= gearMaterial(this.u, 0.42); this.trial = new THREE.Group(); if (g.wall) { this.trial.add(new THREE.Mesh(screenAt(g.wall, this.floor()), m)); this.scene.add(this.trial); } else { const x = new THREE.Mesh(gearOn(this.mesh, { stays: [], packs: [], joins: [], ...g }, this.look.pot, this.look.spin).geo, m); x.frustumCulled = false; this.trial.add(x); this.tree.add(this.trial); }
   }
   /** What the keeper put on the tree near a screen point. */
   grip(x: number, y: number, k: Grip['k'], slack = 9): Grip | null {

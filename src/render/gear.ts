@@ -104,9 +104,9 @@ export function screenAt(w: Wall, floor: number): THREE.BufferGeometry {
   return S.geometry();
 }
 
-/** ghost: something that is only being tried, as a veil. */
-export function gearMaterial(u: TreeUniforms, ghost = false): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide, ...(ghost ? { transparent: true, opacity: 0.42, depthWrite: false } : {}) });
+/** ghost: how much is left of something that is only being tried, or that stands before the tree. Nothing for what is there. */
+export function gearMaterial(u: TreeUniforms, ghost = 0): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide, ...(ghost ? { transparent: true, opacity: ghost, depthWrite: false } : {}) });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute float aNode; attribute vec2 aKind; varying vec2 vKind; varying vec3 vP; ${GROW_PARS}${STATE_VERT}`).replace('#include <begin_vertex>', `${GROW_POS}\nvMark=aNode<0.?0.:readMark(aNode); vKind=aKind; vP=position;`);
@@ -125,7 +125,7 @@ export function gearMaterial(u: TreeUniforms, ghost = false): THREE.MeshStandard
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif(vKind.x>1.5&&vKind.x<2.5) roughnessFactor=.5; else if(vKind.x>3.5&&vKind.x<4.5) roughnessFactor=.42;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${MARK_FRAG}`);
   };
-  m.customProgramCacheKey = () => 'gear' + ghost;
+  m.customProgramCacheKey = () => 'gear' + (ghost > 0);
   return m;
 }
 /** Under a lens: a faint shell, so that the strands in the moss and under the band show. Only the roots in the moss are a little brighter. */
