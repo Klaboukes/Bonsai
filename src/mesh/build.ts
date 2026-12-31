@@ -199,7 +199,8 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         r *= 1 + (Math.exp(-(((e - 0.22) / 0.2) ** 2)) * 0.05 - inside * 0.05) * (1 - q.dead);
       }
     }
-    if (q.dead > 0.01) r *= 1 + q.dead * (0.16 * noise3(ct * 1.8 + seed + own, q.s * 1.8, st * 1.8) + 0.07 * noise3(ct * 5 + seed + own, q.s * 2.5, st * 5));
+    // Bare wood wears into hollows and ribs, thin wood less: it has few points around it to show them with, and would only fold.
+    if (q.dead > 0.01) r *= 1 + q.dead * smooth(0.006, 0.03, q.r) * (0.16 * noise3(ct * 1.8 + seed + own, q.s * 1.8, st * 1.8) + 0.07 * noise3(ct * 5 + seed + own, q.s * 2.5, st * 5));
     if (base) {
       const f = Math.exp(-Math.max(0, q.h) / (r0 * 1.05 + 0.01));
       let lobes = 0;
@@ -396,7 +397,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         let pr = pr0; if (ring >= 0 && lump[L.node]) { const x = stripAt(L.node, th, e1[0], e1[1], e1[2], e2[0], e2[1], e2[2]); pr = Math.min(edge, (0.8 * sec(fn!.rings, ring * K, x)) / sec(fn!.w, 0, x)); }
         // It has the outline of the stem it closes, which stands out where the strips have grown most.
         if (o.end === 'cut') pr *= wide[(rings.length - 1) * segs + (j % segs)] / Math.max(lr, 1e-6);
-        const hole = face > 0.5 ? bowl(pr) : 0, ta = torn ? (n[0] * torn.e[0] + n[1] * torn.e[1] + n[2] * torn.e[2]) * pr * lr : 0, tb = torn ? (n[0] * torn.f[0] + n[1] * torn.f[1] + n[2] * torn.f[2]) * pr * lr : 0, up1 = torn ? stands(torn, ta / torn.r, tb / torn.r) : 0, rough = torn && face > 0.5 && !(jin && pi < 2) ? (up1 * torn.r * (!jin && pi === 2 ? 0.45 : 1)) / lr : 0, ph = rough + (o.end === 'snap' || (jin && pi < 2) ? ph0 * (0.3 + 1.6 * hash(o.seed + (jin ? 0 : pi * 7), (j % segs) + 60)) : ph0) - hole + (fl ? (lean - (n[0] * fl[0] + n[1] * fl[1] + n[2] * fl[2]) * pr) / flc : 0);
+        const hole = face > 0.5 ? bowl(pr) : 0, ta = torn ? (n[0] * torn.e[0] + n[1] * torn.e[1] + n[2] * torn.e[2]) * pr * lr : 0, tb = torn ? (n[0] * torn.f[0] + n[1] * torn.f[1] + n[2] * torn.f[2]) * pr * lr : 0, up1 = torn ? stands(torn, ta / torn.r, tb / torn.r) : 0, rough = torn && face > 0.5 && !(jin && pi < 2) ? (up1 * torn.r * (jin ? 0.65 : pi === 2 ? 0.45 : 1)) / lr : 0, ph = rough + (o.end === 'snap' || (jin && pi < 2) ? ph0 * (0.3 + 1.6 * hash(o.seed + (jin ? 0 : pi * 7), (j % segs) + 60)) : ph0) - hole + (fl ? (lean - (n[0] * fl[0] + n[1] * fl[1] + n[2] * fl[2]) * pr) / flc : 0);
         const px = L.c[0] + n[0] * lr * pr + tan[0] * lr * ph, py = L.c[1] + n[1] * lr * pr + tan[1] * lr * ph, pz = L.c[2] + n[2] * lr * pr + tan[2] * lr * ph; pos.p3(px, py, pz);
         pos0.p3(L.c0[0] + (n[0] * lr * pr + tan[0] * lr * ph) * lg, L.c0[1] + (n[1] * lr * pr + tan[1] * lr * ph) * lg, L.c0[2] + (n[2] * lr * pr + tan[2] * lr * ph) * lg);
         // On a sawn face the last number says how far out its heartwood reaches.
@@ -413,7 +414,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       for (let j = 0; j < segs; j++) index.push(prev + j, prev + j + 1, s0 + j, prev + j + 1, s0 + j + 1, s0 + j);
       prev = s0;
     }
-    if (torn) splinters(torn, (a, b) => (jin ? 0.2 : 0.08 * hk) + Math.max(0, stands(torn, a, b)), (p, n, u, w, heart, shade) => { const at = pos.n / 3; pos.p3(...p); pos0.p3(...[0, 1, 2].map((k) => L.c0[k] + (p[k] - L.c[k]) * lg) as V3); nor.p3(...n); uv.p2(u, w); was.p4(0, 0, 1, 0); data.p4(1, 0, 1, heart); join.p3(u, w, 0); rep.p4(pack, tileL, -2 - shade, torn.age); nodeB.p1(L.node); return at; }, (a, b, c) => index.push(a, b, c));
+    if (torn) splinters(torn, (a, b) => (jin ? 0.2 + 0.65 * Math.max(0, stands(torn, a, b)) : 0.08 * hk + Math.max(0, stands(torn, a, b))), (p, n, u, w, heart, shade) => { const at = pos.n / 3; pos.p3(...p); pos0.p3(...[0, 1, 2].map((k) => L.c0[k] + (p[k] - L.c[k]) * lg) as V3); nor.p3(...n); uv.p2(u, w); was.p4(0, 0, 1, 0); data.p4(1, 0, 1, heart); join.p3(u, w, 0); rep.p4(pack, tileL, -2 - shade, torn.age); nodeB.p1(L.node); return at; }, (a, b, c) => index.push(a, b, c));
     // A shoot that was not there a moment ago rises out of the patch of bark it breaks through.
     if (o.skirt && o.skirt.here < 1) {
       const f0 = o.skirt.pos0, h = o.skirt.here, a = pos0.a;
@@ -912,7 +913,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     /** Width of the wood at one spot along the chain, now (R, P) or a moment ago. */
     const width = (R: number[], F: Float32Array, k: number, u: number, along: number, sd: number, pR: number, R0: number): number => {
       let rr = lerp(R[k], R[k + 1], u);
-      if (jin) { const tail = nodes[chain[k]].state === JIN ? smooth(1.02, 0.35, (along - bare) / (1 - bare)) : 1; rr *= 0.5 + 0.5 * tail; }
+      if (jin) { const tail = last.state === JIN && nodes[chain[k]].state === JIN ? smooth(1.02, 0.35, (along - bare) / (1 - bare)) : 1; rr *= 0.5 + 0.5 * tail; }
       else if (budEnd) { const e = len - lerp(arc[k], arc[k + 1], u); rr *= 1 - 0.2 * smooth(spur + shoulder + lean, spur + shoulder, e); const tp = Math.min(rr * 0.8, tipR); rr = tp + (rr - tp) * smooth(spur, spur + shoulder, e); }
       else rr *= 1 - 0.3 * smooth(0.7, 1, along) * (last.cut >= 0 ? 0 : 1);
       if (!isTrunk) { rr *= 1 + (brim < 0 ? 0.2 * Math.exp(-Math.max(0, sd - pR * 0.9) / (R0 * 1.3 + 1e-4)) : swell(sd, R0)); rr = Math.min(rr, Math.max(pR * 0.98, R0)); }

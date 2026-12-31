@@ -81,7 +81,7 @@ export function skinOf(tree: Tree, t: number, TILE: number, from = -1): Skin | n
     const v0 = (find ??= nextTo(s, X))(p); if (v0 < 0) return null;
     let n: V3 = [0, 0, 0]; const at = (w: number): V3 => [X[w * 3] - X[v0 * 3], X[w * 3 + 1] - X[v0 * 3 + 1], X[w * 3 + 2] - X[v0 * 3 + 2]], R = s.ring(v0).map((h) => at(s.to(h))); R.forEach((a, i) => { const c = cross(a, R[(i + 1) % R.length]); n = [n[0] + c[0], n[1] + c[1], n[2] + c[2]]; }); n = norm(n);
     return { h: dot([p[0] - X[v0 * 3], p[1] - X[v0 * 3 + 1], p[2] - X[v0 * 3 + 2]], n), n };
-  }, under = (p: V3, r: number, room: number): V3 | null => { const q = off(p), go = q ? q.h + 0.6 * r + Math.min(r + 0.003, room) : 0; return q && go > 0 ? [-q.n[0] * go, -q.n[1] * go, -q.n[2] * go] : null; };
+  }, under = (p: V3, r: number, room: number): V3 | null => { const q = off(p), go = q ? q.h + 0.6 * r + Math.min(r + 0.003, room * 0.5, 0.012) : 0; return q && go > 0 ? [-q.n[0] * go, -q.n[1] * go, -q.n[2] * go] : null; };
   const skin: Skin = { in: inside, under, off, emit: (tube, roots, back, o, index) => { shown.set(b, emit(tree, b, t, from, TILE, tube, roots, back, o, index)); } }; return skin;
 }
 
