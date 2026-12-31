@@ -92,17 +92,18 @@ export class Body {
   }
   /** What the sheet has found out goes back into the joints: where the wood of the year was laid, which bark is alive again or lost, where the sap runs, and how far a wound has closed. How much wood there is stays as the tree worked it out. */
   private tell(tree: Tree) {
-    const s = this.s, L = this.limbs.length, on = new Float32Array(L), all = new Float32Array(L), a = this.areas(), bare = new Map<number, number>();
+    const s = this.s, L = this.limbs.length, on = new Float32Array(L), all = new Float32Array(L), many = new Uint16Array(L), a = this.areas(), bare = new Map<number, number>();
     // How much of the bark at the foot of a joint is alive: of every edge there between it and the wood below. A stout shoot outgrows a short joint it stands on and covers it, and then its bark runs on into the joint below that one. That is a way down as good as any, and it is counted for every joint it passes. A dead branch that leans on the trunk is no part of a foot.
+    // It is counted by its width: two edges cross every cell of a seam. The bare seam in an old crotch folds up into ever more small cells, and those take nothing from the living bark beside them.
     for (let h = 0; h < s.nf * 3; h++) {
-      const u = s.org[h]; if (u < 0 || h > s.tw[h]) continue; const v = s.to(h), i = s.jt[u], j = s.jt[v]; if (i === j) continue; const lives = s.st[u] && s.st[v] ? 1 : 0;
-      for (const [a, b] of [[i, j], [j, i]]) { if (this.limbs[a]?.state !== ALIVE) continue; let p = a; for (let k = 0; k < 8 && p >= 0 && p !== b; k++) p = this.limbs[p]?.up ?? -1; if (p !== b) continue; for (let c = a; c !== b; c = this.limbs[c]!.up) { all[c]++; on[c] += lives; } break; }
+      const u = s.org[h]; if (u < 0 || h > s.tw[h]) continue; const v = s.to(h), i = s.jt[u], j = s.jt[v]; if (i === j) continue; const wide = Math.hypot(s.x[u * 3] - s.x[v * 3], s.x[u * 3 + 1] - s.x[v * 3 + 1], s.x[u * 3 + 2] - s.x[v * 3 + 2]) / 2, lives = s.st[u] && s.st[v] ? wide : 0;
+      for (const [a, b] of [[i, j], [j, i]]) { if (this.limbs[a]?.state !== ALIVE) continue; let p = a; for (let k = 0; k < 8 && p >= 0 && p !== b; k++) p = this.limbs[p]?.up ?? -1; if (p !== b) continue; for (let c = a; c !== b; c = this.limbs[c]!.up) { many[c]++; all[c] += wide; on[c] += lives; } break; }
     }
     for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && !s.st[v] && s.kn[v] >= 0) bare.set(s.kn[v], (bare.get(s.kn[v]) ?? 0) + a[v]);
     this.share.clear(); this.foot.clear();
     const M = this.measure(tree), lead = this.leads(tree);
     for (const [id, m] of M) {
-      const j = this.slot.get(id)!, l = this.limbs[j]!, n = tree.byId(id)!; if (n.state !== ALIVE || this.rung.has(id)) continue; if (all[j] > 5) this.foot.set(id, on[j] / all[j]);
+      const j = this.slot.get(id)!, l = this.limbs[j]!, n = tree.byId(id)!; if (n.state !== ALIVE || this.rung.has(id)) continue; if (many[j] > 5) this.foot.set(id, Math.min(1, on[j] / Math.min(all[j], TAU * Math.sqrt(n.area / Math.PI))));
       // A strip that lies under a shoot or a neighbour cannot be read: it is taken to do as those beside it. A small difference is only how coarse the cells are.
       const part = (0.25 * TAU * Math.sqrt(n.area / Math.PI) * l.len * l.u1) / K, seen = (x: Float32Array, k: number): number => { if (m.all[k] > part) return x[k]; let a = 0, c = 0; for (let e = 1; e <= 2 && !c; e++) for (const q of [(k + e) % K, (k + K - e) % K]) if (m.all[q] > part) { a += x[q]; c++; } return c ? a / c : 0; }; let less = false;
       // Where the sap runs is read over a stretch as long as the stem is thick: on a short joint a strip has a cell or two, and one of those tells nothing. The cells say how dense it runs: a strip that reaches further out is wider too, and passes more.

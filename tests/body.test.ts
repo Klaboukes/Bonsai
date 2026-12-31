@@ -86,6 +86,15 @@ describe('the sheet of living bark', () => {
     for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && mid.includes(s.jt[v]) && s.st[v]) { s.jt[v] = own; band.push(v); } expect(band.length).toBeGreaterThan(20); const above = (on: Uint8Array) => { let n = 0; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.jt[v] === up && s.st[v] && on[v]) n++; return n; }, was = above(B.rooted()); expect(was).toBeGreaterThan(20);
     t.nodes[i].state = DEAD; B.wither(t); const left = band.filter((v) => s.st[v]); expect(s.faults()).toEqual([]); expect(left.length).toBeGreaterThan(1); expect(left.length).toBeLessThan(0.5 * band.length); expect(above(B.rooted())).toBeGreaterThan(0.9 * was); expect(left.every((v) => s.jt[v] !== own)).toBe(true);
   }, 120_000);
+  it('reads how well a limb stands on living bark by the width of it, not by the number of cells', () => {
+    // The bare seam in the crotch of an old pine folded up into ever more cells. Counted cell by cell its living bark became nothing beside them, and at 88 years the whole crown was cut off from its roots.
+    const t = grow('elm', 10.3), b = t.skin!, s = b.s, i = limb(t), id = t.nodes[i].id, own = b.limbs.findIndex((l) => l?.id === id), T = b as unknown as { tell(t: Tree): void }, foot = () => { T.tell(t); return b.foot.get(id)!; };
+    const under = (j: number) => { for (let k = 0, p = own; k < 8 && p >= 0; k++) if ((p = b.limbs[p]?.up ?? -1) === j) return true; return false; }, seam = () => { const e: number[] = []; for (let h = 0; h < s.nf * 3; h++) if (s.org[h] >= 0 && h < s.tw[h]) { const a = s.jt[s.org[h]], c = s.jt[s.to(h)]; if ((a === own && under(c)) || (c === own && under(a))) e.push(h); } return e; };
+    expect(foot()).toBe(1); const all = seam(), mid = all.reduce((x, h) => x + s.x[s.org[h] * 3], 0) / all.length; for (const h of all) for (const v of [s.org[h], s.to(h)]) if (s.x[v * 3] > mid) s.st[v] = 0;
+    const half = foot(); expect(half).toBeGreaterThan(0.25); expect(half).toBeLessThan(0.9); const n = seam().length;
+    for (let k = 0; k < 6; k++) for (const h of seam()) if (s.org[h] >= 0 && !s.st[s.org[h]] && !s.st[s.to(h)]) s.split(h); expect(s.faults()).toEqual([]); expect(seam().length).toBeGreaterThan(3 * n); expect(foot()).toBeGreaterThan(0.85 * half);
+    for (const h of seam()) { s.st[s.org[h]] = 0; s.st[s.to(h)] = 0; } expect(foot()).toBe(0);
+  }, 120_000);
   it('lets go of a vein only where no sap comes by along a stretch of the stem', () => {
     // Sap goes over to the strip beside it on its way down. Judged joint by joint, neighbours in an old trunk kept other strips, and water had to cross at every joint.
     const t = grow('juniper', 9.3), N = t.nodes, ax = t.axis(0).slice(0, 8), flow = new Float32Array(N.length * 8), T = t as unknown as { veins(f: Float32Array, gone: number): void }; for (const i of ax) { N[i].area = Math.max(N[i].area, 0.02); N[i].len = 0.06; N[i].cam.fill(1); }
