@@ -8,7 +8,7 @@ const SEED = 42, ON: Partial<Record<string, SpeciesId>> = { shari: 'juniper', le
 /** LIVING=0 asks it of trees without the sheet of living bark. They answer in other places, so they have a list of their own. */
 const LEFT = process.env.LIVING === '0';
 /** The sheet closes this wound, with LIVING=0 too, so it stands in both lists. */
-const SIDES = { sides: 'the face closes 1.40 times as fast from its sides as from its ends on this pine, where 1.5 is asked. Seven of ten pines pass, and the middle one stands at 1.72' };
+const SIDES = { sides: 'the face closes 1.40 times as fast from its sides as from its ends on this pine, where 1.5 is asked. Six of ten pines pass, and the middle one stands at 1.72' };
 const OPEN: Record<string, Record<string, string>> = LEFT ? {
   'wound-sides': SIDES,
   'pinch-branch': { others: 'the branches beside it stand at 0.98 of their twins, where 1.02 is asked. Sixteen of 27 elms pass, and the middle one stands at 1.04' },
