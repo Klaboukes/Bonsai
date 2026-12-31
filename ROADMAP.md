@@ -4,16 +4,16 @@ What is still open after the work on storms, mould, stores and trunks, and after
 
 ## Left over from what was fixed
 
-- **Folds in the skin where branches meet the trunk.** The ledge around thick trunks is gone, but `scripts/meshcheck.ts` still counts folded triangles, nearly all in the collars of branches: about 900 on a maple of 12 years, 3000 to 10,000 on trees of 23 years. In the pictures looked at so far they do not show.
-- **A warning before the bark comes off.** A branch with no living bark at its foot dries out. The Shari tool says so once the bark is off. It could mark the branches that would be lost while the player is still aiming.
+- **Folds in the tubes of thin shoots.** The skin of the sheet no longer folds where branches meet the trunk. The tubes of thin shoots keep 1 to 186 folded triangles a tree, most in the splinters of dead twigs; `scripts/meshcheck.ts` counts them apart.
 - **Stores of old junipers.** Old cherries and larches now go into winter well filled. Junipers over 15 years old reach about 0.73 to 0.86, less than the other species. Whether that is right for a juniper has not been judged.
 - **Shoots killed by a late frost.** Their leaves hang on limp and black for four weeks, but young shoots that die are gone at once. They should wither on the tree first.
-- **Nursery trees in an older database.** The server puts them into a new database only. An older `data/bonsai.db` keeps its old ones, and those no longer open in the showcase.
+- **What the Shari tool foretells is not sure.** It marks the branches that would lose the living bark at their foot before the bark comes off. Most of those die; some twigs of a millimetre die that it did not name, and the lowest branch of a pine is sometimes named and lives.
 
 ## Still simpler than real trees
 
 - **Young trees run low in spring.** They dip to about 0.4 of their stores in their fifth to ninth spring. A healthy young tree probably should not go that low.
-- **Pests and mould stay on one tree.** Each species has one of each, and nothing passes to the tree beside it.
+- **Which pests and moulds pass between which trees is partly guessed.** They pass between the trees of a garden now (`src/sim/drift.ts`). The hosts that scale insects and the fungi of one species share were not looked up; the notes say which.
+- **Old kept trees die.** Kept to 130 years, a larch was dead at 100, and a juniper, a pine, a maple and another larch by 130. A tree has no last year, so something else kills them. Not looked into.
 - **Roots cut on one side hardly show in the crown.** Water mixes sideways on its way up, so the branches above the cut barely notice. Whether it mixes too much has not been judged against real trees.
 - **Roots are round.** They have no strips of cambium as the wood above them has, so a root cannot be alive on one side and dead on the other. See "Roots as tissue" below.
 
@@ -23,9 +23,8 @@ The thick wood of a new tree grows as a sheet of cells now (`src/sim/body.ts`), 
 
 - **Three operations go a little worse than with the strips**, on ten seeds: the height of an old juniper settles less often, an old repotted pine goes into more winters half empty, and the neighbours of a pinched pine branch gain less often. Why an old juniper goes on gaining height is the first thing to find.
 - **The crown above a half stripped trunk** is a few hundredths short of water for years, where the strips keep it full. Find why the living veins of the sheet carry less.
-- **The tests are no longer kept green with the sheet off.** A second list of what is expected to fail would keep the strips checked as well, for as long as `SHEET` can be turned off.
-- **The opening page grows its tree without the sheet**, since a visitor waits for it. Trees grown beforehand would let it show the sheet.
-- **A packed tree is 150 to 420 kB** at 23 years, against the 4 MB the server takes. Not measured at 100 years.
+- **Bare wood in the sheet goes on dividing.** An old cherry had 195,000 points in its sheet at 91 years and 2.9 MB packed, against the 4 MB the server takes; most trees stay under 1.5 MB to 130 years. `remesh()` divides bare wood and never joins it. Joining bare points gave 43,000 points in a trial, with jins a little changed in girth.
+- **The opening page is not instant.** It shows a tree grown beforehand, with its sheet, after 8 to 24 seconds on a busy machine. Most of what is left is the graphics driver compiling shaders on a first visit.
 - **Bark does not blend in the time-lapse**, and the main roots are not part of the sheet.
 
 ## The shape of old and trained trees
@@ -37,8 +36,10 @@ The thick wood of a new tree grows as a sheet of cells now (`src/sim/body.ts`), 
 
 ## What a player cannot do yet
 
-- **Moss, a tie, a wall and a graft have no button.** They are actions of the simulation that only the lab and the tests reach: an air layer in moss above a ring, a stake or guy wire that takes load, something that shades one side, and a shoot pressed against other wood until it grows in. Each needs a tool, something drawn on the tree, and a word in the view inside.
-- **A time-lapse of a severed tree or a very old one.** The time-lapse regrows a life from its log. A tree that began as an air layer of another has no life of its own to regrow, and a life of a hundred years takes long.
+- **Choose where a tie holds and how large a screen is.** Moss, a tie, a graft and a screen have their tools now. The anchor of a tie and the size of a screen are set for the player.
+- **A graft in the shade dies.** A thin shoot bent against the trunk often loses its light and dies in its first winter. The game warns while aiming; a real grafter would keep the shoot in leaf.
+- **A life that comes from a file is regrown in full once.** The time-lapse starts from waymarks kept in the browser; a tree from a file or another device has none, and its first time-lapse takes minutes.
+- **Needles cannot be thinned.** There is no action for it.
 
 ## Next: wood and bark that hold up close
 
@@ -49,8 +50,10 @@ From a step away the trees are good. Close up the bark is a painted tile laid ov
 - **Grain from the stream.** `stream()` knows which way sap runs through every cell. Let furrows, plates and the fibre of a juniper run that way: around a knot, into a collar, curling into the lip of a wound. Dead wood keeps the grain it had when it died, so a jin and a shari show the twist of the living vein beside them.
 - **Finer wood near the eye.** Divide the drawn mesh more finely within a hand's width of the camera and lift it by the height of the bark there, so that the outline of a plate is real and not shaded on.
 - **The small things a close look finds**, per species and in `species.ts`: the scar a leaf leaves, the ring of scales where a year's shoot began, winter buds with their own shape, the pores of a cherry running in bands around the stem, and where a thin twig leaves the sheet a small collar of its own.
+- **Leaf stalks straight out of thick bark.** On the young maple of the planting page the stalks of a few leaves come out of the grey bark of the trunk, beside an old cut, with no twig under them. A real bud opens into a shoot first, however short, and the leaves stand on that; such shoots do come at the rim of an old cut. Most likely a short shoot was swallowed as the wood around it grew thick: the drawing moves a leaf whose foot lies in other wood out to the bark (`leaf()` in `src/mesh/build.ts`). Not confirmed on that tree. A living shoot should keep its end outside the bark, in the growth and not only in the drawing.
+- **The rings on a sawn face are round.** The face shows a ring for every winter the wood has, at the width it really laid that year, but the mean of it all round (`rho` in `src/mesh/build.ts`), around the middle of the face. The strips know more: a branch that leans lays its rings wider on one side (above on a broadleaf, below on a conifer), so its heart lies off the middle, and its outline is not a circle. Draw the face from the rings of each strip, with the heart where `born()` and the strips put it, the darker heartwood inside the sapwood, and the cracks a face gets as it dries.
 - **A torn wound drawn as torn.** A branch that snaps under snow leaves splinters along the grain; Li and others ("Stressful tree modeling", 2025) break branches as bundles of strands. Ours could splinter along the grain of the sheet.
-- **A fixed set of close pictures to judge by.** Five places on every species, from the same distance each time, next to a photograph of the real thing: the foot, the lowest collar, an old wound, the end of a twig, a jin. `look=` in the lab and `scripts/shot.mjs` can take them. Until now close views were judged one at a time and from memory.
+- **Photographs for the empty slots.** `scripts/close.mjs` takes forty close pictures and lays them beside photographs of the real thing. Seventeen slots have no photograph yet: most collars, most jins and several wounds, where no fitting free one was found.
 
 ## Next: roots as tissue
 
@@ -69,14 +72,15 @@ Above the soil the tree is tissue; below it, it is tubes and one number of fine 
 
 The model is plausible and was never measured. The orchard models (L-PEACH and its kind) are set by field data, and that is what they have over this one. A few checks cost little, because real trees keep to simple rules that this model does not know and should arrive at by itself:
 
-- **Branches add up.** The cross-sections of the branches above a fork together come close to that of the stem below it (Leonardo's rule; the pipe model of Shinozaki). Count it over every fork of grown trees in `scripts/form.ts`.
-- **Sapwood for leaf.** A species keeps a steady area of sapwood for every unit of leaf it feeds. Count it per species and compare with what is published.
-- **Ring widths and girth by age.** Growers publish what a maple or a pine in a pot or in the ground puts on in a year. Compare the first twenty years.
-- **Water in real units.** L-PEACH lifts water by pressure through wood whose conductance follows from its sapwood (Hagen and Poiseuille). Ours compares paths without units. With units, heat, a small pot and a long branch could be set by numbers that can be looked up.
-- **How long a wound takes.** Arborists give years to close a cut of a given width, by species. The sheet gives 2 to 9 years for cuts on trees of ten years; set that against theirs.
+`node scripts/real.ts` counts four of them now, and "Against real trees" in the notes says what was found. Branches add up at a fork on wood over 3 mm, and a wound closes at the pace arborists give. What is off:
+
+- **Sapwood for leaf drifts.** From 8 to 60 years a branch comes to carry four to twelve times the sapwood for its leaf, where a real tree keeps it steady by turning old wood to heartwood. Here sapwood is a fixed depth. Let the inner rings die where there is more sapwood than the leaves above ask for.
+- **Thin twigs do not add up.** Every new shoot begins at the same girth, however weak it is, so under 3 mm the arms of a fork have 1.2 to 1.8 times the wood of the stem. A girth by how strongly the shoot grows would mend it, and changes every tree.
+- **A small wound can close in one jump.** Nine of 72 cuts closed within 0.7 years, on a day the sheet laid wood: it lays about three times a year and has few points on a small face.
+- **A trunk in a large pot stays thin.** Eight times the pot gives 1.6 to 2 times the wood, where measured plants give 2.9. It only matters if growing on in open ground becomes part of the game.
+- **Water in real units.** L-PEACH lifts water by pressure through wood whose conductance follows from its sapwood (Hagen and Poiseuille). Ours compares paths without units. With units, heat, a small pot and a long branch could be set by numbers that can be looked up. The sapwood has to be right first.
 
 ## Still to check
 
-- **A dead tree, in a browser.** A tree left dry without its caretaker dies now, and the tree view and the review say so. Those pages were written and tested, not looked at.
-- **Salt from too much feed, in a browser.** Food above 1 burns the roots; whether the meter and the words make that plain to a player has not been looked at.
-- **A real phone.** The pages were only looked at in Chrome at 375 wide: touch, speed and the double tap are untested on a device. The card of the cross-section covers the lower part of the tree there.
+- **A real phone.** The pages were walked through in Chrome at 375 wide with touch emulated. Only a device can show its graphics speed, its memory with two workers, Safari, the bars of its browser and what a thumb covers.
+- **A full store in Safari and Firefox.** What the game does when the browser has no room left was tried in Chrome only.
