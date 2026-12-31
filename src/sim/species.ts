@@ -123,7 +123,7 @@ const D = {
 
 export const SPECIES: Record<SpeciesId, Species> = {
   juniper: {
-    ...D, id: 'juniper', react: -0.75, sapwood: 0.06, weave: 0.2, weft: 0.1, sector: 0.05, leafKind: 'spray', name: 'Shimpaku Juniper', latin: 'Juniperus chinensis', native: '真柏', difficulty: 1,
+    ...D, id: 'juniper', react: -0.75, sapwood: 0.06, weave: 0.2, weft: 0.15, sector: 0.05, leafKind: 'spray', name: 'Shimpaku Juniper', latin: 'Juniperus chinensis', native: '真柏', difficulty: 1,
     blurb: 'Soft green pads over twisting, sinuous wood. The classic canvas for wire and for bleached deadwood.',
     conifer: true, evergreen: true, phyll: 'spiral', buds: [-0.7, 1.9], relay: [0, 0], side: [1, 0.6], spurs: 2.9, branchAngle: 0.88, internode: 0.105, maxMetamers: 7,
     flushes: [[0.24, 0.44], [0.5, 0.66]], hold: 1.3, photo: 0.28, shade: 0.3, creep: 0.6, plagio: 0.42, gravi: 0.06, wander: 0.24,
