@@ -20,12 +20,21 @@ function neat(s: Sheet): Float32Array {
   const T = s.trail, a = s.ba.slice(), w = s.bs.slice(), D = new Float32Array(s.nv * 2); s.trail = new Float32Array(0); let one = s.pieces(); if (s.shed(one, 4)) one = s.pieces(); if (s.mend(one, CRUMB)) one = s.pieces(); s.straighten(s.widths(s.x, one), one, 0.92, 8); s.trail = T;
   for (let v = 0; v < s.nv; v++) { D[v * 2] = turn(s.ba[v] - a[v]); D[v * 2 + 1] = s.bs[v] - w[v]; } return D;
 }
+/** Everything neat() goes by, and what it lays. */
+const BY = ['x', 'org', 'tw', 'vh', 'st', 'pin', 'ba', 'bs', 'bb', 'bw'] as const, LAID = ['ba', 'bs', 'bb', 'bw'] as const, STRIDE = { x: 3, org: 0, tw: 0 } as Record<string, number>;
+const tidied = new WeakMap<Body, { by: ArrayLike<number>[]; laid: Float32Array[]; D: Float32Array }>();
+/** The same, for a copy of the sheet of b. That sheet changes a few times a year and is drawn far more often, so the outcome is kept until any of what it goes by is another. */
+function tidy(b: Body, s: Sheet): Float32Array {
+  const had = tidied.get(b), long = (q: string) => (STRIDE[q] === 0 ? s.nf * 3 : s.nv * (STRIDE[q] ?? 1)), same = !!had && BY.every((q, i) => { const A = s[q], B = had.by[i], n = long(q); if (B.length !== n) return false; for (let k = 0; k < n; k++) if (A[k] !== B[k]) return false; return true; });
+  if (same) { LAID.forEach((q, i) => s[q].set(had!.laid[i])); return had!.D; }
+  const by = BY.map((q) => s[q].slice(0, long(q))), D = neat(s); tidied.set(b, { by, laid: LAID.map((q) => s[q].slice(0, s.nv)), D }); return D;
+}
 /** A copy of a sheet, to draw. */
 function twin(o: Sheet): Sheet { const s = new Sheet(); Object.assign(s, o); const own = s as unknown as Record<string, unknown>; for (const [k, v] of Object.entries(o)) if (ArrayBuffer.isView(v)) own[k] = (v as Float32Array).slice(); return s; }
 /** Leaves on every point how it was just drawn, at time t. It takes that along as the tree grows, and the next drawing can grow out of this one. A tree that was not drawn, as one from a waymark, gets it as it would lie, near enough: without what the drawing lays on around thin shoots (rough). */
 export function trace(tree: Tree, t: number) {
   const b = tree.skin; if (!b) return; const s = b.s, now = shown.get(b), T = (s.trail = new Float32Array(s.vh.length * TRAIL)); s.trailAt = t; s.rough = !now || now.length !== s.nv * TRAIL; if (!s.rough) { T.set(now!); return; }
-  const c = twin(s), D = neat(c), X = swell(tree, b, b.pose(tree).slice(), s), [l] = girth(c, X);
+  const c = twin(s), D = tidy(b, c), X = swell(tree, b, b.pose(tree).slice(), s), [l] = girth(c, X);
   for (let v = 0; v < s.nv; v++) { for (let k = 0; k < 3; k++) T[v * TRAIL + k] = X[v * 3 + k]; T[v * TRAIL + 3] = l[v]; T[v * TRAIL + 4] = -D[v * 2]; T[v * TRAIL + 5] = -D[v * 2 + 1]; }
 }
 /** How wide a turn of the bark is at every point, in doublings: evened out over a wide stretch, which says how many plates go around the stem, and close by, which says how far it is drawn out. From the cells alone, so that it comes out the same whether the tree is drawn or not. */
@@ -133,15 +142,17 @@ function emit(tree: Tree, b: Body, t: number, from: number, TILE: number, tube: 
     o.fold.push(cut ? 0 : fork[v], cut ? 0 : healed[v], across[v], along[v]); more.push(first[v]); first[v] = base; return base++;
   };
   let cutYear = 0; const lt = (x: number) => clamp(x - tile, -4, 4), tile = Math.log2(TILE), fits = (a: number, b: number, v: number, w: number, a1: number, b1: number) => { const x = turn(a - a1) * 2 ** lv[w], y = b - b1; return x * x + y * y < 6.25 * dist(v, w) ** 2 + 4e-6; };
+  const V = [0, 0, 0], u = [0, 0, 0], w = [0, 0, 0], l = [0, 0, 0], ju = [0, 0, 0], jw = [0, 0, 0], l2 = [0, 0, 0], z = [0, 0, 0];
   for (let h = 0; h < nf; h += 3) {
-    const V = [org[h], org[h + 1], org[h + 2]]; if (V[0] < 0) continue; const id = V.map((v) => (face(v) ? kn[v] : 0)).find((k) => k > 0) ?? 0, m = V.find((v) => !pin[v] && !face(v) && firm(v)) ?? V.find((v) => !pin[v] && !face(v)) ?? V.find((v) => !pin[v])!, lost = !firm(m) && far[m] > 0, u = [0, 0, 0], w = [0, 0, 0], l = [0, 0, 0], ju = [0, 0, 0], jw = [0, 0, 0], l2 = [0, 0, 0], z = [0, 0, 0]; let over = -1;
-    V.forEach((v, k) => {
-      if (lost) { run(v, m, false, P); u[k] = P[0]; w[k] = P[1]; l[k] = J[m * 6 + 2]; return; } if (v === m || (!pin[v] && !(face(v) && !face(m)) && s.joined(v, m, flat))) { u[k] = ba[m] + turn(ba[v] - ba[m]); w[k] = bs[v]; l[k] = lv[v]; return; } if (!pin[v] && !face(v) && firm(v)) over = k;
+    if (org[h] < 0) continue; let id = 0, m = -1, over = -1; for (let k = 0; k < 3; k++) { const v = (V[k] = org[h + k]); ju[k] = jw[k] = l2[k] = z[k] = 0; if (!id && face(v)) id = kn[v]; if (m < 0 && !pin[v] && !face(v) && firm(v)) m = v; }
+    if (m < 0) m = V.find((v) => !pin[v] && !face(v)) ?? V.find((v) => !pin[v])!; const lost = !firm(m) && far[m] > 0;
+    for (let k = 0; k < 3; k++) {
+      const v = V[k]; if (lost) { run(v, m, false, P); u[k] = P[0]; w[k] = P[1]; l[k] = J[m * 6 + 2]; continue; } if (v === m || (!pin[v] && !(face(v) && !face(m)) && s.joined(v, m, flat))) { u[k] = ba[m] + turn(ba[v] - ba[m]); w[k] = bs[v]; l[k] = lv[v]; continue; } if (!pin[v] && !face(v) && firm(v)) over = k;
       if (far[v] && fits(J[v * 6], J[v * 6 + 1], v, m, ba[m], bs[m])) { u[k] = ba[m] + turn(J[v * 6] - ba[m]); w[k] = J[v * 6 + 1]; } else { run(v, m, true, P); u[k] = P[0]; w[k] = P[1]; } l[k] = lv[m];
-    });
-    if (V.some((v) => pin[v])) { const k = V.findIndex((v) => pin[v]), a = (k + 1) % 3, b = (k + 2) % 3; u[k] = (u[a] + u[b]) / 2; w[k] = bs[V[k]]; }
+    }
+    if (pin[V[0]] || pin[V[1]] || pin[V[2]]) { const k = V.findIndex((v) => pin[v]), a = (k + 1) % 3, b = (k + 2) % 3; u[k] = (u[a] + u[b]) / 2; w[k] = bs[V[k]]; }
     if (id) { const f = cuts.get(id); if (f) { const F = cross(f.n, f.e); V.forEach((v, k) => { const q = v * 3, x = X[q] - f.c[0], y = X[q + 1] - f.c[1], c = X[q + 2] - f.c[2]; ju[k] = 0.5 + (x * f.e[0] + y * f.e[1] + c * f.e[2]) / (2 * f.r); jw[k] = 0.5 + (x * F[0] + y * F[1] + c * F[2]) / (2 * f.r); l2[k] = f.years < 0 ? -1 : Math.max(2, Math.round(f.years)); }); } }
-    else if (!lost && (over >= 0 || V.some((v) => Z[v] > 0))) {
+    else if (!lost && (over >= 0 || Z[V[0]] > 0 || Z[V[1]] > 0 || Z[V[2]] > 0)) {
       // The other bark: that of the corner across the seam, or what runs on over the corner next to it.
       if (over < 0) for (let k = 0; k < 3; k++) if (far[V[k]] && (over < 0 || Z[V[k]] > Z[V[over]])) over = k; const n = V[over], own = !s.joined(n, m, flat), a0 = own ? ba[n] : J[n * 6], b0 = own ? bs[n] : J[n * 6 + 1], L = own ? lv[n] : J[n * 6 + 2];
       V.forEach((v, k) => { const beyond = own && (v === n || s.joined(v, n, flat)); if (v === n) { ju[k] = a0; jw[k] = b0; } else if (beyond) { ju[k] = a0 + turn(ba[v] - a0); jw[k] = bs[v]; } else if (far[v] && fits(J[v * 6], J[v * 6 + 1], v, n, a0, b0)) { ju[k] = a0 + turn(J[v * 6] - a0); jw[k] = J[v * 6 + 1]; } else { run(v, n, own, P); ju[k] = P[0]; jw[k] = P[1]; } l2[k] = beyond ? lv[v] : L; z[k] = beyond ? 1 - (Z[v] || 0.5) : Z[v] || (own ? 0.5 : 0); });
@@ -158,7 +169,7 @@ function swell(tree: Tree, b: Body, X: Float32Array, s: Sheet, N?: Float32Array)
 }
 /** The sheet as it lies today, on a copy: with what its joints have grown since it last did, closer points where a coarse triangle would show, and drawn out to meet the thin shoots that stand on it. */
 function shape(tree: Tree, b: Body, tube: Tube, roots: { c: V3; r: number }[][]): { s: Sheet; lit: Float32Array; lv: Float32Array; tight: Float32Array; flat: Float32Array; moved: Float32Array } {
-  const s = twin(b.s), moved = neat(s); if (s.trail.length) for (let v = 0; v < s.nv; v++) for (let k = 0; k < 2; k++) s.trail[v * TRAIL + 4 + k] += moved[v * 2 + k]; s.x = b.pose(tree).slice();
+  const s = twin(b.s), moved = tidy(b, s); if (s.trail.length) for (let v = 0; v < s.nv; v++) for (let k = 0; k < 2; k++) s.trail[v * TRAIL + 4 + k] += moved[v * 2 + k]; s.x = b.pose(tree).slice();
   let N = new Float32Array(0); const normals = () => {
     const X = s.x, { org } = s; N = new Float32Array(s.nv * 3); for (let h = 0; h < s.nf * 3; h += 3) { if (org[h] < 0) continue; const i = org[h] * 3, j = org[h + 1] * 3, k = org[h + 2] * 3, ux = X[j] - X[i], uy = X[j + 1] - X[i + 1], uz = X[j + 2] - X[i + 2], wx = X[k] - X[i], wy = X[k + 1] - X[i + 1], wz = X[k + 2] - X[i + 2], x = uy * wz - uz * wy, y = uz * wx - ux * wz, z = ux * wy - uy * wx, w = s.st[i / 3] + s.st[j / 3] + s.st[k / 3] === 3 ? 1 : 1e-3; for (const q of [i, j, k]) { N[q] += x * w; N[q + 1] += y * w; N[q + 2] += z * w; } }
     for (let v = 0; v < s.nv; v++) { const q = v * 3, l = Math.hypot(N[q], N[q + 1], N[q + 2]) || 1; N[q] /= l; N[q + 1] /= l; N[q + 2] /= l; }
