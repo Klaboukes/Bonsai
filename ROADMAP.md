@@ -16,6 +16,8 @@ What is still open after the work on storms, mould, stores and trunks, and after
 - **Old kept trees die.** Kept to 130 years, a larch was dead at 100, and a juniper, a pine, a maple and another larch by 130. A tree has no last year, so something else kills them. Not looked into.
 - **How far water moves sideways is set by trying.** Every root lifts its own water now, and a cut on one side shows in the crown above it. How far the water spreads on its way up is `weft` of the species: the order of the species comes from the literature, the sizes from trying, and old junipers are delicate to it.
 - **The year after roots are cut is too lean on an elm.** Its ring per leaf stands at about 0.4 of an uncut twin in the second summer and is back in the fourth; a real elm is near normal the next year. A pine is back sooner.
+- **A leaning juniper comes out a little rounder** since new leaves are paid for in full: 1.07 to 1 across its foot where it was 1.10, and 12 of 20 trees reach the 1.05 that `lean` asks where 18 did. Small, and not explained. `SPECIES=juniper SEEDS=42,3,77,2,4,6,7,13,29 node scripts/surgery.ts lean` is the case.
+- **A juniper that is starved is hardly hurt, or dies.** `wound-vigour` washes its roots bare every spring. It used to die in its fourth summer; now it lives with four fifths of the wood of its twin, and its wound closes 1.13 times as slowly where 1.2 is asked, on 3 seeds of 10. A real one would dwindle for years.
 - **Kept larches run a little short of water for some years.** When the sap moves to another side of an old trunk the root under it follows late: 0.95 to 0.98 of the water for six years on one, 0.9 on another at 80 years.
 
 ## The sheet of living bark
@@ -24,7 +26,7 @@ The thick wood of a new tree grows as a sheet of cells now (`src/sim/body.ts`), 
 
 - **Three operations go a little worse than with the strips**, on ten seeds: the height of an old juniper settles less often, an old repotted pine goes into more winters half empty, and the neighbours of a pinched pine branch gain less often. Why an old juniper goes on gaining height is the first thing to find.
 - **The crown above a half stripped trunk** is a few hundredths short of water for years, where the strips keep it full. Find why the living veins of the sheet carry less.
-- **Bare wood in the sheet goes on dividing.** An old cherry had 195,000 points in its sheet at 91 years and 2.9 MB packed, against the 4 MB the server takes; most trees stay under 1.5 MB to 130 years. `remesh()` divides bare wood and never joins it. Joining bare points gave 43,000 points in a trial, with jins a little changed in girth.
+- **Bare wood in the sheet goes on dividing.** An old cherry had 195,000 points in its sheet at 91 years and 2.9 MB packed, against the 4 MB the server takes; most trees stay under 1.5 MB to 130 years. `remesh()` divides bare wood and never joins it. Joining bare points gave 43,000 points in a trial, with jins a little changed in girth. At its worst it stops the tree: kept cherry 3 goes from 22,000 points at 60 years to 277,000 at 69.3, nearly all on a few dead shoots of 6 to 10 mm that lie between living stems, and one step then takes minutes. `JOBS=0 FAR=desktop:1 node scripts/batch.ts "form.ts cherry 60,70 3"` is the case.
 - **The opening page is not instant.** It shows a tree grown beforehand, with its sheet, after 8 to 24 seconds on a busy machine. Most of what is left is the graphics driver compiling shaders on a first visit.
 - **Bark does not blend in the time-lapse**, and the main roots are not part of the sheet.
 
