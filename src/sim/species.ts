@@ -78,6 +78,8 @@ export interface Species {
   /** What a leaf costs to build against one of a maple, and what an evergreen keeps in it besides. Leaves made to last are dear. */
   cost: number;
   larder: number;
+  /** How much of its needles a keeper pulls in one go where he thins a tree: of those of earlier years, and of this year's. Nothing on a tree that is not thinned that way: broad leaves are stripped as a whole, and a larch drops its needles by itself. */
+  pluck: [number, number];
   /** How much leaf an old joint carries, against 1.5 at a growing end. A tree with spurs, short shoots on old wood that open a full tuft every year, has much of its green there. */
   spur: number;
   /** How deep the wood lives, as the radius at which half of it does. Further in lies heartwood, which is dead: it burns no sugar and stores none. Larch, cherry and juniper turn their wood early, a maple hardly does. */
@@ -128,7 +130,7 @@ export interface Species {
 
 const D = {
   leafKind: 'blade' as Species['leafKind'],
-  leafYears: 1, cost: 1, larder: 0, spur: 0.25, sapwood: 0.12, leavesPerNode: 1, leavesPerTip: 3, twist: 0, weave: 0.8, weft: 0.3, sector: 0, repotYears: 2.5,
+  leafYears: 1, cost: 1, larder: 0, pluck: [0, 0] as [number, number], spur: 0.25, sapwood: 0.12, leavesPerNode: 1, leavesPerTip: 3, twist: 0, weave: 0.8, weft: 0.3, sector: 0, repotYears: 2.5,
   conifer: false, evergreen: false, tropical: false, deadwood: 0.3, rows: 1, close: 0.88, spurs: 2.2, wild: 0, bleeds: false, fall: 0, snow: 1, react: 0.75,
 };
 
@@ -138,7 +140,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     blurb: 'Soft green pads over twisting, sinuous wood. The classic canvas for wire and for bleached deadwood.',
     conifer: true, evergreen: true, phyll: 'spiral', buds: [-0.7, 1.9], relay: [0, 0], side: [1, 0.6], spurs: 2.9, branchAngle: 0.88, internode: 0.105, maxMetamers: 7,
     flushes: [[0.24, 0.44], [0.5, 0.66]], hold: 1.3, photo: 0.28, shade: 0.3, creep: 0.6, plagio: 0.42, gravi: 0.06, wander: 0.24,
-    thicken: 0.5, vigour: 0.85, draw: 1.6, backbud: 0.12, setYears: 1.1, callus: 0.5, rot: 0.04, strikes: 0.8, cut: [0.86, 0.21], twig: 0.0048, leafYears: 1.7, cost: 3, larder: 0.3, frost: 0.08, hardy: 0.75, pest: { name: 'Spider mites', dry: true, eaters: 'predatory mites', hosts: { larch: 0.5, pine: 0.4 } }, mould: { name: 'Tip blight', takes: 0.8 }, supple: 1.1, snow: 0.55, leafSize: 0.3,
+    thicken: 0.5, vigour: 0.85, draw: 1.6, backbud: 0.12, setYears: 1.1, callus: 0.5, rot: 0.04, strikes: 0.8, cut: [0.86, 0.21], twig: 0.0048, leafYears: 1.7, cost: 3, larder: 0.3, pluck: [0.8, 0], frost: 0.08, hardy: 0.75, pest: { name: 'Spider mites', dry: true, eaters: 'predatory mites', hosts: { larch: 0.5, pine: 0.4 } }, mould: { name: 'Tip blight', takes: 0.8 }, supple: 1.1, snow: 0.55, leafSize: 0.3,
     leavesPerNode: 1, leavesPerTip: 2, flute: 0.8, twist: 1.5, swing: 1, foot: 1.1, repotYears: 4, deadwood: 1,
     foliage: { spring: [0.36, 0.5, 0.2], summer: [0.2, 0.36, 0.17], autumn: [[0.24, 0.34, 0.17]] },
     tips: {
@@ -154,7 +156,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     blurb: 'Rugged plated bark and upright candles. Powerful, slow to refine, and the measure of a grower.',
     conifer: true, evergreen: true, phyll: 'whorl', rows: 0.08, buds: [0, 1.2], relay: [0, 0.6], side: [0.7, 0.4], spurs: 2.9, wild: 0.002, branchAngle: 1.1, internode: 0.12, maxMetamers: 6,
     flushes: [[0.24, 0.42]], hold: 1.5, photo: 0.2, shade: 0.32, creep: 0.75, plagio: 0.4, gravi: 0.14, wander: 0.16,
-    thicken: 0.9, vigour: 1, draw: 0.9, backbud: 0.22, setYears: 1.2, callus: 0.7, rot: 0.08, strikes: 0.3, cut: [0.78, 0.16], twig: 0.008, leafYears: 2.8, cost: 4.2, larder: 0.35, frost: 0.2, hardy: 0.72, pest: { name: 'Needle scale', dry: true, eaters: 'scale beetles', hosts: { juniper: 0.1 } }, mould: { name: 'Needle cast', takes: 0.9 }, supple: 1, snow: 1.4, leafSize: 0.36,
+    thicken: 0.9, vigour: 1, draw: 0.9, backbud: 0.22, setYears: 1.2, callus: 0.7, rot: 0.08, strikes: 0.3, cut: [0.78, 0.16], twig: 0.008, leafYears: 2.8, cost: 4.2, larder: 0.35, pluck: [0.85, 0.35], frost: 0.2, hardy: 0.72, pest: { name: 'Needle scale', dry: true, eaters: 'scale beetles', hosts: { juniper: 0.1 } }, mould: { name: 'Needle cast', takes: 0.9 }, supple: 1, snow: 1.4, leafSize: 0.36,
     leavesPerNode: 0.55, leavesPerTip: 1, flute: 0.25, repotYears: 4, deadwood: 0.7, swing: 0.55, foot: 0.9, plates: 1,
     foliage: { spring: [0.4, 0.54, 0.22], summer: [0.15, 0.29, 0.13], autumn: [[0.17, 0.29, 0.13]] },
     tips: {

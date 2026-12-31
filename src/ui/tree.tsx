@@ -24,6 +24,7 @@ const TOOLS: { id: G.ToolId; name: string; group: number; hint: string }[] = [
   { id: 'pinch', name: 'Pinch', group: 1, hint: 'Brush over growing tips to shorten them. The twigs below divide.' },
   { id: 'wire', name: 'Wire', group: 1, hint: TOUCH ? 'Tap a branch to wire it, then drag the wired branch to bend it. Tap it again to remove the wire.' : 'Click a branch to wire it, then drag the wired branch to bend it. Click it again to remove the wire.' },
   { id: 'defoliate', name: 'Defoliate', group: 1, hint: 'Brush leaves away in early summer. The next flush comes in smaller.' },
+  { id: 'thin', name: 'Needles', group: 1, hint: 'Brush over strong shoots in autumn to pull their old needles. Brush again to take some of this year\'s. Leave the weak ones as they are.' },
   { id: 'jin', name: 'Jin', group: 2, hint: 'Turn a living branch into bleached deadwood.' },
   { id: 'shari', name: 'Shari', group: 2, hint: 'Strip bark from the side of the trunk facing you. Repeat to widen it.' },
   { id: 'seal', name: 'Seal', group: 2, hint: 'Cover a pruning wound with paste so it closes faster.' },
@@ -33,7 +34,9 @@ const TOOLS: { id: G.ToolId; name: string; group: number; hint: string }[] = [
   { id: 'wall', name: 'Screen', group: 3, hint: 'Stand a screen beside the tree. The side that faces it gets less light and grows less.' },
 ];
 const DECANDLE = { name: 'Decandle', hint: 'Brush over the candles in early summer. Short needles and new inner buds follow.' };
-const usable = (id: G.ToolId, species: string) => { const s = SPECIES[species as keyof typeof SPECIES]; return !((id === 'jin' || id === 'shari') && s.tropical) && !(id === 'defoliate' && s.conifer); };
+const usable = (id: G.ToolId, species: string) => { const s = SPECIES[species as keyof typeof SPECIES]; return !((id === 'jin' || id === 'shari') && s.tropical) && !(id === 'defoliate' && s.conifer) && !(id === 'thin' && !s.pluck[0]); };
+/** The number keys, in the order of the tools. Leaves and needles share one: no tree has both. */
+const KEYS = TOOLS.filter((x) => x.id !== 'thin').map((x) => x.id);
 /** Which part of the year suits a tool, by species. Anything else still works, at a price. */
 function suits(id: G.ToolId, species: string, p: number): 'good' | 'poor' | null {
   const s = SPECIES[species as keyof typeof SPECIES];
@@ -41,6 +44,7 @@ function suits(id: G.ToolId, species: string, p: number): 'good' | 'poor' | null
   if (id === 'prune') { const [a, b] = s.cut; return (a < b ? p > a && p < b : p > a || p < b) ? 'good' : s.bleeds && p > 0.1 && p < 0.24 ? 'poor' : null; }
   if (id === 'pinch') return s.id === 'pine' ? (p > 0.4 && p < 0.55 ? 'good' : null) : s.flower && p > 0.56 ? 'poor' : p > 0.27 && p < 0.6 ? 'good' : p < 0.2 || p > 0.8 ? 'poor' : null;
   if (id === 'defoliate') return p > 0.4 && p < 0.52 ? 'good' : 'poor';
+  if (id === 'thin') return p > 0.76 && p < 0.97 ? 'good' : p > 0.2 && p < 0.6 ? 'poor' : null;
   if (id === 'moss') return p > 0.28 && p < 0.45 ? 'good' : p < 0.2 || p > 0.6 ? 'poor' : null;
   if (id === 'graft') return p > 0.18 && p < 0.42 ? 'good' : null;
   if (id === 'wire') return s.conifer ? (p < 0.2 || p > 0.78 ? 'good' : null) : p < 0.2 || p > 0.88 ? 'good' : null;
@@ -58,7 +62,7 @@ export function TreePage({ id }: { id: string }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input,textarea,dialog') || e.metaKey || e.ctrlKey) return;
-      const n = Number(e.key); if (n >= 1 && n <= TOOLS.length) { const t = TOOLS[n - 1], a = G.active.value; if (a && !G.lapse.value && !G.vitals.value?.dead && panel.value !== 'photo' && usable(t.id, a.origin.species)) { G.tool.value = t.id; shaping.value = t.id !== 'look'; } }
+      const n = Number(e.key); if (n >= 1 && n <= KEYS.length) { const a = G.active.value, t = KEYS[n - 1] === 'defoliate' && a && usable('thin', a.origin.species) ? 'thin' : KEYS[n - 1]; if (a && !G.lapse.value && !G.vitals.value?.dead && panel.value !== 'photo' && usable(t, a.origin.species)) { G.tool.value = t; shaping.value = t !== 'look'; } }
       else if (e.key === 'Escape') { if (G.lapse.value) G.closeLapse(); else if (panel.value === 'photo') panel.value = null; else if (G.gearMenu.value) G.gearMenu.value = null; else if (G.shoot.value !== null) G.shoot.value = null; else if (G.tool.value !== 'look') G.tool.value = 'look'; else if (G.probe.value) void G.inspect(null); else if (G.lens.value) void G.look(null); else shaping.value = false; }
       else if (e.key === 'i' && !G.lapse.value && panel.value !== 'photo') void G.look(G.lens.value ? null : 'sugar');
       else if (e.key === 'f') viewer?.frame(); else if (e.key === 'w') void G.act({ k: 'water' }); else if (e.key === 'e') void G.act({ k: 'feed' }); else if (e.key === 'u') void G.undo();

@@ -40,7 +40,6 @@ The thick wood of a new tree grows as a sheet of cells now (`src/sim/body.ts`), 
 - **Choose where a tie holds and how large a screen is.** Moss, a tie, a graft and a screen have their tools now. The anchor of a tie and the size of a screen are set for the player.
 - **A graft in the shade dies.** A thin shoot bent against the trunk often loses its light and dies in its first winter. The game warns while aiming; a real grafter would keep the shoot in leaf.
 - **A life that comes from a file is regrown in full once.** The time-lapse starts from waymarks kept in the browser; a tree from a file or another device has none, and its first time-lapse takes minutes.
-- **Needles cannot be thinned.** There is no action for it.
 
 ## Next: wood and bark that hold up close
 

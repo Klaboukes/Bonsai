@@ -21,7 +21,7 @@ import { ONLINE, here } from './site.ts';
 
 /* ---------- shared state ---------- */
 
-export type ToolId = 'look' | 'prune' | 'pinch' | 'defoliate' | 'wire' | 'jin' | 'shari' | 'seal' | 'tie' | 'moss' | 'graft' | 'wall';
+export type ToolId = 'look' | 'prune' | 'pinch' | 'defoliate' | 'thin' | 'wire' | 'jin' | 'shari' | 'seal' | 'tie' | 'moss' | 'graft' | 'wall';
 export const settings = signal<Settings>(loadSettings());
 export const user = signal<string | null>(null);
 export const online = signal(true);
@@ -41,6 +41,8 @@ export const shoot = signal<number | null>(null);
 export const note = signal<{ text: string; warn?: boolean } | null>(null);
 export const brushAt = signal<{ x: number; y: number } | null>(null);
 export const BRUSH = 46;
+/** The tools that are brushed over the tree, and which joints each takes: growing ends, or whatever carries leaves. */
+const BRUSHED: Partial<Record<ToolId, number>> = { pinch: 1, defoliate: 64, thin: 64 };
 /** While the player frames a photograph or tries on a pot, the picture must not refresh underneath. */
 export const hold = signal(false);
 /** Looking inside: the lens, what the simulation read in the tree, and the joint that is looked at closely (i is its place in that reading). */
@@ -255,8 +257,8 @@ export async function closeTree() {
 export function pauseActive(p: boolean) { const r = active.value; if (!r) return; const n = { ...r, anchor: { real: Date.now(), sim: simNow(r) }, paused: p }; active.value = n; replace(n); void saveActive(); }
 export function renameActive(name: string) { const r = active.value; if (!r) return; const n = { ...r, name: name.trim().slice(0, 40) || r.name }; active.value = n; replace(n); void saveActive(); }
 
-const SOUND: Partial<Record<Action['k'], () => void>> = { water: sound.water, feed: sound.soil, prune: sound.snip, pinch: sound.pinch, defoliate: sound.pinch, wire: sound.wire, unwire: sound.wire, jin: sound.strip, shari: sound.strip, repot: sound.soil, tidy: sound.snip, wash: sound.water, shelter: sound.soil, moss: sound.soil, tie: sound.wire, graft: sound.wire, wall: sound.soil };
-const UNDO: Partial<Record<Action['k'], string>> = { prune: 'Branch removed.', pinch: 'Shoots shortened.', defoliate: 'Leaves removed.', jin: '', shari: 'Bark stripped.', bend: 'Bend set. Let the wire hold it.', wire: 'Wired. Now drag the branch to bend it.', repot: '', tidy: '', moss: '', tie: '', graft: '', wall: '' };
+const SOUND: Partial<Record<Action['k'], () => void>> = { water: sound.water, feed: sound.soil, prune: sound.snip, pinch: sound.pinch, defoliate: sound.pinch, thin: sound.pinch, wire: sound.wire, unwire: sound.wire, jin: sound.strip, shari: sound.strip, repot: sound.soil, tidy: sound.snip, wash: sound.water, shelter: sound.soil, moss: sound.soil, tie: sound.wire, graft: sound.wire, wall: sound.soil };
+const UNDO: Partial<Record<Action['k'], string>> = { prune: 'Branch removed.', pinch: 'Shoots shortened.', defoliate: 'Leaves removed.', thin: 'Needles pulled. The youngest at each end stay.', jin: '', shari: 'Bark stripped.', bend: 'Bend set. Let the wire hold it.', wire: 'Wired. Now drag the branch to bend it.', repot: '', tidy: '', moss: '', tie: '', graft: '', wall: '' };
 export async function act(a: Action): Promise<boolean> {
   const s = sim; if (!s || !active.value) return false;
   const q = await s.ask({ k: 'act', a }); if (sim !== s) return false; accept(q.snap!); const r = q.result!;
@@ -480,7 +482,7 @@ function attachTools(v: Viewer) {
   const hover = (x: number, y: number) => {
     aim = null; at = { x, y };
     const t = tool.value; if (t === 'look' || !editable()) { if (!probe.value) v.mark(null); c.style.cursor = t === 'look' && lens.value && editable() && v.pick(x, y, 12) ? 'pointer' : ''; return null; }
-    if (t === 'pinch' || t === 'defoliate') { const ids = v.brush(x, y, BRUSH, (f) => (t === 'pinch' ? !!(f & 1) : !!(f & 64))); const m = new Uint8Array(mesh().ids.length); ids.forEach((i) => { m[i] = 3; }); brushSet?.forEach((i) => { m[i] = 3; }); v.mark(m); c.style.cursor = 'none'; return null; }
+    const takes = BRUSHED[t]; if (takes) { const ids = v.brush(x, y, BRUSH, (f) => !!(f & takes)); const m = new Uint8Array(mesh().ids.length); ids.forEach((i) => { m[i] = 3; }); brushSet?.forEach((i) => { m[i] = 3; }); v.mark(m); c.style.cursor = 'none'; return null; }
     if (t === 'wall') { place(screen(x, y)); c.style.cursor = 'pointer'; return null; }
     if (t === 'graft') { const a = shoot.value === null ? -1 : mesh().ids.indexOf(shoot.value); if (shoot.value !== null && a < 0) shoot.value = null; own = a >= 0 ? above(a, 1) : null; }
     // What is there already goes before the wood under it: it can be looked at and taken off.
@@ -504,7 +506,7 @@ function attachTools(v: Viewer) {
   };
   c.addEventListener('pointerdown', (e) => {
     touch = e.pointerType === 'touch'; down = { x: e.clientX, y: e.clientY, moved: false }; wireMenu.value = null; gearMenu.value = null; if (confirmCut.value) { confirmCut.value = null; wipe(); } if (e.button !== 0 || !editable()) return; const t = tool.value;
-    if (t === 'pinch' || t === 'defoliate') { v.controls.enabled = false; brushSet = new Set(); dragging = true; brushAt.value = { x: e.clientX, y: e.clientY }; v.brush(e.clientX, e.clientY, BRUSH, (f) => (t === 'pinch' ? !!(f & 1) : !!(f & 64))).forEach((i) => brushSet!.add(i)); hover(e.clientX, e.clientY); c.setPointerCapture(e.pointerId); }
+    const takes = BRUSHED[t]; if (takes) { v.controls.enabled = false; brushSet = new Set(); dragging = true; brushAt.value = { x: e.clientX, y: e.clientY }; v.brush(e.clientX, e.clientY, BRUSH, (f) => !!(f & takes)).forEach((i) => brushSet!.add(i)); hover(e.clientX, e.clientY); c.setPointerCapture(e.pointerId); }
     else if (t === 'wire') {
       const h = v.pick(e.clientX, e.clientY, touch ? 20 : 12, (i) => !!(flag(i) & 8)), front = v.pick(e.clientX, e.clientY, touch ? 20 : 9), w = h && wireOf(h.id); if (!h || !w || (front && front.dist < h.dist - 0.35)) return;
       const s = mesh().seg, r = mesh().ids.indexOf(w.root), k = r * 8; const pivot = new V(s[k], s[k + 1], s[k + 2]), n = v.camera.getWorldDirection(new V()).transformDirection(v.tree.matrixWorld.clone().invert());
@@ -513,8 +515,8 @@ function attachTools(v: Viewer) {
   });
   c.addEventListener('pointermove', (e) => {
     touch = e.pointerType === 'touch'; if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true;
-    if (tool.value === 'pinch' || tool.value === 'defoliate') brushAt.value = { x: e.clientX, y: e.clientY }; else if (brushAt.value) brushAt.value = null;
-    if (brushSet) { v.brush(e.clientX, e.clientY, BRUSH, (f) => (tool.value === 'pinch' ? !!(f & 1) : !!(f & 64))).forEach((i) => brushSet!.add(i)); hover(e.clientX, e.clientY); return; }
+    const takes = BRUSHED[tool.value] ?? 0; if (takes) brushAt.value = { x: e.clientX, y: e.clientY }; else if (brushAt.value) brushAt.value = null;
+    if (brushSet) { v.brush(e.clientX, e.clientY, BRUSH, (f) => !!(f & takes)).forEach((i) => brushSet!.add(i)); hover(e.clientX, e.clientY); return; }
     if (bend && down?.moved) {
       const q = v.ray(e.clientX, e.clientY).intersectPlane(bend.plane, new V()); if (!q) return; const a = bend.grab.clone().sub(bend.pivot), b = q.sub(bend.pivot); if (a.lengthSq() < 1e-5) return;
       const ax = a.clone().cross(b); if (ax.lengthSq() < 1e-9) return; bend.axis = ax.normalize(); bend.a = Math.min(2.6, a.angleTo(b) * 1.7);
@@ -525,7 +527,7 @@ function attachTools(v: Viewer) {
   });
   const up = (e: PointerEvent) => {
     const d = down; down = null; v.controls.enabled = true;
-    if (brushSet) { const ids = [...brushSet].map((i) => mesh().ids[i]), t = tool.value; brushSet = null; dragging = false; v.mark(null); if (touch) brushAt.value = null; if (ids.length) void act({ k: t === 'defoliate' ? 'defoliate' : 'pinch', ns: ids }); return; }
+    if (brushSet) { const ids = [...brushSet].map((i) => mesh().ids[i]), t = tool.value; brushSet = null; dragging = false; v.mark(null); if (touch) brushAt.value = null; if (ids.length) void act({ k: t === 'defoliate' || t === 'thin' ? t : 'pinch', ns: ids }); return; }
     if (bend) { const B = bend; bend = null; dragging = false; c.style.cursor = ''; if (d?.moved && B.a > 0.02) void act({ k: 'bend', n: B.n, m: B.m, axis: B.axis.toArray(), a: B.a }); else use(e.clientX, e.clientY); return; }
     // Under a lens a click on the wood looks at that joint closely.
     if (d && !d.moved && e.button === 0 && editable() && tool.value === 'look' && lens.value) { void inspect(v.pick(e.clientX, e.clientY, touch ? 20 : 12)?.id ?? null); return; }
