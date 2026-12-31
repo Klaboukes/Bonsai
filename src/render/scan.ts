@@ -163,7 +163,7 @@ export function strands(mesh: TreeMesh, s: Scan, lens: LensId, pot: { h: number 
   // The roots are joints of their own: each main one stands under a strip of the foot of the trunk (seat). sub: the fine roots on a joint and on all that grow from it. head, next: the joints that grow from a joint.
   const gr = s.ground, R = gr.p.length, rs = gr.seg, sub = Float32Array.from(gr.fine), head = new Int16Array(R).fill(-1), next = new Int16Array(R).fill(-1), mains: number[] = [], share = new Float32Array(R), path: number[] = [], pts: number[] = []; let fine = 0;
   // Where the soil around a root is dry it brings little, and there the water in it is dim.
-  const soak = (j: number) => (lens === 'water' ? 0.25 + 0.75 * Math.min(1, gr.wet[j] / 0.5) : 1);
+  const soak = (j: number) => (lens === 'water' ? 0.08 + 0.92 * Math.min(1, gr.wet[j] / 0.5) ** 1.5 : 1);
   for (let j = R - 1; j >= 0; j--) { const p = gr.p[j]; if (p >= 0) { sub[p] += sub[j]; next[j] = head[p]; head[p] = j; } else { mains.push(j); fine += sub[j]; } }
   // The roots of a strand that came down under this strip of the foot (st): into a root that stands under it or beside it, along that and out by one of its forks, to end in a fine root on one of its joints. The strands are dealt out as the fine roots lie, so a root shows what it holds.
   const root = (id: number, st: number, r: number, v: number, rnd: number) => {
