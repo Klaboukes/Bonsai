@@ -5,6 +5,7 @@ import { weatherOf } from '../sim/weather.ts';
 /** The wood on the face of a cut, as its strips laid it. tot: how many years it shows, the last of them as far as it had come. heart: how far out from the pith the dead heartwood reaches, as a share of those years. lay: where in the wood a place on the face lies. */
 export interface Wood { tot: number; heart: number; lay(p: V3, out: [number, number]): void }
 
+const TAU = Math.PI * 2;
 /** How long a face has dried, in years. Under paste that goes slowly. */
 export const dried = (n: Node, t: number) => Math.max(0, t - n.cut) * (n.sealed ? 0.35 : 1);
 
@@ -38,35 +39,46 @@ export function tornBy(tree: Tree, n: Node): boolean {
   if (n.state !== KNOT || n.cut < 0 || n.dry < 0.25 * Math.sqrt(n.area / Math.PI)) return false; const w = weatherOf(tree.d.seed, Math.floor(n.cut + PHASE0)), ph = phaseOf(n.cut), on = (x: number) => ph >= x - 1e-3 && ph < x + 1 / STEPS_PER_YEAR + 1e-3; return (w.storm > 0 && on(w.storm)) || (w.snow > 0 && on(SNOW));
 }
 
-/** Where wood was torn apart: the middle of the place, the way of its grain (n), two ways across it, how wide it is, how long it has dried, how much of the tear still stands, and whether it is the end of a jin. low: the way down across it, where the branch hung on longest. */
-export interface Tear { c: V3; n: V3; e: V3; f: V3; low: [number, number]; r: number; seed: number; age: number; left: number; jin: boolean }
-export function tearOf(c: V3, n: V3, r: number, seed: number, age: number, left: number, jin: boolean): Tear {
+/** Where wood was torn apart: the middle of the place, the way of its grain (n), two ways across it, how wide it is, how long it has dried, how much of the tear still stands, whether it is the end of a jin, and how far out from its middle the wood is heartwood, as a share of its width. low: the way down across it, where the branch hung on longest. */
+export interface Tear { c: V3; n: V3; e: V3; f: V3; low: [number, number]; r: number; seed: number; age: number; left: number; jin: boolean; heart: number }
+export function tearOf(c: V3, n: V3, r: number, seed: number, age: number, left: number, jin: boolean, heart = 0): Tear {
   const e = norm(cross(Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], n)), f = cross(n, e), a = hash(seed, 71) * Math.PI * 2, x = -e[1] + 0.25 * Math.cos(a), y = -f[1] + 0.25 * Math.sin(a), l = Math.hypot(x, y) || 1;
-  return { c, n, e, f, low: [x / l, y / l], r, seed, age, left, jin };
+  return { c, n, e, f, low: [x / l, y / l], r, seed, age, left, jin, heart };
 }
 /** How much slower the look of torn wood changes along its fibres than across. */
 export const ALONG = 0.035;
 const speck = (x: number, y: number, seed: number) => { const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b), h = (p: number, q: number) => hash(seed + p * 57, q * 131 + 7); return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v; };
-/** How far the wood stands out at a place of a tear, a and b across it, all against its width. Wood parts along its fibres and not across them, so it ends in steps and spikes. A jin was pulled off in strips, and runs out to a point. */
+/** How far the wood stands out at a place of a tear, a and b across it, all against its width. Wood parts along its fibres and not across them, so it ends in steps and spikes, on the end of a jin as on a break. */
 export function stands(q: Tear, a: number, b: number): number {
   const m = Math.hypot(a, b), low = a * q.low[0] + b * q.low[1], x = speck(a * 4 + 9, b * 4 + 9, q.seed), y = speck(a * 9 + 20, b * 9 + 20, q.seed + 5);
-  return q.left * (q.jin ? 1.5 * Math.max(0, 1 - m) * (0.7 + 0.6 * x) * (1 + 0.5 * low) + 0.12 * y * smooth(1, 0.7, m) : (0.75 + 0.55 * low) * (1.4 * x * x * x + 0.75 * y * y * y) - 0.12 * smooth(1, 0.3, m));
+  return q.left * (q.jin ? (0.8 + 0.4 * low) * (1.2 * x * x * x + 0.8 * y * y * y) + 0.3 * Math.max(0, 1 - m) * (0.4 + x) : (0.75 + 0.55 * low) * (1.4 * x * x * x + 0.75 * y * y * y) - 0.12 * smooth(1, 0.3, m));
 }
 /** How much further the edge of a jin has gone on one side than on another, 0 to 1, by the place around it. */
 export const ragged = (q: Tear, a: number, b: number): number => { const m = Math.hypot(a, b) || 1; return speck((a / m) * 1.6 + 9, (b / m) * 1.6 + 9, q.seed + 3); };
-/** The splinters of a tear: thin blades along the grain, some together where the wood held, longest on the low side, and there on a branch one strip that was pulled out of the wood as it came down and hangs. foot: how far the wood stands out where one stands. put lays a point: where, which way it faces, and its place among the fibres, across and along. tri joins three. */
-export function splinters(q: Tear, foot: (a: number, b: number) => number, put: (p: V3, n: V3, across: number, along: number) => number, tri: (a: number, b: number, c: number) => void) {
-  const { c, n, e, f, r } = q, N = q.jin ? 14 : 22, R = (k: number, i: number) => hash(q.seed + 13 * k, 300 + i); if (q.left < 0.05) return;
-  for (let k = 0; k <= N; k++) {
-    const strip = k === N; if (strip && (q.jin || Math.hypot(e[1], f[1]) < 0.3)) continue; const t0 = k % 4, th = R(t0, 0) * Math.PI * 2, w0 = 0.8 * Math.sqrt(R(t0, 1)), a0 = t0 ? w0 * Math.cos(th) : 0.6 * q.low[0], b0 = t0 ? w0 * Math.sin(th) : 0.6 * q.low[1], a1 = a0 + 0.42 * (R(k, 7) - 0.5), b1 = b0 + 0.42 * (R(k, 8) - 0.5), m0 = Math.max(1, Math.hypot(a1, b1) / 0.86), a = strip ? 0.8 * q.low[0] : a1 / m0, b = strip ? 0.8 * q.low[1] : b1 / m0, m = Math.hypot(a, b), low = a * q.low[0] + b * q.low[1];
-    const L = r * q.left * (strip ? 1.7 : (0.3 + 0.75 * R(k, 2) ** 2) * (0.6 + 0.7 * R(t0, 9)) * (1 + 0.6 * low) * (q.jin ? 1.9 * (1.15 - 0.7 * m) : 1)), W = r * (strip ? 0.24 : 0.035 + 0.13 * R(k, 3) ** 2), D = W * (strip ? 0.22 : 0.4), up = r * (foot(a, b) - 0.14), turn = strip ? Math.atan2(q.low[1], q.low[0]) + Math.PI / 2 : R(t0, 4) * Math.PI + 0.7 * R(k, 4), u: V3 = [0, 1, 2].map((i) => e[i] * Math.cos(turn) + f[i] * Math.sin(turn)) as V3, v = cross(n, u);
-    const at: V3 = [0, 1, 2].map((i) => c[i] + (e[i] * a + f[i] * b) * r + n[i] * up) as V3, tilt = [0.24 * (R(t0, 5) - 0.5) + 0.1 * (R(k, 5) - 0.5), 0.24 * (R(t0, 6) - 0.5) + 0.1 * (R(k, 6) - 0.5)]; let d: V3 = norm([0, 1, 2].map((i) => n[i] + u[i] * tilt[0] + v[i] * tilt[1]) as V3); const S = strip ? 8 : 4, rows: number[][] = [];
-    for (let j = 0; j <= S; j++) {
-      const g = j / S, w = W * (strip ? (1 - 0.75 * g * g) * (0.8 + 0.4 * R(k, 20 + j)) : 1 - g ** (1 + 0.7 * R(k, 10))), h = D * (1 - 0.8 * g), y = norm(cross(d, u)), row: number[] = []; if (j) for (let i = 0; i < 3; i++) at[i] += (d[i] * (L + 0.14 * r)) / S;
-      if (g === 1 && !strip) { row.push(put([at[0], at[1], at[2]], d, (k * 0.37 + a) * r, L)); rows.push(row); break; }
-      for (const [x, z] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 0]]) { const o = norm([0, 1, 2].map((i) => u[i] * x * D + y[i] * z * W) as V3); row.push(put([0, 1, 2].map((i) => at[i] + u[i] * x * w + y[i] * z * h) as V3, o, (k * 0.37 + a) * r + x * W + z * D, g * L)); }
-      rows.push(row); if (strip) d = norm([d[0], d[1] - 0.42 * (1 - 0.5 * g), d[2]]);
+/** How far out from the pith a stem has died to heartwood, as a share of its girth. */
+export const heartOf = (n: Node, sapwood: number) => Math.sqrt(1 - Math.min(1, sapwood / Math.max(1e-5, Math.sqrt(n.area / Math.PI))));
+/** How heartwood and light lie on torn wood: how much of the heart there is at a place across it, and how dark it is down between what stands out (h: how far it stands out itself). */
+export const heartAt = (q: Tear, a: number, b: number) => (q.heart > 0 ? smooth(q.heart + 0.08, q.heart - 0.08, Math.hypot(a, b)) : 0);
+export const shadeAt = (q: Tear, h: number) => 0.55 * q.left * smooth(0.3, -0.05, h);
+/** The splinters of a tear: wedges of three flat sides that come broad out of the wood and taper along the grain, a few long ones and more short ones, some together where the wood held, longest on the low side. On a branch some strips were pulled out of the wood there as it came down, and hang. foot: how far the wood stands out where one stands. put lays a point: where, which way it faces, its place among the fibres as on the face around it, how much of it is heartwood and how dark it is. tri joins three. */
+export function splinters(q: Tear, foot: (a: number, b: number) => number, put: (p: V3, n: V3, u: number, w: number, heart: number, shade: number) => number, tri: (a: number, b: number, c: number) => void) {
+  const { c, n, e, f, r } = q, R = (k: number, i: number) => hash(q.seed + 13 * k, 300 + i); if (q.left < 0.05) return;
+  const most = q.jin ? 6 : 10, N = Math.round(clamp(r / 0.0022, 3, most)), hang = q.jin || Math.hypot(e[1], f[1]) < 0.3 ? 0 : 3, big: V3 = [0, 1, 2].map((i) => e[i] * q.low[0] + f[i] * q.low[1]) as V3, wide = cross(n, big);
+  for (let k = 0; k < N + hang; k++) {
+    const strip = k >= N, i0 = k - N, t0 = k % 3, th = R(t0, 0) * TAU, w0 = 0.75 * Math.sqrt(R(t0, 1)), a0 = t0 ? w0 * Math.cos(th) : 0.55 * q.low[0], b0 = t0 ? w0 * Math.sin(th) : 0.55 * q.low[1], a1 = a0 + 0.6 * (R(k, 7) - 0.5), b1 = b0 + 0.6 * (R(k, 8) - 0.5), m0 = Math.max(1, Math.hypot(a1, b1) / 0.82), off = strip ? [0, 0.17, -0.15][i0] : 0, a = strip ? 0.8 * q.low[0] - off * q.low[1] : a1 / m0, b = strip ? 0.8 * q.low[1] + off * q.low[0] : b1 / m0, low = a * q.low[0] + b * q.low[1];
+    const L = r * q.left * (strip ? [1.7, 0.75, 1.15][i0] * (0.8 + 0.4 * R(k, 2)) : (0.22 + 0.95 * R(k, 2) ** 2 * (1 - (0.6 * k) / N)) * (1 + 0.6 * low) * (q.jin ? 1.1 : 1)), W = strip ? r * [0.15, 0.08, 0.1][i0] : Math.min(0.2 * r, 0.05 * r + L * (0.07 + 0.1 * R(k, 3))), S = strip ? 7 : 5, blunt = strip || R(k, 11) > 0.55, up = r * (foot(a, b) - 0.16), all = L + 0.16 * r;
+    // Its three edges, and which way it stands: with the grain, a little away from its middle, and bent as it dried.
+    const turn = R(k, 4) * TAU, edge = [0, 1, 2].map((i) => { const x = strip ? Math.atan2(q.low[1], q.low[0]) + [0, 2.5, 3.78][i] : turn + i * 2.09 + 0.7 * (R(k, 12 + i) - 0.5), l = W * (strip ? [0.45, 1, 1][i] : 0.65 + 0.7 * R(k, 15 + i)); return [Math.cos(x) * l, Math.sin(x) * l]; });
+    const at: V3 = [0, 1, 2].map((i) => c[i] + (e[i] * a + f[i] * b) * r + n[i] * up) as V3, tx = 0.16 * a + 0.2 * (R(t0, 5) - 0.5) + 0.12 * (R(k, 5) - 0.5), ty = 0.16 * b + 0.2 * (R(t0, 6) - 0.5) + 0.12 * (R(k, 6) - 0.5), bx = 0.09 * (R(k, 9) - 0.5), by = 0.09 * (R(k, 10) - 0.5); let d: V3 = norm([0, 1, 2].map((i) => n[i] + (strip ? 0 : e[i] * tx + f[i] * ty)) as V3);
+    const rows: { p: V3; u: number; w: number; g: number }[][] = []; for (let j = 0; j <= S; j++) {
+      const g = j / S, s = strip ? (1 - 0.7 * g * g) * (0.8 + 0.4 * R(k, 20 + j)) : (1 - (blunt ? 0.86 : 1) * g) ** (0.75 + 0.5 * R(k, 18)) * (1 + 0.8 * Math.max(0, 1 - g * 3.2) ** 2); if (j) for (let i = 0; i < 3; i++) at[i] += (d[i] * all) / S;
+      // Where it broke, one edge went on further than the next.
+      rows.push(edge.map(([x, y], i) => { const z = s * (j && j < S ? 0.88 + 0.24 * R(k, 30 + j * 3 + i) : 1), out = j === S && blunt ? (R(k, 60 + i) - 0.65) * (strip ? 0.22 : 0.3) * L : 0; return { p: [0, 1, 2].map((m) => at[m] + (e[m] * x + f[m] * y) * z + d[m] * out) as V3, u: a * r + x * z + g * all * ALONG, w: b * r + y * z - g * all * ALONG, g }; }));
+      if (strip) d = norm([d[0] + (wide[0] * off) / 6, d[1] - 0.45 * (1 - 0.5 * g) * (0.8 + 0.3 * R(k, 19)), d[2] + (wide[2] * off) / 6]); else d = norm([0, 1, 2].map((i) => d[i] + e[i] * bx + f[i] * by) as V3);
     }
-    for (let j = 1; j < rows.length; j++) for (let i = 0; i < 4; i++) { const A = rows[j - 1], B = rows[j]; if (B.length === 1) tri(A[i], A[i + 1], B[0]); else { tri(A[i], A[i + 1], B[i]); tri(A[i + 1], B[i + 1], B[i]); } }
+    // Every side is flat across and has its own light.
+    const heart = heartAt(q, a, b), ids: number[][] = []; for (let i = 0; i < 3; i++) { const i1 = (i + 1) % 3, l: number[] = []; for (let j = 0; j <= S; j++) { const A = rows[j][i], B = rows[j][i1], C = rows[Math.min(S, j + 1)][i], D = rows[Math.max(0, j - 1)][i], x: V3 = j < S || blunt ? [B.p[0] - A.p[0], B.p[1] - A.p[1], B.p[2] - A.p[2]] : [0, 1, 2].map((m) => rows[j - 1][i1].p[m] - rows[j - 1][i].p[m]) as V3, m = norm(cross(x, [C.p[0] - D.p[0], C.p[1] - D.p[1], C.p[2] - D.p[2]])); for (const y of [A, B]) l.push(put(y.p, m, y.u, y.w, heart, 0.6 * smooth(0.5, 0.05, y.g))); } ids.push(l); }
+    for (const l of ids) for (let j = 0; j < S; j++) { const A = l[j * 2], B = l[j * 2 + 1], C = l[j * 2 + 2], D = l[j * 2 + 3]; tri(A, B, D); if (j < S - 1 || blunt) tri(A, D, C); }
+    if (blunt) { const [A, B, C] = rows[S], m = norm(cross([B.p[0] - A.p[0], B.p[1] - A.p[1], B.p[2] - A.p[2]], [C.p[0] - A.p[0], C.p[1] - A.p[1], C.p[2] - A.p[2]])), l = [A, B, C].map((y) => put(y.p, m, y.u, y.w, heart, 0)); tri(l[0], l[1], l[2]); }
   }
 }
