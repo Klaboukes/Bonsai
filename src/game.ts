@@ -342,7 +342,7 @@ export async function refreshPortraits() {
       const q = await growTo(s, r, r.saved.d.step / 48, simNow(r)); if (run !== shooting || active.value) break;
       portraits.value = { ...portraits.value, [r.id]: { v: q.snap!.vitals, d: q.snap!.data } };
       if (r.thumb && Date.now() - r.thumbAt < 60000) continue;
-      viewer.scenery = r.scenery as SceneId; viewer.light = r.light as LightId; const cam = viewer.camera, asp = cam.aspect; cam.aspect = 0.8; show(q.snap!); viewer.frame(false, 0.92); cam.updateMatrixWorld();
+      viewer.scenery = r.scenery as SceneId; viewer.light = r.light as LightId; show(q.snap!); await viewer.settled(); if (run !== shooting || active.value) break; const cam = viewer.camera, asp = cam.aspect; cam.aspect = 0.8; viewer.frame(false, 0.92); cam.updateMatrixWorld();
       const thumb = await viewer.still(480, 600, 14); cam.aspect = asp; cam.updateProjectionMatrix();
       const cur = trees.value.find((t) => t.id === r.id); if (!cur) continue; const n = { ...cur, thumb, thumbAt: Date.now() }; replace(n); await putTree(n).catch(console.error);
     }

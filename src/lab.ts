@@ -9,7 +9,7 @@ import { unpack, unpackWith } from './sim/codec.ts';
 import { closeTree, spots, type Deeds, type Place } from './close.ts';
 import type { SpeciesId } from './sim/species.ts';
 const q = new URLSearchParams(location.search), g = (k: string, d: string) => q.get(k) ?? d;
-const v = new Viewer(document.getElementById('c') as HTMLCanvasElement, g('q', 'high') as 'high');
+const v = new Viewer(document.getElementById('c') as HTMLCanvasElement, g('q', 'high') as 'high'); v.eager = !q.get('patient');
 // ex=elm shows that nursery example as it was saved, instead of growing a tree.
 const ex = q.get('ex');
 // close=maple grows the tree the close pictures are taken of (src/close.ts), and kept=/some/file opens one that was grown before. place=foot, collar, wound, twig or jin looks at that place, always from as far and in the same light: the tree is turned, not the camera.

@@ -28,7 +28,7 @@ svg { display: block; flex: none; }
 
 /* stage */
 .stage { position: fixed; inset: 0; overflow: hidden; }
-.stage canvas { display: block; width: 100% !important; height: 100% !important; touch-action: none; outline: 0; }
+.stage canvas { display: block; width: 100% !important; height: 100% !important; touch-action: none; outline: 0; transition: opacity .7s; }
 .flat .stage { visibility: hidden; }
 
 /* controls */
