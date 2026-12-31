@@ -12,7 +12,6 @@ What is still open after the work on storms, mould, stores and trunks, and after
 ## Still simpler than real trees
 
 - **Young trees run low in spring.** They dip to about 0.4 of their stores in their fifth to ninth spring. A healthy young tree probably should not go that low.
-- **Which pests and moulds pass between which trees is partly guessed.** They pass between the trees of a garden now (`src/sim/drift.ts`). The hosts that scale insects and the fungi of one species share were not looked up; the notes say which.
 - **Old kept trees die.** Kept to 130 years, a larch was dead at 100, and a juniper, a pine, a maple and another larch by 130. A tree has no last year, so something else kills them. Not looked into.
 - **How far water moves sideways is set by trying.** Every root lifts its own water now, and a cut on one side shows in the crown above it. How far the water spreads on its way up is `weft` of the species: the order of the species comes from the literature, the sizes from trying, and old junipers are delicate to it.
 - **The year after roots are cut is too lean on an elm.** Its ring per leaf stands at about 0.4 of an uncut twin in the second summer and is back in the fourth; a real elm is near normal the next year. A pine is back sooner.

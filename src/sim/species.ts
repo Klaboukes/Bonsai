@@ -2,7 +2,7 @@ export type SpeciesId = 'juniper' | 'pine' | 'maple' | 'elm' | 'ficus' | 'azalea
 export type RGB = [number, number, number];
 
 /** What eats a tree. dry: thrives in heat and drought, on old foliage. Otherwise it comes to soft new shoots. eaters: what eats it in turn, and goes from tree to tree after it.
- *  hosts: the other species it takes to, and how readily against its own. Most of them keep to one kind of tree: the aphids of a maple are not those of an elm, though a few kinds sit on both. The mites of a juniper also live on larch and pine. A fungus of the leaves keeps to its own kind here. That pine and larch both have a needle cast is a name: they are two fungi. */
+ *  hosts: the other species it takes to, and how readily against its own. Most of them keep to one kind of tree: the aphids of a maple are not those of an elm, though a few kinds sit on both. The mites of a juniper also live on larch and pine. The soft scale of a ficus takes to almost any broadleaf, and most readily to one that keeps its leaves. A fungus of the leaves keeps to its own kind here. That pine and larch both have a needle cast is a name: they are two fungi. */
 export interface Pest { name: string; dry: boolean; eaters: string; hosts: Partial<Record<SpeciesId, number>> }
 
 export type BarkWay = 'plates' | 'furrows' | 'strips' | 'bands' | 'flakes' | 'smooth';
@@ -204,7 +204,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     blurb: 'A tropical that never sleeps. Smooth pale bark, glossy leaves and a flaring, rooted base.',
     evergreen: true, tropical: true, phyll: 'spiral', buds: [0.25, 1.9], relay: [0, 0.4], side: [1.1, 0.5], wild: 0.008, branchAngle: 0.8, internode: 0.105, maxMetamers: 6,
     flushes: [[0.1, 0.26], [0.36, 0.52], [0.62, 0.78]], hold: 1.2, photo: 0.36, shade: 0.2, creep: 0.45, plagio: 0.3, gravi: 0.04, wander: 0.24,
-    thicken: 0.6, vigour: 0.85, draw: 1.45, backbud: 0.95, setYears: 0.4, callus: 1.4, rot: 0.2, strikes: 1.6, cut: [0, 1], twig: 0.0065, leafYears: 1.1, cost: 2, larder: 0.15, frost: 0, hardy: 1, pest: { name: 'Scale insects', dry: true, eaters: 'scale beetles', hosts: { azalea: 0.15 } }, mould: { name: 'Leaf spot', takes: 0.55 }, supple: 1, leafSize: 0.19,
+    thicken: 0.6, vigour: 0.85, draw: 1.45, backbud: 0.95, setYears: 0.4, callus: 1.4, rot: 0.2, strikes: 1.6, cut: [0, 1], twig: 0.0065, leafYears: 1.1, cost: 2, larder: 0.15, frost: 0, hardy: 1, pest: { name: 'Scale insects', dry: true, eaters: 'scale beetles', hosts: { azalea: 0.15, maple: 0.1, elm: 0.1, cherry: 0.1 } }, mould: { name: 'Leaf spot', takes: 0.55 }, supple: 1, leafSize: 0.19,
     leavesPerNode: 2, leavesPerTip: 5, flute: 0.6, repotYears: 2.5, deadwood: 0, swing: 0.7, foot: 1.2,
     foliage: { spring: [0.38, 0.55, 0.16], summer: [0.13, 0.32, 0.09], autumn: [[0.15, 0.33, 0.1]] },
     tips: {
