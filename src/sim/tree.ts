@@ -63,9 +63,9 @@ const LIFT = 5200;
 /** How much more water a strip of sapwood can carry than its even share of what passes the joint. Past that, the leaves above it go short. How far it moves sideways on its way up is `weft` of the species. */
 const SPARE = 2;
 /** Roots. ROOTWOOD: the wood they lay for what the foot of the trunk lays above them. ROOT0: the wood of a new joint of root. ROOTCAP: no more joints of root than this. ROOTSPARE: what the roots under one side can lift beyond their share.
- *  BUSH: how much denser than on the rest the fine roots of one root can stand, where it is short for the sap it gets. BURST: the length of root that the tuft of young ones at a cut end counts for, until they have grown out in winter.
+ *  BUSH: how much denser than on the rest the fine roots of one root can stand, where it is short for the sap it gets. BURST: the length of root that the tuft of young ones around a cut end counts for, against the thickness of that end, until they have grown out in winter. STUB: a cut end thicker than this grows a fan of new root, a thinner one two.
  *  TAKE: how much of the ball of roots each kind of root work takes off, measured in length of root. */
-const ROOTWOOD = 0.8, ROOT0 = 3e-6, ROOTCAP = 200, ROOTSPARE = 1.3, BUSH = 2, BURST = 0.12, TAKE = { light: 0.12, normal: 0.33, radial: 0.65 };
+const ROOTWOOD = 0.8, ROOT0 = 3e-6, ROOTCAP = 200, ROOTSPARE = 1.3, BUSH = 2, BURST = 2.2, STUB = 0.03, TAKE = { light: 0.12, normal: 0.33, radial: 0.65 };
 /** Roots out of bark. STRIKE: how fast wet bark that all its sap piles up in gets to its first roots, in growing years. IDLE: the share of that where the sap runs on past it. BALL: the leaf that a handful of moss full of roots can keep supplied. PACKS: no more such places than this. */
 const STRIKE = 5, IDLE = 0.06, BALL = 700, PACKS = 12;
 /** How far strip s at the foot of the trunk lies over root q, 0 to 1. */
@@ -978,7 +978,7 @@ export class Tree {
     for (let j = 0; j < M; j++) {
       const q = R[j]; way[j] = lives(q) > 0 ? 1 : 0; if (q.p >= 0) { const c = R[q.p].cam; let on = 1; if (c.length) { let a = 0, b = 0; for (let k = 0; k < K; k++) { const x = lean(j, k); a += x * c[k]; b += x; } on = smooth(0.06, 0.25, a / b); } way[j] *= way[q.p] * on; }
       // Fine roots stand all along the younger root, somewhat more of them on the ends. Only the stout old root by the trunk has few, and what lies out in the air has none.
-      cap[j] = way[j] && P[j * 3 + 1] <= 0 ? way[j] * (q.len * (kids[j] ? 1 : 1.3) * (0.3 + 0.7 * Math.max(smooth(0, 3, deep[j]), smooth(0.045, 0.012, Math.sqrt(q.a / Math.PI)))) + (q.cut ? BURST : 0)) : 0;
+      cap[j] = way[j] && P[j * 3 + 1] <= 0 ? way[j] * (q.len * (kids[j] ? 1 : 1.3) * (0.3 + 0.7 * Math.max(smooth(0, 3, deep[j]), smooth(0.045, 0.012, Math.sqrt(q.a / Math.PI)))) + (q.cut ? BURST * Math.sqrt(q.a / Math.PI) : 0)) : 0;
     }
     for (let j = M - 1; j >= 0; j--) { sub[j] += cap[j]; if (R[j].p >= 0) sub[R[j].p] += sub[j]; }
     // What comes down a strip goes to the living roots under it, or where there is none to the nearest one.
@@ -997,18 +997,22 @@ export class Tree {
     return { top, mains, way, cap, sub, to, got, pat, come, gain: new Float32Array(M), fed: new Float32Array(M), rich: new Float32Array(M) };
   }
 
-  /** The roots live on what comes down the bark above them, each on what comes down its own side of the trunk (down in all). It burns its share, and its fine tips, which live a season, are grown anew for the leaves there are (leaves): that takes a good part of what the leaves make. What is left it stores, no more than it has room for, and what is over goes to the roots beside it. hold: what the roots of a whole tree can store.
+  /** The roots live on what comes down the bark above them, each on what comes down its own side of the trunk (down in all). It burns its share, and its fine tips, which live a season, are grown anew for the leaves there are (leaves): that takes a good part of what the leaves make. What is left it stores, no more than it has room for. hold: what the roots of a whole tree can store.
    *  A root that runs short draws on what the wood above holds, as far as there is living bark for it to come down. When that is not enough its fine roots die, and with them goes the water. So the roots under a side that was stripped starve, and the others do not.
    *  Leaves in web what each root has to grow on (gain), how far it got what it needs (fed) and how full it is (rich), and returns the share of its stores that the wood above keeps. */
   private nourish(web: ReturnType<Tree['web']>, down: number, hold: number, burn: number, leaves: number): number {
     const d = this.d, R = d.roots, { top, mains, got, way, gain, fed, rich } = web, F = new Float32Array(R.length), need = new Float32Array(R.length), have = new Float32Array(R.length); let sum = 0, had = 0, short = 0, kept = 1;
     for (let j = 0; j < R.length; j++) { F[top[j]] += R[j].f; sum += R[j].f; } for (const i of mains) { F[i] *= sum > 0 ? d.rootMass / sum : 0; had += R[i].st; }
-    for (const i of mains) { const h = hold * F[i], st = had > 0 ? (R[i].st * d.store) / had : d.rootMass > 0 ? (d.store * F[i]) / d.rootMass : 0; need[i] = h * burn * lean(h > 0 ? st / h : 0) + (d.rootMass > 0 ? (leaves * F[i]) / d.rootMass : 0); have[i] = st + down * got[i]; gain[i] = down * got[i] + st * burn; if (way[i] && got[i] > 0) short += Math.max(0, 0.5 * need[i] - have[i]); }
+    for (const i of mains) { const h = hold * F[i], st = had > 0 ? (R[i].st * d.store) / had : d.rootMass > 0 ? (d.store * F[i]) / d.rootMass : 0; need[i] = h * burn * lean(h > 0 ? st / h : 0) + (d.rootMass > 0 ? (leaves * F[i]) / d.rootMass : 0); have[i] = st + down * got[i]; gain[i] = down * got[i] + st * burn; }
+    // What a root can neither use nor store goes to the roots beside it, those that run short first. Only then do they draw on the wood: else the stores of an old tree, with its sap on one side, run out while half its roots are full.
+    let more = 0, lack = 0, room = 0; for (const i of mains) { const x = have[i] - need[i] - hold * F[i]; if (x > 0) { more += x; have[i] -= x; } else if (got[i] > 0) lack += Math.max(0, need[i] - have[i]); }
+    if (more > 0 && lack > 0) { const x = Math.min(1, more / lack); for (const i of mains) if (got[i] > 0) have[i] += Math.max(0, need[i] - have[i]) * x; more -= lack * x; }
+    for (const i of mains) if (way[i] && got[i] > 0) short += Math.max(0, 0.5 * need[i] - have[i]);
     if (short > 0) {
       const on = this.way(); let can = 0; this.nodes.forEach((n, i) => { if (on[i]) can += n.st; }); const x = can > 0 ? Math.min(0.1, short / can) : 0;
       if (x > 0) { this.nodes.forEach((n, i) => { if (on[i]) n.st *= 1 - x; }); kept = 1 - x; for (const i of mains) if (way[i] && got[i] > 0) have[i] += (Math.max(0, 0.5 * need[i] - have[i]) * can * x) / short; }
     }
-    let more = 0, room = 0; for (const i of mains) { const h = hold * F[i], left = have[i] - need[i]; fed[i] = need[i] > 0 ? Math.min(1, have[i] / need[i]) : 1; R[i].st = clamp(left, 0, h); more += Math.max(0, left - h); if (got[i] > 0) room += h - R[i].st; }
+    for (const i of mains) { const h = hold * F[i], left = have[i] - need[i]; fed[i] = need[i] > 0 ? Math.min(1, have[i] / need[i]) : 1; R[i].st = clamp(left, 0, h); if (got[i] > 0) room += h - R[i].st; }
     d.store = 0; const x = room > 0 ? Math.min(1, more / room) : 0; for (const i of mains) { const h = hold * F[i]; if (got[i] > 0) R[i].st += (h - R[i].st) * x; rich[i] = h > 0 ? R[i].st / h : 0; d.store += R[i].st; }
     return kept;
   }
@@ -1055,9 +1059,10 @@ export class Tree {
     const fed = (j: number) => (0.55 + 0.45 * d.reserve) * Math.sqrt(clamp(R[top[j]].got * mains, 0.3, 1.8));
     // And it forks the more, the more sap comes down to it for the length of root there is on it.
     const forks = (j: number) => 0.16 * clamp(((R[top[j]].got * long) / L[top[j]]) ** 2, 0.4, 4);
-    for (let j = 0; j < M && R.length < ROOTCAP - 1; j++) {
-      const q = R[j]; if (kids[j] || deep[j] >= 10 || !lives(q)) { q.cut = 0; continue; }
-      const cut = q.cut > 0, h = hash(q.seed, yr), more = forks(j), n = cut && q.a > ROUND ? 4 : cut || h < more ? 2 : 1;
+    for (let j = 0; j < M; j++) {
+      // Also where there is no room for more root: the tuft at a cut end is for one season.
+      const q = R[j], cut = q.cut > 0; q.cut = 0; if (kids[j] || deep[j] >= 10 || !lives(q) || R.length >= ROOTCAP - 1) continue;
+      const h = hash(q.seed, yr), more = forks(j), n = cut && q.a > Math.PI * STUB * STUB ? 4 : cut || h < more ? 2 : 1;
       for (let c = 0; c < n; c++) {
         const side = c === 1 && !cut, ang = (cut ? (n > 2 ? 1.05 - 0.7 * c : c ? -0.4 : 0.4) : side ? (h < more / 2 ? -0.8 : 0.8) : 0) + (hash(q.seed + c, yr + 31) - 0.5) * 0.5, l = (0.05 + 0.045 * hash(q.seed + c, yr + 7)) * (0.6 + 0.5 * q.w) * (side ? 0.7 : 1) * fed(j);
         let v = rot(norm([q.d[0], 0, q.d[2] + 1e-9]), [0, 1, 0], ang), x = P[j * 3] + v[0] * l, z = P[j * 3 + 2] + v[2] * l, w = potIn(d.pot, d.spin, x, z);
@@ -1066,7 +1071,6 @@ export class Tree {
         const y = P[j * 3 + 1] - l * (side ? 0.4 : 0.04), dir = norm([v[0], y < -floor ? 0 : side ? -0.4 : -0.04, v[2]]);
         R.push({ p: j, seat: q.seat, d: fix3(dir), len: fix(l), a: ROOT0, f: 0, w: fix(q.w * (side ? 0.6 : cut ? 0.8 : 1)), seed: Math.floor(hash(q.seed, yr * 2 + c + 1) * 1e6), cut: 0, st: 0, got: 0, r: [], cam: [] });
       }
-      q.cut = 0;
     }
   }
 

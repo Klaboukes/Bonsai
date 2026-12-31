@@ -258,6 +258,10 @@ describe('roots', () => {
     const t = grow('maple', 12.2), far = (x: Tree) => { const P = x.rootPos(); let m = 0; for (let j = 0; j < P.length; j += 3) m = Math.max(m, Math.hypot(P[j], P[j + 2])); return m; }, was = far(t); t.apply({ k: 'repot', pot: { ...POT }, roots: 'radial' }); const n = t.d.roots.length, ends = t.d.roots.filter((q) => q.cut).length;
     expect(far(t)).toBeLessThan(was * 0.75); expect(ends).toBeGreaterThan(4); t.advanceTo(13.3); expect(t.d.roots.length).toBeGreaterThanOrEqual(n + 1.6 * ends); expect(t.d.roots.some((q) => q.cut)).toBe(false); expect(mid(three((seed) => { const x = grow('maple', 12.2, seed); x.apply({ k: 'repot', pot: { ...POT }, roots: 'radial' }); x.advanceTo(13.3); return x.d.rootMass; }))).toBeGreaterThan(0.7);
   });
+  it('grows no crowd of fine roots at old cuts: light work on a tree that is repotted year after year takes a small share', () => {
+    const t = Tree.create({ species: 'larch', style: 'informal', seed: 4, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { ...POT }, sheet: false }); for (const y of [9, 10, 11, 12, 13, 14]) { t.advanceTo(y + 0.2); expect(t.d.roots.some((q) => q.cut)).toBe(false); t.apply({ k: 'repot', pot: { ...POT }, roots: 'light' }); }
+    t.advanceTo(15.2); expect(t.d.roots.length).toBeGreaterThan(180); const m = t.d.rootMass; t.apply({ k: 'repot', pot: { ...POT }, roots: 'light' }); expect(1 - t.d.rootMass / m).toBeLessThan(0.24);
+  });
   it('cuts what does not fit a smaller pot', () => { const t = grow('elm', 12.2); t.apply({ k: 'repot', pot: { shape: 'round', glaze: 'tokoname', size: 0.6 }, roots: 'light' }); const P = t.rootPos(); for (let j = 0; j < P.length; j += 3) expect(Math.hypot(P[j], P[j + 2])).toBeLessThan(0.57); });
   it('brings less water up the side of the trunk whose roots are gone, and more up the side that kept them', () => {
     const t = grow('maple', 10.4), R = t.d.roots, top = R.map((q, j) => { let i = j; while (R[i].p >= 0) i = R[i].p; return i; }), s0 = R[0].seat, near = (q: { seat: number }) => { const dd = Math.abs(q.seat - s0); return Math.min(dd, K - dd) < K / 4; };
