@@ -56,7 +56,7 @@ describe('sap', () => {
     expect(lead).toBeTruthy(); expect(Math.acos(lead.d[0] * axis[0] + lead.d[1] * axis[1] + lead.d[2] * axis[2])).toBeGreaterThan(0.45);
   });
   it('lets wire bite only as the wood under it grows, and the scar fade as it grows on', () => {
-    const t = grow('elm', 10.72), b = branch(t, 60); t.apply({ k: 'wire', n: b.id }); const w = t.d.wires[0]; t.advanceTo(11.05); expect(w.bite).toBe(0);
+    const t = grow('elm', 10.72, 9), b = branch(t, 60); /* On elm 5 this branch hardly grows, and then no wire bites. */ t.apply({ k: 'wire', n: b.id }); const w = t.d.wires[0]; t.advanceTo(11.05); expect(w.bite).toBe(0);
     t.advanceTo(16); expect(w.bite).toBeGreaterThan(0.3); const deep = Math.max(...t.nodes.map((n) => n.bite)); t.apply({ k: 'unwire', w: w.id }); t.advanceTo(20); const left = Math.max(...t.nodes.map((n) => n.bite)); expect(left).toBeLessThan(deep * 0.8);
   });
   /** How much water the leaves get, in the middle: of the joints a mask picks, or of those it leaves out. */
