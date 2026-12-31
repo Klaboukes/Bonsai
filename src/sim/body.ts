@@ -391,6 +391,8 @@ export class Body {
     const cs = this.buf('cs', nv), sn = this.buf('sn2', nv), T = tree.strains(), sec = new Float64Array(nl * 6), far0 = new Float64Array(nl).fill(9), main = (j: number) => { const n = node[j]!; return n.main || n.seat < 0; };
     // How far every joint of the trunk is from the roots that hold it, against its own thickness.
     for (let j = 0; j < nl; j++) { const l = L[j]; if (l && l.up < 0) { far0[j] = 0; for (let c = j; ; ) { const u = lead[c]; if (u < 0) break; far0[u] = far0[c] + (G[c * 14 + 6] - (L[c]!.up < 0 ? DEEP : 0)) / (1.2 * G[c * 14 + 7]); c = u; } } }
+    // Where a side branch stands, its sheet of cambium and that of its parent lie on each other. seam: how far a cell lies in both, by how near it is to the bark of the other (mate).
+    const seam = this.buf('seam', nv), mate = new Int32Array(nv).fill(-1), sides = kids.map((k) => k.filter((c) => !main(c) && node[c]!.state === ALIVE));
     const ringed = node.map((n) => !!n && (n.state !== ALIVE || n.cam.every((c) => c < 0.03)));
     const roots = tree.d.roots.filter((q) => q.p < 0 && q.a > 0).map((q) => { const w = Math.sqrt(q.a / Math.PI) / r0; return { az: Math.atan2(q.d[2], q.d[0]), w, b: clamp(0.95 * w, 0.17, 0.4), live: !q.cam.length || q.cam.some((c) => c > 0) }; }), grip = roots.reduce((a, q) => a + (q.w * q.b * Math.sqrt(Math.PI)) / TAU, 0) || 1; for (const q of roots) q.w /= grip;
     for (let v = 0; v < nv; v++) {
@@ -399,10 +401,11 @@ export class Body {
       // Which joint a cell belongs to follows from where it lies: a thickening trunk takes over the foot of its branches. The bare wood of a ring stays the ring, however the wood above it swells: by that the bark above knows that it has no way down.
       if (!(!st[v] && ringed[j]) && !(Math.abs(d) < 0.12 * R && gt >= 0 && gt <= G[j * 14 + 6]) && !pin[v]) { let best = d - 0.04 * R, to = j; const up = L[j]!.up; if (up >= 0) { d = gap(up, x, y, z); if (d < best) { best = d; to = up; } } for (const c of kids[j]) { d = gap(c, x, y, z); if (d < best) { best = d; to = c; } } jt[v] = j = to; gap(j, x, y, z); gt = q5[4]; }
       const q = j * 14, u = gt; let gx = x - G[q] - G[q + 3] * u, gy = y - G[q + 1] - G[q + 4] * u, gz = z - G[q + 2] - G[q + 5] * u; if (j === foot && y < 0) { gx = q5[0]; gy = 0; gz = q5[2]; } const gr = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1e-6; rho[v] = gr; al[v] = gt; gx /= gr; gy /= gr; gz /= gr; rx[o] = gx; rx[o + 1] = gy; rx[o + 2] = gz;
+      if (st[v] && !pin[v] && (sides[j].length || (L[j]!.up >= 0 && !main(j)))) { let most = 0; const meet = (k: number) => { const e = Math.max(0, gap(k, x, y, z)) / (COLLAR * Math.min(R, G[k * 14 + 7])); if (e < 2) { const w = Math.exp(-e * e); if (w > most) { most = w; mate[v] = k; } } }; if (L[j]!.up >= 0 && !main(j) && node[L[j]!.up]!.state === ALIVE) meet(L[j]!.up); for (const k of sides[j]) meet(k); seam[v] = most; }
       // At the foot the whole pull on the tree goes over into its roots, and strains the wood above each of them most. A dead root still holds, but takes no sap.
       const cx = gx * G[q + 8] + gy * G[q + 9] + gz * G[q + 10], cy = gx * G[q + 11] + gy * G[q + 12] + gz * G[q + 13]; cs[v] = cx; sn[v] = cy; const hold = far0[j] < 4 ? Math.exp(-(far0[j] + Math.max(0, L[j]!.up < 0 ? gt - DEEP : gt) / (1.2 * R))) : 0;
       if (hold > 0.02) { if (nn[o + 1] < 0 && y < r0) { const q = Math.sqrt(nn[o] * nn[o] + nn[o + 2] * nn[o + 2]); if (q > 0.1) { nn[o] /= q; nn[o + 2] /= q; nn[o + 1] = 0; } } let h = 0, h1 = 0; const a = Math.atan2(z, x); for (const q of roots) { let e = Math.abs(a - q.az); if (e > Math.PI) e = TAU - e; const g = q.w * Math.exp(-((e / q.b) ** 2)); h += g; if (q.live) h1 += g; } if (y < low + 0.02 && h1 > 0.5) sinks[v] = 1; F[v] = FLARE * hold * h; }
-      const c = nn[o] * gx + nn[o + 1] * gy + nn[o + 2] * gz; if (c > 0 && gt > -1e-4 && gt < G[q + 6] + 1e-4 && !pin[v]) { const O = (ar[v] * c) / gr, q0 = hold > 0.15 ? gr : Math.min(gr, 1.1 * R); om[j] += O; if (gr < 1.8 * R) { const w = O / 2, r2 = gr * gr, k = j * 6; sec[k] += w * r2; const w3 = (w * r2 * gr * 2) / 3, w4 = (w * r2 * r2) / 2; sec[k + 1] += w3 * cx; sec[k + 2] += w3 * cy; sec[k + 3] += w4 * cx * cx; sec[k + 4] += w4 * cy * cy; sec[k + 5] += w4 * cx * cy; } if (gr < (hold > 0.15 ? 2.5 : 1.6) * R) { mw[j] += ar[v] * c * q0; ww[j] += (ar[v] * c) / q0; } } aa[j] += ar[v]; if (st[v]) la[j] += ar[v];
+      const c = nn[o] * gx + nn[o + 1] * gy + nn[o + 2] * gz; if (c > 0 && gt > -1e-4 && gt < G[q + 6] + 1e-4 && !pin[v]) { const O = (ar[v] * c) / gr, q0 = hold > 0.15 ? gr : Math.min(gr, 1.1 * R); om[j] += O; if (gr < 1.8 * R) { const w = O / 2, r2 = gr * gr, k = j * 6; sec[k] += w * r2; const w3 = (w * r2 * gr * 2) / 3, w4 = (w * r2 * r2) / 2; sec[k + 1] += w3 * cx; sec[k + 2] += w3 * cy; sec[k + 3] += w4 * cx * cx; sec[k + 4] += w4 * cy * cy; sec[k + 5] += w4 * cx * cy; } if (gr < (hold > 0.15 ? 2.5 : 1.6) * R && seam[v] < 0.3) { mw[j] += ar[v] * c * q0; ww[j] += (ar[v] * c) / q0; } } aa[j] += ar[v]; if (st[v]) la[j] += ar[v];
     }
     /* Auxin, from cell to cell down to the collar. */
     const tie = this.buf('tie', nv), lim = this.buf('lim', nv), dam = this.dams(tree, node, G, by, at, nb, al, cs, sn, tie, lim); // A wire holds the bark under it, and a ring holds up what comes down.
@@ -457,6 +460,8 @@ export class Body {
     for (let v = 0; v < nv; v++) {
       if (vh[v] < 0 || !st[v]) continue; const o = v * 3, j = jt[v]; if (pin[v]) continue; const c = lead[j], u = L[j]!.up, len = G[j * 14 + 6], f = al[v] / len; let d = dr[j], R = G[j * 14 + 7]; if (f > 0.5 && c >= 0) { const q = Math.min(1, f) - 0.5; d = lerp(d, dr[c], q); R = lerp(R, G[c * 14 + 7], q); } else if (f < 0.5 && u >= 0 && lead[u] === j) { const q = 0.5 - Math.max(0, f); d = lerp(d, dr[u], q); R = lerp(R, G[u * 14 + 7], q); }
       let x = (d * W[v] * la[j]) / (ws[j] || 1); const h = sz[v];
+      // At the foot of a branch both sheets lay wood, one on the other, and it has nowhere to go but out: a collar around the branch, and a ridge in the crotch above it.
+      if (mate[v] >= 0) x += seam[v] * dr[mate[v]];
       // The floor of a valley between two stems never lies deeper than the wood of the stem it is in: what has fallen behind there is filled up first. Only in a hollow: the lean side of a stem falls behind too, and stays so.
       if (rho[v] < thick * R && !(by[v] & 1)) { const c = (nn[o] * rx[o] + nn[o + 1] * rx[o + 1] + nn[o + 2] * rx[o + 2]); if (c > 0.3 && sunk[v] > 0) x += Math.min(0.12 * R, (thick * R - rho[v]) * 0.5) * smooth(0.3, 0.7, c) * sunk[v]; }
       // Two stems that lean on each other stop before they meet: bark presses on bark there. At the bottom of the fork the cells between them go on, and so it closes from below.
@@ -875,6 +880,8 @@ export class Body {
 export function closing(tree: Tree, knotId: number): { done: number; sides: number; ends: number } | null {
   const f = tree.skin?.faces.get(knotId); if (!f) return null; const b = tree.skin!.bared(f); return { done: clamp(1 - (b.side + b.end) / f.area), sides: clamp(1 - b.side / (f.side || 1)), ends: clamp(1 - b.end / (f.end || 1)) };
 }
+/** How far from the bark of the other the sheets of a branch and its parent still lay wood together, against the thinner of the two. */
+const COLLAR = 1;
 /** How much of a stretch of stem must lie at the surface for the sheet to say that its bark is dead. */
 const CLEAR = 0.5;
 /** How far the foot of a new shoot reaches for living bark, against its own radius. */
