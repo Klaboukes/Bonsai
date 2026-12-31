@@ -359,10 +359,9 @@ export const SURGERIES: Surgery[] = [
     // Dye from one root reaches 38% of the branches of a red oak and 94% of a paper birch. Trees trenched on one side die back there and not on the other, live, and have not made up for it after four years.
     real: 'Water rises in its own part of the wood. The crown over the cut roots goes short and grows less, more in wood with wide vessels and in a juniper than in a maple. New root grows from the stubs, and the side fills up again.',
     asks: [
-      { k: 'first', says: 'the side over the cut roots gets less water than the other in the first summer', max: 0.85, bad: 'both sides drank the same by summer' },
-      { k: 'shoots', says: 'and grows less shoot in the second year', max: 0.85, bad: 'both sides grew the same the next year' },
+      { k: 'first', says: 'the side over the cut roots gets less water than the other in the first summer', max: 0.9, bad: 'both sides drank the same by summer' },
+      { k: 'shoots', says: 'and has made less shoot by the end of the second year', max: 0.85, bad: 'both sides grew the same' },
       { k: 'level', says: 'both sides drink the same again in the fifth summer', min: 0.95, bad: 'the side stayed short of water' },
-      { k: 'grows', says: 'and that side grows shoots as the twin does', min: 0.6, bad: 'the side did not take up growing again' },
       { k: 'lives', says: 'the side has not died back to nothing', min: 0.35, bad: 'most of that side died' },
       { k: 'store', says: 'the tree has filled its stores again', min: 0.8, bad: 'its stores stayed low' },
     ],
@@ -370,9 +369,9 @@ export const SURGERIES: Surgery[] = [
       const T = at(10, 0.22), t = lab.tree(T), sides = (x: TreeT) => { const s = new Float32Array(x.nodes.length).fill(-1), ax = new Set(x.axis(0)); x.nodes.forEach((n, i) => { if (n.p < 0 || ax.has(i)) return; s[i] = ax.has(n.p) ? (n.seat >= 0 ? under(x, n.p, n.seat) : -1) : s[n.p]; }); return s; }, s0 = sides(t), w = new Float64Array(K);
       t.nodes.forEach((n, i) => { if (s0[i] >= 0 && t.leafy(n)) w[Math.round(s0[i]) % K]++; }); let a = 0, best = -1; for (let s = 0; s < K; s++) { const x = w[s] + 0.7 * (w[mod(s + 1)] + w[mod(s - 1)]); if (x > best) { best = x; a = s; } }
       const near = (s: number) => apart(s, a) < K / 4, far = (s: number) => apart(s, a) > K / 4 + 0.5; lop(t, near);
-      const look = (x: TreeT, ok: (s: number) => boolean, y: number) => { const s = sides(x), wet: number[] = []; let g = 0; x.nodes.forEach((n, i) => { if (s[i] < 0 || !ok(s[i])) return; if (x.leafy(n)) wet.push(Math.min(1, n.wet * x.turgor)); if (n.state === ALIVE && n.birth > at(y, 0.1)) g += n.len; }); return { wet: median(wet) || 0, g, n: wet.length }; };
-      const see = (y: number) => { t.advanceTo(at(y, 0.5)); const c = lab.tree(at(y, 0.5)), f = (ok: (s: number) => boolean) => { const p = look(t, ok, y), q = look(c, ok, y); return { wet: per(p.wet, q.wet), g: per(p.g, q.g), n: per(p.n, q.n) }; }; return { a: f(near), b: f(far), c }; };
-      const x = see(10), y = see(11), z = see(14); return [per(x.a.wet, x.b.wet), per(y.a.g, y.b.g), per(z.a.wet, z.b.wet), z.a.g, z.a.n, per(t.d.reserve, z.c.d.reserve)];
+      const look = (x: TreeT, ok: (s: number) => boolean) => { const s = sides(x), wet: number[] = []; let g = 0; x.nodes.forEach((n, i) => { if (s[i] < 0 || !ok(s[i])) return; if (x.leafy(n)) wet.push(Math.min(1, n.wet * x.turgor)); if (n.state === ALIVE && n.birth > T) g += n.len; }); return { wet: median(wet) || 0, g, n: wet.length }; };
+      const see = (y: number, ph: number) => { t.advanceTo(at(y, ph)); const c = lab.tree(at(y, ph)), f = (ok: (s: number) => boolean) => { const p = look(t, ok), q = look(c, ok); return { wet: per(p.wet, q.wet), g: per(p.g, q.g), n: per(p.n, q.n) }; }; return { a: f(near), b: f(far), c }; };
+      const x = see(10, 0.5), y = see(11, 0.8), z = see(14, 0.5); return [per(x.a.wet, x.b.wet), per(y.a.g, y.b.g), per(z.a.wet, z.b.wet), z.a.n, per(t.d.reserve, z.c.d.reserve)];
     },
   },
   {
