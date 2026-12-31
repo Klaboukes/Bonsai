@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Viewer } from './render/viewer.ts';
 import { Tree, phaseOf, type Action } from './sim/tree.ts';
-import { buildMesh, type Was } from './mesh/build.ts';
+import { buildMesh, remember, type Was } from './mesh/build.ts';
 import { gearOf } from './render/gear.ts';
 import { unpack, unpackWith } from './sim/codec.ts';
 import { closeTree, spots, type Deeds, type Place } from './close.ts';
@@ -24,7 +24,7 @@ if (g('body', '')) { tree.living = g('body', '') !== '0'; tree.heeds = g('body',
 const spec = q.get('spec');
 const T = spec ? 0.05 : ex || close ? tree.t : +g('t', '23.4'), span = +g('grow', '0');
 let was: Was | undefined;
-if (span > 0) { tree.advanceTo(T - span); was = { t: T - span, nodes: tree.nodes.map((n) => ({ ...n, d: [n.d[0], n.d[1], n.d[2]] })), d: structuredClone(tree.d) }; }
+if (span > 0) { tree.advanceTo(T - span); buildMesh(tree, T - span); was = remember(tree, T - span); }
 tree.advanceTo(T);
 tree.d.ground.stone = +g('stone', '0'); if (q.get('pest')) tree.d.pest = +g('pest', '0'); if (q.get('mould')) tree.d.mould = +g('mould', '0');
 for (const a of JSON.parse(g('acts', '[]')) as Action[]) console.log(JSON.stringify(tree.apply(a)));
