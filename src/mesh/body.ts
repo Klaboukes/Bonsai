@@ -21,6 +21,8 @@ function neat(s: Sheet): Float32Array {
   const T = s.trail, a = s.ba.slice(), w = s.bs.slice(), D = new Float32Array(s.nv * 2); s.trail = new Float32Array(0); let one = s.pieces(); if (s.shed(one, 4)) one = s.pieces(); if (s.mend(one, CRUMB)) one = s.pieces(); s.straighten(s.widths(s.x, one), one, 0.92, 8); s.trail = T;
   for (let v = 0; v < s.nv; v++) { D[v * 2] = turn(s.ba[v] - a[v]); D[v * 2 + 1] = s.bs[v] - w[v]; } return D;
 }
+/** How far the bark lies aside at every point, in turns: the sap winds down around the stem in some wood (twist, the same way as in stream()), and furrows, plates and fibre run as it does. What was laid down goes by the joints and runs straight. Bare wood goes along, so a shari and a jin keep the turn of the living vein beside them. */
+const wind = (s: Sheet, twist: number, D: Float32Array): Float32Array => { if (!twist) return D; const out = D.slice(); for (let v = 0; v < s.nv; v++) out[v * 2] += (twist / (Math.PI * 2)) * s.bs[v]; return out; };
 /** Everything neat() goes by, and what it lays. */
 const BY = ['x', 'org', 'tw', 'vh', 'st', 'pin', 'ba', 'bs', 'bb', 'bw'] as const, LAID = ['ba', 'bs', 'bb', 'bw'] as const, STRIDE = { x: 3, org: 0, tw: 0 } as Record<string, number>;
 const tidied = new WeakMap<Body, { by: ArrayLike<number>[]; laid: Float32Array[]; D: Float32Array }>();
@@ -35,7 +37,7 @@ function twin(o: Sheet): Sheet { const s = new Sheet(); Object.assign(s, o); con
 /** Leaves on every point how it was just drawn, at time t. It takes that along as the tree grows, and the next drawing can grow out of this one. A tree that was not drawn, as one from a waymark, gets it as it would lie, near enough: without what the drawing lays on around thin shoots (rough). */
 export function trace(tree: Tree, t: number) {
   const b = tree.skin; if (!b) return; const s = b.s, now = shown.get(b), T = (s.trail = new Float32Array(s.vh.length * TRAIL)); s.trailAt = t; s.rough = !now || now.length !== s.nv * TRAIL; if (!s.rough) { T.set(now!); return; }
-  const c = twin(s), D = tidy(b, c), X = swell(tree, b, b.pose(tree).slice(), s), [l] = girth(c, X);
+  const c = twin(s), D = wind(c, tree.sp.twist, tidy(b, c)), X = swell(tree, b, b.pose(tree).slice(), s), [l] = girth(c, X);
   for (let v = 0; v < s.nv; v++) { for (let k = 0; k < 3; k++) T[v * TRAIL + k] = X[v * 3 + k]; T[v * TRAIL + 3] = l[v]; T[v * TRAIL + 4] = -D[v * 2]; T[v * TRAIL + 5] = -D[v * 2 + 1]; }
 }
 /** How wide a turn of the bark is at every point, in doublings: evened out over a wide stretch, which says how many plates go around the stem, and close by, which says how far it is drawn out. From the cells alone, so that it comes out the same whether the tree is drawn or not. */
@@ -187,12 +189,12 @@ function swell(tree: Tree, b: Body, X: Float32Array, s: Sheet, N?: Float32Array)
 }
 /** The sheet as it lies today, on a copy: with what its joints have grown since it last did, closer points where a coarse triangle would show, and drawn out to meet the thin shoots that stand on it. */
 function shape(tree: Tree, b: Body, t: number, tube: Tube, roots: { c: V3; r: number }[][]): { s: Sheet; lit: Float32Array; lv: Float32Array; tight: Float32Array; flat: Float32Array; moved: Float32Array; tears: Map<number, Tear> } {
-  const s = twin(b.s), moved = tidy(b, s); if (s.trail.length) for (let v = 0; v < s.nv; v++) for (let k = 0; k < 2; k++) s.trail[v * TRAIL + 4 + k] += moved[v * 2 + k]; s.x = b.pose(tree).slice();
+  const s = twin(b.s), moved = wind(s, tree.sp.twist, tidy(b, s)); if (s.trail.length) for (let v = 0; v < s.nv; v++) for (let k = 0; k < 2; k++) s.trail[v * TRAIL + 4 + k] += moved[v * 2 + k]; s.x = b.pose(tree).slice();
   let N = new Float32Array(0); const normals = () => {
     const X = s.x, { org } = s; N = new Float32Array(s.nv * 3); for (let h = 0; h < s.nf * 3; h += 3) { if (org[h] < 0) continue; const i = org[h] * 3, j = org[h + 1] * 3, k = org[h + 2] * 3, ux = X[j] - X[i], uy = X[j + 1] - X[i + 1], uz = X[j + 2] - X[i + 2], wx = X[k] - X[i], wy = X[k + 1] - X[i + 1], wz = X[k + 2] - X[i + 2], x = uy * wz - uz * wy, y = uz * wx - ux * wz, z = ux * wy - uy * wx, w = s.st[i / 3] + s.st[j / 3] + s.st[k / 3] === 3 ? 1 : 1e-3; for (const q of [i, j, k]) { N[q] += x * w; N[q + 1] += y * w; N[q + 2] += z * w; } }
     for (let v = 0; v < s.nv; v++) { const q = v * 3, l = Math.hypot(N[q], N[q + 1], N[q + 2]) || 1; N[q] /= l; N[q + 1] /= l; N[q + 2] /= l; }
   };
-  normals(); swell(tree, b, s.x, s, N); let [lv, tight] = girth(s, s.x); if (s.rough && s.trail.length) for (let v = 0; v < s.nv; v++) for (let k = 0; k < 3; k++) s.trail[v * TRAIL + k] -= s.x[v * 3 + k];
+  normals(); swell(tree, b, s.x, s, N); let [lv, tight] = girth(s, s.x); if (tree.sp.twist) for (let v = 0; v < s.nv; v++) s.ba[v] += (tree.sp.twist / (Math.PI * 2)) * s.bs[v]; if (s.rough && s.trail.length) for (let v = 0; v < s.nv; v++) for (let k = 0; k < 3; k++) s.trail[v * TRAIL + k] -= s.x[v * 3 + k];
   /** A point halfway, and how far it has to come out to lie on the round of the wood instead of on the straight line: a quarter of what its two ends stand off by. That is laid on when all points are there. In between, narrow triangles would fold over each other. */
   let lift = new Float32Array(s.nv * 3); const halve = (h: number) => { const a = s.org[h] * 3, c = s.to(h) * 3, round = s.st[a / 3] && s.st[c / 3], whole = s.joined(a / 3, c / 3), m = s.split(h) * 3, X = s.x; if (N.length < s.x.length) { const more = (A: Float32Array, k: number) => { const B = new Float32Array((s.x.length / 3) * k); B.set(A); return B; }; N = more(N, 3); lift = more(lift, 3); lv = more(lv, 1); tight = more(tight, 1); } { const i = m / 3, a1 = a / 3, c1 = c / 3, q = Math.abs(s.bw[i] - s.bw[a1]) <= Math.abs(s.bw[i] - s.bw[c1]) ? a1 : c1; lv[i] = whole ? (lv[a1] + lv[c1]) / 2 : lv[q]; tight[i] = whole ? (tight[a1] + tight[c1]) / 2 : tight[q]; } for (let k = 0; k < 3; k++) lift[m + k] = (lift[a + k] + lift[c + k]) / 2; if (!round) { for (let k = 0; k < 3; k++) N[m + k] = N[a + k]; return; } let da = 0, dc = 0; for (let k = 0; k < 3; k++) { da += (X[a + k] - X[m + k]) * N[a + k]; dc += (X[c + k] - X[m + k]) * N[c + k]; } for (let k = 0; k < 3; k++) { lift[m + k] += 0.25 * (da * N[a + k] + dc * N[c + k]); N[m + k] = N[a + k] + N[c + k]; } const l = Math.hypot(N[m], N[m + 1], N[m + 2]) || 1; for (let k = 0; k < 3; k++) N[m + k] /= l; };
   // The shoots that stand on it: every one from where its line comes out.
