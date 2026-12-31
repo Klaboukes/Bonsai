@@ -10,7 +10,8 @@ if (process.env.MESH) {
   for (const sp of SPECIES_LIST.filter((s) => !only.length || only.includes(s.id))) {
     const t = Tree.create({ species: sp.id, style: 'informal', seed: 42, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 } });
     for (const y of ages) {
-      t.advanceTo(y); const T: number[][] = [[], []], tris = [0, 0]; for (let r = -2; r < R; r++) for (const q of [0, 1]) { const i = (q + r + 2) % 2; clear(); const t0 = process.threadCpuUsage(), m = (i ? buildMesh : old)(t, y), t1 = process.threadCpuUsage(t0); if (r >= 0) T[i].push((t1.user + t1.system) / 1000); tris[i] = m.bark.index.length / 3; }
+      t.advanceTo(y); const T: number[][] = [[], []], tris = [0, 0]; for (let r = -2; r < R; r++) for (const q of process.env.ALONE ? [0] : [0, 1]) { const i = process.env.ALONE ? 0 : (q + r + 2) % 2; clear(); const t0 = process.threadCpuUsage(), m = (i ? buildMesh : old)(t, y), t1 = process.threadCpuUsage(t0); if (r >= 0) T[i].push((t1.user + t1.system) / 1000); tris[i] = m.bark.index.length / 3; }
+      if (process.env.ALONE) { console.log(`${sp.id.padEnd(8)} y${y}: ${Math.min(...T[0]).toFixed(0)}ms (mid ${mid(T[0]).toFixed(0)}), tris ${tris[0]}`); continue; }
       const [a, b] = T.map((x) => Math.min(...x)), [c, d] = T.map(mid), per = (x: number, z: number) => `${x >= z ? '+' : ''}${(100 * (x / z - 1)).toFixed(1)}%`; console.log(`${sp.id.padEnd(8)} y${y}: other ${a.toFixed(0)}ms (mid ${c.toFixed(0)}), this ${b.toFixed(0)}ms (mid ${d.toFixed(0)}): ${per(b, a)} (mid ${per(d, c)}, pairs ${per(mid(T[1].map((x, k) => x / T[0][k])), 1)}), tris ${tris[0]} and ${tris[1]}`);
     }
   }

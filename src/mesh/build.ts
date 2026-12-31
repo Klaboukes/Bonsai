@@ -199,8 +199,8 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         r *= 1 + (Math.exp(-(((e - 0.22) / 0.2) ** 2)) * 0.05 - inside * 0.05) * (1 - q.dead);
       }
     }
-    // Bare wood wears into hollows and ribs, thin wood less: it has few points around it to show them with, and would only fold.
-    if (q.dead > 0.01) r *= 1 + q.dead * smooth(0.006, 0.03, q.r) * (0.16 * noise3(ct * 1.8 + seed + own, q.s * 1.8, st * 1.8) + 0.07 * noise3(ct * 5 + seed + own, q.s * 2.5, st * 5));
+    // Bare wood wears into hollows and ribs, thin wood and short stubs less: they have few points to show them with, and would only fold.
+    if (q.dead > 0.01) r *= 1 + q.dead * smooth(0.006, 0.03, q.r) * smooth(1.5, 5, (nodes[q.node]?.len ?? 1) / q.r) * (0.16 * noise3(ct * 1.8 + seed + own, q.s * 1.8, st * 1.8) + 0.07 * noise3(ct * 5 + seed + own, q.s * 2.5, st * 5));
     if (base) {
       const f = Math.exp(-Math.max(0, q.h) / (r0 * 1.05 + 0.01));
       let lobes = 0;

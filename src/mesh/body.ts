@@ -319,7 +319,7 @@ function trim(s: Sheet, saws: Map<number, Saw>, part: (h: number, u: number) => 
   // Where the skin came to lie double all the same, it goes back towards where it lay.
   if (moved.size) { const flat = new Float32Array(s.nv * 3); flat.set(was.subarray(0, old * 3)); flat.set(born, old * 3); unfold(s, flat, faces);
     // What went back that way on the face itself lies in its plane again, if that folds nothing.
-    for (let it = 0; it < 2; it++) { const was = s.x.slice(); for (const v of faces) { const q = saws.get(s.kn[v]); if (!q) continue; const p = q.at(s.x, v * 3), w = 1 - smooth(0.2, 0.6, p.lip); for (let k = 0; k < 3; k++) s.x[v * 3 + k] -= q.n[k] * p.h * w; } open(s, was, -0.2); } } return moved;
+    for (let it = 0; it < 2; it++) { const was = s.x.slice(); for (const v of faces) { const q = saws.get(s.kn[v]); if (!q) continue; const p = q.at(s.x, v * 3), w = 1 - smooth(0.2, 0.6, p.lip); for (let k = 0; k < 3; k++) s.x[v * 3 + k] -= q.n[k] * p.h * w; } open(s, was, 0.1); } } return moved;
 }
 /** The places on the sheet where wood was torn: breaks by wind or snow, and the ends of a jin, which is pulled off and not sawn. */
 function tornIn(tree: Tree, b: Body, s: Sheet, t: number): Map<number, Tear> {
