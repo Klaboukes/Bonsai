@@ -21,3 +21,8 @@ export async function grown(h: Hero, b: Uint8Array<ArrayBuffer>): Promise<SavedT
   if (!s.skin) throw new Error('This tree has no sheet of bark');
   return s;
 }
+/** Fetches a grown tree. Throws when it does not come, or not whole within ms, and when it is stale: then the page grows one itself. */
+export async function brought(h: Hero, address: string, ms = 20000): Promise<SavedTree> {
+  const r = await fetch(address, { cache: 'no-cache', signal: AbortSignal.timeout(ms) }); if (!r.ok) throw new Error('No tree there');
+  return grown(h, new Uint8Array(await r.arrayBuffer()));
+}

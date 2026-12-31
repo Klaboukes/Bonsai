@@ -6,7 +6,7 @@ import type { CreateOpts, Snapshot } from '../worker/protocol.ts';
 import { GROWN_YEARS, SAPLING_YEARS, type Pot } from '../sim/tree.ts';
 import { GLAZES, POT_SHAPES, SPECIES, SPECIES_LIST, STYLES, type SpeciesId, type StyleId } from '../sim/species.ts';
 import { MAX_TREES } from '../shared.ts';
-import { HEROES, fileOf, grown, seedOf, type Hero } from '../opening.ts';
+import { HEROES, brought, fileOf, seedOf, type Hero } from '../opening.ts';
 import { ONLINE, url } from '../site.ts';
 import { Icon } from './icons.tsx';
 import { Button, Dialog, IconButton, Link, Range, Rings, Seg, Toggle, go, useDismiss } from './parts.tsx';
@@ -19,8 +19,7 @@ const potFor = (s: SpeciesId, st: StyleId): Pot => st === 'cascade' ? { shape: '
 
 /** The drawing of a tree that was grown beforehand. Throws when it does not come, is stale or cannot be drawn. */
 async function fetched(h: Hero, s: Sim): Promise<Snapshot> {
-  const r = await fetch(url(fileOf(h)), { cache: 'no-cache', signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('No tree there');
-  await s.ask({ k: 'load', s: await grown(h, new Uint8Array(await r.arrayBuffer())) }); const q = (await s.ask({ k: 'advance', t: h.t, mesh: true })).snap!; if (!q.mesh.box.every(Number.isFinite)) throw new Error('This tree has no shape'); return q;
+  await s.ask({ k: 'load', s: await brought(h, url(fileOf(h))) }); const q = (await s.ask({ k: 'advance', t: h.t, mesh: true })).snap!; if (!q.mesh.box.every(Number.isFinite)) throw new Error('This tree has no shape'); return q;
 }
 /** The same tree grown here, while the visitor waits: without the sheet, which takes half the time. */
 async function regrown(h: Hero, s: Sim): Promise<Snapshot> { await s.ask({ k: 'create', o: { ...seedOf(h), sheet: false }, keep: true }); return (await s.ask({ k: 'advance', t: h.t, mesh: true })).snap!; }

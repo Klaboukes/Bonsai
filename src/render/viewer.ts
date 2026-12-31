@@ -140,8 +140,11 @@ export class Viewer {
 
   /* ---- content ---- */
 
-  /** Hand all materials to the graphics driver at once, so that it can work on them side by side. Left to the first picture it takes them one after another, and that picture waits for seconds. */
-  private prepare() { const r = this.renderer, was = r.getRenderTarget(); r.setRenderTarget(this.composer.inputBuffer); r.compile(this.scene, this.camera); r.setRenderTarget(was); }
+  /** Hand the materials of all that is in sight to the graphics driver at once, so that it can work on them side by side. Left to the first picture it takes them one after another, and that picture waits for seconds. What is hidden stays out, or the first picture would wait for that as well: warm() sees to the gear later. */
+  private prepare() {
+    const r = this.renderer, was = r.getRenderTarget(), off: [THREE.Object3D, THREE.Object3D][] = []; this.scene.traverse((o) => { if (!o.visible && o.parent) off.push([o, o.parent]); }); for (const [o, p] of off) p.remove(o);
+    r.setRenderTarget(this.composer.inputBuffer); r.compile(this.scene, this.camera); r.setRenderTarget(was); for (const [o, p] of off) p.add(o);
+  }
   setScenery(s: SceneId, l: LightId) { this.scenery = s; this.light = l; this.surround(); this.photo?.restart(); }
   private surround() {
     const ph = this.look?.phase ?? 0.35, garden = this.scenery === 'garden';
