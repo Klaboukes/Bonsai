@@ -289,9 +289,10 @@ describe('roots', () => {
   });
   it('has water from one root reach fewer branches in an elm than in a maple, and most in a ficus', () => {
     // As dye let into one root shows it. Two lifts, the second with more water from that root, and the branches that get any of it.
-    const reach = (id: SpeciesId) => mid(three((seed) => { const t = grow(id, 8.5, seed), hid = t as unknown as { sap: Float32Array; web(f: Float32Array): { mains: number[]; to: Float32Array }; lift(a: Float32Array, w: number, r: Float32Array): void }, w = hid.web(hid.sap), wind = (t.sp.twist * K) / (Math.PI * 2), ax = new Set(t.axis(0)), limbs = t.nodes.flatMap((n, i) => (i && !ax.has(i) && ax.has(n.p) && n.state === ALIVE ? [t.subtree(i)] : [])).filter((m) => t.nodes.filter((n, j) => m[j] && t.leafy(n)).length > 4);
+    // Maple and ficus lie close and trees of one kind far apart, so it takes eleven: on three the order turned by chance.
+    const reach = (id: SpeciesId) => Array.from({ length: 11 }, (_, i) => i + 1).map((seed) => { const t = grow(id, 8.5, seed), hid = t as unknown as { sap: Float32Array; web(f: Float32Array): { mains: number[]; to: Float32Array }; lift(a: Float32Array, w: number, r: Float32Array): void }, w = hid.web(hid.sap), wind = (t.sp.twist * K) / (Math.PI * 2), ax = new Set(t.axis(0)), limbs = t.nodes.flatMap((n, i) => (i && !ax.has(i) && ax.has(n.p) && n.state === ALIVE ? [t.subtree(i)] : [])).filter((m) => t.nodes.filter((n, j) => m[j] && t.leafy(n)).length > 4);
       const drink = (r: Float32Array) => { hid.lift(hid.sap, wind, r); return limbs.map((m) => { let s = 0, c = 0; t.nodes.forEach((n, j) => { if (m[j] && t.leafy(n)) { s += n.wet; c++; } }); return s / c; }); }, dry = drink(new Float32Array(K).fill(0.4));
-      const share = w.mains.map((i) => drink(Float32Array.from({ length: K }, (_, s) => 0.4 + 0.5 * w.to[i * K + s])).filter((x, k) => x - dry[k] > 0.05).length / limbs.length); return share.reduce((a, b) => a + b) / share.length; }));
+      const share = w.mains.map((i) => drink(Float32Array.from({ length: K }, (_, s) => 0.4 + 0.5 * w.to[i * K + s])).filter((x, k) => x - dry[k] > 0.05).length / limbs.length); return share.reduce((a, b) => a + b) / share.length; }).sort((a, b) => a - b)[5];
     const r = { elm: reach('elm'), maple: reach('maple'), ficus: reach('ficus') }; expect(r.elm).toBeLessThan(r.maple - 0.08); expect(r.maple).toBeLessThan(r.ficus);
   }, 300_000);
 });
