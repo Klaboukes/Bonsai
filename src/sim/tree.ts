@@ -58,7 +58,7 @@ const WITHER = 1.6, PARCHED = 2;
 /** Feed. FEED: what one feed brings, where 1 is all that the soil can hold ready for the roots. What is beyond that lies in it as salt. BRINE: how much of that the roots begin to feel in moist soil, and how much keeps nearly all the water from them. Only water that runs on through the pot takes it away (soil.ts). */
 const FEED = 0.65, BRINE = [0.6, 3];
 /** KEEP: the share of the old ball that stays around the trunk, soil and all, when a tree is repotted. */
-const KEEP = { light: 0.35, normal: 0.1, radial: 0 };
+const KEEP = { light: 0.2, normal: 0.05, radial: 0 };
 /** SPREAD: how far the fine roots on a joint of root go out into the soil beyond it. SEEK: how hard a root turns to soil that is damper and has air, and PROBE: how far off it feels that. */
 const SPREAD = 0.25, SEEK = 2, PROBE = 0.2;
 /** SHIFT: the share of the fine roots that have to stand in moist soil for the tree to get all its water. Those take up more when the others stand dry. */
