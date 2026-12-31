@@ -103,7 +103,7 @@ export interface Species {
   twist: number;
   /** How far sap moves sideways for the length it travels down. With little of it, each branch feeds its own strip of trunk. */
   weave: number;
-  /** The same for the water in its wood: how far it moves sideways for the length it rises. Little in wood with wide vessels, as that of an elm, and in a juniper, where each root keeps its own part of the crown in water. Much in the wood of a maple, an azalea or a ficus, with many narrow vessels that touch. */
+  /** The same for the water in its wood: how far it moves sideways for the length it rises. Little in wood with wide vessels, as that of an elm, and in a juniper, where each root keeps its own part of the crown in water. More in a pine or a larch, where it winds around the stem as it rises. Much in the wood of a maple, an azalea or a ficus, with many narrow vessels that touch. */
   weft: number;
   /** Bark that gets less than this share of its even part of the sap dies back in a strip: the live veins of a juniper. 0 where the sap finds its way around. */
   sector: number;
@@ -139,7 +139,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     },
   },
   pine: {
-    ...D, id: 'pine', react: -0.75, weave: 0.3, weft: 0.08, leafKind: 'tuft', name: 'Japanese Black Pine', latin: 'Pinus thunbergii', native: '黒松', difficulty: 3,
+    ...D, id: 'pine', react: -0.75, weave: 0.3, weft: 0.2, leafKind: 'tuft', name: 'Japanese Black Pine', latin: 'Pinus thunbergii', native: '黒松', difficulty: 3,
     blurb: 'Rugged plated bark and upright candles. Powerful, slow to refine, and the measure of a grower.',
     conifer: true, evergreen: true, phyll: 'whorl', rows: 0.08, buds: [0, 1.2], relay: [0, 0.6], side: [0.7, 0.4], spurs: 2.9, wild: 0.002, branchAngle: 1.1, internode: 0.12, maxMetamers: 6,
     flushes: [[0.24, 0.42]], hold: 1.5, photo: 0.2, shade: 0.32, creep: 0.75, plagio: 0.4, gravi: 0.14, wander: 0.16,
@@ -237,7 +237,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     },
   },
   larch: {
-    ...D, id: 'larch', react: -0.75, spur: 0.5, sapwood: 0.045, weave: 0.4, weft: 0.1, leafKind: 'tuft', name: 'European Larch', latin: 'Larix decidua', native: '落葉松', difficulty: 2,
+    ...D, id: 'larch', react: -0.75, spur: 0.5, sapwood: 0.045, weave: 0.4, weft: 0.2, leafKind: 'tuft', name: 'European Larch', latin: 'Larix decidua', native: '落葉松', difficulty: 2,
     blurb: 'The conifer that lets go. Fresh green tufts in spring, molten gold in autumn, bare in winter.',
     conifer: true, phyll: 'spiral', buds: [0.4, 3.6], relay: [0, 0.5], side: [0.7, 0.7], spurs: 12, wild: 0.02, branchAngle: 1.05, internode: 0.095, maxMetamers: 8,
     flushes: [[0.21, 0.4], [0.44, 0.54]], hold: 1.6, photo: 0.2, shade: 0.32, creep: 0.35, plagio: 0.52, gravi: 0.03, wander: 0.18,
