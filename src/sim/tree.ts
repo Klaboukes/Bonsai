@@ -64,12 +64,12 @@ export type Death = 'dry' | 'salt' | 'rot' | 'roots' | 'spent';
 const ROOTS = 0.16;
 /** How many leaves a full pot of roots in fresh, moist soil can keep supplied with water. */
 const LIFT = 5200;
-/** How much more water a strip of sapwood can carry than its even share of what passes the joint. Past that, the leaves above it go short. How far it moves sideways on its way up is `weft` of the species. */
-const SPARE = 2;
+/** NEED: the sapwood a unit of leaf has to have below it. A strip with less than that for the leaves it feeds leaves them short. SPARE: how much more than what is asked of it wood under a tight wire can carry, and the foot of a side shoot. How far water moves sideways on its way up is `weft` of the species. */
+const NEED = 6e-6, SPARE = 2;
 /** Roots. ROOTWOOD: the wood they lay for what the foot of the trunk lays above them. ROOT0: the wood of a new joint of root. ROOTCAP: no more joints of root than this. ROOTSPARE: what the roots under one side can lift beyond their share.
- *  BUSH: how much denser than on the rest the fine roots of one root can stand, where it is short for the sap it gets. BURST: the length of root that the tuft of young ones around a cut end counts for, against the thickness of that end, until they have grown out in winter. STUB: a cut end thicker than this grows a fan of new root, a thinner one two.
+ *  BUSH: how much denser than on the rest the fine roots of one root can stand, where it is short for the sap it gets. BURST: the length of root that the tuft of young ones around a cut end counts for, against the thickness of that end, until they have grown out in winter: about what the fan that stands there then has. STUB: a cut end thicker than this grows a fan of new root, a thinner one two.
  *  TAKE: how much of the ball of roots each kind of root work takes off, measured in length of root. */
-const ROOTWOOD = 0.8, ROOT0 = 3e-6, ROOTCAP = 200, ROOTSPARE = 1.3, BUSH = 2, BURST = 2.2, STUB = 0.03, TAKE = { light: 0.12, normal: 0.33, radial: 0.65 };
+const ROOTWOOD = 0.8, ROOT0 = 3e-6, ROOTCAP = 200, ROOTSPARE = 1.3, BUSH = 2, BURST = 5, STUB = 0.03, TAKE = { light: 0.12, normal: 0.33, radial: 0.65 };
 /** Roots out of bark. STRIKE: how fast wet bark that all its sap piles up in gets to its first roots, in growing years. IDLE: the share of that where the sap runs on past it. BALL: the leaf that a handful of moss full of roots can keep supplied. PACKS: no more such places than this. */
 const STRIKE = 5, IDLE = 0.06, BALL = 700, PACKS = 12;
 /** How far strip s at the foot of the trunk lies over root q, 0 to 1. */
@@ -1207,14 +1207,14 @@ export class Tree {
       if (more.size) { const x = more.get(i); if (x) for (let s = 0; s < K; s++) a[s] += x; }
       if (n.birth > t || n.state > DEAD) { X.set(a, o); continue; }
       // A wire has to cut deep before it reaches the wood.
-      const tight = SPARE * (1 - 0.65 * smooth(0.4, 1, n.bite));
+      const tight = SPARE * (1 - 0.65 * smooth(0.4, 1, n.bite)), wired = n.bite > 0.4;
       if (n.whole && n.area < ROUND) { let v = 0; for (let s = 0; s < K; s++) v += a[s]; v = Math.min(v / K, tight); X.fill(v, o, o + K); n.wet = Math.min(8, v); continue; }
       // The sapwood of each strip, against what is asked of it. Only the outer rings carry water, and at least the last of them.
       const y = Math.floor((n.rings.length / K) * 0.55) - 1; let sap = 0, want = 0, live = 0; this.carries(n, c);
       for (let s = 0; s < K; s++) { const h = y >= 0 ? n.rings[y * K + s] : 0, w = n.w[s], x = Math.max(w * w - h * h, 0.19 * w * w); sap += x; b[s] = x * c[s]; want += ask[o + s]; if (c[s] > 0.02) live++; else c[s] = 0; }
       if (!live) { X.fill(0, o, o + K); if (n.state === ALIVE) n.wet = 0; continue; }
       // Water crosses to the wood next to it more easily than sap does in the bark: a strip is helped by its neighbours, so only a stretch that is short of wood as a whole runs dry.
-      for (let s = 0; s < K; s++) { const l = (s + K - 1) % K, r = (s + 1) % K, gl = c[l] ? 1 : 0, gr = c[r] ? 1 : 0, f = 2 * ask[o + s] + gl * ask[o + l] + gr * ask[o + r], w = 2 * b[s] + gl * b[l] + gr * b[r]; e[s] = c[s] ? Math.min(a[s], want > 0 && f > 1e-9 ? (tight * w * want) / (sap * f) : tight) : -1; }
+      for (let s = 0; s < K; s++) { const l = (s + K - 1) % K, r = (s + 1) % K, gl = c[l] ? 1 : 0, gr = c[r] ? 1 : 0, f = 2 * ask[o + s] + gl * ask[o + l] + gr * ask[o + r], w = 2 * b[s] + gl * b[l] + gr * b[r]; e[s] = c[s] ? Math.min(a[s], f > 1e-9 ? (w * Math.PI) / (K * NEED * f) : Infinity, wired ? (f > 1e-9 ? (tight * w * want) / (sap * f) : tight) : Infinity) : -1; }
       a.set(e);
       // On the way up it spreads sideways, but far less than the sap does on the way down: the vessels run along the grain, and a root serves its own side of the trunk.
       const m = Math.min(1 / 3, (sp.weft * n.len * K) / (TAU * Math.sqrt(n.area / Math.PI))); let sum = 0;

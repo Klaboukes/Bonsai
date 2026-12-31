@@ -230,7 +230,7 @@ describe('sap', () => {
   });
   /** How much water the leaves get, in the middle: of the joints a mask picks, or of those it leaves out. */
   const wet = (t: Tree, m: Uint8Array, inside: boolean) => { const a = t.nodes.filter((n, i) => t.leafy(n) && !!m[i] === inside).map((n) => n.wet).sort((x, y) => x - y); return a[a.length >> 1]; };
-  it('gives an unhurt tree all the water its roots lift', () => { for (const id of ['maple', 'pine', 'juniper'] as const) { const t = grow(id, 12.45), none = new Uint8Array(t.nodes.length); expect(wet(t, none, false)).toBeGreaterThan(0.98); } });
+  it('gives every leaf of an unhurt tree all the water its roots lift', () => { for (const id of ['maple', 'elm', 'larch', 'pine', 'juniper'] as const) { const t = grow(id, 12.45); expect(Math.min(...t.nodes.filter((n) => t.leafy(n)).map((n) => n.wet)), id).toBeGreaterThan(0.99); } });
   it('thirsts the branch above a wire that bites, and no other', () => {
     // On the branch that carries the most leaf for its girth: one with wood to spare drinks on through what the wire leaves it.
     const most = (t: Tree) => { let best = 0, id = -1; t.nodes.forEach((n, i) => { if (n.order !== 1 || n.main || n.state !== ALIVE) return; const m = t.subtree(i), x = t.nodes.filter((q, j) => m[j] && t.leafy(q)).length; if (x > 50 && x / n.area > best) { best = x / n.area; id = n.id; } }); return { id }; };

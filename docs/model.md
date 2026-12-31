@@ -25,6 +25,8 @@ The joints are the organism: they keep the books of sugar and water. The strips 
 | **Water** | Taken up by fine roots, by each root for itself | Up through the young wood to every leaf, mostly on the side of the trunk its root stands on | Leaves need it to work. A long or narrow way carries less, so the shoot at its end stays short |
 | **Cytokinin** | Roots | Up with the water | The opposite message: it wakes buds. More roots for the crown, more buds that open |
 
+A main root has strips as a stem has, and the bark of the trunk above runs on into them. Each main root lives on the sugar that comes down its own side of the trunk, keeps a store of its own, and sends its water back up that side. When no sap comes down to it any more, it first uses up its store, then its fine roots die, and then its bark, strip by strip. How far water moves sideways on its way up is a number of the species (`weft`): in an elm it hardly does, so a branch depends on the roots right under it, and in a ficus it spreads over the whole crown. A strip of wood carries as much water as its sapwood allows, so an old stem has plenty to spare, and one with bark on a narrow side only may not.
+
 ```mermaid
 flowchart TB
   L[Leaves] -- sugar and auxin, down the bark --> W[Wood of every joint: burns, stores, grows]
@@ -79,7 +81,7 @@ None of these is written as a rule. Each follows from what the action takes away
 - **The gardener** (`src/sim/keeper.ts`) is a robot player. It shapes a tree with the player's own actions: it cuts back, wires, pinches, repots and seals its cuts. Growth knows no style; a style is always made by hand, the player's or the gardener's. It works on a sapling's first five years, on the nursery trees and on trees that are only shown.
 - **Weather, pests, mould, soil and pot** work through what is there: heat empties the pot, snow loads the branches by their leaves, old wet soil rots the roots.
 - **The trees beside it** pass on what they carry. Pests fly over from a tree that is full of them, spores splash, and what eats the pests follows. How much depends on how full the other tree is, how near it stands in the garden, whether one of the two is under cover, the season, and whether the pest feeds on this species at all. The tree itself knows only that something arrived: it is a line in its log, like a cut.
-- **The surgeries** (`scripts/surgery.ts`, `tests/surgery.test.ts`) are how the model is judged. Each does one thing to a tree, leaves its twin alone, and asks what a gardener or a botanist would expect to differ: does the trunk swell above a ring, does a pinched branch fall behind. There are 98.
+- **The surgeries** (`scripts/surgery.ts`, `tests/surgery.test.ts`) are how the model is judged. Each does one thing to a tree, leaves its twin alone, and asks what a gardener or a botanist would expect to differ: does the trunk swell above a ring, does a pinched branch fall behind. There are 105.
 - **The drawing** (`src/mesh`, `src/render`) adds nothing. It shows the skin, the bare wood and the cut faces the tissue has, and paints bark on them.
 - **Looking inside** (`scan()`, `src/render/scan.ts`) shows the flows of water, sugar, signals and growth as strands in a clear tree. It reads the tissue and may not change it.
 - **The lab page** (`lab.html`) shows any species at any age, with anything done to it, for whoever works on the model.
