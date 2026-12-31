@@ -1,6 +1,6 @@
 # A second computer for the batches
 
-`scripts/surgery.ts` can hand part of its jobs to another computer in the house, over SSH. Everything is started on the first one. The second only computes: it needs no Git, no npm, no copy of the project and no account anywhere. `scripts/far.ts` says how it works.
+`scripts/surgery.ts` can hand part of its jobs to another computer in the house, over SSH, and `scripts/batch.ts` does the same for the other scripts that grow trees. Everything is started on the first one. The second only computes: it needs no Git, no npm, no copy of the project and no account anywhere. `scripts/far.ts` says how it works.
 
 The steps are for Windows 10 or 11. Commands for the second computer go into PowerShell as administrator.
 
@@ -83,6 +83,14 @@ $env:FAR='desktop'; node scripts/surgery.ts
 ```
 
 `desktop:4` gives it four jobs at once; without a number it gets one less than it has threads. `desktop,hp:3` uses two others: do the steps above on each, with the same key and an entry of its own in `.ssh\config`. `JOBS` still says how many run here. `$env:FAR='0'` keeps all of it here.
+
+Other scripts go through `scripts/batch.ts`, one job for each argument, or for each line of a file with `@file`:
+
+```powershell
+$env:FAR='desktop:2'; node scripts/batch.ts "form.ts elm 60 4" "form.ts pine 60 4" "LIVING=0 body.ts juniper 23.4 31"
+```
+
+It prints what each job said under a line with its name and where it ran. `NAME=value` before a script holds for that job alone; what is set for the whole batch goes along too. `SIM` and `MESH`, another copy of the sim or the mesh to compare with, go along as a copy. A job with a setting that names a place on this disk (`OUT`, `TREES`, `IN`) stays here, and `JOBS=0` leaves everything else to the other computers. Give a job one tree or one species, since a script that starts processes of its own takes more room there than one job. It is not for timings, as the other computer has another speed, nor for the tests, the builds or anything that needs a browser.
 
 - Every batch begins with one tree grown here and on every other computer, compared to the last digit. One that grows another tree, has another version of Node or does not answer is left out, and it says so.
 - When a computer falls away, its jobs go back in the row for the rest.
