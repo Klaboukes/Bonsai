@@ -24,16 +24,19 @@ const TOOLS: { id: G.ToolId; name: string; group: number; hint: string }[] = [
   { id: 'pinch', name: 'Pinch', group: 1, hint: 'Brush over growing tips to shorten them. The twigs below divide.' },
   { id: 'wire', name: 'Wire', group: 1, hint: TOUCH ? 'Tap a branch to wire it, then drag the wired branch to bend it. Tap it again to remove the wire.' : 'Click a branch to wire it, then drag the wired branch to bend it. Click it again to remove the wire.' },
   { id: 'defoliate', name: 'Defoliate', group: 1, hint: 'Brush leaves away in early summer. The next flush comes in smaller.' },
+  { id: 'thin', name: 'Needles', group: 1, hint: 'Brush over strong shoots in autumn to pull their old needles. Brush again to take some of this year\'s. Leave the weak ones as they are.' },
   { id: 'jin', name: 'Jin', group: 2, hint: 'Turn a living branch into bleached deadwood.' },
   { id: 'shari', name: 'Shari', group: 2, hint: 'Strip bark from the side of the trunk facing you. Repeat to widen it.' },
   { id: 'seal', name: 'Seal', group: 2, hint: 'Cover a pruning wound with paste so it closes faster.' },
-  { id: 'tie', name: 'Tie', group: 3, hint: 'Tie the trunk to a stake, or a branch to the pot. What is held lays less wood below the tie. ' + (TOUCH ? 'Tap a tie to take it off.' : 'Point at a tie to take it off.') },
+  { id: 'tie', name: 'Tie', group: 3, hint: 'Tie the trunk to a stake, or a branch to the pot. Choose the wood, then where the tie is made fast. ' + (TOUCH ? 'Tap a tie to take it off.' : 'Point at a tie to take it off.') },
   { id: 'moss', name: 'Air layer', group: 3, hint: 'Take a ring of bark off a branch and bind wet moss above it. Once it has rooted it can be planted. ' + (TOUCH ? 'Tap the moss to see how far it is.' : 'Point at the moss to see how far it is.') },
   { id: 'graft', name: 'Graft', group: 3, hint: 'Choose a thin shoot, then the wood it has to grow into. ' + (TOUCH ? 'Tap a band to take it off.' : 'Point at a band to take it off.') },
-  { id: 'wall', name: 'Screen', group: 3, hint: 'Stand a screen beside the tree. The side that faces it gets less light and grows less.' },
+  { id: 'wall', name: 'Screen', group: 3, hint: `${TOUCH ? 'Tap' : 'Point'} beside the tree to stand a screen there. The side that faces it gets less light and grows less.` },
 ];
 const DECANDLE = { name: 'Decandle', hint: 'Brush over the candles in early summer. Short needles and new inner buds follow.' };
-const usable = (id: G.ToolId, species: string) => { const s = SPECIES[species as keyof typeof SPECIES]; return !((id === 'jin' || id === 'shari') && s.tropical) && !(id === 'defoliate' && s.conifer); };
+const usable = (id: G.ToolId, species: string) => { const s = SPECIES[species as keyof typeof SPECIES]; return !((id === 'jin' || id === 'shari') && s.tropical) && !(id === 'defoliate' && s.conifer) && !(id === 'thin' && !s.pluck[0]); };
+/** The number keys, in the order of the tools. Leaves and needles share one: no tree has both. */
+const KEYS = TOOLS.filter((x) => x.id !== 'thin').map((x) => x.id);
 /** Which part of the year suits a tool, by species. Anything else still works, at a price. */
 function suits(id: G.ToolId, species: string, p: number): 'good' | 'poor' | null {
   const s = SPECIES[species as keyof typeof SPECIES];
@@ -41,6 +44,7 @@ function suits(id: G.ToolId, species: string, p: number): 'good' | 'poor' | null
   if (id === 'prune') { const [a, b] = s.cut; return (a < b ? p > a && p < b : p > a || p < b) ? 'good' : s.bleeds && p > 0.1 && p < 0.24 ? 'poor' : null; }
   if (id === 'pinch') return s.id === 'pine' ? (p > 0.4 && p < 0.55 ? 'good' : null) : s.flower && p > 0.56 ? 'poor' : p > 0.27 && p < 0.6 ? 'good' : p < 0.2 || p > 0.8 ? 'poor' : null;
   if (id === 'defoliate') return p > 0.4 && p < 0.52 ? 'good' : 'poor';
+  if (id === 'thin') return p > 0.76 && p < 0.97 ? 'good' : p > 0.2 && p < 0.6 ? 'poor' : null;
   if (id === 'moss') return p > 0.28 && p < 0.45 ? 'good' : p < 0.2 || p > 0.6 ? 'poor' : null;
   if (id === 'graft') return p > 0.18 && p < 0.42 ? 'good' : null;
   if (id === 'wire') return s.conifer ? (p < 0.2 || p > 0.78 ? 'good' : null) : p < 0.2 || p > 0.88 ? 'good' : null;
@@ -58,8 +62,8 @@ export function TreePage({ id }: { id: string }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input,textarea,dialog') || e.metaKey || e.ctrlKey) return;
-      const n = Number(e.key); if (n >= 1 && n <= TOOLS.length) { const t = TOOLS[n - 1], a = G.active.value; if (a && !G.lapse.value && !G.vitals.value?.dead && panel.value !== 'photo' && usable(t.id, a.origin.species)) { G.tool.value = t.id; shaping.value = t.id !== 'look'; } }
-      else if (e.key === 'Escape') { if (G.lapse.value) G.closeLapse(); else if (panel.value === 'photo') panel.value = null; else if (G.gearMenu.value) G.gearMenu.value = null; else if (G.shoot.value !== null) G.shoot.value = null; else if (G.tool.value !== 'look') G.tool.value = 'look'; else if (G.probe.value) void G.inspect(null); else if (G.lens.value) void G.look(null); else shaping.value = false; }
+      const n = Number(e.key); if (n >= 1 && n <= KEYS.length) { const a = G.active.value, t = KEYS[n - 1] === 'defoliate' && a && usable('thin', a.origin.species) ? 'thin' : KEYS[n - 1]; if (a && !G.lapse.value && !G.vitals.value?.dead && panel.value !== 'photo' && usable(t, a.origin.species)) { G.tool.value = t; shaping.value = t !== 'look'; } }
+      else if (e.key === 'Escape') { if (G.lapse.value) G.closeLapse(); else if (panel.value === 'photo') panel.value = null; else if (G.gearMenu.value) G.gearMenu.value = null; else if (G.shoot.value !== null) G.shoot.value = null; else if (G.knot.value !== null) { G.confirmCut.value = null; G.knot.value = null; } else if (G.tool.value !== 'look') G.tool.value = 'look'; else if (G.probe.value) void G.inspect(null); else if (G.lens.value) void G.look(null); else shaping.value = false; }
       else if (e.key === 'i' && !G.lapse.value && panel.value !== 'photo') void G.look(G.lens.value ? null : 'sugar');
       else if (e.key === 'f') viewer?.frame(); else if (e.key === 'w') void G.act({ k: 'water' }); else if (e.key === 'e') void G.act({ k: 'feed' }); else if (e.key === 'u') void G.undo();
     };
@@ -70,7 +74,7 @@ export function TreePage({ id }: { id: string }) {
   const sp = SPECIES[r.origin.species], t = G.tool.value, d = G.data.value!, pest = SPECIES[d.bug ?? sp.id].pest, died = d.died;
   if (G.lapse.value) return <Lapse />;
   if (panel.value === 'photo') return <Photo close={() => { panel.value = null; }} />;
-  const tip = t === 'pinch' && sp.id === 'pine' ? DECANDLE.hint : t === 'look' ? (G.lens.value ? 'Choose a tool, or select wood to look at it closely.' : 'Choose a tool. Dragging still turns the tree.') : t === 'graft' && G.shoot.value !== null ? `Now ${TOUCH ? 'tap' : 'point at'} the wood this shoot has to grow into. Both need living bark.` : TOOLS.find((x) => x.id === t)!.hint;
+  const tip = t === 'pinch' && sp.id === 'pine' ? DECANDLE.hint : t === 'look' ? (G.lens.value ? 'Choose a tool, or select wood to look at it closely.' : 'Choose a tool. Dragging still turns the tree.') : t === 'graft' && G.shoot.value !== null ? `Now ${TOUCH ? 'tap' : 'point at'} the wood this shoot has to grow into. Both need living bark.` : t === 'tie' && G.knot.value !== null ? `Now ${TOUCH ? 'tap' : 'point at'} the pot: on the soil for a stake, at the rim for a line. ${TOUCH ? 'Or tie it as it is shown.' : 'Click the wood again to have it the plainest way.'}` : TOOLS.find((x) => x.id === t)!.hint;
   const dry = v.water < 0.25, hungry = v.food < 0.2, weak = v.reserve < 0.3, limp = v.turgor < 0.6, crowded = v.rootbound > 0.95, eaten = v.pest > 0.1, mould = v.mould > 0.1, rot = v.rot > 0.15, salty = v.food > 1.4, bad = !!v.omen && v.omen !== 'heat', fit = t === 'look' ? null : suits(t, sp.id, v.phase);
   const state = v.dead ? 'Dead' : dry ? 'Needs water' : salty ? 'Salt in the soil' : hungry ? 'Needs food' : bad ? COMING[v.omen] : v.hurt && v.t - v.hurt / 48 < 0.15 ? HARM[v.hurtBy] : rot ? 'Roots rot in wet soil' : eaten ? `${pest.name} on the leaves` : mould ? `${sp.mould.name} on the leaves` : limp ? 'Roots cannot keep up' : weak ? 'Low on reserves' : crowded ? 'Ready to repot' : v.omen === 'heat' ? 'Hot and dry' : 'Healthy', ill = v.dead || dry ? '' : salty ? 'Salt in the soil' : weak && !hungry ? 'Low on reserves' : '', when = died ? `Died in year ${Math.floor(died.s / 48) + 1}` : `${G.seasonName(v.phase)}, year ${v.year}`;
   const item = (icon: string, label: string, run: () => void, off = false) => <button type="button" disabled={off} onClick={() => { setOpen(null); run(); }}><Icon n={icon} s={20} />{label}</button>;
@@ -117,7 +121,7 @@ export function TreePage({ id }: { id: string }) {
         {act('repot', 'Repot', () => { panel.value = 'repot'; }, crowded || rot, rot ? 'The roots are rotting' : 'The roots are crowded')}</div>
         : <div class="dock shaping"><div class="tools" role="toolbar" aria-label="Shaping tools"><button type="button" class="done" onClick={() => { G.tool.value = 'look'; shaping.value = false; }}><Icon n="back" s={24} /><span>Done</span></button>
           {TOOLS.filter((x) => x.id !== 'look' && usable(x.id, sp.id)).map((x) => <button type="button" aria-pressed={t === x.id} class={t === x.id ? 'on' : ''} onClick={() => { G.tool.value = t === x.id ? 'look' : x.id; }}><Icon n={x.id} s={24} /><span>{x.id === 'pinch' && sp.id === 'pine' ? DECANDLE.name : x.name}</span>{suits(x.id, sp.id, v.phase) === 'good' && <i class="dot" role="img" aria-label="Good season for this" title="Good season for this" />}</button>)}</div>
-          {G.note.value ? <p aria-live="polite">{G.note.value.warn ? <strong>{G.note.value.text}</strong> : G.note.value.text}</p> : <p aria-live="polite">{fit === 'good' && 'In season. '}{fit === 'poor' && <strong>Not the season for it. </strong>}{tip}{t === 'defoliate' && <button type="button" class="inline" onClick={() => void G.act({ k: 'defoliate', ns: Array.from(viewer!.mesh!.ids) })}>Take every leaf</button>}{t === 'graft' && G.shoot.value !== null && <button type="button" class="inline" onClick={() => { G.shoot.value = null; }}>Choose another shoot</button>}{t === 'wall' && G.data.value?.wall && <button type="button" class="inline" onClick={() => void G.act({ k: 'wall', wall: null })}>Take the screen away</button>}</p>}</div>}
+          {G.note.value ? <p aria-live="polite">{G.note.value.warn ? <strong>{G.note.value.text}</strong> : G.note.value.text}</p> : <p aria-live="polite">{fit === 'good' && 'In season. '}{fit === 'poor' && <strong>Not the season for it. </strong>}{tip}{t === 'defoliate' && <button type="button" class="inline" onClick={() => void G.act({ k: 'defoliate', ns: Array.from(viewer!.mesh!.ids) })}>Take every leaf</button>}{t === 'graft' && G.shoot.value !== null && <button type="button" class="inline" onClick={() => { G.shoot.value = null; }}>Choose another shoot</button>}{t === 'tie' && G.knot.value !== null && <button type="button" class="inline" onClick={() => { G.confirmCut.value = null; G.knot.value = null; }}>Choose other wood</button>}{t === 'wall' && G.data.value?.wall && <button type="button" class="inline" onClick={() => void G.act({ k: 'wall', wall: null })}>Take the screen away</button>}</p>}{t === 'wall' && <ScreenSize />}</div>}
     </footer>
     <Inside /><Probe /><WireMenu /><GearMenu /><CutMenu /><Brush />
     {panel.value === 'review' && <ReviewDialog close={() => { panel.value = null; }} />}
@@ -132,6 +136,11 @@ function FirstSteps() {
   const steps = [TOUCH ? 'Drag to turn the tree, pinch with two fingers to move closer. Double-tap a branch to step up to it.' : 'Drag to turn the tree, scroll to move closer. Double-click a branch to step up to it.', 'Water when the soil looks pale. A red dot on a button means the tree needs it.', 'Seasons matter. Under Shape, a green dot means the time is right for that tool.', 'Free growth thickens the trunk. Pruning refines the twigs. Decide which this year needs.'];
   const [i, set] = useState(0);
   return <aside class="first"><p>{steps[i]}</p><Button kind="quiet" onClick={() => { if (i < steps.length - 1) set(i + 1); else G.setSettings({ hints: false }); }}>{i < steps.length - 1 ? 'Next' : 'Begin'}</Button></aside>;
+}
+/** How large the screen is, set while it is aimed. It goes by the tree until that is changed. */
+function ScreenSize() {
+  const k = G.screenSize.value, p = G.plainScreen(), one = (label: string, of: 'high' | 'wide', most: number) => <Range label={label} min={0.4} max={most} step={0.05} value={k[of]} show={`${Math.round(p[of] * k[of] * 10)} cm`} set={(v) => { G.screenSize.value = { ...k, [of]: v }; G.reshow(); }} />;
+  return <div class="sizes">{one('Height', 'high', 1.6)}{one('Width', 'wide', 1.8)}</div>;
 }
 /** On a phone a panel takes the lower half, so frame the tree in what is left. */
 function useHalf() {
@@ -240,9 +249,10 @@ function Repot({ close }: { close: () => void }) {
 }
 
 function Lapse() {
-  const l = G.lapse.value!, r = G.active.value!, [saving, setSaving] = useState(false), can = 'MediaRecorder' in window && 'captureStream' in HTMLCanvasElement.prototype; const start = l.from;
+  const l = G.lapse.value!, r = G.active.value!, [saving, setSaving] = useState(false), can = 'MediaRecorder' in window && 'captureStream' in HTMLCanvasElement.prototype; const start = l.from, part = (t: number) => `${((t - start) / Math.max(0.01, l.end - start)) * 100}%`;
   const save = async () => { setSaving(true); const b = await G.playLapse(22, true); setSaving(false); if (b) download(b, `${r.name}.${b.type.includes('mp4') ? 'mp4' : 'webm'}`); };
-  return <div class="lapse" ref={deck}><Rings years={l.t} phase={(l.t + 0.17) % 1} size={76} seed={r.saved.d.seed % 50} /><div><h1>Year {Math.floor(l.t) + 1}</h1><p>{G.seasonName((l.t + 0.17) % 1)}</p><i><b style={{ width: `${((l.t - start) / Math.max(0.01, l.end - start)) * 100}%` }} /></i></div>
+  return <div class="lapse" ref={deck}><Rings years={l.t} phase={(l.t + 0.17) % 1} size={76} seed={r.saved.d.seed % 50} /><div><h1>Year {Math.floor(l.t) + 1}</h1><p>{G.seasonName((l.t + 0.17) % 1)}</p><i>{l.ready < l.end && <b class="grown" style={{ width: part(l.ready) }} />}<b style={{ width: part(l.t) }} /></i></div>
+    {l.playing && l.ready < l.end - 0.05 && <p class="again" role="status">Its life is grown again this once, and has come to year {Math.floor(l.ready) + 1} of {Math.floor(l.end) + 1}. After that it plays at once.</p>}
     <div class="row">{!l.playing && !saving && <Button icon="play" onClick={() => void G.playLapse()}>Again</Button>}{!l.playing && can && !saving && <Button icon="down" onClick={() => void save()}>Record video</Button>}{saving && <p class="wait">Recording</p>}<Button kind="main" onClick={G.closeLapse}>Back to now</Button></div></div>;
 }
 export function download(b: Blob, name: string) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name.replace(/[\\/:*?"<>|]/g, ' '); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); }
