@@ -2095,6 +2095,8 @@ export class Tree {
 /** n: the joints, F numbers each. r: their rings, K numbers for every winter of every joint, in the same order. */
 export interface SavedTree { d: TreeData; n: Float32Array; r: Float32Array; log: LogEntry[]; skin?: SavedBody | null; heeds?: boolean; /** how a tree that was cut from another stood on the day it was planted, with an empty log */ first?: SavedTree }
 const F = 37 + 2 * K;
+/** How many joints a saved tree has. */
+export const jointsOf = (s: SavedTree) => s.n.length / F;
 function packNodes(nodes: Node[]): { n: Float32Array; r: Float32Array } {
   let years = 0; for (const n of nodes) years += n.rings.length;
   const a = new Float32Array(nodes.length * F), r = new Float32Array(years); let at = 0;
