@@ -103,7 +103,7 @@ export interface Species {
   twist: number;
   /** How far sap moves sideways for the length it travels down. With little of it, each branch feeds its own strip of trunk. */
   weave: number;
-  /** The same for the water in its wood: how far it moves sideways for the length it rises. Little in wood with wide vessels, as that of an elm, and in a juniper, where each root keeps its own part of the crown in water. More in a pine or a larch, where it winds around the stem as it rises. Much in the wood of a maple, an azalea or a ficus, with many narrow vessels that touch. */
+  /** The same for the water in its wood: how far it moves sideways for the length it rises. Little in wood with wide vessels, as that of an elm, where each root keeps its own part of the crown in water. Somewhat more in a juniper, and more again in a pine or a larch, where it winds around the stem as it rises. Much in the wood of a maple, an azalea or a ficus, with many narrow vessels that touch. */
   weft: number;
   /** Bark that gets less than this share of its even part of the sap dies back in a strip: the live veins of a juniper. 0 where the sap finds its way around. */
   sector: number;
@@ -123,7 +123,7 @@ const D = {
 
 export const SPECIES: Record<SpeciesId, Species> = {
   juniper: {
-    ...D, id: 'juniper', react: -0.75, sapwood: 0.06, weave: 0.2, weft: 0.04, sector: 0.05, leafKind: 'spray', name: 'Shimpaku Juniper', latin: 'Juniperus chinensis', native: '真柏', difficulty: 1,
+    ...D, id: 'juniper', react: -0.75, sapwood: 0.06, weave: 0.2, weft: 0.1, sector: 0.05, leafKind: 'spray', name: 'Shimpaku Juniper', latin: 'Juniperus chinensis', native: '真柏', difficulty: 1,
     blurb: 'Soft green pads over twisting, sinuous wood. The classic canvas for wire and for bleached deadwood.',
     conifer: true, evergreen: true, phyll: 'spiral', buds: [-0.7, 1.9], relay: [0, 0], side: [1, 0.6], spurs: 2.9, branchAngle: 0.88, internode: 0.105, maxMetamers: 7,
     flushes: [[0.24, 0.44], [0.5, 0.66]], hold: 1.3, photo: 0.28, shade: 0.3, creep: 0.6, plagio: 0.42, gravi: 0.06, wander: 0.24,

@@ -66,7 +66,7 @@ None of these is written as a rule. Each follows from what the action takes away
 | Take a ring of bark off | Sugar and auxin cannot get down | The wood above swells, the roots starve, the tree dies from below. In moss, the bark above the ring makes roots: an air layer |
 | Strip bark on one side (shari) | That side lays no wood and carries water for a season or two more | The living side grows into a vein. A branch with no living bark at its foot dries out |
 | Take the leaves off | No sugar for a while, and a new set to pay for | The buds behind them open, and the stores are emptier next spring |
-| Cut roots | Fewer fine roots, so less water and less cytokinin | Shorter shoots until the roots are back. Cut on one side, it is that side of the crown that goes short, for two or three years. An elm or a juniper shows it more than a maple |
+| Cut roots | Fewer fine roots, so less water and less cytokinin | Shorter shoots until the roots are back. Cut on one side, it is that side of the crown that goes short, for two or three years. An elm shows it more than a maple |
 | Take the bark off down to the soil on one side | No sugar for the roots under it | Their fine roots die, then their bark. The other roots and the crown live on |
 | Feed too much | Salt in the soil | Long soft shoots at first, then the roots burn |
 | Forget to water | The pores shut, fine roots and twigs die | A tree left dry is dead within a few years |
