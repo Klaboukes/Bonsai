@@ -6,6 +6,13 @@
   "licence": "CC BY-SA 4.0",
   "note": "A grown garden tree, not a bonsai"
  },
+ "maple-collar": {
+  "page": "https://commons.wikimedia.org/wiki/File:Japanese_Maple_7053.jpg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/Japanese_Maple_7053.jpg/1280px-Japanese_Maple_7053.jpg",
+  "author": "Chris Light",
+  "licence": "CC BY-SA 4.0",
+  "note": "A grown garden tree, not a bonsai, with some moss in the crotch"
+ },
  "maple-wound": {
   "page": "https://commons.wikimedia.org/wiki/File:2020-10-08_10_28_52_A_callus_growing_over_cut_branches_on_a_Japanese_Maple_along_Tranquility_Court_in_the_Franklin_Farm_section_of_Oak_Hill,_Fairfax_County,_Virginia.jpg",
   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c2/2020-10-08_10_28_52_A_callus_growing_over_cut_branches_on_a_Japanese_Maple_along_Tranquility_Court_in_the_Franklin_Farm_section_of_Oak_Hill%2C_Fairfax_County%2C_Virginia.jpg/1280px-thumbnail.jpg",
@@ -19,6 +26,13 @@
   "author": "Jonathan Billinger",
   "licence": "CC BY-SA 2.0",
   "note": "Early spring, the buds just swelling"
+ },
+ "maple-jin": {
+  "page": "https://commons.wikimedia.org/wiki/File:Ruhland,_Grenzstr.,_Waldrand_hinter_Hausnr._3,_Eschen-Ahorn,_%C3%9Cberwallung_als_Wundheilung,_02.jpg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/Ruhland%2C_Grenzstr.%2C_Waldrand_hinter_Hausnr._3%2C_Eschen-Ahorn%2C_%C3%9Cberwallung_als_Wundheilung%2C_02.jpg/1280px-Ruhland%2C_Grenzstr.%2C_Waldrand_hinter_Hausnr._3%2C_Eschen-Ahorn%2C_%C3%9Cberwallung_als_Wundheilung%2C_02.jpg",
+  "author": "Wilhelm Zimmerling PAR",
+  "licence": "CC BY-SA 4.0",
+  "note": "Acer negundo, a relative: a dead branch broken off short, with the bark drawn up around its foot. Not carved and not bleached"
  },
  "elm-foot": {
   "page": "https://commons.wikimedia.org/wiki/File:Ulmus_parvifolia_6zz.jpg",
@@ -41,12 +55,33 @@
   "licence": "CC BY-SA 4.0",
   "note": "A bonsai, the cut above the branch"
  },
+ "elm-twig": {
+  "page": "https://commons.wikimedia.org/wiki/File:UlmusParv10.jpg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1d/UlmusParv10.jpg/1280px-UlmusParv10.jpg",
+  "author": "Douglas Goldman",
+  "licence": "CC BY-SA 4.0",
+  "note": "In summer, with leaves and next year's buds"
+ },
  "ficus-foot": {
   "page": "https://commons.wikimedia.org/wiki/File:Ficus_microcarpa_kz2.jpg",
   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4e/Ficus_microcarpa_kz2.jpg/1280px-Ficus_microcarpa_kz2.jpg",
   "author": "Krzysztof Ziarnek, Kenraiz",
   "licence": "CC BY-SA 4.0",
   "note": "A bonsai, far older than ours"
+ },
+ "ficus-collar": {
+  "page": "https://commons.wikimedia.org/wiki/File:Ficus_microcarpa3.jpg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/Ficus_microcarpa3.jpg/1280px-Ficus_microcarpa3.jpg",
+  "author": "KENPEI",
+  "licence": "CC BY-SA 3.0",
+  "note": "Leaves and air roots stand in front of it"
+ },
+ "ficus-wound": {
+  "page": "https://commons.wikimedia.org/wiki/File:%E6%AD%A3%E6%A6%95_Ficus_microcarpa_20211017130010_01.jpg",
+  "image": "https://upload.wikimedia.org/wikipedia/commons/5/5c/%E6%AD%A3%E6%A6%95_Ficus_microcarpa_20211017130010_01.jpg",
+  "author": "Ping an Chang",
+  "licence": "CC BY-SA 4.0",
+  "note": "A street tree. Two rolls of new bark that have nearly met over an old wound, not a saw cut"
  },
  "ficus-twig": {
   "page": "https://commons.wikimedia.org/wiki/File:Ficus-microcarpa-SF22183-03.jpg",
@@ -62,12 +97,26 @@
   "licence": "CC BY 4.0",
   "note": "A bonsai, far older than ours"
  },
+ "azalea-collar": {
+  "page": "https://commons.wikimedia.org/wiki/File:Rhododendron_quinquefolium_(branch).JPG",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/85/Rhododendron_quinquefolium_%28branch%29.JPG/1280px-Rhododendron_quinquefolium_%28branch%29.JPG",
+  "author": "Alpsdake",
+  "licence": "CC BY-SA 4.0",
+  "note": "Rhododendron quinquefolium, another Japanese azalea, grown in the wild"
+ },
  "azalea-twig": {
   "page": "https://commons.wikimedia.org/wiki/File:Azalea_bud_(149245287).jpg",
   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fe/Azalea_bud_%28149245287%29.jpg/1280px-Azalea_bud_%28149245287%29.jpg",
   "author": "Andy / Andrew Fogg",
   "licence": "CC BY 2.0",
   "note": "Spring, a flower bud about to open"
+ },
+ "cherry-foot": {
+  "page": "https://commons.wikimedia.org/wiki/File:2023-07-18_12_59_12_Moss_and_lichen_on_the_base_of_a_Weeping_Cherry_along_Willis_Drive_in_the_Mountainview_section_of_Ewing_Township,_Mercer_County,_New_Jersey.jpg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/2023-07-18_12_59_12_Moss_and_lichen_on_the_base_of_a_Weeping_Cherry_along_Willis_Drive_in_the_Mountainview_section_of_Ewing_Township%2C_Mercer_County%2C_New_Jersey.jpg/1280px-thumbnail.jpg",
+  "author": "Famartin",
+  "licence": "CC BY-SA 4.0",
+  "note": "A weeping cherry, a near relative, far older than ours. Moss covers most of the bark: look at the shape of the roots"
  },
  "cherry-collar": {
   "page": "https://commons.wikimedia.org/wiki/File:PrunusSerrulataBark.jpg",
@@ -90,12 +139,26 @@
   "licence": "CC BY-SA 4.0",
   "note": "Prunus sargentii, a near relative, at the end of winter"
  },
+ "cherry-jin": {
+  "page": "https://commons.wikimedia.org/wiki/File:Ruhland,_Kirchplatz-Stichweg_hinter_Hospitalstr._10,_S%C3%BC%C3%9Fkirsche,_%C3%9Cberwallung_als_Wundheilung,_01.jpg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/50/Ruhland%2C_Kirchplatz-Stichweg_hinter_Hospitalstr._10%2C_S%C3%BC%C3%9Fkirsche%2C_%C3%9Cberwallung_als_Wundheilung%2C_01.jpg/1280px-Ruhland%2C_Kirchplatz-Stichweg_hinter_Hospitalstr._10%2C_S%C3%BC%C3%9Fkirsche%2C_%C3%9Cberwallung_als_Wundheilung%2C_01.jpg",
+  "author": "Wilhelm Zimmerling PAR",
+  "licence": "CC BY-SA 4.0",
+  "note": "Prunus avium, a near relative: bare wood with a dead stub on a grown tree, and the living bark rolled up on both sides. More a shari than a jin"
+ },
  "larch-foot": {
   "page": "https://commons.wikimedia.org/wiki/File:Larix_laricina_bonsai_by_Nick_Lenz.jpg",
   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Larix_laricina_bonsai_by_Nick_Lenz.jpg/1280px-Larix_laricina_bonsai_by_Nick_Lenz.jpg",
   "author": "1000Faces",
   "licence": "Public domain",
   "note": "Larix laricina, a near relative, and far older than ours"
+ },
+ "larch-collar": {
+  "page": "https://commons.wikimedia.org/wiki/File:Larix_decidua_Bonzai_03_by_Line1.jpg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/76/Larix_decidua_Bonzai_03_by_Line1.jpg/1280px-Larix_decidua_Bonzai_03_by_Line1.jpg",
+  "author": "Liné1",
+  "licence": "CC BY-SA 3.0",
+  "note": "Larix decidua, a near relative. A bonsai in summer"
  },
  "larch-wound": {
   "page": "https://commons.wikimedia.org/wiki/File:Bergtocht_van_Peio_Paese_naar_Lago_Covel_in_het_Nationaal_park_Stelvio_(Itali%C3%AB)._Wond_van_een_afgebroken_tak._Europese_larix_(Larix_decidua)_02.jpg",
@@ -125,12 +188,33 @@
   "licence": "CC BY 4.0",
   "note": "A bonsai of a form with short needles"
  },
+ "pine-collar": {
+  "page": "https://commons.wikimedia.org/wiki/File:Pinus_thunbergiana_6zz.jpg",
+  "image": "https://upload.wikimedia.org/wikipedia/commons/4/44/Pinus_thunbergiana_6zz.jpg",
+  "author": "David J. Stang",
+  "licence": "CC BY-SA 4.0",
+  "note": "A bonsai"
+ },
+ "pine-wound": {
+  "page": "https://commons.wikimedia.org/wiki/File:Ruhland,_Wasserwerk_(Stra%C3%9Fe)_s%C3%BCdw%C3%A4rts,_%C3%9Cberwallung_als_Wundheilung_an_Kiefer,_Fr%C3%BChling,_01.jpg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/Ruhland%2C_Wasserwerk_%28Stra%C3%9Fe%29_s%C3%BCdw%C3%A4rts%2C_%C3%9Cberwallung_als_Wundheilung_an_Kiefer%2C_Fr%C3%BChling%2C_01.jpg/1280px-Ruhland%2C_Wasserwerk_%28Stra%C3%9Fe%29_s%C3%BCdw%C3%A4rts%2C_%C3%9Cberwallung_als_Wundheilung_an_Kiefer%2C_Fr%C3%BChling%2C_01.jpg",
+  "author": "Wilhelm Zimmerling PAR",
+  "licence": "CC BY-SA 4.0",
+  "note": "Pinus sylvestris, a near relative: an old saw cut low on a grown tree, the bark risen around it"
+ },
  "pine-twig": {
   "page": "https://commons.wikimedia.org/wiki/File:Pinus_thunbergii_2zz.jpg",
   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/Pinus_thunbergii_2zz.jpg/1280px-Pinus_thunbergii_2zz.jpg",
   "author": "David J. Stang",
   "licence": "CC BY-SA 4.0",
   "note": "A bonsai"
+ },
+ "pine-jin": {
+  "page": "https://commons.wikimedia.org/wiki/File:Bonsai_(40293587292).jpg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/46/Bonsai_%2840293587292%29.jpg/1280px-Bonsai_%2840293587292%29.jpg",
+  "author": "VillageHero from Ulm, Germany",
+  "licence": "CC BY-SA 2.0",
+  "note": "A bonsai seen whole, its species not named"
  },
  "juniper-foot": {
   "page": "https://commons.wikimedia.org/wiki/File:Dwarf_Japanese_Juniper,_1975-2007.jpg",
@@ -145,6 +229,13 @@
   "author": "David J. Stang",
   "licence": "CC BY-SA 4.0",
   "note": "A bonsai"
+ },
+ "juniper-wound": {
+  "page": "https://commons.wikimedia.org/wiki/File:HK_SPK_%E6%96%B0%E8%92%B2%E5%B4%97_San_Po_Kong_%E5%BD%A9%E8%99%B9%E9%81%93_Choi_Hung_Road_%E9%81%8A%E6%A8%82%E5%A0%B4_Playground_green_leaves_December_2020_SS2_20.jpg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a3/HK_SPK_%E6%96%B0%E8%92%B2%E5%B4%97_San_Po_Kong_%E5%BD%A9%E8%99%B9%E9%81%93_Choi_Hung_Road_%E9%81%8A%E6%A8%82%E5%A0%B4_Playground_green_leaves_December_2020_SS2_20.jpg/1280px-HK_SPK_%E6%96%B0%E8%92%B2%E5%B4%97_San_Po_Kong_%E5%BD%A9%E8%99%B9%E9%81%93_Choi_Hung_Road_%E9%81%8A%E6%A8%82%E5%A0%B4_Playground_green_leaves_December_2020_SS2_20.jpg",
+  "author": "Moa Rickyuawn Kuobna",
+  "licence": "CC BY-SA 4.0",
+  "note": "Juniperus chinensis 'Kaizuca' in a park: a saw cut just beginning to close, right of the middle"
  },
  "juniper-twig": {
   "page": "https://commons.wikimedia.org/wiki/File:Juniperus_chinensis_Shimpaku_3zz.jpg",

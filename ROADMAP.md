@@ -53,7 +53,7 @@ From a step away the trees are good. Close up the bark is a painted tile laid ov
 - **The small things a close look finds**, per species and in `species.ts`: the scar a leaf leaves, the ring of scales where a year's shoot began, winter buds with their own shape, the pores of a cherry running in bands around the stem, and where a thin twig leaves the sheet a small collar of its own.
 - **Leafy twigs that still end inside wood.** A leaf now stays on its own shoot, and an end bud that stout wood grows around grows a short joint out into the open (`spur()`). `scripts/buried.ts` still counts some leafy twigs that end inside wood of 4 mm or more, 95 over 288 trees where there were 636: mostly thin ends under bent branches of a ficus and joints beside a collar. And a thin shoot still leaves stout wood without a collar of its own.
 - **A tear that runs down the trunk.** A break stands in splinters now, with one strip that hangs from its low side. On a real tree that strip takes bark and wood of the trunk along and leaves a groove below the branch. That is a wound of the trunk, and has to be made in the simulation (`snap()`).
-- **Photographs for the empty slots.** `scripts/close.mjs` takes forty close pictures and lays them beside photographs of the real thing. Seventeen slots have no photograph yet: most collars, most jins and several wounds, where no fitting free one was found.
+- **Photographs for the empty slots.** `scripts/close.mjs` takes forty close pictures and lays them beside photographs of the real thing. Four slots have no photograph yet: the jin of an elm, a ficus and an azalea, and the wound of an azalea. No fitting free one was found in two searches of Commons, so these may have to be taken by hand.
 
 ## Next: roots as tissue
 
