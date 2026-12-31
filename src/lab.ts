@@ -40,8 +40,9 @@ if (q.get('later')) tree.advanceTo(T + +g('later', '0'));
 // then=[...] does these after that, and more=1 grows on once again: a wire that comes off after five years.
 for (const a of JSON.parse(g('then', '[]')) as Action[]) console.log(JSON.stringify(tree.apply(a)));
 if (q.get('more')) tree.advanceTo(tree.t + +g('more', '0'));
-let last: ReturnType<typeof buildMesh> | undefined, spin = 0, bare = !!q.get('bare') || !!spec;
-const show = () => { const r = Math.sqrt(tree.nodes[0].area / Math.PI); const m = last = buildMesh(tree, Math.max(T, tree.t), g('q', 'high') === 'low' ? 0.75 : 1, was); if (bare) m.leaves = m.flowers = { m: new Float32Array(0), data: new Float32Array(0), count: 0 };
+// only=4227 draws the leaves of that joint and no others, to see what they stand on. From the console: only(4227).
+let last: ReturnType<typeof buildMesh> | undefined, only = +g('only', '-1'), spin = 0, bare = !!q.get('bare') || !!spec;
+const show = () => { const r = Math.sqrt(tree.nodes[0].area / Math.PI); const m = last = buildMesh(tree, Math.max(T, tree.t), g('q', 'high') === 'low' ? 0.75 : 1, was); if (only >= 0) { const l = m.leaves, j = tree.idx(only); for (let i = 0; i < l.count; i++) if (l.data[i * 4 + 2] !== j) l.m.fill(0, i * 16, i * 16 + 12); } if (bare) m.leaves = m.flowers = { m: new Float32Array(0), data: new Float32Array(0), count: 0 };
   if (spec) {
     const st = g('stages', '0.05,0.3,0.6,1,1.4,1.8').split(',').map(Number), sc = (spec === 'flower' ? (tree.d.species === 'cherry' ? 0.15 : 0.19) : tree.sp.leafSize) * +g('mag', '1'), M: number[] = [], D: number[] = [], o = new THREE.Object3D();
     st.forEach((s, i) => {
@@ -78,4 +79,4 @@ if (q.get('freeze')) (v as unknown as { adapt: () => void }).adapt = () => {};
 if (q.get('freeze')) Object.defineProperty((v as unknown as { u: { uTime: { value: number } } }).u.uTime, 'value', { get: () => 0, set: () => {} });
 v.start();
 if (q.get('photo')) v.beginPhoto({ aperture: +g('ap', '0.02'), focus: null, samples: +g('photo', '120') });
-Object.assign(window, { v, tree, THREE, show, look, lab: true });
+Object.assign(window, { v, tree, THREE, show, look, only: (id: number) => { only = id; show(); }, lab: true });
