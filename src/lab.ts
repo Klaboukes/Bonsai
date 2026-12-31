@@ -30,7 +30,7 @@ tree.d.ground.stone = +g('stone', '0'); if (q.get('pest')) tree.d.pest = +g('pes
 for (const a of JSON.parse(g('acts', '[]')) as Action[]) console.log(JSON.stringify(tree.apply(a)));
 // lop=1.2 cuts the roots on that side of the trunk, an angle around it, back to their first joint with a fifth of their fine roots. No root work in the game does that: it is for seeing one side go short of water.
 if (q.get('lop')) { const R = tree.d.roots, a = +g('lop', '0'), top = R.map((_, j) => { let i = j; while (R[i].p >= 0) i = R[i].p; return i; }), map: number[] = [], out: typeof R = []; let lost = 0;
-  R.forEach((r, j) => { const m = R[top[j]], off = Math.cos(Math.atan2(m.d[2], m.d[0]) - a) > 0; if (off && r.p >= 0) { lost += r.f; return; } if (off) { lost += r.f * 0.8; r.f *= 0.2; r.cut = 1; } map[j] = out.length; if (r.p >= 0) r.p = map[r.p]; out.push(r); });
+  R.forEach((r, j) => { const m = R[top[j]], off = Math.cos(Math.atan2(m.d[2], m.d[0]) - a) > 0; if (off && r.p >= 0) { lost += r.f; return; } if (off) { lost += r.f * 0.8; r.f *= 0.2; r.st *= 0.2; r.cut = 1; } map[j] = out.length; if (r.p >= 0) r.p = map[r.p]; out.push(r); });
   tree.d.roots = out; tree.d.rootMass = Math.max(0.05, tree.d.rootMass - lost); console.log('lopped', lost.toFixed(2)); }
 // ring=57 takes the bark off joint 57 right around, which no tool in the game does.
 if (q.get('ring')) { const n = tree.byId(+g('ring', '0')); if (n) { n.cam.fill(0); n.whole = false; } }

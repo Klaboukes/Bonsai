@@ -1035,9 +1035,10 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       return out;
     };
     for (let i = 0; i < d.roots.length; i++) {
-      const l = d.roots[i]; if (l.p >= 0) continue;
+      const l = d.roots[i]; if (l.p >= 0) continue; const bark = l.cam.length ? (2 * l.cam[0] + l.cam[1] + l.cam[2] + l.cam[6] + l.cam[7]) / 6 : 1; // How much of the bark lives on the side that shows.
+      const gone = smooth(0.7, 0.3, bark);
       const now = root(d.roots, i, r0, d.rootWork, t), then = from && dA.roots[i]?.p === -1 ? root(dA.roots, i, r0A, dA.rootWork, tA) : now;
-      const rings: Ring[] = now.map((q, k) => ({ c: q.c, r: q.r, s: q.s, node: 0, nb: -1, nf: 0, age: q.age, young: 0, dead: 0, bite: 0, h: 1, c0: then[k].c, r0: then[k].r, s0: then[k].s, age0: then[k].age, young0: 0 }));
+      const rings: Ring[] = now.map((q, k) => ({ c: q.c, r: q.r, s: q.s, node: 0, nb: -1, nf: 0, age: q.age, young: 0, dead: gone, bite: 0, h: 1, c0: then[k].c, r0: then[k].r, s0: then[k].s, age0: then[k].age, young0: 0 }));
       if (hide) for (const [k, q] of rings.entries()) { const w = 1 + 0.5 * (1 - k / (rings.length - 1)) ** 2; q.r *= w; q.r0 *= w; }
       nebari.push(rings); sweep(rings, { base: false, end: 'bud', cutAge: 0, sealed: false, seed: l.seed % 977, thick: now[0].rr, dir: norm([l.d[0], 0, l.d[2]]) });
     }
