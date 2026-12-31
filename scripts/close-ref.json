@@ -4,7 +4,8 @@
   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/86/Acer_palmatum_kz1.jpg/1280px-Acer_palmatum_kz1.jpg",
   "author": "Krzysztof Ziarnek, Kenraiz",
   "licence": "CC BY-SA 4.0",
-  "note": "A grown garden tree, not a bonsai"
+  "note": "A grown garden tree, not a bonsai",
+  "look": "50% 100%"
  },
  "maple-collar": {
   "page": "https://commons.wikimedia.org/wiki/File:Japanese_Maple_7053.jpg",
@@ -95,7 +96,8 @@
   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/67/Satsuki_azalea%2C_United_States_National_Bonsai_%26_Penjing_Museum.jpg/1280px-Satsuki_azalea%2C_United_States_National_Bonsai_%26_Penjing_Museum.jpg",
   "author": "APK",
   "licence": "CC BY 4.0",
-  "note": "A bonsai, far older than ours"
+  "note": "A bonsai, far older than ours",
+  "look": "50% 100%"
  },
  "azalea-collar": {
   "page": "https://commons.wikimedia.org/wiki/File:Rhododendron_quinquefolium_(branch).JPG",
@@ -112,11 +114,12 @@
   "note": "Spring, a flower bud about to open"
  },
  "cherry-foot": {
-  "page": "https://commons.wikimedia.org/wiki/File:2023-07-18_12_59_12_Moss_and_lichen_on_the_base_of_a_Weeping_Cherry_along_Willis_Drive_in_the_Mountainview_section_of_Ewing_Township,_Mercer_County,_New_Jersey.jpg",
-  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/2023-07-18_12_59_12_Moss_and_lichen_on_the_base_of_a_Weeping_Cherry_along_Willis_Drive_in_the_Mountainview_section_of_Ewing_Township%2C_Mercer_County%2C_New_Jersey.jpg/1280px-thumbnail.jpg",
-  "author": "Famartin",
+  "page": "https://commons.wikimedia.org/wiki/File:Prunus_avium_kz06.jpg",
+  "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Prunus_avium_kz06.jpg/1280px-Prunus_avium_kz06.jpg",
+  "author": "Krzysztof Ziarnek, Kenraiz",
   "licence": "CC BY-SA 4.0",
-  "note": "A weeping cherry, a near relative, far older than ours. Moss covers most of the bark: look at the shape of the roots"
+  "note": "Prunus avium, a near relative, grown in a wood and far older than ours",
+  "look": "50% 100%"
  },
  "cherry-collar": {
   "page": "https://commons.wikimedia.org/wiki/File:PrunusSerrulataBark.jpg",
@@ -151,7 +154,8 @@
   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Larix_laricina_bonsai_by_Nick_Lenz.jpg/1280px-Larix_laricina_bonsai_by_Nick_Lenz.jpg",
   "author": "1000Faces",
   "licence": "Public domain",
-  "note": "Larix laricina, a near relative, and far older than ours"
+  "note": "Larix laricina, a near relative, and far older than ours",
+  "look": "50% 90%"
  },
  "larch-collar": {
   "page": "https://commons.wikimedia.org/wiki/File:Larix_decidua_Bonzai_03_by_Line1.jpg",
@@ -172,7 +176,8 @@
   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b4/Larix_decidua_buds1.jpg/1280px-Larix_decidua_buds1.jpg",
   "author": "MurielBendel",
   "licence": "CC BY-SA 4.0",
-  "note": "Larix decidua, a near relative, in winter"
+  "note": "Larix decidua, a near relative, in winter",
+  "look": "50% 0%"
  },
  "larch-jin": {
   "page": "https://commons.wikimedia.org/wiki/File:Japanese_Larch_bonsai.jpg",
@@ -221,7 +226,8 @@
   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Dwarf_Japanese_Juniper%2C_1975-2007.jpg/1280px-Dwarf_Japanese_Juniper%2C_1975-2007.jpg",
   "author": "Ragesoss",
   "licence": "CC BY-SA 3.0",
-  "note": "Juniperus procumbens, a near relative"
+  "note": "Juniperus procumbens, a near relative",
+  "look": "50% 85%"
  },
  "juniper-collar": {
   "page": "https://commons.wikimedia.org/wiki/File:Juniperus_chinensis_Shimpaku_5zz.jpg",
@@ -235,7 +241,8 @@
   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a3/HK_SPK_%E6%96%B0%E8%92%B2%E5%B4%97_San_Po_Kong_%E5%BD%A9%E8%99%B9%E9%81%93_Choi_Hung_Road_%E9%81%8A%E6%A8%82%E5%A0%B4_Playground_green_leaves_December_2020_SS2_20.jpg/1280px-HK_SPK_%E6%96%B0%E8%92%B2%E5%B4%97_San_Po_Kong_%E5%BD%A9%E8%99%B9%E9%81%93_Choi_Hung_Road_%E9%81%8A%E6%A8%82%E5%A0%B4_Playground_green_leaves_December_2020_SS2_20.jpg",
   "author": "Moa Rickyuawn Kuobna",
   "licence": "CC BY-SA 4.0",
-  "note": "Juniperus chinensis 'Kaizuca' in a park: a saw cut just beginning to close, right of the middle"
+  "note": "Juniperus chinensis 'Kaizuca' in a park: a saw cut just beginning to close",
+  "look": "50% 95%"
  },
  "juniper-twig": {
   "page": "https://commons.wikimedia.org/wiki/File:Juniperus_chinensis_Shimpaku_3zz.jpg",
@@ -249,6 +256,7 @@
   "image": "https://upload.wikimedia.org/wikipedia/commons/b/ba/Deadwood_in_a_Juniper_bonsai.jpg",
   "author": "Antares2000",
   "licence": "CC BY-SA 4.0",
-  "note": "A bonsai"
+  "note": "A bonsai",
+  "look": "50% 0%"
  }
 }
