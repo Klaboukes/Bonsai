@@ -229,7 +229,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     },
   },
   cherry: {
-    ...D, id: 'cherry', bark: { way: 'bands', crust: 6, gives: 0.4, gapes: 1.6, hold: 50, ages: 20 }, spur: 0.5, sapwood: 0.055, weave: 0.6, name: 'Flowering Cherry', latin: 'Prunus serrulata', native: '桜', difficulty: 2,
+    ...D, id: 'cherry', bark: { way: 'bands', crust: 6, gives: 0.7, gapes: 2, hold: 50, ages: 20 }, spur: 0.5, sapwood: 0.055, weave: 0.6, name: 'Flowering Cherry', latin: 'Prunus serrulata', native: '桜', difficulty: 2,
     blurb: 'A few days of blossom on bare wood each spring. Grown for a moment that does not last.',
     phyll: 'spiral', buds: [0.45, 3.7], relay: [0, 0.5], side: [1, 0.6], close: 0.7, spurs: 10, wild: 0.002, branchAngle: 0.68, internode: 0.12, maxMetamers: 6,
     flushes: [[0.27, 0.42], [0.48, 0.56]], hold: 1.35, photo: 0.32, shade: 0.3, creep: 0.35, plagio: 0.25, gravi: 0.1, wander: 0.24,
