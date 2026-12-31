@@ -64,4 +64,4 @@ A tree is a graph of stem segments. Twice or more a year its buds share the avai
 
 Nothing is downloaded or modelled by hand: bark, leaves, pots, scenery and sound are all generated.
 
-`scripts/examples.mjs` regrows the nursery examples in `server/examples`. It needs `npm run dev` and an installed Chrome. `scripts/opening.ts` regrows the trees of the opening page in `public/opening`, and needs neither.
+`scripts/examples.mjs` regrows the nursery examples in `server/examples`. It needs `npm run dev` and an installed Chrome. The server puts them in the showcase, and at every start replaces those that have changed. What players have there is left alone. `scripts/opening.ts` regrows the trees of the opening page in `public/opening`, and needs neither.
