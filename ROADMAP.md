@@ -37,7 +37,7 @@ The thick wood of a new tree grows as a sheet of cells now (`src/sim/body.ts`), 
 
 ## What a player cannot do yet
 
-- **A line holds from any side.** The player chooses where a tie is made fast, and that is drawn, but a tie takes the same part of the pull from the wood wherever it goes. A real line only pulls: on the wrong side it would hold nothing.
+- **The plainest tie on a branch is drawn as a line and holds like a stake.** A line whose place was chosen only pulls, but a tie without a place holds from every side, also where it is drawn as a line to the nearest rim. The keeper trains with such ties, so mending it changes every kept cascade and windswept tree.
 - **A first time-lapse that is played at once is still slow.** The waymarks of a tree from a file are laid behind the page in some minutes. Who presses play before that watches the life being grown again.
 - **The keeper does not pull needles.** The player can. On four kept pines it did not even out the top against the low branches, so the keeper was left as it was.
 

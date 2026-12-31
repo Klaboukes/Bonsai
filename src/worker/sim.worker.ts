@@ -71,7 +71,7 @@ export function handle(m: Req): Res {
       tree!.nodes.forEach((n, i) => { n.d = keep[i]; }); tree!.d.wires.forEach((x, i) => { x.bends.length = w[i]; });
       return { snap: s };
     }
-    case 'try': { const c = Tree.load(tree!.save()), result = c.apply(m.a); const dark = result.ok && m.a.k === 'graft' && c.gloomy(c.d.joins.at(-1)!.a); return result.ok && m.mesh ? { result, dark, snap: snap(c, now, 0.7, false, false) } : { result, dark }; }
+    case 'try': { const c = Tree.load(tree!.save()), result = c.apply(m.a); const dark = result.ok && m.a.k === 'graft' && c.gloomy(c.d.joins.at(-1)!.a); return result.ok && m.mesh ? { result, dark, snap: snap(c, now, 0.7, false, false) } : { result, dark, ...(result.ok && m.a.k === 'tie' ? { grasp: c.grasp(m.a.n) } : {}) }; }
     case 'strip': { const { lost, ...result } = tree!.bared(m.n, m.az); return { result, lost }; }
     case 'sever': {
       const old = tree!.save(), { tree: young, ...result } = tree!.sever(m.n, m.pot); if (!result.ok || !young) { tree = Tree.load(old); return { result, snap: snap(tree, now) }; }
