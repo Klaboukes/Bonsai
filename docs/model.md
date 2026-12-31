@@ -71,6 +71,7 @@ None of these is written as a rule. Each follows from what the action takes away
 | Bind a shoot against other wood | Where living bark lies on living bark, the new wood of both closes the seam | Sap and water cross it. When the foot of the shoot is cut, it lives on as a branch of the other stem |
 | Stand a screen beside the tree | It hides part of the sky from the leaves that face it | They make less sugar, and that side falls behind |
 | Take the leaves off | No sugar for a while, and a new set to pay for | The buds behind them open, and the stores are emptier next spring |
+| A limb starves and dies | Its bark dies, but for a strip where the sap of other wood comes down through it | It stands as bare wood. What lives above it keeps a way down to the roots, so an old juniper can live on along a narrow vein |
 | Cut roots | Fewer fine roots, so less water and less cytokinin | Shorter shoots until the roots are back. Cut on one side, it is that side of the crown that goes short, for two or three years. An elm shows it more than a maple |
 | Take the bark off down to the soil on one side | No sugar for the roots under it | Their fine roots die, then their bark. The other roots and the crown live on |
 | Feed too much | Salt in the soil | Long soft shoots at first, then the roots burn |
