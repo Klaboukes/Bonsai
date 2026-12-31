@@ -1,5 +1,6 @@
 import { Tree, phaseOf, type LogEntry, STEPS_PER_YEAR } from '../sim/tree.ts';
-import { buildMesh, transferables, type Was } from '../mesh/build.ts';
+import { buildMesh, remember, transferables, type Was } from '../mesh/build.ts';
+import { handOn } from '../mesh/body.ts';
 import { review } from '../sim/evaluate.ts';
 import { Body } from '../sim/body.ts';
 import { SLICE, landing, type Press } from '../sim/drift.ts';
@@ -18,7 +19,7 @@ const drawn = new WeakMap<Tree, Was>();
 function snap(t: Tree, time: number, quality = 1, grow = false, keep = true): Snapshot {
   const at = Math.max(time, t.t), was = grow ? drawn.get(t) : undefined;
   const mesh = buildMesh(t, at, quality * detail, was && was.t < at ? was : undefined);
-  if (keep) drawn.set(t, { t: at, nodes: t.nodes.map((n) => ({ ...n, d: [n.d[0], n.d[1], n.d[2]] })), d: structuredClone(t.d) });
+  if (keep) drawn.set(t, remember(t, at));
   let wounds = 0;
   for (let i = 0; i < mesh.ids.length; i++) if (mesh.seg[i * 8 + 7] & 16) wounds++;
   return {
@@ -45,7 +46,7 @@ function live(t: Tree, to: number, marks: boolean, press: Press[]): Pick<Res, 'p
 }
 /** The year in which the life of a tree that can be shown begins. */
 const rooted = (t: Tree) => (t.d.cutting !== undefined ? t.d.cutting / STEPS_PER_YEAR : t.d.start);
-const begun = (x: CreateOpts | SavedTree) => ('d' in x ? Tree.load(x) : Tree.create(x)), noted = (t: Tree): Was => ({ t: t.t, nodes: t.nodes.map((n) => ({ ...n, d: [n.d[0], n.d[1], n.d[2]] })), d: structuredClone(t.d) });
+const begun = (x: CreateOpts | SavedTree) => ('d' in x ? Tree.load(x) : Tree.create(x));
 
 export function handle(m: Req): Res {
   switch (m.k) {
@@ -82,11 +83,11 @@ export function handle(m: Req): Res {
     case 'scan': scanning = m.on; return m.on ? { scan: tree!.scan() } : {};
     case 'slice': return { slice: tree!.slice(m.n) };
     case 'lapseOpen': {
-      if (m.from instanceof Uint8Array) throw new Error('Still packed'); const t = begun(m.from), at = m.log.findIndex((e) => e.s >= t.d.step); lapse = { tree: t, log: m.log, at: at < 0 ? m.log.length : at, marks: !!m.marks }; drawn.set(t, noted(t)); return {};
+      if (m.from instanceof Uint8Array) throw new Error('Still packed'); const t = begun(m.from), at = m.log.findIndex((e) => e.s >= t.d.step); lapse = { tree: t, log: m.log, at: at < 0 ? m.log.length : at, marks: !!m.marks }; drawn.set(t, remember(t, t.t)); return {};
     }
     case 'lapse': {
       const l = lapse!, target = Math.floor(m.t * STEPS_PER_YEAR + 1e-6), posts: Post[] = [];
-      if (m.leap) { if (m.leap instanceof Uint8Array) throw new Error('Still packed'); const was = drawn.get(l.tree); l.tree = Tree.load(m.leap); if (was) drawn.set(l.tree, was); return { snap: snap(l.tree, m.t, 0.7, !m.first) }; }
+      if (m.leap) { if (m.leap instanceof Uint8Array) throw new Error('Still packed'); const was = drawn.get(l.tree), old = l.tree; l.tree = Tree.load(m.leap); if (was) { drawn.set(l.tree, was); handOn(old, l.tree); } return { snap: snap(l.tree, m.t, 0.7, !m.first) }; }
       const years = m.end - rooted(l.tree), on = (to: number) => { while (l.tree.d.step < to) { const mark = l.marks ? nextMark(l.tree.d.step, years) : Infinity, next = Math.min(to, mark); l.tree.advanceTo(next / STEPS_PER_YEAR); if (next === mark) posts.push(post(l.tree, l.log)); } };
       while (l.at < l.log.length && l.log[l.at].s <= target) { on(l.log[l.at].s); l.tree.apply(l.log[l.at++].a); }
       on(target); return { posts, snap: snap(l.tree, m.t, 0.7, !m.first) };

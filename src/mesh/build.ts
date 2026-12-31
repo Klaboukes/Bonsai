@@ -1,17 +1,21 @@
 import { under } from '../sim/body.ts';
 import { coil } from '../sim/coil.ts';
 import { clamp, cross, dot, hash, lerp, noise3, norm, perp, smooth, type V3 } from '../sim/math.ts';
-import { skinOf } from './body.ts';
+import { skinOf, trace } from './body.ts';
 import { JIN, ALIVE, DEAD, KNOT, K, collarOf, phaseOf, STEPS_PER_YEAR, type Node, type Tree, type TreeData } from '../sim/tree.ts';
 
 /** The tree as it stood a moment ago. A mesh built with it also says where every point was then, so the picture can grow from one into the other. */
 export interface Was { t: number; nodes: Node[]; d: TreeData }
+/** Keeps the tree as it stands, just after it was drawn at time t, for the next drawing to grow out of. */
+export function remember(tree: Tree, t: number): Was { trace(tree, t); return { t, nodes: tree.nodes.map((n) => ({ ...n, d: [n.d[0], n.d[1], n.d[2]] })), d: structuredClone(tree.d) }; }
 export interface TreeMesh {
   /** join: where a branch leaves its parent, the parent's bark coordinates (xy) and how much of the parent's bark shows (z).
    *  On a sawn face join holds the place on that face instead.
    *  rep: how often the finer textures repeat within a tile of old bark, packed by packReps, and the width of that tile; then the same for the parent.
+   *  On the sheet (src/mesh/body.ts) uv is turns around the stem and tiles along it, and rep how many doublings a turn is wider than a tile, then -1 and how far its cracks stand open below that, then the doublings of the other bark, then how lately a lip laid this bark over a wound (1 for just now). On the face of a cut the third is how many rings it has, or -1 for an old one that is not on record, and the last the year. was holds the first of those a moment ago, then in one whole number, to 63 each, how far the cracks stood open, age, youth and that of the lip, and how far uv has crept since.
+   *  fold, on the sheet: how far bark is pushed up in a fork, how much it lies over a closed wound, and where on that, across and along, from its middle to its edge.
    *  pos0, was: the same points a moment ago; was holds bark v, the parent's bark v, age and youth. */
-  bark: { pos: Float32Array; nor: Float32Array; uv: Float32Array; data: Float32Array; node: Float32Array; join: Float32Array; rep: Float32Array; index: Uint32Array; pos0?: Float32Array; was?: Float32Array };
+  bark: { pos: Float32Array; nor: Float32Array; uv: Float32Array; data: Float32Array; node: Float32Array; join: Float32Array; rep: Float32Array; index: Uint32Array; pos0?: Float32Array; was?: Float32Array; fold?: Float32Array };
   wire: { pos: Float32Array; nor: Float32Array; node: Float32Array; index: Uint32Array; pos0?: Float32Array };
   leaves: { m: Float32Array; data: Float32Array; count: number; m0?: Float32Array; data0?: Float32Array };
   flowers: { m: Float32Array; data: Float32Array; count: number; m0?: Float32Array; data0?: Float32Array };
@@ -58,6 +62,8 @@ const segsFor = (R: number, quality: number) => Math.max(5, Math.round((R > 0.22
 const MELT = 0.9;
 /** The thinnest wood that leaves keep clear of. */
 const LEAFWOOD = 0.007;
+/** The girth from which wood hides the end of a twig that lies in it. Thinner twigs only cross each other. */
+const STOUT = 0.02;
 /** How thick the shoot of this year is where it carries its end bud. */
 const TIP = 0.0024;
 /** How wide wood of this radius is drawn. A joint of a young shoot stands for several leaves and their twigs, and has the wood to carry the sap of them all. Drawn at that width every twig is a peg. */
@@ -88,7 +94,7 @@ const placed = (tree: Tree, nodes: Node[], t: number): { P: Float32Array; B: Flo
 export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeMesh {
   const nodes = limped(tree, tree.nodes, t), N = nodes.length, sp = tree.sp, d = tree.d;
   const at0 = tree.computePos(t), { P, B } = nodes === tree.nodes ? { P: at0, B: tree.base.slice(0, N * 3) } : placed(tree, nodes, t);
-  const pos = new Buf(), nor = new Buf(), uv = new Buf(), data = new Buf(), nodeB = new Buf(), join = new Buf(), rep = new Buf(), pos0 = new Buf(), was = new Buf();
+  const pos = new Buf(), nor = new Buf(), uv = new Buf(), data = new Buf(), nodeB = new Buf(), join = new Buf(), rep = new Buf(), fold: number[] = [], pos0 = new Buf(), was = new Buf();
   const index: number[] = [];
   const mainOf = new Int32Array(N).fill(-1);
   const rad = new Float32Array(N);
@@ -140,7 +146,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
   /** Sets the muscles of this trunk apart from those of any other tree. */
   const own = (d.seed >>> 0) % 7919 * 0.317;
   // Thick wood that grows as a sheet of cells is drawn from that. What stands on it begins there.
-  const hide = skinOf(tree, t, TILE, packReps); if (hide) for (let i = 0; i < N; i++) if (hide.in[i]) mainOf[i] = -1;
+  const hide = skinOf(tree, t, TILE, from?.t); if (hide) for (let i = 0; i < N; i++) if (hide.in[i]) mainOf[i] = -1;
   const chainOf: (Chain | undefined)[] = new Array(N), ringOf = new Int32Array(N);
   /** Which way the strips of cambium of every joint face, and which joints are not simply round and whole. */
   const SE = tree.frames(), lump = new Uint8Array(N);
@@ -1050,20 +1056,34 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     }
   }
 
+  /** Leaves on wood that is past carrying any of its own come from its side buds, which open every year on a shoot too short to count as a joint. On a thin twig nobody sees more than the bud. On wood twice as thick it is drawn, or the stalks would stand on bare bark. */
+  const spurred = (n: Node, t: number) => sp.leafKind !== 'spray' && !n.tip && t - n.birth > sp.leafYears && n.area > Math.PI * (2 * sp.twig) ** 2 && tree.leafy(n, t);
+  /** Such a short shoot, from the heart of its joint (a) to where its leaves stand (e). */
+  const spurOf = (n: Node, side: number, p: V3, b: V3, r: number): { a: V3; d: V3; e: V3; l: number } => {
+    const x = perp(n.d), y = cross(n.d, x), w = n.az + side * Math.PI, h = hash(n.id, 30 + side), d = norm([0, 1, 2].map((k) => 0.85 * (x[k] * Math.cos(w) + y[k] * Math.sin(w)) + 0.4 * n.d[k] + (k === 1 ? 0.15 : 0)) as V3), l = 1.2 * r + 0.014 + 0.012 * h, u = Math.min(n.ba, 0.6), a: V3 = [lerp(p[0], b[0], u), lerp(p[1], b[1], u), lerp(p[2], b[2], u)];
+    return { a, d, l, e: [a[0] + d[0] * l, a[1] + d[1] * l, a[2] + d[2] * l] };
+  };
+  for (let i = 1; i < N; i++) if (live[i] && spurred(nodes[i], t)) for (const side of sp.leavesPerNode > 1 ? [0, 1] : [0]) {
+    const now = spurOf(nodes[i], side, at(i), foot(i), rad[i]), was = from ? spurOf(nodesA[i], side, atA(i), footA(i), radA[i]) : now, open = from && !spurred(nodesA[i], tA) ? 0.02 : 1;
+    const rings: Ring[] = [0, 0.4, 0.8, 1].map((u) => { const g = (o: typeof now): V3 => [o.a[0] + o.d[0] * o.l * u, o.a[1] + o.d[1] * o.l * u, o.a[2] + o.d[2] * o.l * u], r = lerp(0.0045, TIP, u); return { c: g(now), r, s: now.l * u, node: i, nb: -1, nf: 0, age: 0.1 * (1 - u), young: 0.35 * u, dead: 0, bite: 0, h: 1, c0: g(was), r0: r * open, s0: was.l * u, age0: 0.1 * (1 - u), young0: 0.35 * u }; });
+    sweep(rings, { base: false, end: 'bud', cutAge: 0, sealed: false, seed: nodes[i].id * 2 + side, thick: 0.004, dir: now.d });
+  }
+
   // No light from behind. A collar takes the light of its parent where it leaves it, and dead wood that ends in splinters that of its outline: where the skin itself faces another way, its points turn as far as they have to.
   { const p = pos.a, n = nor.a; let list: number[] | null = null;
     for (let it = 0; it < 4; it++) { const left: number[] = []; for (let e = 0, m = list ? list.length : index.length; e < m; e += list ? 1 : 3) {
       const h = list ? list[e] : e, a = index[h] * 3, b = index[h + 1] * 3, c = index[h + 2] * 3, ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, d = x * (n[a] + n[b] + n[c]) + y * (n[a + 1] + n[b + 1] + n[c + 1]) + z * (n[a + 2] + n[b + 2] + n[c + 2]); if (d >= 0) continue; const l = Math.hypot(x, y, z); if (l < 2e-12) continue;
       left.push(h); const k = 0.12 / l - d / (3 * l * l); for (const q of [a, b, c]) { const nx = n[q] + x * k, ny = n[q + 1] + y * k, nz = n[q + 2] + z * k, g = Math.hypot(nx, ny, nz) || 1; n[q] = nx / g; n[q + 1] = ny / g; n[q + 2] = nz / g; }
     } if (!left.length) break; list = left; } }
-  hide?.emit((i) => chainOf[i]?.rings, nebari, { pos, nor, uv, data, node: nodeB, join, rep, ...(from ? { pos0, was } : {}) }, index);
+  const back = (i: number, p: V3): V3 => { const a = foot(i), b = at(i), c = footA(i), e = atA(i), l: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = clamp(dot([p[0] - a[0], p[1] - a[1], p[2] - a[2]], l) / (dot(l, l) || 1)), k = rad[i] > 0 ? Math.min(1.2, radA[i] / rad[i]) : 1; return [0, 1, 2].map((q) => lerp(c[q], e[q], f) + (p[q] - lerp(a[q], b[q], f)) * k) as V3; };
+  const foldAt = pos.n / 3; hide?.emit((i) => chainOf[i]?.rings, nebari, back, { pos, nor, uv, data, node: nodeB, join, rep, fold, ...(from ? { pos0, was } : {}) }, index);
 
   /* ---- foliage ---- */
   /**
    * Keeps foliage out of the wood. Given where a leaf sits (q), where it points (f), its face (up), its length and the room
    * it needs around its middle line, it turns the leaf until it stands clear of every thicker branch near it, and lays it
-   * along the bark instead of through it. A leaf whose foot lies in the wood is moved out to the bark. All three vectors
-   * are changed in place. Returns the share of its size that is left: a leaf that cannot get clear is smaller, or gone.
+   * along the bark instead of through it. A leaf never leaves its own twig: where the foot of that lies in other wood, it
+   * sits further out along it, and a twig that ends inside stout wood shows none. All three vectors are changed in place. Returns the share of its size that is left: a leaf that cannot get clear is smaller, or gone.
    *
    * A flower is wider than a twig, so it is tested as a whole against all wood from minR up: `bloom` takes rings of points
    * around its middle line, each (radius, height, room), and turns the flower until none of them touches. False if it cannot.
@@ -1077,14 +1097,15 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       A.set([a[0], a[1], a[2], b[0] - a[0], b[1] - a[1], b[2] - a[2], R[j]], j * 7);
       for (let x = c(Math.min(a[0], b[0]) - r); x <= c(Math.max(a[0], b[0]) + r); x++) for (let y = c(Math.min(a[1], b[1]) - r); y <= c(Math.max(a[1], b[1]) + r); y++) for (let z = c(Math.min(a[2], b[2]) - r); z <= c(Math.max(a[2], b[2]) + r); z++) { const k = key(x, y, z), l = cells.get(k); if (l) l.push(j); else cells.set(k, [j]); }
     }
-    const near: number[] = [], n3: V3 = [0, 0, 0];
-    /** How deep the point lies in the wood, and in n3 the way out. foot: in the wood itself, where a stalk may sit just under the bark; otherwise with some room around it. */
-    const depth = (x: number, y: number, z: number, pad: number, foot = false) => {
+    const near: number[] = [], n3: V3 = [0, 0, 0]; let host = 0;
+    /** How deep the point lies in the wood, and in n3 the way out, with some room around the wood. own: in the wood itself, but for that joint and what it grows on beyond its end. */
+    const depth = (x: number, y: number, z: number, pad: number, own = -1) => {
       let best = 0;
       for (const j of near) {
+        if (j === own) continue;
         const o = j * 7, ux = A[o + 3], uy = A[o + 4], uz = A[o + 5], wx = x - A[o], wy = y - A[o + 1], wz = z - A[o + 2];
-        const f = clamp((wx * ux + wy * uy + wz * uz) / (ux * ux + uy * uy + uz * uz + 1e-12)), dx = wx - ux * f, dy = wy - uy * f, dz = wz - uz * f, dd = Math.hypot(dx, dy, dz), pen = (foot ? A[o + 6] * 0.9 : A[o + 6] * 1.12 + mg + pad) - dd;
-        if (pen > best && dd > 1e-6) { best = pen; n3[0] = dx / dd; n3[1] = dy / dd; n3[2] = dz / dd; }
+        const f = clamp((wx * ux + wy * uy + wz * uz) / (ux * ux + uy * uy + uz * uz + 1e-12)), dx = wx - ux * f, dy = wy - uy * f, dz = wz - uz * f, dd = Math.hypot(dx, dy, dz), pen = (own >= 0 ? A[o + 6] * 0.9 : A[o + 6] * 1.12 + mg + pad) - dd; if (own >= 0 && f === 1 && nodes[own].p === j) continue;
+        if (pen > best && dd > 1e-6) { best = pen; host = A[o + 6]; n3[0] = dx / dd; n3[1] = dy / dd; n3[2] = dz / dd; }
       }
       return best;
     };
@@ -1109,13 +1130,13 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       }
       return false;
     };
-    const leaf = (q: V3, f: V3, up: V3, reach: number, pad: number): number => {
+    const leaf = (q: V3, f: V3, up: V3, reach: number, pad: number, i: number, p: V3): number => {
       near.length = 0;
-      const e = pad + 0.01, x0 = c(Math.min(q[0], q[0] + f[0] * reach) - e), x1 = c(Math.max(q[0], q[0] + f[0] * reach) + e), y0 = c(Math.min(q[1], q[1] + f[1] * reach) - e), y1 = c(Math.max(q[1], q[1] + f[1] * reach) + e), z0 = c(Math.min(q[2], q[2] + f[2] * reach) - e), z1 = c(Math.max(q[2], q[2] + f[2] * reach) + e);
+      const e = pad + 0.01, lo = (k: number) => c(Math.min(q[k], p[k], q[k] + f[k] * reach) - e), hi = (k: number) => c(Math.max(q[k], p[k], q[k] + f[k] * reach) + e), x0 = lo(0), x1 = hi(0), y0 = lo(1), y1 = hi(1), z0 = lo(2), z1 = hi(2);
       for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) { const l = cells.get(key(x, y, z)); if (l) for (const j of l) if (!near.includes(j)) near.push(j); }
       if (!near.length) return 1;
-      // A foot that lies in other wood than its own twig comes out of the bark there.
-      for (let it = 0; it < 2; it++) { const pen = depth(q[0], q[1], q[2], 0, true); if (pen <= 0) break; q[0] += n3[0] * pen; q[1] += n3[1] * pen; q[2] += n3[2] * pen; }
+      // The part of a twig that lies in other wood carries nothing.
+      if (depth(q[0], q[1], q[2], 0, i) > 0) { const a: V3 = [q[0], q[1], q[2]]; let u = 0; do { u += 0.125; for (let k = 0; k < 3; k++) q[k] = lerp(a[k], p[k], u); } while (u < 1 && depth(q[0], q[1], q[2], 0, i) > 0); if (u >= 1 && depth(q[0], q[1], q[2], 0, i) > 0.003 && host >= STOUT) return 0; }
       for (let it = 0; it < 4; it++) {
         let moved = false;
         // The stalk needs little room, the blade more.
@@ -1214,8 +1235,9 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         if (pairs) { if (k > 1) { const l = Math.hypot(p[0] - b[0], p[1] - b[1], p[2] - b[2]) || 1, m = 1 - Math.min(0.5, ((k >> 1) * 0.016) / l); q = [lerp(b[0], p[0], m), lerp(b[1], p[1], m), lerp(b[2], p[2], m)]; } }
         else if (count > 3 || k > 1) { const m = 1 - (k / count) * 0.75; q = [lerp(b[0], p[0], m), lerp(b[1], p[1], m), lerp(b[2], p[2], m)]; }
       }
+      const short = spurred(n, t) ? spurOf(n, k & 1, p, b, R[i]) : null, own = short?.e; if (own) q = [own[0], own[1], own[2]]; if (short && sp.leafKind === 'tuft') f = [short.d[0], short.d[1], short.d[2]];
       if (limp) f = hung(f, smooth(0, 0.012, since) * (0.6 + 0.25 * h3));
-      const kind = sp.leafKind, fit = clear(q, f, up, sc * (bud ? 0.3 : kind === 'blade' ? 1.2 : 0.95), sc * (kind === 'blade' ? 0.1 : 0.14));
+      const kind = sp.leafKind, fit = clear(q, f, up, sc * (bud ? 0.3 : kind === 'blade' ? 1.2 : 0.95), sc * (kind === 'blade' ? 0.1 : 0.14), i, own ?? p);
       if (fit < 0.4) continue;
       put(L, i * 64 + k, q, f, up, sc * fit, h4, col, i, burnt ? 1.7 + 0.3 * h1 : hangs ? 0.8 + 0.2 * h1 : clamp((dry + spoilt) * (0.6 + h1 * 0.8) + (n.q < 0.3 ? 0.15 : 0) + (h2 < spots * 0.8 ? 0.4 + 0.5 * h3 : 0)));
     }
@@ -1335,12 +1357,14 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     if (live[i]) for (let k = 0; k < 3; k++) { box[k] = Math.min(box[k], b[k]); box[k + 3] = Math.max(box[k + 3], b[k]); }
   }
   return {
-    bark: { pos: pos.done(), nor: nor.done(), uv: uv.done(), data: data.done(), node: nodeB.done(), join: join.done(), rep: rep.done(), index: new Uint32Array(index), ...(from ? { pos0: pos0.done(), was: was.done() } : {}) },
+    bark: { pos: pos.done(), nor: nor.done(), uv: uv.done(), data: data.done(), node: nodeB.done(), join: join.done(), rep: rep.done(), ...(fold.length ? { fold: spread(fold, foldAt * 4, (pos.n / 3) * 4) } : {}), index: new Uint32Array(index), ...(from ? { pos0: pos0.done(), was: was.done() } : {}) },
     wire: { pos: wp.done(), nor: wn.done(), node: wi.done(), index: new Uint32Array(widx), ...(from ? { pos0: wp0.done() } : {}) },
     leaves: pair(leaf, leafA), flowers: pair(bloom, bloomA),
     seg, parent, ids, box, ...(from ? { from: tA } : {}),
   };
 }
+/** Numbers that only the points of the sheet have, as one row for all points. */
+const spread = (a: number[], from: number, n: number) => { const b = new Float32Array(n); b.set(a, from); return b; };
 export const transferables = (m: TreeMesh): ArrayBuffer[] =>
-  [m.bark.pos, m.bark.nor, m.bark.uv, m.bark.data, m.bark.node, m.bark.join, m.bark.rep, m.bark.index, m.bark.pos0, m.bark.was, m.wire.pos, m.wire.nor, m.wire.node, m.wire.index, m.wire.pos0, m.leaves.m, m.leaves.data, m.leaves.m0, m.leaves.data0, m.flowers.m, m.flowers.data, m.flowers.m0, m.flowers.data0, m.seg, m.parent, m.ids]
+  [m.bark.pos, m.bark.nor, m.bark.uv, m.bark.data, m.bark.node, m.bark.join, m.bark.rep, m.bark.index, m.bark.pos0, m.bark.was, m.bark.fold, m.wire.pos, m.wire.nor, m.wire.node, m.wire.index, m.wire.pos0, m.leaves.m, m.leaves.data, m.leaves.m0, m.leaves.data0, m.flowers.m, m.flowers.data, m.flowers.m0, m.flowers.data0, m.seg, m.parent, m.ids]
     .filter((a): a is Float32Array<ArrayBuffer> => !!a).map((a) => a.buffer as ArrayBuffer);
