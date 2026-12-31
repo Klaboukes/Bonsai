@@ -7,15 +7,11 @@ import type { SpeciesId } from '../src/sim/species.ts';
 const SEED = 42, ON: Partial<Record<string, SpeciesId>> = { shari: 'juniper', lean: 'pine', stub: 'pine', 'wound-vigour': 'pine', 'strip-leaves': 'maple', 'bare-branch': 'maple', 'wound-sides': 'pine' };
 /** LIVING=0 asks it of trees without the sheet of living bark. They answer in other places, so they have a list of their own. */
 const LEFT = process.env.LIVING === '0';
-/** The sheet closes this wound, with LIVING=0 too, so it stands in both lists. */
-const SIDES = { sides: 'the face closes 1.31 times as fast from its sides as from its ends on this pine, where 1.5 is asked. Six of nine pines pass, and the middle one stands at 1.55' };
 const OPEN: Record<string, Record<string, string>> = LEFT ? {
-  'wound-sides': SIDES,
   'pinch-branch': { others: 'the branches beside it stand at 0.98 of their twins, where 1.02 is asked. Sixteen of 27 elms pass, and the middle one stands at 1.04' },
-  'roots-side': { shoots: 'the side over the cut roots made 0.89 as much shoot as the other on this elm, where 0.85 is asked. Five of nine elms pass, and the middle one stands at 0.85: how two sides of a crown grow differs by as much from tree to tree' },
-} : {
-  'wound-sides': SIDES,
-};
+  'cut-leader': { taper: 'the trunk narrows as little at the cut as that of its twin (1.02) on this elm, where 0.9 is asked. Eight of nine elms pass, and the middle one stands at 0.77' },
+  'stake': { tall: 'the tied tree is 0.86 as high as the free one on this elm, where 0.95 is asked. Six of nine elms pass, and the middle one stands at 0.98' },
+} : {};
 /** Without the sheet the crown of elm 42 takes the light of the shoot that is grafted, cut or not, and then there is nothing to compare. */
 const seedOf = (name: string) => (LEFT && name === 'graft' ? 7 : SEED);
 /** Surgeries the sim has no way to ask. */

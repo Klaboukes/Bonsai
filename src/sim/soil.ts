@@ -11,7 +11,7 @@ const SEEP = 3, SINK = 0.25, MUD = 0.7;
 /** Where the soil dries by itself. SKY: how open the surface of each ring lies to sun and wind: the crown shades the middle, and the rim is warm. WALL: what a piece of the wall takes, against as much of open surface. */
 const SKY = [0.4, 0.8, 1.3], WALL = 0.5;
 /** FAR: the way air has to come at which mud lets none of it through. OPEN: how much less short of air the soil right at the surface or the wall is. */
-const FAR = 0.3, OPEN = 0.4;
+const FAR = 0.3, OPEN = 0.7;
 /** A can. THROUGH: the water that runs on through every cell once the soil is full, against what a cell holds: it leaves about 0.6 of the salt. BOUND: how much of the feed that the soil can hold goes with it, against salt. */
 const THROUGH = 1.25, BOUND = 0.04;
 
@@ -66,7 +66,7 @@ export function dries(soil: Soil, p: Pot, air: number, drunk: number, lift: Floa
   if (left > 0) { const has = meanOf(w), k = has > 0 ? Math.max(0, 1 - left / has) : 0; for (let c = 0; c < CELLS; c++) w[c] *= k; }
 }
 /** How far each cell is short of air, 0 to 1. The water in it takes the room of air, the more so the further it has turned to mud (old), and the further from the open it lies. */
-export const stale = (soil: Soil, p: Pot, old: Float32Array): Float32Array => { const { deep } = bedOf(p); return old.map((m, c) => smooth(0.35, 0.12, 1 - soil.damp[c] * (0.45 + 0.55 * m * (1 - OPEN * (1 - deep[c]))))); };
+export const stale = (soil: Soil, p: Pot, old: Float32Array): Float32Array => { const { deep } = bedOf(p); return old.map((m, c) => smooth(0.35, 0.12, 1 - soil.damp[c] * (0.45 + 0.7 * m * (1 - OPEN * (1 - deep[c]))))); };
 /** Water goes from where it is wet to where it is dry, slower as the soil dries out and as it turns to mud, and it sinks. What is dissolved in it goes along, and evens out. time: in cans. old: how far each cell has turned to mud, 0 to 1. */
 export function seeps(soil: Soil, p: Pot, time: number, old: Float32Array) {
   const { i: I, j: J, g, sink } = bedOf(p), { w, food } = soil, n = clamp(Math.ceil((time * SEEP * LAYERS ** 2) / inner(p)[2] ** 2 / 0.15), 1, 4), dt = (time * SEEP) / n;
