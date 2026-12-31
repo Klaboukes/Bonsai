@@ -15,7 +15,7 @@ const ADOPT = 0.0018, SEAM = 0.4, DEEP = 0.24, SOLE = 1e-4 - DEEP, SOIL = -0.03;
 export const EVERY = 16;
 const YOUNG = 4000, MANY = 8000;
 /** A piece of bark of fewer cells than this, between larger ones, comes off. */
-const CRUMB = 48;
+export const CRUMB = 48;
 /** How much of what feeds an old sheet from the sides may come and go before its sap is followed again, within the year: gone here and come there counts twice. */
 const TURN = 0.12;
 /** How much faster a lip creeps over bare wood than the wood beside it thickens, and how fast on wood of each kind: the face of a cut, a stripped or bleached stretch, bark that died by itself. */
@@ -745,7 +745,7 @@ export class Body {
   /** Bark is dead and does not stretch. What it is made for (bw) stays what it was when it formed, but for what forms anew under it: that is made for the stem as it is by then, and takes the place of the old within so many years (hold). */
   private ease(tree: Tree) {
     // Bark takes its time: once a year is enough, also on a small tree that lays wood three times.
-    if (tree.d.step % 48 !== 32) return; const s = this.s; let one = s.pieces(); if (s.mend(one, CRUMB)) one = s.pieces(); const W = s.widths(s.x, one), k = Math.exp(-1 / tree.sp.bark.hold); for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v]) s.bw[v] = W[v] * (s.bw[v] / W[v]) ** k; s.straighten(W, one, 0.92, 3);
+    if (tree.d.step % 48 !== 32) return; const s = this.s; let one = s.pieces(); if (s.shed(one, 4)) one = s.pieces(); if (s.mend(one, CRUMB)) one = s.pieces(); const W = s.widths(s.x, one), k = Math.exp(-1 / tree.sp.bark.hold); for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v]) s.bw[v] = W[v] * (s.bw[v] / W[v]) ** k; s.straighten(W, one, 0.92, 3);
   }
 
   /** The lip of a wound: living cells creep over bare wood beside them as fast as they lay wood themselves. So a wound closes from where sap passes, and one that no sap comes by stays open. Over stripped wood only bark with a living way down gains ground: above the break it swells and stays where it is. */

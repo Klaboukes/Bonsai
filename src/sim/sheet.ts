@@ -119,13 +119,29 @@ export class Sheet {
     for (const k of all.map((_, i) => i).filter((i) => all[i].length).sort((a, b) => size[a] - size[b] || a - b)) {
       const by = new Map<number, number>(); for (const v of all[k]) { const h0 = vh[v]; let h = h0; do { const w = org[tw[h]]; if (of[w] >= 0 && size[of[w]] > size[k]) by.set(of[w], (by.get(of[w]) ?? 0) + (st[w] ? 1 : 0.1)); h = tw[h % 3 === 0 ? h + 2 : h - 1]; } while (h !== h0); }
       let to = -1, best = 0; for (const [q, n] of by) if (n > best || (n === best && q < to)) { best = n; to = q; } if (to < 0) continue;
-      // From its edge inward, each cell by those that have it already.
-      let left = all[k]; some = true; while (left.length) {
-        const next: number[] = [], now: [number, number][] = []; for (const v of left) { const h0 = vh[v], i = v * 3; let h = h0, w0 = -1, near = 1e9; do { const w = org[tw[h]], j = w * 3; if (of[w] === to) { const d = (this.x[i] - this.x[j]) ** 2 + (this.x[i + 1] - this.x[j + 1]) ** 2 + (this.x[i + 2] - this.x[j + 2]) ** 2; if (d < near) { near = d; w0 = w; } } h = tw[h % 3 === 0 ? h + 2 : h - 1]; } while (h !== h0); if (w0 >= 0) now.push([v, w0]); else next.push(v); }
-        if (!now.length) break; for (const [v, w] of now) this.lie(v, w, this.x[v * 3], this.x[v * 3 + 1], this.x[v * 3 + 2]); for (const [v] of now) of[v] = to; size[to] += now.length; left = next;
-      }
+      some = true; size[to] += this.relay(all[k], of, to);
     }
     return some;
+  }
+  /** Lays the bark of these cells anew, from their edge inward, each cell by those that have it already: the ones that `of` gives to `to`. Only by one that lies in a whole piece, for a lone cell knows no way: laid by it, all cells came to lie at the same spot of the bark, and stayed there. Returns how many there were. */
+  private relay(left: number[], of: Int32Array, to: number): number {
+    const { org, tw, vh, x: X } = this, firm = new Map<number, boolean>(), knows = (w: number) => { let k = firm.get(w); if (k === undefined) { const g = this.slant(w); firm.set(w, (k = g[0] * g[0] + g[1] * g[1] + g[2] * g[2] > 1e-6)); } return k; }; let n = 0; while (left.length) {
+      const next: number[] = [], now: [number, number][] = []; for (const v of left) { const h0 = vh[v], i = v * 3; let h = h0, w0 = -1, near = 1e9; do { const w = org[tw[h]], j = w * 3; if (of[w] === to) { const d = (X[i] - X[j]) ** 2 + (X[i + 1] - X[j + 1]) ** 2 + (X[i + 2] - X[j + 2]) ** 2; if (d < near && knows(w)) { near = d; w0 = w; } } h = tw[h % 3 === 0 ? h + 2 : h - 1]; } while (h !== h0); if (w0 >= 0) now.push([v, w0]); else next.push(v); }
+      if (!now.length) break; firm.clear(); for (const [v, w] of now) this.lie(v, w, X[v * 3], X[v * 3 + 1], X[v * 3 + 2]); for (const [v] of now) of[v] = to; n += now.length; left = next;
+    }
+    return n;
+  }
+  /** Bark that has come to lie turned over, or drawn together more than `most` times, or that has shrunk to a spot, and lone cells where seams meet, which hang on to others by an edge but lie in no whole piece. It cannot straighten by itself, since what it would go by is turned over with it. It comes off, and the bark around it runs on in its place. */
+  shed(one: Uint8Array, most: number): boolean {
+    const { org, st, pin, vh, tw, ba, bs, x: X } = this, nv = this.nv, nf = this.nf * 3, U = new Float32Array(nf / 3), far = new Uint8Array(nf / 3), bad = new Uint8Array(nv), held = new Uint8Array(nv); let way = 0;
+    for (let h = 0; h < nf; h += 3) {
+      const a = org[h], b = org[h + 1], c = org[h + 2]; if (a < 0 || !one[h] || !one[h + 1] || !one[h + 2]) continue; held[a] = held[b] = held[c] = 1; if (!st[a] || !st[b] || !st[c]) continue; const w = (this.bw[a] + this.bw[b] + this.bw[c]) / 3, a1 = turn(ba[b] - ba[a]) * w, a2 = turn(ba[c] - ba[a]) * w, s1 = bs[b] - bs[a], s2 = bs[c] - bs[a], i = a * 3, j = b * 3, k = c * 3;
+      U[h / 3] = a1 * s2 - a2 * s1; way += Math.sign(U[h / 3]); const m = most * most, ux = X[j] - X[i], uy = X[j + 1] - X[i + 1], uz = X[j + 2] - X[i + 2], wx = X[k] - X[i], wy = X[k + 1] - X[i + 1], wz = X[k + 2] - X[i + 2]; if (Math.abs(U[h / 3]) * 200 < Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx) || a1 * a1 + s1 * s1 > m * (ux * ux + uy * uy + uz * uz) || a2 * a2 + s2 * s2 > m * (wx * wx + wy * wy + wz * wz)) far[h / 3] = 1;
+    }
+    const of = new Int32Array(nv), left: number[] = []; for (let h = 0; h < nf; h += 3) if (U[h / 3] * way < 0 || far[h / 3]) bad[org[h]] = bad[org[h + 1]] = bad[org[h + 2]] = 1;
+    // With the cells next to it, for they have been pulled along.
+    for (let v = 0; v < nv; v++) { if (vh[v] < 0 || pin[v]) { of[v] = 1; continue; } let on = bad[v] || (held[v] ? 0 : 1); const h0 = vh[v]; let h = h0; do { on |= bad[org[tw[h]]]; h = tw[h % 3 === 0 ? h + 2 : h - 1]; } while (h !== h0); if (on && st[v]) { of[v] = 1; left.push(v); } }
+    if (!left.length) return false; const A = left.map((v) => ba[v]), S = left.map((v) => bs[v]); for (const v of left) bs[v] = NaN; this.relay(left, of, 0); left.forEach((v, i) => { if (of[v]) { ba[v] = A[i]; bs[v] = S[i]; } }); return true;
   }
   /** Bark that has been wrung or drawn out crooked does not keep that for good: what forms under it forms straight. There, and only there, the places on it creep back to as far apart as they lie on the wood, by a share k. wide: how long a turn is at every point. */
   straighten(wide: Float32Array, one: Uint8Array, k: number, times: number) {

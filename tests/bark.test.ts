@@ -55,4 +55,10 @@ describe('the bark a cell carries', () => {
     for (let i = 0; i < R.length / 4; i += 17) { if (R[i * 4 + 1] >= 0) continue; let d = 1e9; for (let k = 0; k < old.length; k += 3) d = Math.min(d, (old[k] - P[i * 3]) ** 2 + (old[k + 1] - P[i * 3 + 1]) ** 2 + (old[k + 2] - P[i * 3 + 2]) ** 2); n++; far = Math.max(far, Math.sqrt(d)); }
     expect(n).toBeGreaterThan(100); expect(far).toBeLessThan(0.05); expect(m.bark.was!.every(Number.isFinite) && P.every(Number.isFinite)).toBe(true);
   }, 150_000);
+  it('knows everywhere which way it runs, also where seams meet, and starts a drawing as the last one ended', () => {
+    const t = grow('larch', 9.4), s = Tree.load(t.save()).skin!.s, lone = () => { let n = 0; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v] && !s.pin[v]) { const g = s.slant(v); if (Math.hypot(g[0], g[1], g[2]) < 1e-3) n++; } return n; }, before = lone(); s.shed(s.pieces(), 4); expect(before).toBeGreaterThan(0); expect(lone()).toBeLessThan(before); expect(s.bs.slice(0, s.nv).every(Number.isFinite)).toBe(true);
+    const m = buildMesh(t, t.t).bark, was = remember(t, t.t), g = buildMesh(t, t.t, 1, was).bark; let n = 0, off = 0;
+    // The same tree drawn once more: at its beginning (was) and at its end it has to show the same bark.
+    expect(g.uv.length).toBe(m.uv.length); for (let i = 0; i < m.uv.length / 2; i++) { if (g.rep[i * 4 + 1] >= 0) continue; n++; if (Math.hypot(g.was![i * 4 + 2], g.was![i * 4 + 3]) > 1e-3 || Math.abs(g.uv[i * 2 + 1] - m.uv[i * 2 + 1]) > 1e-3) off++; } expect(n).toBeGreaterThan(1000); expect(off).toBe(0);
+  }, 150_000);
 });
