@@ -87,7 +87,7 @@ const placed = (tree: Tree, nodes: Node[], t: number): { P: Float32Array; B: Flo
 
 export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeMesh {
   const nodes = limped(tree, tree.nodes, t), N = nodes.length, sp = tree.sp, d = tree.d;
-  const { P, B } = nodes === tree.nodes ? { P: tree.computePos(t), B: tree.base.slice(0, N * 3) } : placed(tree, nodes, t);
+  const at0 = tree.computePos(t), { P, B } = nodes === tree.nodes ? { P: at0, B: tree.base.slice(0, N * 3) } : placed(tree, nodes, t);
   const pos = new Buf(), nor = new Buf(), uv = new Buf(), data = new Buf(), nodeB = new Buf(), join = new Buf(), rep = new Buf(), pos0 = new Buf(), was = new Buf();
   const index: number[] = [];
   const mainOf = new Int32Array(N).fill(-1);
