@@ -817,7 +817,7 @@ export class Tree {
       if (!(sum[i] > 0)) continue; const n = this.nodes[i], c = n.cam; let live = 0; for (let s = 0; s < K; s++) live += c[s]; if (!(live > 0.45 * K)) continue;
       const R = 2 * Math.sqrt(n.area / Math.PI); let all = 1; for (let s = 0; s < K; s++) x[s] = flow[i * K + s] / sum[i];
       for (const up of [true, false]) for (let q = i, far = 0; ; ) { const p = up ? on[q] : this.nodes[q].main || this.nodes[q].seat < 0 ? this.nodes[q].p : -1; if (p < 0 || !(sum[p] > 0)) break; far += (this.nodes[q].len + this.nodes[p].len) / 2; const w = 1 - far / R; if (w <= 0) break; all += w; for (let s = 0; s < K; s++) x[s] += (w * flow[p * K + s]) / sum[p]; q = p; }
-      for (let s = 0; s < K; s++) if (c[s] > 0 && x[s] * live < this.sp.sector * all) { c[s] = Math.max(0, c[s] - gone); if (c[s] < 0.02) c[s] = 0; n.whole = false; }
+      for (let s = 0; s < K; s++) if (c[s] > 0 && x[s] * live < this.sp.sector * all) { c[s] = Math.max(0, c[s] - gone); if (c[s] < 0.02) c[s] = 0; if (c[s] < 1) n.whole = false; }
     }
   }
   /** Rings of wood. Auxin and sugar from the leaves run down through the living bark to the roots. Where the auxin passes, the cambium under it lays down wood, and it builds that wood from the sugar.

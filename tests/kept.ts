@@ -37,11 +37,9 @@ const shelf = (o: Kind) => (KEPT && code && still(code) && asIs() ? join(KEPT, '
 /** What a tree holds besides what is saved. Left out: what load() has set, and what is only room to work in or looked up again. */
 const SET = { tree: ['d', 'nodes', 'log', 'rng', 'skin', 'living', 'heeds', 'first', 'keeper', 'index', 'facing', 'probe'], skin: ['s', 'limbs', 'faces', 't', 'near', 'nearAt', 'nearN', 'grain', 'share', 'foot', 'fed', 'count', 'slot', 'scr'] };
 const besides = (x: object, set: string[]) => Object.fromEntries(Object.entries(x).filter(([k, v]) => !set.includes(k) && typeof v !== 'function'));
-/** load() reads from the bark whether all of a joint is alive. On a juniper that mark can be off for some weeks: thicken() takes it away in the last days of autumn, when it takes no bark any more. It has made no difference to growth yet, but a tree from here has it as the one that was grown. */
-const odd = (x: Tree) => x.nodes.flatMap((n, i) => (n.whole !== n.cam.every((c) => c === 1) ? [i] : []));
-interface Pack { odd: number[]; o: string; code: string; save: SavedTree; tree: object; skin: object | null }
-function store(o: Kind, dir: string, x: Tree) { if (still(code!) && asIs()) put(join(dir, String(x.d.step)), serialize({ odd: odd(x), o: name(o), code: code!.hash, save: x.save(), tree: besides(x, SET.tree), skin: x.skin && besides(x.skin, SET.skin) } satisfies Pack)); }
+interface Pack { o: string; code: string; save: SavedTree; tree: object; skin: object | null }
+function store(o: Kind, dir: string, x: Tree) { if (still(code!) && asIs()) put(join(dir, String(x.d.step)), serialize({ o: name(o), code: code!.hash, save: x.save(), tree: besides(x, SET.tree), skin: x.skin && besides(x.skin, SET.skin) } satisfies Pack)); }
 function open(o: Kind, file: string, step: number): Tree | null {
   const b = existsSync(file) ? get(file) : null; if (!b) return null;
-  try { const p = deserialize(b) as Pack; if (p.o !== name(o) || p.code !== code!.hash || p.save.d.step !== step) return null; const x = Tree.load(p.save); if (x.living !== sheet(o)) return null; Object.assign(x, p.tree); for (const i of p.odd) x.nodes[i].whole = !x.nodes[i].whole; if (x.skin) Object.assign(x.skin, p.skin); x.keeper = !!o.keeper; return x; } catch { return null; }
+  try { const p = deserialize(b) as Pack; if (p.o !== name(o) || p.code !== code!.hash || p.save.d.step !== step) return null; const x = Tree.load(p.save); if (x.living !== sheet(o)) return null; Object.assign(x, p.tree); if (x.skin) Object.assign(x.skin, p.skin); x.keeper = !!o.keeper; return x; } catch { return null; }
 }
