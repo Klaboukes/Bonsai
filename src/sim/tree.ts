@@ -776,6 +776,17 @@ export class Tree {
 
   /** How hard the leaves work at this time of the year. */
   private working(ph: number) { const sp = this.sp; return sp.tropical ? 0.8 : sp.evergreen ? smooth(0.12, 0.3, ph) * smooth(0.95, 0.76, ph) * 1.2 : smooth(0.2, 0.32, ph) * smooth(0.86, 0.72, ph) * 1.45; }
+  /** In wood that hardly shares its sap, bark that no branch feeds any more dies back in a strip, and the wood under it is laid bare. Some always lives on.
+   *  A vein is as long as the stem, and sap finds its way from strip to strip over a stretch about as long as the stem is thick. So a strip dies where none comes by over that stretch. Judged by its own sap alone, every joint of a thick stem kept other strips than the next, and water had to cross at each of them. */
+  private veins(flow: Float32Array, gone: number) {
+    const N = this.nodes.length, on = new Int32Array(N).fill(-1), sum = new Float32Array(N); this.nodes.forEach((n, i) => { if (n.state !== ALIVE || !(n.area > 0.004) || n.birth > this.t) return; for (let s = 0; s < K; s++) sum[i] += flow[i * K + s]; if (n.p >= 0 && (n.main || n.seat < 0)) on[n.p] = i; });
+    const x = new Float32Array(K); for (let i = 0; i < N; i++) {
+      if (!(sum[i] > 0)) continue; const n = this.nodes[i], c = n.cam; let live = 0; for (let s = 0; s < K; s++) live += c[s]; if (!(live > 0.45 * K)) continue;
+      const R = 2 * Math.sqrt(n.area / Math.PI); let all = 1; for (let s = 0; s < K; s++) x[s] = flow[i * K + s] / sum[i];
+      for (const up of [true, false]) for (let q = i, far = 0; ; ) { const p = up ? on[q] : this.nodes[q].main || this.nodes[q].seat < 0 ? this.nodes[q].p : -1; if (p < 0 || !(sum[p] > 0)) break; far += (this.nodes[q].len + this.nodes[p].len) / 2; const w = 1 - far / R; if (w <= 0) break; all += w; for (let s = 0; s < K; s++) x[s] += (w * flow[p * K + s]) / sum[p]; q = p; }
+      for (let s = 0; s < K; s++) if (c[s] > 0 && x[s] * live < this.sp.sector * all) { c[s] = Math.max(0, c[s] - gone); if (c[s] < 0.02) c[s] = 0; n.whole = false; }
+    }
+  }
   /** Rings of wood. Auxin and sugar from the leaves run down through the living bark to the roots. Where the auxin passes, the cambium under it lays down wood, and it builds that wood from the sugar.
    *  So wood grows below the foliage that feeds it, and on that side: a branch thickens the trunk under its foot, and bark beside a dead strip swells into a vein.
    *  On the way every joint takes what its living cells burn and puts some in store. What reaches the roots keeps them, and the rest is stored there. */
@@ -825,8 +836,6 @@ export class Tree {
           this.mingle(flow, o, c, n);
           if (this.heeds) this.steer(n, flow, o);
           for (let s = 0; s < K; s++) sum += flow[o + s];
-          // In wood that hardly shares its sap, bark that no branch feeds any more dies back in a strip, and the wood under it is laid bare. Some always lives on.
-          if (sp.sector > 0 && sum > 0 && live > 0.45 * K && n.area > 0.004) for (let s = 0; s < K; s++) if (c[s] > 0 && flow[o + s] * live < sp.sector * sum) { c[s] = Math.max(0, c[s] - DT * swell * 0.45); if (c[s] < 0.02) c[s] = 0; n.whole = false; }
         }
         // The living cells of the joint burn sugar to stay alive: from what passes, or else from their store.
         const keep = hold * burn * lean(hold > 0 ? rich : 0);
@@ -897,6 +906,7 @@ export class Tree {
     }
     // What was held up is shared out over all the wood above that place, by the room it has.
     if (hurt) for (let i = 1; i < N; i++) { const n = this.nodes[i]; stay[i] *= stay[n.p]; if (stay[i] < 1 && n.state === ALIVE && n.birth <= t) { const hold = this.hold(n) + this.larder(n, t), x = Math.max(0, GLUT * hold - n.st) * (1 - stay[i]); n.st += x; held += Math.max(0, Math.min(n.st, hold) - Math.min(n.st - x, hold)); } }
+    if (sp.sector > 0) this.veins(flow, DT * swell * 0.45);
     if (bill) this.charge(bill);
     if (d.packs.length) held = Math.max(0, held - this.strike(DT * growing, all, grown));
     // The roots come last. They burn their share, and their fine tips, which live a season, are grown anew for the leaves there are: that takes a good part of what the leaves make.

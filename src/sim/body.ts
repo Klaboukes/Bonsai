@@ -295,7 +295,7 @@ export class Body {
   }
   /** Where the tree says bark is gone, the cells there are. Bark that dies back by itself goes in small steps, and is looked at when some more is gone. */
   private wither(tree: Tree) {
-    const s = this.s; let E: Float32Array | null = null;
+    const s = this.s, lost: [number, number][] = []; let E: Float32Array | null = null;
     for (let j = 0; j < this.limbs.length; j++) {
       const l = this.limbs[j]; if (!l) continue; const n = tree.nodes[tree.idx(l.id)]; let less = n.state !== l.state; if (!less) for (let k = 0; k < K; k++) if (n.cam[k] < l.cam[k] - 1e-6 && (n.cam[k] < 0.02 || n.cam[k] < l.cam[k] - 0.3)) { less = true; break; } if (!less) continue;
       l.state = n.state; l.cam.set(n.cam); const all = n.state !== ALIVE, kind = n.state === JIN ? STRIPPED : n.state === DEAD ? DIED : STRIPPED, gone = all ? [] : goneOf(n.cam); E ??= tree.frames(); const o = tree.idx(l.id) * 3, e: V3 = [E[o], E[o + 1], E[o + 2]], f = cross(n.d, e), B = tree.base;
@@ -312,9 +312,31 @@ export class Body {
       // The bark is cut along that edge, and not from cell to cell.
       if (!all) for (let h = 0, m = s.nf * 3; h < m; h++) { const a = s.org[h]; if (a < 0 || h > s.tw[h]) continue; const b = s.to(h); if (!line.has(s.jt[a]) || !line.has(s.jt[b]) || !s.st[a] || !s.st[b] || s.pin[a] || s.pin[b] || edge.has(a) || edge.has(b)) continue; const x = side(a), y = side(b); if (x * y >= 0 || Math.abs(x - y) > K / 2) continue; if (Math.abs(x) < 0.2 * Math.abs(x - y)) edge.add(a); else if (Math.abs(y) < 0.2 * Math.abs(x - y)) edge.add(b); else edge.add(s.split(h, x / (x - y))); }
       for (const v of edge) s.sz[v] = Math.min(s.sz[v], 0.5 * pace(R));
-      for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && line.has(s.jt[v]) && s.st[v] && !(band && s.pin[v])) { if (!all && (edge.has(v) || side(v) >= 0)) continue; s.jt[v] = j; s.st[v] = 0; s.kd[v] = kind; s.at[v] = tree.t; s.cv[v] = 0; s.g[v] = FAR; s.fl[v] = 0; }
+      for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && line.has(s.jt[v]) && s.st[v] && !(band && s.pin[v])) { if (!all && (edge.has(v) || side(v) >= 0)) continue; if (n.state === DEAD) lost.push([v, s.fl[v]]); s.jt[v] = j; s.st[v] = 0; s.kd[v] = kind; s.at[v] = tree.t; s.cv[v] = 0; s.g[v] = FAR; s.fl[v] = 0; }
       if (edge.size) this.remesh(2);
     }
+    if (lost.length) this.spare(lost);
+  }
+  /** Bark lives by the sap that comes down it, whosever it is. Over a stem that has grown into the trunk beside it, the sap of the wood above can run through its bark. When that stem starves, the bark under this sap does not go with it: it belongs to the trunk from then on. Only where living bark would be cut off otherwise. */
+  private spare(lost: [number, number][]) {
+    const s = this.s, on = this.rooted(), sap = new Map(lost.filter(([v]) => s.vh[v] >= 0 && !s.st[v])), all = [...new Set(sap.values())].sort((x, y) => x - y), done = new Set<number>();
+    /** How many cells every dead one with at least so much sap lies from the given ones. */
+    const far = (from: Iterable<number>, least: number) => { const d = new Map<number, number>(); let row = [...from]; for (let k = 1; row.length; k++) { const next: number[] = []; for (const v of row) for (const h of s.ring(v)) { const w = s.to(h); if (!d.has(w) && (sap.get(w) ?? -1) >= least) { d.set(w, k); next.push(w); } } row = next; } return d; };
+    for (const v0 of sap.keys()) for (const h0 of s.ring(v0)) {
+      const c = s.to(h0); if (!s.st[c] || on[c] || done.has(c) || s.at[c] === ADRIFT) continue;
+      const piece = [c]; done.add(c); for (let k = 0; k < piece.length; k++) for (const h of s.ring(piece[k])) { const w = s.to(h); if (s.st[w] && !done.has(w)) { done.add(w); piece.push(w); } }
+      const ends = (d: Map<number, number>) => [...d.keys()].filter((v) => s.ring(v).some((h) => on[s.to(h)])), down = (least: number) => ends(far(piece, least)).length > 0;
+      // The way the sap took is the widest there is: the one whose narrowest place still passes most. What lies straight along it lives on, as a strip some cells wide.
+      if (!down(all[0])) continue; let lo = 0, hi = all.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (down(all[m])) lo = m; else hi = m - 1; }
+      const least = 0.5 * all[lo], up = far(piece, least), low = far([...up.keys()].flatMap((v) => s.ring(v).map((h) => s.to(h)).filter((w) => on[w])), least), way = Math.min(...ends(up).map((v) => up.get(v)!)) + 1;
+      for (const [v, x] of up) { if (x + (low.get(v) ?? Infinity) > way + 2) continue; let j = s.jt[v]; while (j >= 0 && this.limbs[j]!.state !== ALIVE) j = this.limbs[j]!.up; if (j < 0) continue; s.st[v] = 1; s.kd[v] = 0; s.at[v] = -1; s.fl[v] = sap.get(v)!; s.jt[v] = j; on[v] = 1; }
+      for (const v of piece) on[v] = 1;
+    }
+  }
+  /** Which cells hang together with the roots by living bark. What stands above a ring stands by itself. */
+  private rooted(): Uint8Array {
+    const s = this.s, on = new Uint8Array(s.nv), list: number[] = []; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v] && (s.x[v * 3 + 1] < -0.18 || s.g[v] === DAM)) { on[v] = 1; list.push(v); }
+    while (list.length) for (const h of s.ring(list.pop()!)) { const w = s.to(h); if (!on[w] && s.st[w]) { on[w] = 1; list.push(w); } } return on;
   }
   /** How every joint has turned and moved since the sheet last looked, as 9 numbers for the turn, where it was and where it is. null when nothing did. */
   private moves(tree: Tree, skip?: Set<number>): (Float64Array | null)[] | null {
@@ -398,7 +420,7 @@ export class Body {
       if (vh[v] < 0) continue; const o = v * 3, x = X[o], y = X[o + 1], z = X[o + 2]; let nl0 = Math.sqrt(nn[o] * nn[o] + nn[o + 1] * nn[o + 1] + nn[o + 2] * nn[o + 2]); wa[v] = nl0 / (wa[v] || 1); nl0 ||= 1; nn[o] /= nl0; nn[o + 1] /= nl0; nn[o + 2] /= nl0;
       let j = jt[v], d = gap(j, x, y, z), gt = q5[4]; const R = G[j * 14 + 7];
       // Which joint a cell belongs to follows from where it lies: a thickening trunk takes over the foot of its branches. The bare wood of a ring stays the ring, however the wood above it swells: by that the bark above knows that it has no way down.
-      if (!(!st[v] && ringed[j]) && !(Math.abs(d) < 0.12 * R && gt >= 0 && gt <= G[j * 14 + 6]) && !pin[v]) { let best = d - 0.04 * R, to = j; const up = L[j]!.up; if (up >= 0) { d = gap(up, x, y, z); if (d < best) { best = d; to = up; } } for (const c of kids[j]) { d = gap(c, x, y, z); if (d < best) { best = d; to = c; } } jt[v] = j = to; gap(j, x, y, z); gt = q5[4]; }
+      if (!(!st[v] && ringed[j]) && !(Math.abs(d) < 0.12 * R && gt >= 0 && gt <= G[j * 14 + 6]) && !pin[v]) { let best = d - 0.04 * R, to = j; const up = L[j]!.up; if (up >= 0) { d = gap(up, x, y, z); if (d < best) { best = d; to = up; } } for (const c of kids[j]) { if (st[v] && L[c]!.state !== ALIVE) continue; d = gap(c, x, y, z); if (d < best) { best = d; to = c; } } jt[v] = j = to; gap(j, x, y, z); gt = q5[4]; }
       const q = j * 14, u = gt; let gx = x - G[q] - G[q + 3] * u, gy = y - G[q + 1] - G[q + 4] * u, gz = z - G[q + 2] - G[q + 5] * u; if (j === foot && y < 0) { gx = q5[0]; gy = 0; gz = q5[2]; } const gr = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1e-6; rho[v] = gr; al[v] = gt; gx /= gr; gy /= gr; gz /= gr; rx[o] = gx; rx[o + 1] = gy; rx[o + 2] = gz;
       // At the foot the whole pull on the tree goes over into its roots, and strains the wood above each of them most.
       const cx = gx * G[q + 8] + gy * G[q + 9] + gz * G[q + 10], cy = gx * G[q + 11] + gy * G[q + 12] + gz * G[q + 13]; cs[v] = cx; sn[v] = cy; const hold = far0[j] < 4 ? Math.exp(-(far0[j] + Math.max(0, L[j]!.up < 0 ? gt - DEEP : gt) / (1.2 * R))) : 0;
@@ -824,7 +846,7 @@ export class Body {
   /** Once a year holes in the numbering are closed, and bark that hangs on no living way to the collar dies. */
   private tidy(tree: Tree) {
     const s = this.s, mv = s.pack(); for (const l of this.limbs) if (l && l.cap >= 0) l.cap = mv[l.cap];
-    const on = new Uint8Array(s.nv), list: number[] = []; for (let v = 0; v < s.nv; v++) if (s.st[v] && s.x[v * 3 + 1] < -0.18) { on[v] = 1; list.push(v); } else if (s.st[v] && s.g[v] === DAM) { on[v] = 1; list.push(v); } while (list.length) for (const h of s.ring(list.pop()!)) { const w = s.to(h); if (!on[w] && s.st[w]) { on[w] = 1; list.push(w); } }
+    const on = this.rooted();
     for (let v = 0; v < s.nv; v++) if (s.st[v] && !s.pin[v]) { if (on[v]) { if (s.at[v] === ADRIFT) s.at[v] = -1; continue; } if (s.at[v] !== ADRIFT) s.at[v] = ADRIFT; else { s.st[v] = 0; s.kd[v] = DIED; s.cv[v] = 0; s.at[v] = this.t; s.g[v] = FAR; s.fl[v] = 0; } }
     // Bare wood weathers: what stands out of it wears off. Every step in is followed by one out again, so that only bumps go: drawn in alone, a jin as thin as a pencil lost a third of its girth in five years and its end crept back.
     { const bare: number[] = []; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && !s.st[v] && !s.kn[v] && !s.pin[v]) bare.push(v); const to = new Float32Array(bare.length * 3);
