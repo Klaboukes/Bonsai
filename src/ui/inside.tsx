@@ -19,7 +19,8 @@ const pct = (x: number) => (x > 0 && x < 0.01 ? 'under 1%' : `${Math.round(x * 1
 const thirsty = (s: Scan) => { let dry = 0, all = 0; for (let i = 0; i < s.n; i++) if (s.leaf[i] > 0) { all++; if (s.wet[i] < 0.85) dry++; } return dry > 3 && dry > all * 0.03; };
 /** What the lens says about this tree today, in a sentence. */
 function today(l: LensId, s: Scan): string {
-  const rest = s.active < 0.05;
+  const rest = s.active < 0.05, v = G.vitals.value; if (v?.dead) return 'Nothing moves in here any more. No leaf pulls at the water, and no bark is alive to bring sugar down. The wood that is left stands as deadwood.';
+  if (l === 'water' && v && v.food > 1.6) return 'There is water in the soil, but the salt of too much feed holds on to it. The roots get little of it and burn, and the pores of the leaves are half shut. Water the tree through, or give it fresh soil.';
   if (l === 'water') return rest ? 'The tree rests. With no leaves at work, hardly any water rises.' : s.water < 0.25 ? 'The soil is dry. The leaves have shut their pores, and with them shut they make no sugar.' : s.turgor < 0.6 ? 'The roots cannot keep up with the leaves, so the pores are half shut and less sugar is made.' : `The roots keep up with the leaves. A bright stream feeds much leaf.${thirsty(s) ? ' Some shoots get less than the rest: the wood or the roots below them cannot bring it.' : ''}`;
   if (l === 'sugar') return rest ? 'The tree rests. Its sugar lies in the wood and the roots until the buds open on it.' : s.roots < 0.25 ? 'The roots hold little. The tree is living on what its leaves make today, so go easy on it.' : 'Leaves in full light make the most. Wood that glows weakly has little in store and opens its buds weakly.';
   if (l === 'signal') { let n = 0; for (let i = 0; i < s.n; i++) if (s.go[i] > 0.2) n++; return n ? `Buds are let go in ${n} ${n === 1 ? 'place' : 'places'}: less signal comes down there than the wood is used to. ${s.cyt < 0.8 ? 'With few roots they will open slowly.' : 'Shoots will come there.'}` : 'Every bud is held asleep. Cut or pinch a tip and look again.'; }
@@ -47,7 +48,7 @@ export function Inside() {
       <IconButton icon="close" label="Stop looking inside" onClick={() => void G.look(null)} /></div>
     <p>{x.what}</p>{s && <p class="now" aria-live="polite">{today(l, s)}{beside(l, s) && ` ${beside(l, s)}`}</p>}
     <ul>{x.key.map(([k, n]) => <li><i class={k} style={{ '--c': dot(k) }} />{n}</li>)}{l === 'growth' && s && s.eased.length > 0 && <li><i class="pot" style={{ '--c': dot('mark') }} />Wood that a tie holds</li>}</ul>
-    {!G.probe.value && <p class="fine">Select any wood to look at it closely.</p>}
+    {!G.probe.value && !G.vitals.value?.dead && <p class="fine">Select any wood to look at it closely.</p>}
   </section>;
 }
 

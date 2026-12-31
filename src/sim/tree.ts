@@ -54,8 +54,12 @@ export const CHOKE = 0.8, GLUT = 1.8, PILE = 0.4;
 const BARE = [1, 0.5, 0], DRAIN = [0.8, 2];
 /** Fine roots. WITHER: the share of them that dies in a growing year when no sugar comes for them. PARCHED: the same in soil without water. */
 const WITHER = 1.6, PARCHED = 2;
-/** Feed. FEED: what one feed brings, where 1 is all that the soil can hold ready for the roots. What is beyond that lies in it as salt. BRINE: how much of that the roots begin to feel in moist soil, and how much keeps nearly all the water from them. RINSE: the share of it that is left when soil that was kept moist has had the water of one filling run through it. */
-const FEED = 0.65, BRINE = [0.6, 3], RINSE = 0.5;
+/** Feed. FEED: what one feed brings, where 1 is all that the soil can hold ready for the roots. What is beyond that lies in it as salt. BRINE: how much of that the roots begin to feel in moist soil, and how much keeps nearly all the water from them. FLUSH: the share that a can of water leaves. RINSE: the share of it that is left when soil that was kept moist has had the water of one filling run through it. */
+const FEED = 0.65, BRINE = [0.6, 3], RINSE = 0.5, FLUSH = 0.6;
+/** What cannot be done to a tree that is dead. Its pot, its place and its wires are another matter. */
+const LIVING = new Set(['water', 'feed', 'pinch', 'defoliate', 'jin', 'shari', 'seal', 'wire', 'bend', 'tidy', 'wash', 'moss', 'tie', 'graft']);
+/** What lay behind the end of a tree: dry soil, salt, rot, roots that were gone for another reason, or stores that ran out. */
+export type Death = 'dry' | 'salt' | 'rot' | 'roots' | 'spent';
 /** What the fine roots for a leaf cost, as a share of what that leaf makes in its light with its pores open. */
 const ROOTS = 0.16;
 /** How many leaves a full pot of roots in fresh, moist soil can keep supplied with water. */
@@ -186,6 +190,8 @@ export type Action =
   | { k: 'ground'; g: Ground }
   | { k: 'shelter'; on: boolean }
   | { k: 'wash' }
+  /** something came over from a tree beside this one: pests, whose they are if not its own, what eats them, a fungus. The garden writes it, not the player, so a life can be grown again without its neighbours */
+  | { k: 'arrive'; pest?: number; bug?: SpeciesId; foe?: number; mould?: number }
   | { k: 'tie'; n: number; on: boolean }
   | { k: 'moss'; n: number; on: boolean; ring?: boolean }
   | { k: 'wall'; wall: Wall | null }
@@ -229,6 +235,7 @@ export interface TreeData {
   shelter: number;  // 1 while it stands under cover: no frost and no burning sun, but less light
   dark: number;     // how much of this growing season it stood there, in years
   pest: number;     // how much of its foliage pests have taken, 0 to 1
+  bug?: SpeciesId;  // the species whose pests they are, when they came over from another kind of tree. Left out for its own
   foe: number;      // the insects that eat them, against as many as it takes to hold them
   mould: number;    // how much of its foliage a fungus has, 0 to 1
   damp: number;     // how wet the soil has stood of late, 0 to 1: water where roots need air
@@ -237,8 +244,9 @@ export interface TreeData {
   stays: number[];  // joints that are tied to something that does not give: a stake beside the trunk, or a line from a branch to the pot
   packs: Pack[];
   wall: Wall | null;
-  cutting?: number; // the step in which it was cut from another tree and planted. Its log begins there, so its life cannot be grown again from the seed
+  cutting?: number; // the step in which it was cut from another tree and planted. Its log begins there, and its life is grown again from `first`, the tree as it was on that day
   hurtBy: number;   // what that took: 1 young leaves and 2 roots by frost, 3 branches under snow, 4 branches in a storm
+  died?: { s: number; by: Death }; // the step in which the last of it died, and what lay behind that
 }
 
 const potVolume = (p: Pot) => {
@@ -281,6 +289,8 @@ export class Tree {
   /** Whether the joints also take from that sheet where their wood lies, which bark lives and where the sap runs. */
   heeds = false;
   skin: Body | null = null;
+  /** For a tree that was cut from another: how it stood on the day it was planted. It has no seed to be grown from again. */
+  first: SavedTree | null = null;
 
   constructor(d: TreeData, nodes: Node[], log: LogEntry[]) {
     this.d = d; this.nodes = nodes; this.log = log; this.rng = new Rng(0); this.rng.s = d.rng;
@@ -416,6 +426,7 @@ export class Tree {
     this.wires();
     if (prev > ph) this.winter();
     if (this.keeper) tend(this);
+    if (!d.died && this.dead) d.died = { s: d.step, by: this.moist < 0.5 ? 'dry' : this.brine > 0.2 ? 'salt' : d.rot > 0.25 ? 'rot' : d.rootMass < 0.2 ? 'roots' : 'spent' };
     d.rng = this.rng.s;
     this.settle();
     if (this.living) (this.skin ??= Body.for(this))?.step(this);
@@ -501,6 +512,7 @@ export class Tree {
   get dead(): boolean { return this.nodes.every((n) => n.state !== ALIVE); }
   /** What the weather is about to do to a tree that stands in the open. */
   get omen(): '' | 'frost' | 'cold' | 'snow' | 'storm' | 'heat' {
+    if (this.d.died) return '';
     if (this.guarded || this.d.shelter) return ''; const ph = phaseOf(this.t), w = this.weather(), sp = this.sp;
     if (!sp.tropical && w.late && sp.frost > 0.2 && ph > w.late - 0.07 && ph < w.late) return 'frost';
     if ((ph > 0.88 || ph < COLD) && this.chill(ph > 0.5 ? this.weather(1).cold : w.cold) > 0.04) return 'cold';
@@ -559,14 +571,16 @@ export class Tree {
     if (hit > 12) { this.d.hurt = this.d.step; this.d.hurtBy = 1; } if (hit) this.rouse();
   }
 
+  /** What feeds on it now: its own pest, or one that came over from another kind of tree. */
+  get bug() { return SPECIES[this.d.bug ?? this.d.species].pest; }
   /** Pests come most years, a few of them. They multiply on what suits them: aphids on soft, well fed shoots, mites and lace bugs in heat and drought, all of them faster on a tree that has little in store. What eats them finds them some weeks later, and as a rule holds them. Under cover it does not come. */
   private pests(ph: number) {
     const d = this.d, sp = this.sp; if (this.t < 1) return;
     const warm = sp.tropical ? 0.8 : smooth(0.22, 0.34, ph) * smooth(0.84, 0.72, ph);
-    if (!(warm > 0)) { d.pest *= 1 - DT * 14; d.foe *= 1 - DT * 6; if (d.pest < 1e-4) d.pest = 0; if (d.foe < 1e-4) d.foe = 0; return; }
-    if (d.step % 4 === 0 && hash((d.seed % 100003) + d.step, 990) < 0.08) d.pest += 0.01;
+    if (!(warm > 0)) { d.pest *= 1 - DT * 14; d.foe *= 1 - DT * 6; if (d.pest < 1e-4) { d.pest = 0; delete d.bug; } if (d.foe < 1e-4) d.foe = 0; return; }
+    if (d.step % 4 === 0 && hash((d.seed % 100003) + d.step, 990) < 0.08) { if (d.pest < 0.005) delete d.bug; d.pest += 0.01; }
     if (!d.pest && !d.foe) return;
-    const suits = sp.pest.dry ? 0.75 + 0.75 * this.heat : 0.6 + 0.5 * Math.min(1.6, d.food) - 0.35 * this.heat, p = d.pest;
+    const suits = this.bug.dry ? 0.75 + 0.75 * this.heat : 0.6 + 0.5 * Math.min(1.6, d.food) - 0.35 * this.heat, p = d.pest;
     d.pest = clamp(p + DT * warm * p * (16 * suits * (1.45 - 0.6 * d.reserve) * (1 - p) - 34 * d.foe));
     d.foe = clamp(d.foe + DT * warm * (d.foe * (45 * p - 3) + (d.shelter ? 0 : 2 * p)), 0, 2);
     // The caretaker rinses them off before they do much.
@@ -582,7 +596,7 @@ export class Tree {
     if (this.guarded && d.mould > 0.15) d.mould *= 0.2;
   }
   /** The part of its leaves' work that a joint loses to pests and mould: less sugar, and less of the signal that makes the wood below grow. Aphids sit on the soft ends. Mites begin in the old, shaded foliage inside, and so does a fungus. */
-  eaten(n: Node): number { const p = this.d.pest, m = this.d.mould; return p > 0 || m > 0 ? Math.min(0.9, 0.75 * p * (this.sp.pest.dry ? 1.3 - 0.7 * n.q : n.tip ? 1.15 : 0.6) + 0.6 * m * (1.35 - 0.7 * n.q)) : 0; }
+  eaten(n: Node): number { const p = this.d.pest, m = this.d.mould; return p > 0 || m > 0 ? Math.min(0.9, 0.75 * p * (this.bug.dry ? 1.3 - 0.7 * n.q : n.tip ? 1.15 : 0.6) + 0.6 * m * (1.35 - 0.7 * n.q)) : 0; }
 
   /** What the pot gives its roots: room, and so water and food. */
   private get potCap() { return 0.62 + 0.38 * clamp(potVolume(this.d.pot) / 2.4, 0.3, 1.8); }
@@ -1763,8 +1777,11 @@ export class Tree {
   /** What an action does, without a line in the diary: for the keeper, whose work is grown again from the seed. */
   act(a: Action): Result {
     const d = this.d, sp = this.sp, season = this.season();
+    if (LIVING.has(a.k) && this.dead) return { ok: false, msg: 'Nothing in this tree lives any more.' };
     switch (a.k) {
       case 'water': {
+        // Water that runs through takes salt with it, also out of soil that is wet already.
+        if (d.food > 1.1) { const was = d.food; d.food = 1 + (was - 1) * FLUSH; d.water = 1; d.damp += (1 - d.damp) * 0.2; return { ok: true, msg: was > 1.4 ? d.food > 1.4 ? 'Watered through. Part of the salt ran out with it. Water again to take out more.' : 'Watered through. Most of the salt has run out with it.' : 'Watered until it ran from the drainage holes.' }; }
         if (d.water > 0.9) return { ok: false, msg: 'The soil is still moist. Wait until the surface begins to dry.' };
         const sour = !d.relaxed && this.sour > 0.3; d.water = 1; return sour ? { ok: true, warn: true, msg: 'Watered, but this old soil has hardly dried since the last time. Roots need air as well: let it dry further.' } : { ok: true, msg: 'Watered until it ran from the drainage holes.' };
       }
@@ -1936,7 +1953,13 @@ export class Tree {
       case 'ground': d.ground = a.g; return { ok: true };
       case 'shelter': if (!!d.shelter === !!a.on) return { ok: false, msg: a.on ? 'It stands under cover already.' : 'It stands in the open already.' }; d.shelter = a.on ? 1 : 0;
         return { ok: true, msg: a.on ? 'Under cover. Frost and burning sun stay outside, and so does some of the light.' : 'Back in the open, with all the light there is.' };
-      case 'wash': if (d.pest < 0.03) return { ok: false, msg: 'There is nothing on the leaves to rinse off.' }; d.pest *= 0.12; d.foe *= 0.6; return { ok: true, msg: `Rinsed off with a hard jet of water. Look again in a few weeks: some ${sp.pest.name.toLowerCase()} are always missed.` };
+      case 'wash': if (d.pest < 0.03) return { ok: false, msg: 'There is nothing on the leaves to rinse off.' }; d.pest *= 0.12; d.foe *= 0.6; return { ok: true, msg: `Rinsed off with a hard jet of water. Look again in a few weeks: some ${this.bug.name.toLowerCase()} are always missed.` };
+      case 'arrive': {
+        const got = (x?: number) => clamp(x ?? 0, 0, 0.2); if (this.dead || !(got(a.pest) + got(a.foe) + got(a.mould) > 0)) return { ok: false };
+        // A tree has room for one kind at a time: others find a place only where there is hardly anything yet.
+        if (got(a.pest)) { const bug = a.bug && a.bug !== d.species ? a.bug : undefined; if (d.bug !== bug) { if (d.pest > 0.02) return { ok: false }; if (bug) d.bug = bug; else delete d.bug; } d.pest = clamp(d.pest + got(a.pest)); }
+        d.foe = clamp(d.foe + got(a.foe), 0, 2); d.mould = clamp(d.mould + got(a.mould)); return { ok: true };
+      }
       case 'tie': {
         const i = this.idx(a.n), on = d.stays.includes(a.n); if (i < 0) return { ok: false }; if (!a.on) { d.stays = d.stays.filter((x) => x !== a.n); return on ? { ok: true, msg: 'Untied. From now on the wind works on this wood again.' } : { ok: false, msg: 'There is no tie here.' }; }
         if (on) return { ok: false, msg: 'This is tied already.' }; if (this.nodes[i].state !== ALIVE) return { ok: false, msg: 'Tie living wood. The rest no longer grows.' }; if (d.stays.length >= 16) return { ok: false, msg: 'There is no room for another tie.' };
@@ -2047,10 +2070,10 @@ export class Tree {
   /* ---------- saving ---------- */
 
   save(skin = true): SavedTree {
-    return { d: structuredClone(this.d), ...packNodes(this.nodes), log: this.log.slice(), ...(this.living && skin ? { skin: this.skin?.save() ?? null, heeds: this.heeds } : {}) };
+    return { d: structuredClone(this.d), ...packNodes(this.nodes), log: this.log.slice(), ...(this.living && skin ? { skin: this.skin?.save() ?? null, heeds: this.heeds } : {}), ...(this.first && skin ? { first: this.first } : {}) };
   }
   /** Take off what stands above moss that has rooted, and plant it: a tree of its own, with the wood, the rings and the wounds it had, on the roots it made. Its foot is set upright. This tree is left with the cut.
-   *  The new one stands in the same garden, so it has the same weather. It has no beginning from a seed, so its life cannot be grown again from a log: keep it as it is saved here. */
+   *  The new one stands in the same garden, so it has the same weather. It has no beginning from a seed, so it keeps how it stood on this day (`first`), and its life is grown again from there. */
   sever(id: number, pot: Pot): Result & { tree?: Tree } {
     const i = this.idx(id), p0 = this.d.packs.find((p) => p.n === id), n0 = this.nodes[i]; if (!n0 || !p0 || !p0.roots.length || !(p0.mass > 0)) return { ok: false, msg: 'There are no roots here yet.' }; if (n0.state !== ALIVE) return { ok: false, msg: 'Nothing lives above these roots.' };
     const s = this.save(false), m = this.subtree(i), map = new Int32Array(this.nodes.length).fill(-1), out: Node[] = [], src = unpackNodes(s.n, s.r); src.forEach((n, j) => { if (m[j]) { map[j] = out.length; out.push(n); } });
@@ -2064,13 +2087,13 @@ export class Tree {
     for (const n of out) if (n.wire >= 0 && !d.wires.some((w) => w.id === n.wire)) { n.wire = -1; n.grip = 0; }
     // The cut goes through the ring when there is one: bare wood under it would only die back.
     const q = this.nodes[n0.p], cut = this.apply({ k: 'prune', n: q.p > 0 && !q.cam.some((c) => c > 0) ? q.id : id }); if (!cut.ok) return cut;
-    const tree = new Tree(d, out, []); tree.living = this.living; tree.heeds = this.heeds; tree.settle(); return { ok: true, msg: 'Cut off and planted on its own roots.', tree };
+    const tree = new Tree(d, out, []); tree.living = this.living; tree.heeds = this.heeds; tree.settle(); tree.first = tree.save(); return { ok: true, msg: 'Cut off and planted on its own roots.', tree };
   }
-  static load(s: SavedTree): Tree { const t = new Tree(structuredClone(s.d), unpackNodes(s.n, s.r), s.log.slice()); if (s.skin !== undefined) { t.living = true; t.heeds = !!s.heeds; t.skin = s.skin && Body.load(s.skin); } return t; }
+  static load(s: SavedTree): Tree { const t = new Tree(structuredClone(s.d), unpackNodes(s.n, s.r), s.log.slice()); if (s.skin !== undefined) { t.living = true; t.heeds = !!s.heeds; t.skin = s.skin && Body.load(s.skin); } t.first = s.first ?? null; return t; }
 }
 
 /** n: the joints, F numbers each. r: their rings, K numbers for every winter of every joint, in the same order. */
-export interface SavedTree { d: TreeData; n: Float32Array; r: Float32Array; log: LogEntry[]; skin?: SavedBody | null; heeds?: boolean }
+export interface SavedTree { d: TreeData; n: Float32Array; r: Float32Array; log: LogEntry[]; skin?: SavedBody | null; heeds?: boolean; /** how a tree that was cut from another stood on the day it was planted, with an empty log */ first?: SavedTree }
 const F = 37 + 2 * K;
 function packNodes(nodes: Node[]): { n: Float32Array; r: Float32Array } {
   let years = 0; for (const n of nodes) years += n.rings.length;
