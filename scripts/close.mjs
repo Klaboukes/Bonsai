@@ -11,14 +11,17 @@ import { REAL } from './lib-close.mjs';
 const PLACES = ['foot', 'collar', 'wound', 'twig', 'jin'], SPECIES = Object.keys(REAL), PORT = process.env.PORT ?? 5173, me = fileURLToPath(import.meta.url), [mode, ...rest] = process.argv.slice(2);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), read = (f) => JSON.parse(readFileSync(f, 'utf8'));
 const HEAD = (t) => `<!doctype html><meta charset="utf-8"><title>${t}</title><style>body{font:15px/1.5 system-ui,sans-serif;background:#1c1b19;color:#ddd8cf;margin:24px auto;max-width:1500px;padding:0 20px}h1,h2{font-weight:500}h2{margin:40px 0 8px;text-transform:capitalize}.row{display:grid;grid-template-columns:1fr 1fr 300px;gap:14px;margin:0 0 22px;align-items:start}figure{margin:0}figure img,.none{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:#262421}.none{border:1px dashed #57524a;box-sizing:border-box;display:grid;place-items:center;color:#8a8478}figcaption{font-size:12px;color:#9a9488;margin-top:4px}a{color:#c9b896}h3{margin:0 0 4px;font-weight:600;text-transform:capitalize}p{margin:0}</style><h1>${t}</h1>`;
-const shot = (src, none) => `<img src="${esc(src)}" alt="" onerror="this.outerHTML='<div class=none>${none}</div>'">`;
+// Where in a photograph the place lies, for the page shows only a part of it, 4 by 3. It ends up in a style, so nothing but two percentages gets through.
+const LOOK = /^(?:100|\d{1,2}(?:\.\d+)?)% (?:100|\d{1,2}(?:\.\d+)?)%$/, aim = (look) => (typeof look === 'string' && LOOK.test(look) ? ` style="object-position:${look}"` : '');
+const shot = (src, none, look) => `<img src="${esc(src)}"${aim(look)} alt="" onerror="this.outerHTML='<div class=none>${none}</div>'">`;
 
 /** The page: every picture next to a slot for a photograph, and what the real thing shows there. */
 function page(dir) {
   const file = `${dir}/ref/credits.json`, got = existsSync(file) ? read(file) : {};
-  // A photograph that was put in by hand in the place of a fetched one does not get its name.
-  const credit = (k) => { const c = got[k], f = `${dir}/ref/${k}.jpg`; return c && existsSync(f) && statSync(f).size === c.bytes ? `<a href="${esc(c.page)}">${esc(c.author)}</a>, ${esc(c.licence)}${c.note ? `. ${esc(c.note)}` : ''}` : ''; };
-  writeFileSync(`${dir}/index.html`, HEAD('Close pictures') + `<p>Left the game, right the real thing. A photograph goes in <code>ref/</code> as <code>species-place.jpg</code>.</p>` + SPECIES.map((sp) => `<h2 id="${sp}">${sp}</h2>` + PLACES.map((p) => `<div class="row"><figure>${shot(`${sp}-${p}.png`, 'not taken')}</figure><figure>${shot(`ref/${sp}-${p}.jpg`, 'no photograph yet')}<figcaption>${credit(`${sp}-${p}`)}</figcaption></figure><div><h3>${p}</h3><p>${esc(REAL[sp][p])}</p></div></div>`).join('')).join(''));
+  // A photograph that was put in by hand in the place of a fetched one gets neither its name nor its look.
+  const known = (k) => { const c = got[k], f = `${dir}/ref/${k}.jpg`; return c && existsSync(f) && statSync(f).size === c.bytes ? c : null; };
+  const credit = (k) => { const c = known(k); return c ? `<a href="${esc(c.page)}">${esc(c.author)}</a>, ${esc(c.licence)}${c.note ? `. ${esc(c.note)}` : ''}` : ''; };
+  writeFileSync(`${dir}/index.html`, HEAD('Close pictures') + `<p>Left the game, right the real thing. A photograph goes in <code>ref/</code> as <code>species-place.jpg</code>.</p>` + SPECIES.map((sp) => `<h2 id="${sp}">${sp}</h2>` + PLACES.map((p) => `<div class="row"><figure>${shot(`${sp}-${p}.png`, 'not taken')}</figure><figure>${shot(`ref/${sp}-${p}.jpg`, 'no photograph yet', known(`${sp}-${p}`)?.look)}<figcaption>${credit(`${sp}-${p}`)}</figcaption></figure><div><h3>${p}</h3><p>${esc(REAL[sp][p])}</p></div></div>`).join('')).join(''));
 }
 function compare(before, after, out) {
   const at = (d, k) => encodeURI(relative(dirname(resolve(out)), resolve(d)).replace(/\\/g, '/') || '.') + `/${k}.png`;
@@ -28,7 +31,9 @@ function compare(before, after, out) {
 async function photos(dir) {
   const list = read(new URL('close-ref.json', import.meta.url)), file = `${dir}/ref/credits.json`; mkdirSync(`${dir}/ref`, { recursive: true }); const got = existsSync(file) ? read(file) : {}, HOST = /^https:\/\/(upload|thumb)\.wikimedia\.org(?=\/)/, at = process.env.COMMONS;
   for (const [k, c] of Object.entries(list)) {
-    const f = `${dir}/ref/${k}.jpg`; if (existsSync(f)) { console.log(k, 'is there'); continue; } if (!HOST.test(c.image)) { console.log(k, 'is not on Commons, left out'); continue; }
+    const f = `${dir}/ref/${k}.jpg`; if (c.look !== undefined && !aim(c.look)) console.log(k, 'has a look that is not two percentages, shown from the middle');
+    // What is said about a photograph that is there may have changed since.
+    if (existsSync(f)) { if (got[k]?.image === c.image) { got[k] = { ...c, bytes: got[k].bytes }; writeFileSync(file, JSON.stringify(got, null, 1)); } console.log(k, 'is there'); continue; } if (!HOST.test(c.image)) { console.log(k, 'is not on Commons, left out'); continue; }
     try {
       const r = await fetch(at ? c.image.replace(HOST, at) : c.image, { redirect: 'error', headers: { 'User-Agent': 'close-pictures/1.0 (reference image fetcher)' } }), b = Buffer.from(await r.arrayBuffer()), kind = r.headers.get('content-type') ?? '';
       if (!r.ok || !/^image\/(jpeg|png)/.test(kind) || !((b[0] === 0xff && b[1] === 0xd8) || (b[0] === 0x89 && b[1] === 0x50))) console.log(k, 'FAILED', r.status, kind); else { writeFileSync(f, b); got[k] = { ...c, bytes: b.length }; writeFileSync(file, JSON.stringify(got, null, 1)); console.log(k, Math.round(b.length / 1024), 'kB'); }
