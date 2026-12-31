@@ -1,8 +1,8 @@
-import { clamp, cross, dot, hash, lerp, norm, smooth, type V3 } from '../sim/math.ts';
+import { clamp, cross, dot, lerp, norm, smooth, type V3 } from '../sim/math.ts';
 import { ALIVE, DEAD, JIN, KNOT, type Tree } from '../sim/tree.ts';
 import { CRUMB, DIED, type Body, type Limb } from '../sim/body.ts';
 import { Sheet, TRAIL, turn } from '../sim/sheet.ts';
-import { ALONG, astray, dried, splinters, stands, tearOf, tornBy, woodOf, type Tear, type Wood } from './face.ts';
+import { ALONG, astray, dried, ragged, splinters, stands, tearOf, tornBy, woodOf, type Tear, type Wood } from './face.ts';
 
 /** The sheet of living bark (src/sim/body.ts) as something to look at. It keeps the shape it has: here it only gets its light, and the lie of its bark. */
 
@@ -141,7 +141,10 @@ function emit(tree: Tree, b: Body, t: number, from: number, TILE: number, tube: 
   const has = !!o.pos0;
   // Splinters go before the sheet, which is one closed piece and is looked over as that.
   for (const [id, q] of tears) {
-    let v0 = 0; while (vh[v0] < 0 || kn[v0] !== id) v0++; const i = node[jt[v0]]; splinters(q, (p, n, u, w) => {
+    let v0 = 0; while (vh[v0] < 0 || kn[v0] !== id) v0++; const i = node[jt[v0]], on: number[] = []; for (let v = v0; v < nv; v++) if (vh[v] >= 0 && kn[v] === id && !st[v]) on.push(v);
+    // Every one stands in the wood as it is drawn there.
+    const foot = (a: number, c: number) => { let best = 1e9, up = 0; for (const v of on) { const x = X[v * 3] - q.c[0], y = X[v * 3 + 1] - q.c[1], z = X[v * 3 + 2] - q.c[2], d = (dot([x, y, z], q.e) / q.r - a) ** 2 + (dot([x, y, z], q.f) / q.r - c) ** 2; if (d < best) { best = d; up = dot([x, y, z], q.n) / q.r; } } return up; };
+    splinters(q, foot, (p, n, u, w) => {
       const k = o.pos.n / 3; o.pos.p3(...p); o.nor.p3(...n); o.uv.p2(u, w); o.data.p4(1, 0, 1, 0); o.node.p1(i); o.join.p3(u, w * ALONG, -1); o.rep.p4(0, -1, -2, q.age); o.fold.push(0, 0, 0, 0); if (has) { o.pos0!.p3(...back(i, p)); o.was!.p4(0, 0, 0, 0); } return k;
     }, (a, b, c) => index.push(a, b, c));
   }
@@ -233,7 +236,7 @@ function shape(tree: Tree, b: Body, t: number, tube: Tube, roots: { c: V3; r: nu
   // Evened out from point to point: where one is lifted and the next is not, the skin would fold.
   for (let it = 0; it < 6; it++) { const was = rise.slice(); for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0 || !s.st[v] || s.pin[v]) continue; const R = s.ring(v); if (!near[v] && !R.some((h) => was[s.to(h)] > 0)) continue; let m = 0; for (const h of R) m += was[s.to(h)]; rise[v] = 0.4 * was[v] + (0.6 * m) / R.length; } }
   for (let v = 0; v < s.nv; v++) if (rise[v] > 0) for (let c = 0; c < 3; c++) Y[v * 3 + c] += N[v * 3 + c] * rise[v]; s.x = Y;
-  for (const l of b.limbs) if (l && l.cap >= 0) slim(tree, s, l, tube, lit); unfold(s, flat); if (s.rough && s.trail.length) for (let v = 0; v < s.nv; v++) for (let k = 0; k < 3; k++) s.trail[v * TRAIL + k] += s.x[v * 3 + k]; if (tears.size) { const whole = s.x.slice(); tear(b, s, tears); unfold(s, whole); } return { s, lit, lv, tight, flat: plain, moved, tears };
+  for (const l of b.limbs) if (l && l.cap >= 0) slim(tree, s, l, tube, lit); unfold(s, flat); if (s.rough && s.trail.length) for (let v = 0; v < s.nv; v++) for (let k = 0; k < 3; k++) s.trail[v * TRAIL + k] += s.x[v * 3 + k]; if (tears.size) { const whole = s.x.slice(); tear(b, s, tears); open(s, whole); } return { s, lit, lv, tight, flat: plain, moved, tears };
 }
 /** The places on the sheet where wood was torn: breaks by wind or snow, and the ends of a jin, which is pulled off and not sawn. */
 function tornIn(tree: Tree, b: Body, s: Sheet, t: number): Map<number, Tear> {
@@ -251,9 +254,23 @@ function tear(b: Body, s: Sheet, tears: Map<number, Tear>) {
   const X = s.x, by = new Map<number, Tear>(); for (const [id, q] of tears) if (q.jin) for (let v = 0; v < s.nv; v++) if (s.kn[v] === id) { by.set(s.jt[v], q); break; }
   for (let v = 0; v < s.nv; v++) {
     if (s.vh[v] < 0 || s.st[v] || s.pin[v]) continue; const q = tears.get(s.kn[v]) ?? by.get(s.jt[v]); if (!q) continue; const i = v * 3, x = X[i] - q.c[0], y = X[i + 1] - q.c[1], z = X[i + 2] - q.c[2], l = x * q.n[0] + y * q.n[1] + z * q.n[2], a = (x * q.e[0] + y * q.e[1] + z * q.e[2]) / q.r, c = (x * q.f[0] + y * q.f[1] + z * q.f[2]) / q.r, on = s.kn[v] === q.seed;
-    let thin = 0; if (q.jin) { const m = Math.hypot(a, c); if (l < -4.5 * q.r || m > 1.6) continue; thin = 0.5 * q.left * smooth(-4.5, 0.2, l / q.r) * (0.7 + 0.5 * hash(q.seed, Math.floor((Math.atan2(c, a) / Math.PI + 1) * 4))); }
+    let thin = 0; if (q.jin) { const m = Math.hypot(a, c); if (l < -4.5 * q.r || m > 1.6) continue; thin = 0.5 * q.left * smooth(-4.5, 0.2, l / q.r) * (0.75 + 0.4 * ragged(q, a, c)); }
     // The edge of a jin has gone further in some strips than in others.
-    const up = on ? q.r * stands(q, a, c) * (s.ring(v).some((h) => s.kn[s.to(h)] !== q.seed) ? 0.45 : 1) : q.jin && l > -1.5 * q.r ? -q.r * q.left * 0.9 * hash(q.seed + 3, Math.floor((Math.atan2(c, a) / Math.PI + 1) * 5)) * smooth(-1.5, 0, l / q.r) : 0; for (let k = 0; k < 3; k++) X[i + k] += q.n[k] * up - (q.e[k] * a + q.f[k] * c) * q.r * thin;
+    const up = on ? q.r * stands(q, a, c) * (!q.jin && s.ring(v).some((h) => s.kn[s.to(h)] !== q.seed) ? 0.45 : 1) - (q.jin ? q.r * q.left * 0.8 * ragged(q, a, c) * Math.min(1, Math.hypot(a, c)) : 0) : q.jin && l > -2 * q.r ? -q.r * q.left * 0.8 * ragged(q, a, c) * smooth(-2, 0, l / q.r) : 0; for (let k = 0; k < 3; k++) X[i + k] += q.n[k] * up - (q.e[k] * a + q.f[k] * c) * q.r * thin;
+  }
+}
+/** Where torn wood was drawn out so far that it doubles back, those points go back a little at a time until it no longer does. Nothing is evened out around them, as unfold() does with bark: that would take the splinters away. */
+function open(s: Sheet, flat: Float32Array) {
+  const X = s.x, { org, tw } = s, moved = new Uint8Array(s.nv), list: number[] = [], F = new Float32Array(s.nf * 3), N = new Float32Array(s.nv * 3); for (let i = 0; i < s.nv * 3; i++) if (X[i] !== flat[i]) moved[(i / 3) | 0] = 1;
+  // With the triangles around them, for a crease lies between two.
+  const near = new Uint8Array(s.nv); for (let h = 0; h < s.nf * 3; h += 3) if (org[h] >= 0 && (moved[org[h]] || moved[org[h + 1]] || moved[org[h + 2]])) near[org[h]] = near[org[h + 1]] = near[org[h + 2]] = 1; for (let h = 0; h < s.nf * 3; h += 3) if (org[h] >= 0 && (near[org[h]] || near[org[h + 1]] || near[org[h + 2]])) list.push(h);
+  for (let it = 0; it < 60; it++) {
+    N.fill(0); for (const h of list) { const i = org[h] * 3, j = org[h + 1] * 3, k = org[h + 2] * 3, ux = X[j] - X[i], uy = X[j + 1] - X[i + 1], uz = X[j + 2] - X[i + 2], wx = X[k] - X[i], wy = X[k + 1] - X[i + 1], wz = X[k + 2] - X[i + 2]; F[h] = uy * wz - uz * wy; F[h + 1] = uz * wx - ux * wz; F[h + 2] = ux * wy - uy * wx; for (const q of [i, j, k]) { N[q] += F[h]; N[q + 1] += F[h + 1]; N[q + 2] += F[h + 2]; } }
+    const bad = new Set<number>(); for (const h of list) {
+      const l = Math.hypot(F[h], F[h + 1], F[h + 2]); if (!(l > 1e-12)) continue; let d = 0, turned = false; for (let e = 0; e < 3; e++) { const q = org[h + e] * 3, g = tw[h + e] - (tw[h + e] % 3), m = Math.hypot(F[g], F[g + 1], F[g + 2]); d += (F[h] * N[q] + F[h + 1] * N[q + 1] + F[h + 2] * N[q + 2]) / (l * (Math.hypot(N[q], N[q + 1], N[q + 2]) || 1)); if (m > 1e-12 && (F[h] * F[g] + F[h + 1] * F[g + 1] + F[h + 2] * F[g + 2]) / (l * m) < 0) turned = true; }
+      if (turned || d < 0.15) for (let e = 0; e < 3; e++) if (moved[org[h + e]]) bad.add(org[h + e]);
+    }
+    if (!bad.size) break; for (const v of bad) for (let k = v * 3; k < v * 3 + 3; k++) X[k] = flat[k] + (X[k] - flat[k]) * 0.88;
   }
 }
 /** Pairs of triangles that run through each other without touching, one after the other. list: where each triangle begins in o, X: the points. some: only pairs with one of these in them. */

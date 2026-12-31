@@ -401,7 +401,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       for (let j = 0; j < segs; j++) index.push(prev + j, prev + j + 1, s0 + j, prev + j + 1, s0 + j + 1, s0 + j);
       prev = s0;
     }
-    if (torn) splinters(torn, (p, n, u, w) => { const at = pos.n / 3; pos.p3(...p); pos0.p3(...[0, 1, 2].map((k) => L.c0[k] + (p[k] - L.c[k]) * lg) as V3); nor.p3(...n); uv.p2(u, w); was.p4(0, 0, 1, 0); data.p4(1, 0, 1, 0); join.p3(u, w * ALONG, 0); rep.p4(pack, tileL, -2, torn.age); nodeB.p1(L.node); return at; }, (a, b, c) => index.push(a, b, c));
+    if (torn) splinters(torn, (a, b) => (jin ? 0.4 : Math.max(0, stands(torn, a, b)) + 0.08 * hk), (p, n, u, w) => { const at = pos.n / 3; pos.p3(...p); pos0.p3(...[0, 1, 2].map((k) => L.c0[k] + (p[k] - L.c[k]) * lg) as V3); nor.p3(...n); uv.p2(u, w); was.p4(0, 0, 1, 0); data.p4(1, 0, 1, 0); join.p3(u, w * ALONG, 0); rep.p4(pack, tileL, -2, torn.age); nodeB.p1(L.node); return at; }, (a, b, c) => index.push(a, b, c));
     // A shoot that was not there a moment ago rises out of the patch of bark it breaks through.
     if (o.skirt && o.skirt.here < 1) {
       const f0 = o.skirt.pos0, h = o.skirt.here, a = pos0.a;
