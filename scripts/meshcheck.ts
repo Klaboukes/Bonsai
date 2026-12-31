@@ -1,5 +1,6 @@
-// node scripts/meshcheck.ts [species ...] [year] [seed]   Looks for folded or stretched triangles in the wood. Without a species it takes them all.
-import { Tree } from '../src/sim/tree.ts'; import { buildMesh } from '../src/mesh/build.ts'; import { SPECIES_LIST } from '../src/sim/species.ts'; import { folds } from './lib-folds.ts';
+// node scripts/meshcheck.ts [species ...] [year] [seed]   Looks for folded or stretched triangles in the wood. Without a species it takes them all. MESH= takes another copy of src/mesh, with its own src/sim beside it.
+import { Tree } from '../src/sim/tree.ts'; import { SPECIES_LIST } from '../src/sim/species.ts'; import { folds } from './lib-folds.ts';
+const { buildMesh } = await import((process.env.MESH ?? new URL('../src/mesh', import.meta.url).href) + '/build.ts') as typeof import('../src/mesh/build.ts');
 const args = process.argv.slice(2), [y = '23.4', seed = '42'] = args.filter((a) => !Number.isNaN(+a)), only = args.filter((a) => Number.isNaN(+a));
 for (const { id } of SPECIES_LIST.filter((s) => !only.length || only.includes(s.id))) {
   const t = Tree.create({ species: id, style: 'informal', seed: +seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 } });
