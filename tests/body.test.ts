@@ -11,6 +11,13 @@ const longest = (b: Body) => { const s = b.s, X = s.x; let m = 0; for (let h = 0
 /** The thickest side branch on the trunk that the sheet has taken in. */
 const limb = (t: Tree) => { const ax = new Set(t.axis(0)); let best = -1; t.nodes.forEach((n, i) => { if (i && !ax.has(i) && ax.has(n.p) && t.skin!.has(n.id) && (best < 0 || n.area > t.nodes[best].area)) best = i; }); return best; };
 
+/** How far out the scar of a cut stands eight years on, against the bark of the stem around it, as a share of its radius. */
+const scar = (id0: SpeciesId, seed: number) => {
+  const t = grow(id0, 10.3, seed), n = t.nodes[limb(t)], id = n.id, up = t.nodes[n.p].id; t.apply({ k: 'prune', n: id }); const b = t.skin!, g = b.faces.get(id)!, f = { r: g.r, c: [...g.c], n: [...g.n] }; t.advanceTo(18.3);
+  const s = b.s, l = b.limbOf(up)!, on: number[] = [], off: number[] = []; for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0) continue; const p = [0, 1, 2].map((k) => s.x[v * 3 + k] - f.c[k]), h = p[0] * f.n[0] + p[1] * f.n[1] + p[2] * f.n[2], q = Math.sqrt(Math.max(0, p[0] ** 2 + p[1] ** 2 + p[2] ** 2 - h * h)) / f.r; if (Math.abs(h) > 2 * f.r + 0.1 || q > 2.2) continue; const w = [0, 1, 2].map((k) => s.x[v * 3 + k] - l.B[k]), u = w[0] * l.d[0] + w[1] * l.d[1] + w[2] * l.d[2], o = w.map((x, k) => x - l.d[k] * u), rho = Math.hypot(...o); if ((o[0] * f.n[0] + o[1] * f.n[1] + o[2] * f.n[2]) / rho < 0.3) continue; if (q < 0.9) on.push(rho); else if (q > 1.5) off.push(rho); }
+  const mid = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]; expect(on.length).toBeGreaterThan(5); return (mid(on) - mid(off)) / f.r;
+};
+
 describe('the sheet of living bark', () => {
   it.each(['maple', 'pine', 'juniper', 'elm'] as const)('of a young %s is closed, holds the wood of its joints and brings all auxin down', (id) => {
     const t = grow(id, 7.5), b = t.skin!; expect(b.s.faults()).toEqual([]); expect(Math.abs(b.down / b.made - 1)).toBeLessThan(0.02); expect(longest(b)).toBeLessThan(0.06);
@@ -22,12 +29,11 @@ describe('the sheet of living bark', () => {
     const open = b.bareness(id); expect(open).toBeGreaterThan(0.6); t.advanceTo(12.3); expect(b.s.faults()).toEqual([]); expect(b.bareness(id)).toBeLessThan(open * 0.6);
   }, 120_000);
   it.each([['pine', 0.8], ['elm', 0.9]] as const)('closes a wound of a %s from its sides, and ends level with the stem', (id0, shut) => {
-    const t = grow(id0, 10.3), n = t.nodes[limb(t)], id = n.id, up = t.nodes[n.p].id; expect(closing(t, id)).toBe(null); t.apply({ k: 'prune', n: id }); const b = t.skin!, g = b.faces.get(id)!, f = { r: g.r, c: [...g.c], n: [...g.n] }; expect(closing(t, id)!.done).toBeLessThan(0.02);
+    const t = grow(id0, 10.3), n = t.nodes[limb(t)], id = n.id; expect(closing(t, id)).toBe(null); t.apply({ k: 'prune', n: id }); expect(closing(t, id)!.done).toBeLessThan(0.02);
     let sides = 0, ends = 0; for (let y = 11.3; y < 13.4; y++) { t.advanceTo(y); const c = closing(t, id)!; sides += c.sides; ends += c.ends; } expect(sides).toBeGreaterThan(ends); t.advanceTo(18.3); expect(closing(t, id)?.done ?? 1).toBeGreaterThan(shut); /* A cut as wide as the trunk under it closes slowly at the end where no sap comes down past it: the elm stands at 0.92 after eight years, and still gains */ if (id0 === 'pine') return; // Three cells are left on its scar by then, too few to measure.
-    // How far out the scar stands, against the bark of the stem around it.
-    const s = b.s, l = b.limbOf(up)!, on: number[] = [], off: number[] = []; for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0) continue; const p = [0, 1, 2].map((k) => s.x[v * 3 + k] - f.c[k]), h = p[0] * f.n[0] + p[1] * f.n[1] + p[2] * f.n[2], q = Math.sqrt(Math.max(0, p[0] ** 2 + p[1] ** 2 + p[2] ** 2 - h * h)) / f.r; if (Math.abs(h) > 2 * f.r + 0.1 || q > 2.2) continue; const w = [0, 1, 2].map((k) => s.x[v * 3 + k] - l.B[k]), u = w[0] * l.d[0] + w[1] * l.d[1] + w[2] * l.d[2], o = w.map((x, k) => x - l.d[k] * u), rho = Math.hypot(...o); if ((o[0] * f.n[0] + o[1] * f.n[1] + o[2] * f.n[2]) / rho < 0.3) continue; if (q < 0.9) on.push(rho); else if (q > 1.5) off.push(rho); }
-    const mid = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]; expect(on.length).toBeGreaterThan(5); expect((mid(on) - mid(off)) / f.r).toBeLessThan(0.3); /* the collar is left, and stands out for some years */
-  }, 150_000);
+    // The collar is left, and stands out for some years. One tree says little: over six elms it goes from a third of the radius in to a third out.
+    expect([42, 3, 77].map((seed) => scar(id0, seed)).sort((x, y) => x - y)[1]).toBeLessThan(0.3);
+  }, 300_000);
   it.each(['maple', 'pine'] as const)('of a grown %s does not run through itself, and sap runs through nearly all of it', (id) => {
     const t = grow(id, 13.4), b = t.skin!, s = b.s; let on = 0, all = 0; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v]) { all++; if (s.fl[v] > 0) on++; } expect(s.verts).toBeGreaterThan(7000); expect(on / all).toBeGreaterThan(0.8); expect(look(t, b).hits).toBeLessThan(5);
   }, 240_000);
