@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buried } from '../scripts/lib-buried.ts';
 import { buildMesh } from '../src/mesh/build.ts';
-import { ALIVE, Tree } from '../src/sim/tree.ts';
+import { ALIVE, type Tree } from '../src/sim/tree.ts';
+import { kept } from './kept.ts';
 
 vi.setConfig({ testTimeout: 300_000 });
-const grow = (seed: number, t: number) => { const x = Tree.create({ species: 'maple', style: 'informal', seed, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 } }); x.keeper = true; x.advanceTo(t); return x; };
+const grow = (seed: number, t: number) => kept({ species: 'maple', style: 'informal', seed, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 }, keeper: true }, t);
 /** Every living twig that carries leaves ends outside stout wood, and no leaf is drawn on wood without a shoot of its own there. */
 const free = (t: Tree, ends = true) => { const b = buried(t, buildMesh(t, t.t)), girth = (i: number) => Math.sqrt(t.nodes[i].area / Math.PI); expect(b.leafy).toBeGreaterThan(400); if (ends) expect(b.in.filter((x) => x.host < 0 || girth(x.host) >= 0.02)).toEqual([]); expect(b.moved).toEqual([]); expect(b.stout).toEqual([]); };
 

@@ -3,6 +3,7 @@ import { ALIVE, K, phaseOf, Tree, type SavedTree } from '../src/sim/tree.ts';
 import type { SpeciesId } from '../src/sim/species.ts';
 import { pack, unpack } from '../src/sim/codec.ts';
 import { POT, grow, three, mid, branch } from './lib-sim.ts';
+import { kept } from './kept.ts';
 
 // Trees keep more joints than they did, and a busy machine grows them slowly.
 vi.setConfig({ testTimeout: 300_000 });
@@ -100,7 +101,7 @@ describe('a year in a tree', () => {
   it('holds a leaning trunk with wood below on a pine and above on a maple', () => {
     // On a trunk that a keeper holds at its angle. One that is let go rights itself, and then nothing pulls on it any more.
     for (const id of ['pine', 'maple'] as const) {
-      const t = Tree.create({ species: id, style: 'slanting', seed: 42, start: 'seed', durationMs: 36e5, relaxed: true, pot: { ...POT } }); t.keeper = true; t.advanceTo(15);
+      const t = kept({ species: id, style: 'slanting', seed: 42, start: 'seed', durationMs: 36e5, relaxed: true, pot: { ...POT }, keeper: true }, 15);
       const i = t.axis(0)[3], n = t.nodes[i], E = t.frames(); let up = 0, down = 0; for (let s = 0; s < K; s++) { const a = (s * Math.PI * 2) / K, y = E[i * 3 + 1] * Math.cos(a) + (n.d[2] * E[i * 3] - n.d[0] * E[i * 3 + 2]) * Math.sin(a); if (y > 0) up += n.w[s]; else down += n.w[s]; }
       if (id === 'pine') expect(down, id).toBeGreaterThan(up * 1.05); else expect(up, id).toBeGreaterThan(down * 1.05);
     }

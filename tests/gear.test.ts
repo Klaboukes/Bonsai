@@ -6,9 +6,10 @@ import { pack, unpack } from '../src/sim/codec.ts';
 import type { TreeRecord } from '../src/store/local.ts';
 import { readTree, writeTree } from '../src/store/treefile.ts';
 import { handle } from '../src/worker/sim.worker.ts';
+import { kept } from './kept.ts';
 
 vi.setConfig({ testTimeout: 300_000 });
-const POT = { shape: 'oval', glaze: 'tokoname', size: 1 } as const, grow = (species: 'elm' | 'juniper', t: number) => { const x = Tree.create({ species, style: 'informal', seed: 5, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { ...POT } }); x.advanceTo(t); return x; };
+const POT = { shape: 'oval', glaze: 'tokoname', size: 1 } as const, grow = (species: 'elm' | 'juniper', t: number) => kept({ species, style: 'informal', seed: 5, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { ...POT } }, t);
 const limb = (t: Tree) => t.nodes.filter((n) => n.state === ALIVE && n.main && n.order === 1 && n.area > 1e-3 && t.nodes[n.p].whole).sort((a, b) => b.area - a.area)[1];
 const same = (a: ReturnType<Tree['save']>, b: ReturnType<Tree['save']>) => { expect(a.d).toEqual(b.d); expect(Array.from(a.n)).toEqual(Array.from(b.n)); };
 

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { packWith } from '../src/sim/codec.ts';
-import { Tree } from '../src/sim/tree.ts';
 import type { TreeRecord } from '../src/store/local.ts';
 import { readTree, writeTree } from '../src/store/treefile.ts';
+import { kept } from './kept.ts';
 
 const pot = { shape: 'oval', glaze: 'tokoname', size: 1 } as const, origin = { species: 'elm', style: 'informal', seed: 5, start: 'sapling', durationMs: 36e5, relaxed: true, pot } as const;
-const NOW = 1.8e12, t = Tree.create(origin); t.advanceTo(9); t.apply({ k: 'tidy' });
+const NOW = 1.8e12, t = kept(origin, 9); t.apply({ k: 'tidy' });
 const saved = t.save();
 const r: TreeRecord = { id: 'tree-0001', name: 'Old Friend', owner: 'Aiko', created: NOW - 9e6, anchor: { real: NOW - 6e5, sim: 9.01 }, paused: true, origin, saved, savedAt: NOW - 6e5, thumb: null, thumbAt: 0, front: 0, rev: 7, dirty: false, scenery: 'gallery', light: 'moon', finishedSeen: false };
 

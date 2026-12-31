@@ -3,7 +3,8 @@ import { ALIVE, DEAD, K, KNOT, phaseOf, Tree } from '../src/sim/tree.ts';
 import type { SpeciesId, StyleId } from '../src/sim/species.ts';
 import { buildMesh } from '../src/mesh/build.ts';
 import { review } from '../src/sim/evaluate.ts';
-import { POT, grow, strips, three, mid, branch } from './lib-sim.ts';
+import { POT, grow, straight, strips, three, mid, branch } from './lib-sim.ts';
+import { kept as grown } from './kept.ts';
 
 // Trees keep more joints than they did, and a busy machine grows them slowly.
 vi.setConfig({ testTimeout: 300_000 });
@@ -25,7 +26,7 @@ describe('techniques', () => {
     const at = (p: number) => { const t = grow('maple', 9 + p - 0.17), m = t.d.rootMass; expect(t.apply({ k: 'repot', pot: { shape: 'rectangle', glaze: 'celadon', size: 1.1 }, roots: 'normal' }).ok).toBe(true); expect(t.d.pot.shape).toBe('rectangle'); expect(t.d.rootAge).toBe(0); expect(t.d.rootMass).toBeLessThan(m * 0.9); expect(t.d.rootMass).toBeGreaterThan(m * 0.45); let dry = 0; for (let k = 1; k <= 48; k++) { t.advanceTo(9 + p - 0.17 + k / 48); const ph = phaseOf(t.t); if (ph > 0.34 && ph < 0.7) dry += 1 - t.turgor; } expect(t.d.rootMass).toBeGreaterThan(0.95); return dry; };
     expect(at(0.2)).toBeLessThan(at(0.55) / 3);
   });
-  it('replays its diary into the same tree', () => { const a = grow('elm', 9.05); a.apply({ k: 'prune', n: branch(a).id }); a.advanceTo(9.4); a.apply({ k: 'tidy' }); a.advanceTo(11); const s = a.save(), b = Tree.create({ species: 'elm', style: 'informal', seed: 5, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { ...POT } }); for (const l of s.log) { b.advanceTo(l.s / 48); b.apply(l.a); } b.advanceTo(11); expect(b.nodes.length).toBe(a.nodes.length); expect(Array.from(b.save().n)).toEqual(Array.from(s.n)); });
+  it('replays its diary into the same tree', () => { const a = straight('elm', 9.05); a.apply({ k: 'prune', n: branch(a).id }); a.advanceTo(9.4); a.apply({ k: 'tidy' }); a.advanceTo(11); const s = a.save(), b = Tree.create({ species: 'elm', style: 'informal', seed: 5, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { ...POT } }); for (const l of s.log) { b.advanceTo(l.s / 48); b.apply(l.a); } b.advanceTo(11); expect(b.nodes.length).toBe(a.nodes.length); expect(Array.from(b.save().n)).toEqual(Array.from(s.n)); });
   it('reviews a tree with scores between 0 and 1', () => { const r = review(grow('pine', 20)); expect(r.marks.length).toBeGreaterThan(4); for (const m of [r.overall, ...r.marks.map((x) => x.score)]) { expect(m).toBeGreaterThanOrEqual(0); expect(m).toBeLessThanOrEqual(1); } });
 });
 
@@ -74,7 +75,7 @@ describe('wood', () => {
 });
 
 describe('line', () => {
-  const seed = (species: SpeciesId, style: StyleId, keeper: boolean, t: number, n = 5) => { const x = Tree.create({ species, style, seed: n, start: 'seed', durationMs: 36e5, relaxed: true, pot: { ...POT } }); x.keeper = keeper; x.advanceTo(t); return x; };
+  const seed = (species: SpeciesId, style: StyleId, keeper: boolean, t: number, n = 5) => grown({ species, style, seed: n, start: 'seed', durationMs: 36e5, relaxed: true, pot: { ...POT }, keeper }, t);
   it('grows the same tree whatever style its keeper has in mind', () => { const a = seed('maple', 'cascade', false, 6), b = seed('maple', 'upright', false, 6); expect(a.nodes.length).toBe(b.nodes.length); expect(a.nodes.map((n) => Array.from(n.d))).toEqual(b.nodes.map((n) => Array.from(n.d))); });
   it('sends a leader up and to the light when nobody trains it', () => { const t = seed('pine', 'cascade', false, 8), P = t.computePos(t.t), ch = t.axis(0), e = ch[ch.length - 1] * 3; expect(P[e + 1]).toBeGreaterThan(1.5); expect(Math.hypot(P[e], P[e + 2])).toBeLessThan(P[e + 1] * 0.5); });
   it('lets a keeper make a style by hand, with wire and cuts', () => {
@@ -96,14 +97,14 @@ describe('line', () => {
     const m = buildMesh(a, a.t, 1); expect(m.bark.pos.every(Number.isFinite)).toBe(true);
   });
   it('judges form by the aim, which a seed lacks until its grower sets one', () => {
-    const mk = () => { const x = Tree.create({ species: 'maple', seed: 5, start: 'seed', durationMs: 36e5, relaxed: true, pot: { ...POT } }); x.advanceTo(7.2); return x; }, a = mk(), b = mk(), form = (t: Tree) => review(t).marks.find((x) => x.id === 'form');
+    const mk = () => grown({ species: 'maple', seed: 5, start: 'seed', durationMs: 36e5, relaxed: true, pot: { ...POT } }, 7.2), a = mk(), b = mk(), form = (t: Tree) => review(t).marks.find((x) => x.id === 'form');
     expect(a.d.aim).toBe(''); expect(form(a)).toBeUndefined(); expect(grow('elm', 5.1, 5, 'windswept').d.aim).toBe('windswept');
     expect(a.apply({ k: 'aim', style: 'slanting' }).ok).toBe(true); expect(form(a)!.score).toBeLessThan(0.5); expect(a.apply({ k: 'aim', style: 'tall' as 'slanting' }).ok).toBe(false); expect(Tree.load(structuredClone(a.save())).d.aim).toBe('slanting');
     a.advanceTo(8.3); b.advanceTo(8.3); expect(a.nodes.map((n) => Array.from(n.d))).toEqual(b.nodes.map((n) => Array.from(n.d)));
     expect(a.apply({ k: 'aim', style: '' }).ok).toBe(true); expect(form(a)).toBeUndefined();
   });
   it('keeps wood out of the pot, and reads the form of a style from the wood', () => {
-    const pot = { shape: 'cascade', glaze: 'tokoname', size: 1 } as const, mk = (keeper: boolean, seed: number) => { const x = Tree.create({ species: 'pine', style: 'cascade', seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { ...pot } }); x.keeper = keeper; x.advanceTo(10.3); return x; };
+    const pot = { shape: 'cascade', glaze: 'tokoname', size: 1 } as const, mk = (keeper: boolean, seed: number) => grown({ species: 'pine', style: 'cascade', seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { ...pot }, keeper }, 10.3);
     const kept = three((seed) => mk(true, seed)), low = kept.map((c) => { const P = c.computePos(c.t); let y = 0, inside = 0; c.nodes.forEach((n, i) => { if (n.state !== ALIVE) return; y = Math.min(y, P[i * 3 + 1]); if (P[i * 3 + 1] < -0.05 && Math.hypot(P[i * 3], P[i * 3 + 2]) < 0.66) inside++; }); expect(inside).toBe(0); return y; });
     expect(mid(low)).toBeLessThan(-0.5);
     // It rises before it turns over the rim, so the fall takes until its fifteenth year to outgrow the crown above it.

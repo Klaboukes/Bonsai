@@ -7,6 +7,7 @@ import { ALIVE, Tree, type SavedTree } from '../src/sim/tree.ts';
 import { answer, handle } from '../src/worker/sim.worker.ts';
 import { placed, spacing, valid, type Mark } from '../src/worker/marks.ts';
 import type { CreateOpts } from '../src/worker/protocol.ts';
+import { kept } from './kept.ts';
 
 vi.setConfig({ testTimeout: 300_000 });
 const POT = { shape: 'oval', glaze: 'tokoname', size: 1 } as const, opts = (species: CreateOpts['species'], relaxed = true): CreateOpts => ({ species, style: 'informal', seed: 5, start: 'sapling', durationMs: 36e5, relaxed, pot: { ...POT } });
@@ -37,7 +38,7 @@ describe('the life of a tree, shown again', () => {
   });
   it('keeps at most a few dozen waymarks, evenly spread', () => { for (const y of [10, 33, 70, 200]) { const n = Array.from({ length: y * 48 }, (_, s) => s).filter((s) => placed(s, y)).length; expect(n).toBeLessThanOrEqual(33); expect(n).toBeGreaterThan(Math.min(y, 15) - 2); } expect(spacing(20)).toBe(1); });
   it('begins for a tree that was cut from another on the day it was planted, and that day travels with it', async () => {
-    const t = Tree.create(opts('elm')); t.advanceTo(10.2); const limb = t.nodes.filter((n) => n.state === ALIVE && n.main && n.order === 1 && n.area > 1e-3 && t.nodes[n.p].whole).sort((a, b) => b.area - a.area)[1]; t.apply({ k: 'moss', n: limb.id, on: true, ring: true }); t.advanceTo(12.02);
+    const t = kept(opts('elm'), 10.2), limb = t.nodes.filter((n) => n.state === ALIVE && n.main && n.order === 1 && n.area > 1e-3 && t.nodes[n.p].whole).sort((a, b) => b.area - a.area)[1]; t.apply({ k: 'moss', n: limb.id, on: true, ring: true }); t.advanceTo(12.02);
     const y = t.sever(limb.id, { ...POT, size: 0.6 }).tree!; y.advanceTo(13.1); y.apply({ k: 'tidy' }); y.advanceTo(14.3); const s = y.save(), b = await pack(s), back = await unpack(b); expect(rootOf(s)).toBe(t.d.step); expect(back.first!.d).toEqual(s.first!.d); expect(Array.from(back.first!.n)).toEqual(Array.from(s.first!.n)); expect(back.first!.log).toEqual([]);
     expect((await again(back.first!, back, 14.3)).data).toEqual(JSON.parse(JSON.stringify(s.d))); expect(b.length).toBeLessThan(1.5e6);
     for (const hurt of [(x: SavedTree) => { delete x.first; }, (x: SavedTree) => { x.first!.d.step++; }, (x: SavedTree) => { x.first!.d.seed++; }, (x: SavedTree) => { delete x.d.cutting; }, (x: SavedTree) => { x.first!.log = [{ s: 1, a: { k: 'water' } }]; }, (x: SavedTree) => { x.first!.first = structuredClone(x.first!); }]) { const x = structuredClone(s); hurt(x); await expect(pack(x).then((q) => unpack(q))).rejects.toThrow(); }
@@ -68,6 +69,6 @@ describe('the end of a tree', () => {
     const s = t.save(); s.d.died = { s: -1, by: 'dry' }; await expect(pack(s).then((b) => unpack(b))).rejects.toThrow();
   });
   it('can be kept off when it is salt: water runs it out, also of wet soil', () => {
-    const t = Tree.create(opts('elm', false)); t.advanceTo(6.2); t.d.water = 1; t.d.food = 3; expect(review(t).advice.slice(0, 2).join(' ')).toMatch(/salt/); const all: number[] = []; for (let i = 0; i < 6; i++) { expect(t.apply({ k: 'water' }).ok).toBe(true); all.push(t.d.food); } expect(all[2]).toBeLessThan(1.5); expect(t.brine).toBe(0); while (t.d.food > 1.1) t.apply({ k: 'water' }); expect(t.apply({ k: 'water' }).ok).toBe(false);
+    const t = kept(opts('elm', false), 6.2); t.d.water = 1; t.d.food = 3; expect(review(t).advice.slice(0, 2).join(' ')).toMatch(/salt/); const all: number[] = []; for (let i = 0; i < 6; i++) { expect(t.apply({ k: 'water' }).ok).toBe(true); all.push(t.d.food); } expect(all[2]).toBeLessThan(1.5); expect(t.brine).toBe(0); while (t.d.food > 1.1) t.apply({ k: 'water' }); expect(t.apply({ k: 'water' }).ok).toBe(false);
   });
 });

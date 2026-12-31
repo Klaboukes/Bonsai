@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Lab, SURGERIES, passes } from '../scripts/lib-surgery.ts';
 import type { SpeciesId } from '../src/sim/species.ts';
+import { kept } from './kept.ts';
 
 // Does the tree answer a surgery as a real tree does? One species and one seed each. `node scripts/surgery.ts` asks three of both, and says in numbers what the tree did instead.
 // What the tree cannot do yet stands in OPEN with the reason, and is expected to fail. When the sim learns it, its test here turns red: take the line out of OPEN, and it guards the tree from then on.
@@ -22,7 +23,9 @@ const seedOf = (name: string) => (LEFT && name === 'graft' ? 7 : SEED);
 const NEVER: Record<string, string> = {
 };
 
-const labs = new Map<string, Lab>(), lab = (id: SpeciesId, seed: number) => { const k = id + seed, l = labs.get(k) ?? new Lab(id, seed); labs.set(k, l); return l; };
+/** The untouched trees are those of the other tests, and are kept with them. */
+class Kept extends Lab { override tree(t: number) { return process.env.SIM || process.env.HEED ? super.tree(t) : kept({ species: this.species, style: 'informal', seed: this.seed, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 }, ...(this.on ? { sheet: this.on !== '0' } : {}) }, t); } }
+const labs = new Map<string, Lab>(), lab = (id: SpeciesId, seed: number) => { const k = id + seed, l = labs.get(k) ?? new Kept(id, seed); labs.set(k, l); return l; };
 for (const s of SURGERIES) {
   const id = ON[s.name] ?? s.for[0], open = OPEN[s.name] ?? {};
   describe(`${s.name}: ${s.does}, on a ${id}`, () => {

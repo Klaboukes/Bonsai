@@ -3,6 +3,7 @@ import { GROWN_YEARS, Tree } from '../src/sim/tree.ts';
 import { SPECIES_LIST, type SpeciesId } from '../src/sim/species.ts';
 import { clash } from '../scripts/lib-clash.ts';
 import { grow, three, mid } from './lib-sim.ts';
+import { kept } from './kept.ts';
 
 // Trees keep more joints than they did, and a busy machine grows them slowly.
 vi.setConfig({ testTimeout: 300_000 });
@@ -11,7 +12,7 @@ describe('shoots', () => {
   const turn = (t: Tree, i: number) => { const n = t.nodes[i], a = n.d, b = t.nodes[n.p].d; return Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])) * 180 / Math.PI; };
   // Four twigs of 1.6 mm touch in one low pad of this tree, since its pads are laid flat. On three other seeds none do.
   // One pine in nine has three or more such twigs, whichever way growth stands, and which one it is changes with everything: so of three the middle one counts, the one of the opening page among them.
-  it('keep clear of other wood on pines like the one of the opening page, but for a twig or two', () => { const c = [3, 42, 77].map((seed) => { const t = Tree.create({ species: 'pine', style: 'slanting', seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'rectangle', glaze: 'shudei', size: 1 } }); t.keeper = true; t.advanceTo(23.3); return clash(t); }); expect(mid(c.map((x) => x.into.length))).toBeLessThan(3); expect(Math.max(...c.map((x) => x.at.length))).toBeLessThan(6); }, 120_000);
+  it('keep clear of other wood on pines like the one of the opening page, but for a twig or two', () => { const c = [3, 42, 77].map((seed) => { return clash(kept({ species: 'pine', style: 'slanting', seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'rectangle', glaze: 'shudei', size: 1 }, keeper: true }, 23.3)); }); expect(mid(c.map((x) => x.into.length))).toBeLessThan(3); expect(Math.max(...c.map((x) => x.at.length))).toBeLessThan(6); }, 120_000);
   // A few forks still close up as both arms thicken, as on real trees. Before shoots looked where they grew, most species had two to six times as many.
   it.each(SPECIES_LIST.map((s) => s.id))('of a %s keep clear of other wood, within the size a saved tree may have', (id) => { const t = grow(id, GROWN_YEARS, 42, 'informal', true, 'seed'), c = clash(t), n = t.nodes.length; expect(c.into.length).toBeLessThan(n * 0.008); expect(c.at.length).toBeLessThan(6); expect(n).toBeLessThan(8192); });
   it('carry on straight where the end bud lives, and turn aside where it is lost', () => {

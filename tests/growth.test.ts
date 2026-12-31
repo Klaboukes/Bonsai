@@ -4,7 +4,8 @@ import { SPECIES_LIST } from '../src/sim/species.ts';
 import { pack, unpack } from '../src/sim/codec.ts';
 import { buildMesh, type Was } from '../src/mesh/build.ts';
 import { review } from '../src/sim/evaluate.ts';
-import { POT, grow, same } from './lib-sim.ts';
+import { POT, grow, straight, same } from './lib-sim.ts';
+import { kept } from './kept.ts';
 
 // Trees keep more joints than they did, and a busy machine grows them slowly.
 vi.setConfig({ testTimeout: 300_000 });
@@ -16,10 +17,10 @@ describe('growth', () => {
     const m = buildMesh(t, GROWN_YEARS, 1); for (const a of [m.bark.pos, m.bark.nor, m.leaves.m, m.seg]) expect(a.every(Number.isFinite)).toBe(true);
     expect(m.box[4]).toBeGreaterThan(1); expect(m.box[4]).toBeLessThan(6);
   });
-  it('gives the same tree for the same seed and a different one for another', () => { same(grow('elm', 9).save(), grow('elm', 9).save()); expect(grow('elm', 9, 6).nodes.length).not.toBe(grow('elm', 9, 5).nodes.length); });
-  it('does not depend on how often the player looks in', () => { const a = grow('maple', 8), b = grow('maple', 5.3); for (let t = 5.35; t < 8; t += 0.013) b.advanceTo(t); b.advanceTo(8); same(a.save(), b.save()); });
-  it('continues exactly after a save and load, also through the packed format', async () => { const a = grow('pine', 7); const b = Tree.load(await unpack(await pack(a.save()))); a.advanceTo(10); b.advanceTo(10); same(a.save(), b.save()); });
-  it.each(['larch', 'pine', 'maple'] as const)('keeps a %s cascade that is looked after hanging, within reach of its pot', (id) => { const t = Tree.create({ species: id, style: 'cascade', seed: 77, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { ...POT } }); t.keeper = true; t.advanceTo(GROWN_YEARS); const len = t.nodes.filter((n) => n.order === 0).reduce((s, n) => s + n.len, 0); expect(len).toBeLessThan(4.8); expect(buildMesh(t, GROWN_YEARS, 1).box[1]).toBeLessThan(0); });
+  it('gives the same tree for the same seed and a different one for another', () => { same(straight('elm', 9).save(), straight('elm', 9).save()); expect(grow('elm', 9, 6).nodes.length).not.toBe(grow('elm', 9, 5).nodes.length); });
+  it('does not depend on how often the player looks in', () => { const a = straight('maple', 8), b = straight('maple', 5.3); for (let t = 5.35; t < 8; t += 0.013) b.advanceTo(t); b.advanceTo(8); same(a.save(), b.save()); });
+  it('continues exactly after a save and load, also through the packed format', async () => { const a = straight('pine', 7); const b = Tree.load(await unpack(await pack(a.save()))); a.advanceTo(10); b.advanceTo(10); same(a.save(), b.save()); });
+  it.each(['larch', 'pine', 'maple'] as const)('keeps a %s cascade that is looked after hanging, within reach of its pot', (id) => { const t = kept({ species: id, style: 'cascade', seed: 77, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { ...POT }, keeper: true }, GROWN_YEARS); const len = t.nodes.filter((n) => n.order === 0).reduce((s, n) => s + n.len, 0); expect(len).toBeLessThan(4.8); expect(buildMesh(t, GROWN_YEARS, 1).box[1]).toBeLessThan(0); });
   it('says where every point was at the last drawing, so the picture can grow instead of jump', () => {
     const t = grow('maple', 6.2); let was: Was | undefined, top = 0;
     for (let y = 6.2; y < 6.62; y += 0.07) {
