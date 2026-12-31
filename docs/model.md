@@ -11,7 +11,7 @@ The tree is not a drawing that grows. It is a small organism that is worked out 
 | Layer | What it is | What it knows | Where |
 | --- | --- | --- | --- |
 | **Joints** | Every piece of stem, twig and root, each with its parent | Length, direction, age, leaves, buds, sugar in store, the water it gets | `src/sim/tree.ts` |
-| **Strips** | Eight slices of bark around every joint, like a pie | Whether the bark of that slice lives, how thick the wood under it is, where it stood each winter | `src/sim/tree.ts` (`w`, `cam`, `rings`) |
+| **Strips** | Eight slices of bark around every joint of stem and every stout root, like a pie | Whether the bark of that slice lives, how thick the wood under it is, where it stood each winter | `src/sim/tree.ts` (`w`, `cam`, `rings`) |
 | **Sheet** | One closed skin of thousands of small cells over all wood thicker than about 5 mm | The same as the strips, a hundred times finer, and unbroken from a branch onto its trunk | `src/sim/body.ts`, `src/sim/sheet.ts` |
 
 The joints are the organism: they keep the books of sugar and water. The strips let a stem be alive on one side and dead on the other. The sheet is the fine version of the strips. Each year the joints say **how much** wood a part can afford, the sheet says **where** on the surface it goes, and then it tells the strips what it found: which bark lives, where the wood went, how far a wound has closed. Thin twigs have no sheet and stay simple lines.
@@ -22,8 +22,10 @@ The joints are the organism: they keep the books of sugar and water. The strips 
 | --- | --- | --- | --- |
 | **Sugar** | Leaves, by their light and their water | Down the bark to the roots | Every joint on the way burns some, stores some and builds its wood from it. What is left feeds the roots |
 | **Auxin** | Growing tips and young leaves | Down the bark, beside the sugar | A message, not food. Wood is laid where it passes. It keeps the buds it passes asleep. At a fork the side that sends more gets more sap |
-| **Water** | Taken up by fine roots | Up through the young wood to every leaf | Leaves need it to work. A long or narrow way carries less, so the shoot at its end stays short |
+| **Water** | Taken up by fine roots, by each root for itself | Up through the young wood to every leaf, mostly on the side of the trunk its root stands on | Leaves need it to work. A long or narrow way carries less, so the shoot at its end stays short |
 | **Cytokinin** | Roots | Up with the water | The opposite message: it wakes buds. More roots for the crown, more buds that open |
+
+A main root has strips as a stem has, and the bark of the trunk above runs on into them. Each main root lives on the sugar that comes down its own side of the trunk, keeps a store of its own, and sends its water back up that side. When no sap comes down to it any more, it first uses up its store, then its fine roots die, and then its bark, strip by strip. How far water moves sideways on its way up is a number of the species (`weft`): in an elm it hardly does, so a branch depends on the roots right under it, and in a ficus it spreads over the whole crown. A strip of wood carries as much water as its sapwood allows, so an old stem has plenty to spare, and one with bark on a narrow side only may not.
 
 ```mermaid
 flowchart TB
@@ -69,7 +71,8 @@ None of these is written as a rule. Each follows from what the action takes away
 | Bind a shoot against other wood | Where living bark lies on living bark, the new wood of both closes the seam | Sap and water cross it. When the foot of the shoot is cut, it lives on as a branch of the other stem |
 | Stand a screen beside the tree | It hides part of the sky from the leaves that face it | They make less sugar, and that side falls behind |
 | Take the leaves off | No sugar for a while, and a new set to pay for | The buds behind them open, and the stores are emptier next spring |
-| Cut roots | Fewer fine roots, so less water and less cytokinin | Shorter shoots until the roots are back |
+| Cut roots | Fewer fine roots, so less water and less cytokinin | Shorter shoots until the roots are back. Cut on one side, it is that side of the crown that goes short, for two or three years. An elm shows it more than a maple |
+| Take the bark off down to the soil on one side | No sugar for the roots under it | Their fine roots die, then their bark. The other roots and the crown live on |
 | Feed too much | Salt in the soil | Long soft shoots at first, then the roots burn |
 | Forget to water | The pores shut, fine roots and twigs die | A tree left dry is dead within a few years |
 
@@ -78,7 +81,7 @@ None of these is written as a rule. Each follows from what the action takes away
 - **The gardener** (`src/sim/keeper.ts`) is a robot player. It shapes a tree with the player's own actions: it cuts back, wires, pinches, repots and seals its cuts. Growth knows no style; a style is always made by hand, the player's or the gardener's. It works on a sapling's first five years, on the nursery trees and on trees that are only shown.
 - **Weather, pests, mould, soil and pot** work through what is there: heat empties the pot, snow loads the branches by their leaves, old wet soil rots the roots.
 - **The trees beside it** pass on what they carry. Pests fly over from a tree that is full of them, spores splash, and what eats the pests follows. How much depends on how full the other tree is, how near it stands in the garden, whether one of the two is under cover, the season, and whether the pest feeds on this species at all. The tree itself knows only that something arrived: it is a line in its log, like a cut.
-- **The surgeries** (`scripts/surgery.ts`, `tests/surgery.test.ts`) are how the model is judged. Each does one thing to a tree, leaves its twin alone, and asks what a gardener or a botanist would expect to differ: does the trunk swell above a ring, does a pinched branch fall behind. There are 98.
+- **The surgeries** (`scripts/surgery.ts`, `tests/surgery.test.ts`) are how the model is judged. Each does one thing to a tree, leaves its twin alone, and asks what a gardener or a botanist would expect to differ: does the trunk swell above a ring, does a pinched branch fall behind. There are 35, which ask 121 things between them.
 - **The drawing** (`src/mesh`, `src/render`) adds nothing. It shows the skin, the bare wood and the cut faces the tissue has, and paints bark on them. What a plate or a strip looks like is painted; where bark gives way, and how far, comes from the cell under it. On wood that has widened much a pine cracks into plates, a juniper loses strips and an elm sheds flakes; a maple only stretches. New bark on the lip of a wound is smooth and has the colour of young bark, and it lies in folds where the lips met.
 - **Looking inside** (`scan()`, `src/render/scan.ts`) shows the flows of water, sugar, signals and growth as strands in a clear tree. It reads the tissue and may not change it.
 - **The lab page** (`lab.html`) shows any species at any age, with anything done to it, for whoever works on the model.
@@ -86,4 +89,4 @@ None of these is written as a rule. Each follows from what the action takes away
 
 ## What is still simple
 
-Roots are round tubes with one number for their fine roots. A tree has room for one kind of pest at a time, and a fungus never crosses to another species. Bark has no thickness: every cell of the sheet knows where its bark lies, when it formed and how far the wood has stretched it since, and it cracks or flakes by that, but the bark lays no cork, and what it sheds is only drawn. The numbers are set by judgement. Measured against real trees, branches add up at a fork as they should, wounds close at the right pace and trunks in a pot thicken as fast as growers see. Old branches keep far more living wood than their leaves need, and a tree in open ground grows only about half as fast as a real one. `ROADMAP.md` says what to do about each.
+The soil is one body: it is as wet around one root as around the next. Roots are drawn as round tubes, though they can be alive on one side only. A tree has room for one kind of pest at a time, and a fungus never crosses to another species. Bark has no thickness: every cell of the sheet knows where its bark lies, when it formed and how far the wood has stretched it since, and it cracks or flakes by that, but the bark lays no cork, and what it sheds is only drawn. The numbers are set by judgement. Measured against real trees, branches add up at a fork as they should, wounds close at the right pace and trunks in a pot thicken as fast as growers see. Old branches keep far more living wood than their leaves need, and a tree in open ground grows only about half as fast as a real one. `ROADMAP.md` says what to do about each.
