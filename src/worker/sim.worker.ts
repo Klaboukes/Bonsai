@@ -25,7 +25,7 @@ function snap(t: Tree, time: number, quality = 1, grow = false, keep = true): Sn
   return {
     mesh, data: structuredClone(t.d), ...(scanning && keep && t === tree ? { scan: t.scan() } : {}),
     vitals: {
-      t: time, phase: phaseOf(time), year: Math.floor(time) + 1, progress: t.progress, water: t.water, food: t.food, reserve: t.d.reserve, turgor: t.turgor, rootbound: t.rootbound, rootAge: t.rootAge,
+      t: time, phase: phaseOf(time), year: Math.floor(time) + 1, progress: t.progress, water: t.moist, food: t.food, reserve: t.d.reserve, turgor: t.turgor, rootbound: t.rootbound, rootAge: t.rootAge,
       tips: t.nodes.filter((n) => n.tip).length, nodes: t.nodes.length, trunkR: Math.sqrt(t.nodes[0].area / Math.PI), height: mesh.box[4],
       wires: t.d.wires.map((w) => ({ id: w.id, set: w.set, bite: w.bite, root: w.root })), wounds, canUndo: !!before, dead: t.dead, shelter: !!t.d.shelter, omen: t.omen, pest: t.d.pest, mould: t.d.mould, rot: t.rot, sour: t.sour, hurt: t.d.hurt, hurtBy: t.d.hurtBy,
     },

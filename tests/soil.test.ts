@@ -3,6 +3,7 @@ import { Tree } from '../src/sim/tree.ts';
 import { CELLS, LAYERS, RINGS, layerOf, meanOf, partOf, ringOf } from '../src/sim/soil.ts';
 import type { PotShape, SpeciesId } from '../src/sim/species.ts';
 import { pack, unpack } from '../src/sim/codec.ts';
+import { weatherOf } from '../src/sim/weather.ts';
 
 vi.setConfig({ testTimeout: 300_000 });
 const pot = (shape: PotShape, size = 1) => ({ shape, glaze: 'tokoname', size }), mid = (a: number[]) => a.slice().sort((x, y) => x - y)[a.length >> 1], three = <T>(f: (seed: number) => T): T[] => [1, 2, 3].map(f);
@@ -46,16 +47,24 @@ describe('soil with places in it', () => {
     });
     expect(mid(got)).toBeGreaterThan(1.5);
   });
-  it('still means the same to the player as one pot: a moist one gives all its water in every shape of pot, a dry one nothing, and a can makes it good', () => {
-    // A tall pot stands dry at the top while there is water at its foot, so there the roots feel it sooner.
-    for (const [shape, to] of [['oval', 0.3], ['slab', 0.3], ['cascade', 0.5]] as const) {
+  it('shows the player the water that the roots feel: the leaves go short at about the same reading in every shape of pot, and after the warning', () => {
+    // The warning comes at 0.25. Under cover, so that no frost takes roots in between.
+    const short: number[] = []; for (const shape of ['oval', 'slab', 'round', 'cascade'] as const) {
       const got = three((seed) => {
-        const t = grow('elm', 9.3, seed, shape); t.d.relaxed = false; t.water = 1; const low = { x: 1 }; let last = t.water; while (t.water > to) { t.advanceTo(t.t + 1.01 / 48); expect(t.water).toBeLessThanOrEqual(last + 1e-4); last = t.water; low.x = Math.min(low.x, gives(t)); }
-        t.water = 0; const none = gives(t); t.water = 0.35; t.apply({ k: 'water' }); return { low: low.x, none, can: t.water, back: gives(t) };
+        const t = grow('elm', 9.3, seed, shape); t.d.relaxed = false; t.d.shelter = 1; t.water = 1; expect(t.moist).toBeCloseTo(1, 6); let last = 1, at = 1, warn = 99; while (gives(t) > 0.9) { last = t.moist; t.advanceTo(t.t + 1.01 / 48); at = t.moist; if (at < 0.25) warn = Math.min(warn, t.t); expect(at).toBeLessThanOrEqual(last + 1e-3); }
+        t.water = 0; const none = gives(t); t.water = 0.35; t.apply({ k: 'water' }); return { at: (last + at) / 2, warned: t.t - warn, none, can: t.moist, back: gives(t) };
       });
-      expect(mid(got.map((x) => x.low)), shape).toBeGreaterThan(0.95); expect(mid(got.map((x) => x.none))).toBe(0); expect(mid(got.map((x) => x.can))).toBeGreaterThan(0.95); expect(mid(got.map((x) => x.back))).toBeGreaterThan(0.95);
+      short.push(mid(got.map((x) => x.at))); expect(mid(got.map((x) => x.at)), shape).toBeLessThan(0.23); expect(mid(got.map((x) => x.warned)), shape).toBeGreaterThan(0.03); expect(mid(got.map((x) => x.none))).toBe(0); expect(mid(got.map((x) => x.can))).toBeGreaterThan(0.95); expect(mid(got.map((x) => x.back))).toBeGreaterThan(0.95);
     }
+    expect(Math.min(...short)).toBeGreaterThan(0.05); expect(Math.max(...short) - Math.min(...short)).toBeLessThan(0.12);
     const t = grow('elm', 9.3, 1); expect(t.water).toBeCloseTo(meanOf(t.d.soil.w), 9); t.food = 0.35; t.apply({ k: 'feed' }); expect(t.food).toBeCloseTo(1, 3); expect(t.d.soil.food.every((x) => x <= 1.001)).toBe(true);
+  });
+  it('freezes from the wall and the surface inward, a small pot all through, while a large one keeps its middle', () => {
+    const cold = (size: number, c: number) => { const t = grow('maple', 9.3, 1); t.d.pot.size = size; const x = (t as unknown as { chills(c: number): Float32Array }).chills(c), deep = (c: number) => core(c) && layerOf(c) === LAYERS - 1; return { in: over(x, deep), out: over(x, (c) => rim(c) && !layerOf(c)), all: (t as unknown as { chill(c: number): number }).chill(c) }; };
+    const small = cold(0.5, 0.8), mid = cold(1, 0.8), large = cold(1.5, 0.9); expect(small.in).toBeGreaterThan(0.4); expect(mid.out).toBeGreaterThan(2 * mid.in); expect(mid.all).toBeGreaterThan(0.15); expect(mid.all).toBeLessThan(0.3); expect(large.in).toBeLessThan(0.02); expect(large.out).toBeGreaterThan(0.08);
+    // So the roots that lie near the wall or the surface lose more than those inside.
+    const t = grow('maple', 9.3, 1); t.d.relaxed = false; const me = t as unknown as { weathers(a: number, b: number): void; weather(): ReturnType<typeof weatherOf> }, P = t.rootPos(), was = t.d.roots.map((q) => q.f), m = t.d.rootMass; me.weather = () => ({ ...weatherOf(1, 1), cold: 0.85, storm: 0, late: 0, snow: 0 }); me.weathers(0.03, 0.2); expect(t.d.hurtBy).toBe(2); expect(t.d.rootMass).toBeLessThan(m * 0.8);
+    const lost = t.d.roots.map((q, j) => ({ in: Math.min(-P[j * 3 + 1], 0.4 * (1 - Math.hypot(P[j * 3] / 1.22, P[j * 3 + 2] / 0.85))), k: 1 - q.f / was[j] })).filter((x) => Number.isFinite(x.k)).sort((a, b) => a.in - b.in), n = lost.length >> 2, av = (a: typeof lost) => a.reduce((s, x) => s + x.k, 0) / a.length; expect(av(lost.slice(0, n))).toBeGreaterThan(1.1 * av(lost.slice(-n)));
   });
   it('is kept by the caretaker so that the roots never feel it, in every shape of pot', () => {
     for (const shape of ['oval', 'slab', 'cascade', 'round'] as const) { const t = grow('elm', 9.3, 2, shape); let low = 1; live(t, 11.3, () => { low = Math.min(low, gives(t)); }); expect(low, shape).toBeGreaterThan(0.97); expect(t.rot).toBe(0); }
