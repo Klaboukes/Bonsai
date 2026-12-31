@@ -20,10 +20,18 @@ export type Req =
   | { k: 'act'; a: Action }
   | { k: 'undo' }
   | { k: 'preview'; n: number; m: number; axis: V3; a: number }
+  /** what an action would do, on a copy: whether it can be done, and with mesh the tree as it would stand. Drawing takes far longer than knowing */
+  | { k: 'try'; a: Action; mesh?: boolean }
+  /** which side shoots a strip of bark would cost */
+  | { k: 'strip'; n: number; az: number }
+  /** cut off what stands above rooted moss. The new tree comes back in saved, this one in snap */
+  | { k: 'sever'; n: number; pot: TreeData['pot'] }
+  /** what was done last cannot be taken back any more */
+  | { k: 'settle' }
   | { k: 'save' }
   | { k: 'review' }
   | { k: 'scan'; on: boolean }
   | { k: 'slice'; n: number }
   | { k: 'lapseOpen'; o: CreateOpts; log: SavedTree['log']; end: number }
   | { k: 'lapse'; t: number };
-export interface Res { snap?: Snapshot; result?: Result; saved?: SavedTree; review?: Review; scan?: Scan; slice?: Slice | null }
+export interface Res { snap?: Snapshot; result?: Result; saved?: SavedTree; review?: Review; scan?: Scan; slice?: Slice | null; lost?: number[]; /** a shoot that would be tied where its leaves get too little light to live on */ dark?: boolean }
