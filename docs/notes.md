@@ -21,6 +21,7 @@ Last brought up to date on 31 December 2026, after the model was measured agains
 - To see a storm: seed 52, a cherry sapling, year 9. `omen` says beforehand whether anything on this tree would break.
 - Judge a technique by the same tree twice, one untouched, both followed to autumn and to the next one.
 - After a change to the skeleton, the node fields or `d.roots`: regrow the nursery examples with `node scripts/examples.mjs` and look at their pictures. Until then the server's showcase test fails with "Tree data is invalid". The server puts the examples into a new database only: an older `data/bonsai.db` keeps its old ones, and those no longer open. Give `scripts/smoke.mjs` a fresh `BONSAI_DB`.
+- The trees of the opening page are packed in the same form, in `public/opening`, and go stale with it: regrow them with `node scripts/opening.ts` (no server, no browser, half a minute to a minute a tree, two runs with names can share it). `tests/opening.test.ts` fails and says so until then. A change to growth alone does not make them stale: they still open, and are the trees of before that change, so regrow them after such a change as well and look at them with `node scripts/opentime.mjs out-dir`. Which trees they are stands in `src/opening.ts`; `SEED=` and `OUT=` grow others to choose from, and the lab shows one from any folder of the project with `ex=../../folder/pine`.
 
 ### Water
 
@@ -62,6 +63,7 @@ Last brought up to date on 31 December 2026, after the model was measured agains
 - The Pages version has no script to serve it. Build it and serve `dist-pages` under `/Bonsai/` with any static server, then watch that nothing asks for `/api`. An address of a tree answers with 404 and `404.html` there, as on GitHub.
 - Firefox can be driven as well: `firefox.launch({ channel: 'moz-firefox', headless: true })` in `playwright-core` starts the installed one with a profile of its own.
 - All tests take some minutes on a quiet machine, and took 16 to 21 with other work beside them; the simulation tests are nearly all of that. Split by name (`-t`) over five runs at the same time they take 80 seconds. More than five gains nothing, and slow tests then run into their time limits: run a test that fails on time alone before believing it.
+- `node scripts/opentime.mjs out-dir [day ...]` times the opening page on an empty cache, from the address to the frame with the tree in it, and photographs it. `LOST=1` loses the grown trees, to see the page fall back on growing one itself, `NET=10` slows the network down. Most of what is left of the wait is the graphics driver, which compiles some twenty shaders on a first visit and is slow at the bark. `prepare()` in the viewer hands it those of the scene all at once; what is painted before that (bark, backdrop) still goes one after another. Do not time that with screenshots: a screenshot waits as well.
 - `scripts/examples.mjs` takes names, so two runs can share the work. With more beside it the page is too slow to open.
 - What the sheet costs: processor seconds to grow a kept tree, strips and sheet, seeds 42 and 3 added up, on a busy machine and not all runs on the same day, so take them as rough. Packed size is of seed 42.
 
@@ -321,7 +323,7 @@ What still falls short of real trees, and what is left to check on a device, is 
 - Tried without gain on the bare side, before the sap was given a direction: less spread across the grain, more or less evenness, no canals, no bonus for hollows.
 - What it costs in time and in bytes is in the table under "Pictures and timing".
 - The trunk within a dense whorl stands at 0.91 to 0.95 of the girth its joints count, elm and juniper lowest.
-- The tree of the opening page grows without the sheet (`sheet: false`): a visitor waits for it, and with the sheet that took one and a half minutes on a busy machine. Look again at the size of a packed tree against the 4 MB of the server.
+- Look again at the size of a packed tree against the 4 MB of the server.
 - A closed wound on an elm stays a little hollow for years, by up to half the radius of its face.
 - The main roots themselves are not part of the sheet, only the foot over them.
 - The bark of the sheet does not blend from one moment to the next in the time-lapse.
