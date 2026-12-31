@@ -171,7 +171,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     },
   },
   elm: {
-    ...D, id: 'elm', bark: { crust: 6, gives: 0.6, gapes: 1.4, hold: 40 }, name: 'Chinese Elm', latin: 'Ulmus parvifolia', native: '楡', difficulty: 1,
+    ...D, id: 'elm', bark: { crust: 10, gives: 0.9, gapes: 1.4, hold: 40 }, name: 'Chinese Elm', latin: 'Ulmus parvifolia', native: '楡', difficulty: 1,
     blurb: 'Tiny leaves, a fine web of twigs and flaking bark. Generous, quick and very forgiving.',
     phyll: 'ranks', buds: [0.25, 2.3], relay: [0.95, 0.35], side: [0.8, 0.6], close: 0.68, wild: 0.012, branchAngle: 0.82, internode: 0.085, maxMetamers: 7,
     flushes: [[0.22, 0.38], [0.42, 0.54], [0.58, 0.68]], hold: 1.3, photo: 0.3, shade: 0.22, creep: 0.5, plagio: 0.32, gravi: 0.06, wander: 0.32,
