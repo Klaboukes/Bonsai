@@ -23,8 +23,8 @@ What is still open after the work on storms, mould, stores and trunks, and after
 The thick wood of a new tree grows as a sheet of cells now (`src/sim/body.ts`), fed by the flows of the simulation, as was the idea of the experiment in `cells/`. `docs/notes.md` says how it compares with the strips. What is still open there:
 
 - **Three operations go a little worse than with the strips**, on ten seeds: the height of an old juniper settles less often, an old repotted pine goes into more winters half empty, and the neighbours of a pinched pine branch gain less often. Why an old juniper goes on gaining height is the first thing to find.
-- **The crown above a half stripped trunk** is a few hundredths short of water for years, where the strips keep it full. Find why the living veins of the sheet carry less.
-- **Bare wood in the sheet goes on dividing.** An old cherry had 195,000 points in its sheet at 91 years and 2.9 MB packed, against the 4 MB the server takes; most trees stay under 1.5 MB to 130 years. `remesh()` divides bare wood and never joins it. Joining bare points gave 43,000 points in a trial, with jins a little changed in girth.
+- **Bare wood in the sheet still grows on slowly.** Bare points that all but touch are joined now: an old cherry has 27,200 points at 80 years and 31,300 at 90, where it had 35,500 and 148,000. Pine, larch and ficus past 100 years have not been grown again since.
+- **A bare side takes a little more than it did.** With stout limbs in the sheet that used to stand outside it, `bare-side` passes on seven of nine elms and seven of nine junipers, for nine and nine, and seven of the nine elms went up a little. `node scripts/surgery.ts --one elm 29 bare-side` is the case. `wound-drawer` on an elm (6 for 8) and `roots-side` on a pine (2 for 4) are lower too, without a pattern.
 - **The opening page is not instant.** It shows a tree grown beforehand, with its sheet, after 8 to 24 seconds on a busy machine. Most of what is left is the graphics driver compiling shaders on a first visit.
 - **Bark does not blend in the time-lapse**, and the main roots are not part of the sheet.
 
