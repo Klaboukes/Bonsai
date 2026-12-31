@@ -10,7 +10,7 @@ import { ALONG, astray, dried, heartAt, heartOf, ragged, shadeAt, splinters, sta
 interface Out { n: number; a: Float32Array; need(k: number): void; p1(x: number): void; p2(x: number, y: number): void; p3(x: number, y: number, z: number): void; p4(x: number, y: number, z: number, w: number): void }
 /** The tube of a thin shoot as it was drawn: its middle and width from the foot up. */
 export type Tube = (i: number) => { c: V3; r: number }[] | undefined;
-export interface Skin { in: Uint8Array; under(p: V3, r: number): V3 | null; /** back: where a point on joint i was a moment ago, as far as the joints can tell. */ emit(tube: Tube, roots: { c: V3; r: number }[][], back: (i: number, p: V3) => V3, b: { pos: Out; nor: Out; uv: Out; data: Out; skin?: number; node: Out; join: Out; rep: Out; fold: number[]; pos0?: Out; was?: Out }, index: number[]): void }
+export interface Skin { in: Uint8Array; under(p: V3, r: number): V3 | null; /** How far a point stands out of the bark next to it, below 0 inside the wood, and which way that bark faces. */ off(p: V3): { h: number; n: V3 } | null; /** back: where a point on joint i was a moment ago, as far as the joints can tell. */ emit(tube: Tube, roots: { c: V3; r: number }[][], back: (i: number, p: V3) => V3, b: { pos: Out; nor: Out; uv: Out; data: Out; skin?: number; node: Out; join: Out; rep: Out; fold: number[]; pos0?: Out; was?: Out }, index: number[]): void }
 
 const TAU = Math.PI * 2;
 
@@ -63,13 +63,13 @@ export function handOn(from: Tree, to: Tree) {
 export function skinOf(tree: Tree, t: number, TILE: number, from = -1): Skin | null {
   const b = tree.skin; if (!b) return null; const N = tree.nodes.length, inside = new Uint8Array(N); b.limbs.forEach((l) => { if (l && l.u1 >= 1) { const i = tree.idx(l.id); if (i >= 0) inside[i] = 1; } });
   for (let i = 0; i < N; i++) if (b.faces.has(tree.nodes[i].id)) inside[i] = 1;
-  /** How far the foot of a shoot has to go to stand in the wood: where the bark has grown another way than the joints lie, a foot would show beside it. */
-  const s = b.s, X = b.pose(tree), under = (p: V3, r: number): V3 | null => {
+  /** How far the foot of a shoot has to go to stand in the wood: where the bark has grown another way than the joints lie, a foot would show beside it. A shoot that leaves at a slant shows the end of its foot unless that lies deeper than it is thick. */
+  const s = b.s, X = b.pose(tree), off = (p: V3): { h: number; n: V3 } | null => {
     let best = 0.04, v0 = -1; for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0) continue; const x = X[v * 3] - p[0], y = X[v * 3 + 1] - p[1], z = X[v * 3 + 2] - p[2], d = x * x + y * y + z * z; if (d < best) { best = d; v0 = v; } } if (v0 < 0) return null;
     let n: V3 = [0, 0, 0]; const at = (w: number): V3 => [X[w * 3] - X[v0 * 3], X[w * 3 + 1] - X[v0 * 3 + 1], X[w * 3 + 2] - X[v0 * 3 + 2]], R = s.ring(v0).map((h) => at(s.to(h))); R.forEach((a, i) => { const c = cross(a, R[(i + 1) % R.length]); n = [n[0] + c[0], n[1] + c[1], n[2] + c[2]]; }); n = norm(n);
-    const out = dot([p[0] - X[v0 * 3], p[1] - X[v0 * 3 + 1], p[2] - X[v0 * 3 + 2]], n), go = out + 0.6 * r; return go > 0 ? [-n[0] * go, -n[1] * go, -n[2] * go] : null;
-  };
-  const skin: Skin = { in: inside, under, emit: (tube, roots, back, o, index) => { shown.set(b, emit(tree, b, t, from, TILE, tube, roots, back, o, index)); } }; return skin;
+    return { h: dot([p[0] - X[v0 * 3], p[1] - X[v0 * 3 + 1], p[2] - X[v0 * 3 + 2]], n), n };
+  }, under = (p: V3, r: number): V3 | null => { const q = off(p), go = q ? q.h + 1.6 * r + 0.003 : 0; return q && go > 0 ? [-q.n[0] * go, -q.n[1] * go, -q.n[2] * go] : null; };
+  const skin: Skin = { in: inside, under, off, emit: (tube, roots, back, o, index) => { shown.set(b, emit(tree, b, t, from, TILE, tube, roots, back, o, index)); } }; return skin;
 }
 
 function emit(tree: Tree, b: Body, t: number, from: number, TILE: number, tube: Tube, roots: { c: V3; r: number }[][], back: Parameters<Skin['emit']>[2], o: Parameters<Skin['emit']>[3], index: number[]): Float32Array {
