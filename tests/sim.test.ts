@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ALIVE, K, phaseOf, Tree, type SavedTree } from '../src/sim/tree.ts';
 import type { SpeciesId } from '../src/sim/species.ts';
 import { pack, unpack } from '../src/sim/codec.ts';
-import { POT, grow, three, mid, branch } from './lib-sim.ts';
+import { POT, grow, same, three, mid, branch } from './lib-sim.ts';
 import { kept } from './kept.ts';
 
 // Trees keep more joints than they did, and a busy machine grows them slowly.
