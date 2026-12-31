@@ -6,6 +6,7 @@ import type { CreateOpts, Snapshot } from '../worker/protocol.ts';
 import { GROWN_YEARS, SAPLING_YEARS, type Pot } from '../sim/tree.ts';
 import { GLAZES, POT_SHAPES, SPECIES, SPECIES_LIST, STYLES, type SpeciesId, type StyleId } from '../sim/species.ts';
 import { MAX_TREES } from '../shared.ts';
+import { HEROES, brought, fileOf, seedOf, type Hero } from '../opening.ts';
 import { ONLINE, url } from '../site.ts';
 import { Icon } from './icons.tsx';
 import { Button, Dialog, IconButton, Link, Range, Rings, Seg, Toggle, go, useDismiss } from './parts.tsx';
@@ -16,12 +17,17 @@ const potFor = (s: SpeciesId, st: StyleId): Pot => st === 'cascade' ? { shape: '
 
 /* ---------- landing ---------- */
 
-const HEROES: [SpeciesId, StyleId, number, number, string][] = [['maple', 'informal', 42, 22.62, 'morning'], ['juniper', 'informal', 42, 23.3, 'morning'], ['cherry', 'informal', 42, 23.08, 'day'], ['pine', 'slanting', 11, 23.3, 'golden']];
+/** The drawing of a tree that was grown beforehand. Throws when it does not come, is stale or cannot be drawn. */
+async function fetched(h: Hero, s: Sim): Promise<Snapshot> {
+  await s.ask({ k: 'load', s: await brought(h, url(fileOf(h))) }); const q = (await s.ask({ k: 'advance', t: h.t, mesh: true })).snap!; if (!q.mesh.box.every(Number.isFinite)) throw new Error('This tree has no shape'); return q;
+}
+/** The same tree grown here, while the visitor waits: without the sheet, which takes half the time. */
+async function regrown(h: Hero, s: Sim): Promise<Snapshot> { await s.ask({ k: 'create', o: { ...seedOf(h), sheet: false }, keep: true }); return (await s.ask({ k: 'advance', t: h.t, mesh: true })).snap!; }
 export function Landing() {
   const has = G.garden.value.length > 0, dock = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const [species, style, seed, t, light] = HEROES[new Date().getDate() % HEROES.length], s = new Sim(); let on = true;
-    void (async () => { /* Seen from afar, and grown while the visitor waits: without the sheet it is there in half the time. */ await s.ask({ k: 'create', o: { species, style, seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: potFor(species, style), sheet: false }, keep: true }); const q = await s.ask({ k: 'advance', t, mesh: true }); if (!on || !viewer) return; viewer.scenery = 'garden'; viewer.light = light as 'morning'; viewer.inset = { top: 64, bottom: (dock.current?.offsetHeight ?? 90) + 28 }; G.show(q.snap!, 'jump'); viewer.autoOrbit = 0.35; viewer.start(); s.close(); })();
+    const h = HEROES[new Date().getDate() % HEROES.length], s = new Sim(); let on = true;
+    void (async () => { const q = await fetched(h, s).catch((e) => { console.info('The opening tree is grown here:', e); return on ? regrown(h, s) : null; }); if (!q || !on || !viewer) return; viewer.scenery = 'garden'; viewer.light = h.light; viewer.inset = { top: 64, bottom: (dock.current?.offsetHeight ?? 90) + 28 }; G.show(q, 'jump'); viewer.autoOrbit = 0.35; viewer.start(); s.close(); })();
     void G.loadTrees(); return () => { on = false; s.close(); if (viewer) { viewer.autoOrbit = 0; viewer.inset = { top: 0, bottom: 0 }; } };
   }, []);
   return <div class="deck"><div class="dock hero" ref={dock}><div><h1>Plant a seed. Time does the rest.</h1><p>Shape your tree over an hour, or over a year.</p></div>
@@ -38,7 +44,7 @@ export function PlantPage() {
   const [sp, setSp] = useState<SpeciesId>('juniper'), [style, setStyle] = useState<StyleId>('informal'), [start, setStart] = useState<'seed' | 'sapling'>('sapling'), [dur, setDur] = useState(3), [relaxed, setRelaxed] = useState(true), [seed] = useState(() => Math.floor(Math.random() * 1e9)), [name, setName] = useState(() => NAMES[Math.floor(Math.random() * NAMES.length)]), [pot, setPot] = useState<Pot>(potFor('juniper', 'informal')), [grown, setGrown] = useState(true), [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<Open>(null), [potOpen, setPotOpen] = useState(false), dock = useRef<HTMLFormElement>(null);
   const sim = useRef<Sim | null>(null), snap = useRef<Snapshot | null>(null), first = useRef(true), s = SPECIES[sp], look = STYLES.find((x) => x.id === style)!, ms = STOPS[dur][0], years = GROWN_YEARS - (start === 'sapling' ? SAPLING_YEARS : 0), begun = start === 'sapling' ? style : undefined;
-  useEffect(() => { sim.current = new Sim(); void G.loadTrees(); if (viewer) { viewer.scenery = 'garden'; viewer.light = 'morning'; viewer.autoOrbit = 0.3; viewer.start(); } return () => { sim.current?.close(); sim.current = null; if (viewer) { viewer.autoOrbit = 0; viewer.inset = { top: 0, bottom: 0 }; } }; }, []);
+  useEffect(() => { sim.current = new Sim(); void G.loadTrees(); if (viewer) { viewer.setScenery('garden', 'morning'); viewer.autoOrbit = 0.3; viewer.start(); } return () => { sim.current?.close(); sim.current = null; if (viewer) { viewer.autoOrbit = 0; viewer.inset = { top: 0, bottom: 0 }; } }; }, []);
   // Keep the whole tree in sight above whatever is open.
   useEffect(() => { if (!viewer || !dock.current) return; const sheet = dock.current.querySelector<HTMLElement>('.sheet'); viewer.inset = { top: 56, bottom: dock.current.offsetHeight + 28 + (sheet ? sheet.offsetHeight + 10 : 0) }; if (snap.current) viewer.frame(true, 1, true); }, [open, potOpen]);
   useDismiss(open !== null, dock, () => setOpen(null));
@@ -86,7 +92,8 @@ export function GardenPage() {
   useEffect(() => { void G.refreshPortraits(); const i = setInterval(() => tick((n) => n + 1), 5000); return () => { clearInterval(i); G.stopPortraits(); }; }, [G.user.value, list.length]);
   return <main class="page"><div class="page-head"><h1>Your garden</h1><p>{list.length ? `${list.length} of ${MAX_TREES} places` : ''}</p><LoadTree full={list.length >= MAX_TREES} /></div>
     {G.treesReady.value && !list.length ? <div class="empty"><Rings years={3.4} phase={0.35} size={120} /><h2>The benches are empty</h2><p>Start with a sapling to work on it right away, or with a seed to see everything from the beginning.</p><Link class="btn main" to="/plant"><span>Plant a tree</span></Link></div>
-      : <ul class="benches">{list.map((t) => <Card key={t.id} t={t} drop={() => setDrop(t.id)} />)}{list.length < MAX_TREES && G.treesReady.value && <li class="free"><Link to="/plant"><Icon n="plus" s={30} /><span>Plant a tree</span></Link></li>}</ul>}
+      : <ul class="benches">{list.filter((t) => !t.apart).map((t) => <Card key={t.id} t={t} drop={() => setDrop(t.id)} />)}{list.length < MAX_TREES && G.treesReady.value && <li class="free"><Link to="/plant"><Icon n="plus" s={30} /><span>Plant a tree</span></Link></li>}</ul>}
+    {list.some((t) => t.apart) && <><h2 class="apart">Standing apart</h2><ul class="benches">{list.filter((t) => t.apart).map((t) => <Card key={t.id} t={t} drop={() => setDrop(t.id)} />)}</ul></>}
     {!ONLINE && list.length > 0 && <p class="fine keep">Your trees are kept in this browser only. To keep a copy, open a tree and choose Save to a file.</p>}
     {d && <Dialog title={`Release ${d.name}?`} close={() => setDrop(null)}><p>The tree leaves your garden for good, along with its whole history.{ONLINE && ' Entries in the showcase stay.'}</p><div class="row"><Button kind="danger" onClick={() => { void G.release(d.id); setDrop(null); }}>Release the tree</Button><Button kind="quiet" onClick={() => setDrop(null)}>Keep it</Button></div></Dialog>}</main>;
 }
@@ -97,7 +104,7 @@ function LoadTree({ full }: { full: boolean }) {
 }
 function Card({ t, drop }: { t: (typeof G.garden.value)[number]; drop: () => void }) {
   const pic = useMemo(() => (t.thumb ? URL.createObjectURL(t.thumb) : ''), [t.thumb]); useEffect(() => () => { if (pic) URL.revokeObjectURL(pic); }, [pic]);
-  const now = G.simNow(t), ph = (now + 0.17) % 1, q = G.portraits.value[t.id], v = q?.v, need = v && (v.water < 0.2 ? 'Needs water' : v.wires.some((w) => w.bite > 0) ? 'Wire is biting' : v.rootbound > 0.98 ? 'Ready to repot' : v.wires.some((w) => w.set >= 1) ? 'Wire can come off' : '');
+  const now = G.simNow(t), ph = (now + 0.17) % 1, q = G.portraits.value[t.id], v = q?.v, died = (q?.d ?? t.saved.d).died, bug = v && SPECIES[q.d.bug ?? q.d.species].pest.name, need = died ? 'Dead' : v && (v.water < 0.2 ? 'Needs water' : v.food > 1.4 ? 'Salt in the soil' : v.rot > 0.15 ? 'Roots are rotting' : v.pest > 0.1 ? bug : v.mould > 0.1 ? SPECIES[q.d.species].mould.name : v.wires.some((w) => w.bite > 0) ? 'Wire is biting' : v.rootbound > 0.98 ? 'Ready to repot' : v.wires.some((w) => w.set >= 1) ? 'Wire can come off' : '');
   return <li class="bench"><Link to={'/tree/' + t.id} aria-label={`Open ${t.name}, ${SPECIES[t.origin.species].name}`}>{pic ? <img src={pic} alt="" /> : <div class="blank"><Rings years={now} phase={ph} size={90} seed={t.saved.d.seed % 50} /></div>}{need && <em>{need}</em>}</Link>
-    <IconButton icon="trash" label={`Release ${t.name}`} onClick={drop} /><h2>{t.name}</h2><p>{G.seasonName(ph)}, year {Math.floor(now) + 1}<span>{t.paused ? 'Resting' : now >= GROWN_YEARS ? 'Mature' : `Mature in ${G.span(G.remaining(t))}`}</span></p></li>;
+    <IconButton icon="trash" label={`Release ${t.name}`} onClick={drop} /><h2>{t.name}</h2><p>{died ? `Died in year ${Math.floor(died.s / 48) + 1}` : `${G.seasonName(ph)}, year ${Math.floor(now) + 1}`}<span>{died ? 'Deadwood' : t.paused ? 'Resting' : now >= GROWN_YEARS ? 'Mature' : `Mature in ${G.span(G.remaining(t))}`}</span></p></li>;
 }

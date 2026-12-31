@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Viewer } from './render/viewer.ts';
 import { Tree, phaseOf, type Action } from './sim/tree.ts';
 import { buildMesh, remember, type Was } from './mesh/build.ts';
+import { gearOf } from './render/gear.ts';
 import { unpack, unpackWith } from './sim/codec.ts';
 import { closeTree, spots, type Deeds, type Place } from './close.ts';
 import type { SpeciesId } from './sim/species.ts';
@@ -50,7 +51,7 @@ const show = () => { const r = Math.sqrt(tree.nodes[0].area / Math.PI); const m 
     });
     const I = { m: new Float32Array(M), data: new Float32Array(D), count: st.length };
     if (spec === 'flower') m.flowers = I; else m.leaves = I;
-  } v.setTree(m, { species: tree.d.species, pot: tree.d.pot, ground: tree.d.ground, seed: tree.d.seed, flower: tree.d.flower, water: 0.5, phase: q.get('ph') ? +g('ph', '0') : phaseOf(tree.t), spin, trunkR: r }, was ? 1e9 : 0); };
+  } v.setTree(m, { species: tree.d.species, pot: tree.d.pot, ground: tree.d.ground, seed: tree.d.seed, flower: tree.d.flower, water: 0.5, phase: q.get('ph') ? +g('ph', '0') : phaseOf(tree.t), spin, trunkR: r, gear: { ...gearOf(tree.d), wall: tree.d.wall } }, was ? 1e9 : 0); };
 v.scenery = g('scene', 'garden') as 'garden'; v.light = g('light', 'morning') as 'morning';
 show(); v.frame(false, +g('close', '1'));
 if (spec) { const n = g('stages', '0.05,0.3,0.6,1,1.4,1.8').split(',').length, sc = (spec === 'flower' ? 0.19 : tree.sp.leafSize) * +g('mag', '1'), w = n * sc * +g('gap', '1.25'), D = +g('dist', '0') || (w / 2 / Math.tan((v.camera.fov * Math.PI) / 360) / v.camera.aspect) * 1.15 + sc, a = +g('az', '0.25'); const y = 1.2 + sc * +g('ty', spec === 'flower' ? '0.1' : '-0.55'); v.controls.target.set(0, y, 0); v.camera.position.set(Math.sin(a) * D, y + D * +g('el', '0.25'), Math.cos(a) * D); }
