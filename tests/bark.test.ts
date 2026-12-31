@@ -67,11 +67,11 @@ describe('the bark a cell carries', () => {
 });
 
 describe('the drawn wood', () => {
-  it('keeps every triangle, and which way it faces, when its order changes', () => {
-    const ix: number[] = []; for (let y = 0; y < 30; y++) for (let x = 0; x < 30; x++) { const a = y * 31 + x; ix.push(a, a + 1, a + 31, a + 1, a + 32, a + 31); } const nv = 31 * 31 + 3, mixed = Array.from({ length: ix.length / 3 }, (_, i) => i).sort((a, b) => ((a * 7919) % 1801) - ((b * 7919) % 1801)).flatMap((i) => ix.slice(i * 3, i * 3 + 3));
-    const o = inOrder(mixed, nv), name = (a: number, b: number, c: number) => (a < b && a < c ? [a, b, c] : b < c ? [b, c, a] : [c, a, b]).join(), set = (I: ArrayLike<number>, f: (v: number) => number) => Array.from({ length: I.length / 3 }, (_, i) => name(f(I[i * 3]), f(I[i * 3 + 1]), f(I[i * 3 + 2]))).sort();
-    expect(set(o.index, (v) => o.from[v])).toEqual(set(mixed, (v) => v)); expect(new Set(o.from).size).toBe(o.from.length);
-  });
+  it('draws every triangle of the sheet once, neighbours after each other', () => {
+    const s = grow('larch', 9.4).skin!.s, o = inOrder(s), all: number[] = []; for (let h = 0; h < s.nf * 3; h += 3) if (s.org[h] >= 0) all.push(h); expect([...o].sort((a, b) => a - b)).toEqual(all);
+    // How often a point is worked out by a card that keeps the last 24 at hand.
+    const seen = new Map<number, number>(); let n = 0; for (const h of o) for (let k = h; k < h + 3; k++) { const v = s.org[k], q = seen.get(v); if (q === undefined || n - q >= 24) seen.set(v, n++); } expect(n / seen.size).toBeLessThan(1.45);
+  }, 150_000);
   it('is divided near the eye without a gap', () => {
     const t = grow('larch', 9.4), m = buildMesh(t, t.t).bark, g = new BufferGeometry(); for (const [n, a, k] of [['position', m.pos, 3], ['normal', m.nor, 3], ['uv', m.uv, 2], ['aData', m.data, 4], ['aNode', m.node, 1], ['aJoin', m.join, 3], ['aRep', m.rep, 4]] as const) g.setAttribute(n, new BufferAttribute(a, k));
     // As if all of it were old enough to have a bark that stands out.

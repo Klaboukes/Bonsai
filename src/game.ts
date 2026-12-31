@@ -3,14 +3,14 @@ import * as THREE from 'three';
 import { Viewer } from './render/viewer.ts';
 import { LIGHTS, SCENES, type LightId, type SceneId } from './render/stage.ts';
 import type { LensId } from './render/scan.ts';
-import { gearOf, type Grip } from './render/gear.ts';
+import { gearOf, spread, type Grip } from './render/gear.ts';
 import { Sim } from './worker/client.ts';
 import type { CreateOpts, Res, Snapshot, Vitals } from './worker/protocol.ts';
 import { GROWN_YEARS, SAPLING_YEARS, hides, potRim, type Action, type SavedTree, type Scan, type Slice, type TreeData, type Wall } from './sim/tree.ts';
 import { pack, unpack } from './sim/codec.ts';
 import { EPITAPH, type Review } from './sim/evaluate.ts';
-import { allTrees, dropTree, full, keepMarks, loadSettings, marksOf, putTree, saveSettings, type Settings, type TreeRecord } from './store/local.ts';
-import { Reel, rootOf } from './lapse.ts';
+import { allTrees, cramped, dropTree, full, keepMarks, loadSettings, marksOf, putTree, saveSettings, type Settings, type TreeRecord } from './store/local.ts';
+import { Reel, bare, lay, rootOf } from './lapse.ts';
 import { meanOf } from './sim/soil.ts';
 import { SLICE, nearness, threat, type Press } from './sim/drift.ts';
 import { api, ApiError } from './store/api.ts';
@@ -22,7 +22,7 @@ import { ONLINE, here } from './site.ts';
 
 /* ---------- shared state ---------- */
 
-export type ToolId = 'look' | 'prune' | 'pinch' | 'defoliate' | 'wire' | 'jin' | 'shari' | 'seal' | 'tie' | 'moss' | 'graft' | 'wall';
+export type ToolId = 'look' | 'prune' | 'pinch' | 'defoliate' | 'thin' | 'wire' | 'jin' | 'shari' | 'seal' | 'tie' | 'moss' | 'graft' | 'wall';
 export const settings = signal<Settings>(loadSettings());
 export const user = signal<string | null>(null);
 export const online = signal(true);
@@ -38,10 +38,18 @@ export const confirmCut = signal<{ x: number; y: number; go: () => void } | null
 /** Moss, a tie or a band that was pointed at, and the shoot that is about to be tied to other wood. */
 export const gearMenu = signal<{ k: Grip['k']; id: number; x: number; y: number } | null>(null);
 export const shoot = signal<number | null>(null);
+/** The wood that is about to be tied, while its keeper points at where the tie is made fast. */
+export const knot = signal<number | null>(null);
+/** How high and how wide the next screen is, against one that goes by the tree. */
+export const screenSize = signal({ high: 1, wide: 1 });
+/** A screen as the tree in sight would get it: a little higher than its crown. */
+export const plainScreen = () => { const high = Math.max(1.3, (viewer?.mesh?.box[4] ?? 0) * 1.04 + 0.12); return { high, wide: spread(high) }; };
 /** What would happen where the player points now, in a line. warn: it costs something. */
 export const note = signal<{ text: string; warn?: boolean } | null>(null);
 export const brushAt = signal<{ x: number; y: number } | null>(null);
 export const BRUSH = 46;
+/** The tools that are brushed over the tree, and which joints each takes: growing ends, or whatever carries leaves. */
+const BRUSHED: Partial<Record<ToolId, number>> = { pinch: 1, defoliate: 64, thin: 64 };
 /** While the player frames a photograph or tries on a pot, the picture must not refresh underneath. */
 export const hold = signal(false);
 /** Looking inside: the lens, what the simulation read in the tree, and the joint that is looked at closely (i is its place in that reading). */
@@ -217,7 +225,7 @@ export async function openTree(id: string): Promise<boolean> {
     if (viewer) { viewer.scenery = r.scenery as SceneId; viewer.light = r.light as LightId; viewer.autoOrbit = 0; }
     accept(a.snap!, 'jump', 0, false); arrivals(a.came, a.snap!.data); viewer?.start(); sound.ambient(r.scenery === 'garden' ? 'garden' : 'quiet');
   } catch (e) { console.error(e); toast('This tree could not be opened.', { warn: true }); busy.value = false; active.value = null; return false; }
-  busy.value = false; pace(); return true;
+  busy.value = false; pace(); void layMarks(); return true;
 }
 /** Growth never jumps: each new drawing of the tree grows out of the last one, over the time until the next is due
  *  (2 seconds for an hour-long tree, a minute for a year-long one). The next is asked for early enough to be ready by then. */
@@ -250,14 +258,14 @@ export async function saveActive(cloud = false): Promise<void> {
   if (user.value && (cloud || Date.now() - lastSync > 60000)) { lastSync = Date.now(); void push(n.id); }
 }
 export async function closeTree() {
-  clearTimeout(timer); opened++; if (active.value && sim) { try { await saveActive(true); } catch (e) { console.error(e); } }
+  clearTimeout(timer); stopLaying(); opened++; if (active.value && sim) { try { await saveActive(true); } catch (e) { console.error(e); } }
   sim?.close(); sim = null; active.value = null; vitals.value = null; data.value = null; last = null; lens.value = null; inside.value = null; probe.value = null; viewer?.setScan(null, null); wireMenu.value = null; confirmCut.value = null; tool.value = 'look'; viewer?.endPhoto(); viewer?.mark(null);
 }
 export function pauseActive(p: boolean) { const r = active.value; if (!r) return; const n = { ...r, anchor: { real: Date.now(), sim: simNow(r) }, paused: p }; active.value = n; replace(n); void saveActive(); }
 export function renameActive(name: string) { const r = active.value; if (!r) return; const n = { ...r, name: name.trim().slice(0, 40) || r.name }; active.value = n; replace(n); void saveActive(); }
 
-const SOUND: Partial<Record<Action['k'], () => void>> = { water: sound.water, feed: sound.soil, prune: sound.snip, pinch: sound.pinch, defoliate: sound.pinch, wire: sound.wire, unwire: sound.wire, jin: sound.strip, shari: sound.strip, repot: sound.soil, tidy: sound.snip, wash: sound.water, shelter: sound.soil, moss: sound.soil, tie: sound.wire, graft: sound.wire, wall: sound.soil };
-const UNDO: Partial<Record<Action['k'], string>> = { prune: 'Branch removed.', pinch: 'Shoots shortened.', defoliate: 'Leaves removed.', jin: '', shari: 'Bark stripped.', bend: 'Bend set. Let the wire hold it.', wire: 'Wired. Now drag the branch to bend it.', repot: '', tidy: '', moss: '', tie: '', graft: '', wall: '' };
+const SOUND: Partial<Record<Action['k'], () => void>> = { water: sound.water, feed: sound.soil, prune: sound.snip, pinch: sound.pinch, defoliate: sound.pinch, thin: sound.pinch, wire: sound.wire, unwire: sound.wire, jin: sound.strip, shari: sound.strip, repot: sound.soil, tidy: sound.snip, wash: sound.water, shelter: sound.soil, moss: sound.soil, tie: sound.wire, graft: sound.wire, wall: sound.soil };
+const UNDO: Partial<Record<Action['k'], string>> = { prune: 'Branch removed.', pinch: 'Shoots shortened.', defoliate: 'Leaves removed.', thin: 'Needles pulled. The youngest at each end stay.', jin: '', shari: 'Bark stripped.', bend: 'Bend set. Let the wire hold it.', wire: 'Wired. Now drag the branch to bend it.', repot: '', tidy: '', moss: '', tie: '', graft: '', wall: '' };
 export async function act(a: Action): Promise<boolean> {
   const s = sim; if (!s || !active.value) return false;
   const q = await s.ask({ k: 'act', a }); if (sim !== s) return false; accept(q.snap!); const r = q.result!;
@@ -399,28 +407,39 @@ window.addEventListener('pagehide', () => { void saveActive(); });
 
 /* ---------- time-lapse ---------- */
 
-export const lapse = signal<{ t: number; playing: boolean; from: number; end: number; data: TreeData | null } | null>(null);
+export const lapse = signal<{ t: number; playing: boolean; from: number; end: number; data: TreeData | null; /** up to which year nothing is left to grow for want of waymarks */ ready: number } | null>(null);
 /** Hands for a time-lapse: how many simulations work on it at once. */
 const HANDS = Math.max(1, Math.min(matchMedia('(pointer: coarse)').matches ? 2 : 3, (navigator.hardwareConcurrency || 4) >> 1));
 let reel: Reel | null = null, lapseRun = 0;
+/** The one who grows a life again behind the page, for its waymarks. */
+let layer: Sim | null = null, layRun = 0;
+const stopLaying = () => { layRun++; layer?.close(); layer = null; };
+/** A tree from a file or from another device has no waymarks here, and its first time-lapse would take minutes. So they are laid while its player does other things: by one simulation that rests as long as it works, longer on a phone, and stands still while the page is hidden or the tree itself has something to work out. */
+async function layMarks() {
+  stopLaying(); const run = layRun, id = active.value?.id, still = () => run === layRun && active.value?.id === id && !lapse.value; if (!id) return; await sleep(4000); if (!still() || cramped) return;
+  const r = active.value!, saved = r.saved, end = saved.d.step / 48, life = { origin: r.origin, saved, marks: await marksOf(id), end }; if (!still() || !bare(life)) return; const hand = layer = new Sim(), root = rootOf(saved), slow = matchMedia('(pointer: coarse)').matches ? 3 : 1;
+  const rest = async (took: number) => { await sleep(took * slow); while (still() && (document.hidden || hold.value || sim?.busy)) await sleep(300); return still() && !cramped; };
+  try { await lay({ ...life, hand, rest, keep: (m) => void keepMarks(id, m, root, end - root / 48) }); } catch (e) { console.error(e); } hand.close(); if (layer === hand) layer = null;
+}
 export async function playLapse(seconds = 26, record = false): Promise<Blob | null> {
-  const r = active.value; if (!r || !viewer) return null; await look(null); await saveActive(); const now = active.value, v = vitals.value, run = ++lapseRun; if (!now || !v) return null; clearTimeout(timer); const saved = now.saved, root = rootOf(saved), end = v.t;
-  reel?.close(); lapse.value = { t: root / 48, playing: true, from: root / 48, end, data: null }; tool.value = 'look'; const marks = await marksOf(r.id); if (run !== lapseRun) return null;
+  const r = active.value; if (!r || !viewer) return null; await look(null); await saveActive(); const now = active.value, v = vitals.value, run = ++lapseRun; if (!now || !v) return null; clearTimeout(timer); stopLaying(); const saved = now.saved, root = rootOf(saved), end = v.t;
+  reel?.close(); lapse.value = { t: root / 48, playing: true, from: root / 48, end, data: null, ready: end }; tool.value = 'look'; const marks = await marksOf(r.id); if (run !== lapseRun) return null;
   const film = reel = new Reel({ origin: r.origin, saved, marks, end, seconds, crew: Array.from({ length: HANDS }, () => new Sim()), keep: (m) => void keepMarks(r.id, m, root, end - root / 48) });
+  lapse.value = { ...lapse.value, ready: film.ready }; const tick = setInterval(() => { if (run === lapseRun && lapse.value && lapse.value.ready !== film.ready) lapse.value = { ...lapse.value, ready: film.ready }; }, 400);
   viewer.frame(true, 1.02); let rec: MediaRecorder | null = null, at = film.from; const chunks: Blob[] = [];
   if (record && 'captureStream' in viewer.canvas) { const type = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)); rec = new MediaRecorder(viewer.canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 12e6 }); rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); }; rec.start(500); }
   // Each drawing grows out of the one before it, over the time that lies between them, so every frame in between shows growth.
   try {
     for (;;) {
       const f = await film.next(); if (run !== lapseRun || !f) break; const rest = viewer.growing; if (rest > 0) await sleep(rest); if (run !== lapseRun) break;
-      show(f.snap, false, f.t > at ? THREE.MathUtils.clamp(((f.t - at) / Math.max(0.01, end - film.from)) * seconds * 1000, 140, 3000) : 0); at = f.t; lapse.value = { t: f.t, playing: f.t < end, from: film.from, end, data: f.snap.data };
+      show(f.snap, false, f.t > at ? THREE.MathUtils.clamp(((f.t - at) / Math.max(0.01, end - film.from)) * seconds * 1000, 140, 3000) : 0); at = f.t; lapse.value = { t: f.t, playing: f.t < end, from: film.from, end, data: f.snap.data, ready: film.ready };
     }
   } catch (e) { console.error(e); if (run === lapseRun) { toast('The life of this tree could not be shown to its end.', { warn: true }); if (lapse.value) lapse.value = { ...lapse.value, playing: false }; } }
-  if (run === lapseRun) { if (viewer.growing > 0) await sleep(viewer.growing); film.close(); }
+  clearInterval(tick); if (run === lapseRun) { if (viewer.growing > 0) await sleep(viewer.growing); film.close(); }
   let blob: Blob | null = null; if (rec) { await new Promise((f) => setTimeout(f, 900)); blob = await new Promise<Blob>((ok) => { rec!.onstop = () => ok(new Blob(chunks, { type: rec!.mimeType })); rec!.stop(); }); }
   return run === lapseRun ? blob : null;
 }
-export function closeLapse() { lapseRun++; reel?.close(); reel = null; lapse.value = null; if (last) show(last, true); pace(); }
+export function closeLapse() { lapseRun++; reel?.close(); reel = null; lapse.value = null; if (last) show(last, true); pace(); void layMarks(); }
 
 /* ---------- hands on the tree ---------- */
 
@@ -428,6 +447,8 @@ export function closeLapse() { lapseRun++; reel?.close(); reel = null; lapse.val
 let dragging = false, bent = false, potting = false;
 /** Stop showing what a tool would do. */
 export let unshow = () => {};
+/** Show the screen once more, after its size was changed. */
+export let reshow = () => {};
 function attachTools(v: Viewer) {
   const c = v.canvas, V = THREE.Vector3; let down: { x: number; y: number; moved: boolean } | null = null, brushSet: Set<number> | null = null, bend: { n: number; m: number; plane: THREE.Plane; pivot: THREE.Vector3; grab: THREE.Vector3; axis: THREE.Vector3; a: number; sent: boolean } | null = null, touchPick: number | null = null, touch = false;
   const mesh = () => v.mesh!, flag = (i: number) => mesh().seg[i * 8 + 7], editable = () => !!active.value && !!sim && !lapse.value && !busy.value && here().startsWith('/tree/');
@@ -444,18 +465,26 @@ function attachTools(v: Viewer) {
   const paint = (t: ToolId, i: number, id: number) => {
     if (t === 'prune') v.mark(above(i, 2)); else if (t === 'jin') v.mark(above(i, 1));
     else if (t === 'moss') { const m = above(i, 1); m[mesh().parent[i]] = 2; v.mark(m); v.tryOn({ packs: [{ n: id, moss: 1, mass: 0, roots: [] }] }); let all = 0, on = 0; m.forEach((x, k) => { if (flag(k) & 64) { all++; if (x === 1) on++; } }); const k = all ? on / all : 0; note.value = k > 0.6 ? { text: `${Math.round(k * 100)}% of the leaves are above this ring. The roots below it would starve.`, warn: true } : { text: all ? `A ring of bark comes off here. ${k < 0.01 ? 'Hardly any' : `${Math.round(k * 100)}%`} of the leaves are above it.` : 'A ring of bark comes off here.' }; }
-    else if (t === 'tie') { const m = new Uint8Array(mesh().ids.length); m[i] = 1; v.mark(m); v.tryOn({ stays: [id] }); }
+    else if (t === 'tie') tieTo(id, null);
     else if (t === 'graft') { const m = new Uint8Array(mesh().ids.length), a = shoot.value === null ? -1 : mesh().ids.indexOf(shoot.value); if (a >= 0) { for (const q of [along(a, 1), above(a, 1)]) q.forEach((x, k) => { if (x) m[k] = 1; }); m[i] = 3; attempt({ k: 'graft', n: shoot.value!, m: id }); } else for (const q of [along(i, 1), above(i, 1)]) q.forEach((x, k) => { if (x) m[k] = 1; }); v.mark(m); }
     else if (t === 'shari') { const m = new Uint8Array(mesh().ids.length); m[i] = 1; const p = mesh().parent[i]; if (p >= 0) m[p] = 1; if (cost && cost.id === id) for (const l of cost.lost) { const k = mesh().ids.indexOf(l); if (k >= 0) above(k, 2).forEach((x, e) => { if (x) m[e] = 2; }); } v.mark(m); }
     else if (t === 'wire') { const w = wireOf(id); if (w) { const m = new Uint8Array(mesh().ids.length), s = new Set(w.nodes); mesh().ids.forEach((q, k) => { if (s.has(q)) m[k] = 1; }); v.mark(m); c.style.cursor = 'grab'; } else v.mark(along(i, 1)); }
     else { const m = new Uint8Array(mesh().ids.length); m[i] = 1; v.mark(m); }
   };
+  /** A tie on this wood, and where it is made fast: a place in the pot or on its rim, or nothing for the plainest way. */
+  type Fast = { az: number; far: number } | null;
+  const tieTo = (id: number, to: Fast) => { const m = new Uint8Array(mesh().ids.length), i = mesh().ids.indexOf(id); if (i >= 0) m[i] = 1; v.mark(m); v.tryOn({ stays: [id], holds: to ? [{ n: id, ...to }] : [] }); };
+  /** The pot is pointed at next, and a message about the tie before this one would lie over it. */
+  const choose = (id: number) => { knot.value = id; toasts.value = toasts.value.filter((x) => x.warn); };
+  const tie = (n: number, to: Fast): Action => ({ k: 'tie', n, on: true, ...(to ? { to } : {}) });
+  /** Where the pointer makes the tie fast. On the wood that is tied itself it leaves that to the tie. What lies past the rim counts as the rim. */
+  const fast = (x: number, y: number): Fast => { if (v.pick(x, y, touch ? 20 : 12, (i) => mesh().ids[i] === knot.value)) return null; const g = v.ground(x, y); if (!g) return null; const a = Math.atan2(g.z, g.x), rim = potRim(data.value!.pot, [Math.cos(a), 0, Math.sin(a)]); return { az: +(a + data.value!.spin).toFixed(3), far: +Math.min(1, Math.max(0.02, Math.hypot(g.x, g.z) / rim)).toFixed(3) }; };
   reaim = () => {
-    if (tool.value === 'look' || down || !v.mesh || !editable()) return; const i = aim ? mesh().ids.indexOf(aim.id) : -1;
+    if (tool.value === 'look' || down || !v.mesh || !editable()) return; if (knot.value !== null && (touch || !at)) return; const i = aim ? mesh().ids.indexOf(aim.id) : -1;
     cost = null; tried = ''; if (aim && i >= 0) { paint(tool.value, i, aim.id); if (tool.value === 'shari') void foresee(); } else if (at && !touch) hover(at.x, at.y);
   };
   /** Take away what was only shown: marks, veils, a shoot bent on trial, and the line that went with them. */
-  const wipe = () => { v.mark(null); v.tryOn(null); note.value = null; cost = null; clearTimeout(waiting); tried = ''; if (bent) { bent = false; if (last) show(last); } if (tool.value === 'graft' && shoot.value !== null && v.mesh) { const a = v.mesh.ids.indexOf(shoot.value); if (a >= 0) { const m = along(a, 1); above(a, 1).forEach((x, k) => { if (x) m[k] = 1; }); v.mark(m); } } };
+  const wipe = () => { v.mark(null); v.tryOn(null); note.value = null; cost = null; clearTimeout(waiting); tried = ''; if (bent) { bent = false; if (last) show(last); } if (tool.value === 'tie' && knot.value !== null && v.mesh) { if (mesh().ids.includes(knot.value)) tieTo(knot.value, null); else knot.value = null; } if (tool.value === 'graft' && shoot.value !== null && v.mesh) { const a = v.mesh.ids.indexOf(shoot.value); if (a >= 0) { const m = along(a, 1); above(a, 1).forEach((x, k) => { if (x) m[k] = 1; }); v.mark(m); } } };
   /** The bark comes off on the side that faces the player. */
   const facing = (h: { index: number; t: number }) => { const s = mesh().seg, k = h.index * 8, ax = s[k] + (s[k + 3] - s[k]) * h.t, az = s[k + 2] + (s[k + 5] - s[k + 2]) * h.t, cam = v.camera.position.clone().applyMatrix4(v.tree.matrixWorld.clone().invert()); return Math.atan2(cam.z - az, cam.x - ax); };
   /** What a strip of bark here would cost, asked of the simulation as the pointer moves: the branches it would kill, or why it cannot be done. */
@@ -473,17 +502,23 @@ function attachTools(v: Viewer) {
       const s = sim, off = () => sim !== s || tried !== key || tool.value !== 'graft'; if (!s) return; try { let q = await s.ask({ k: 'try', a }); if (off()) return; note.value = q.dark ? { text: 'It reaches, but its leaves would stand in the dark there. It may die back before it has grown in.', warn: true } : q.result!.ok ? { text: 'It reaches. Tied here, the two can grow together.' } : { text: q.result!.msg ?? 'That does not work here.', warn: true }; if (q.result!.ok) { q = await s.ask({ k: 'try', a, mesh: true }); if (off()) return; } if (q.snap) { show(q.snap); bent = true; const i = mesh().ids.indexOf(a.m); if (i >= 0) paint('graft', i, a.m); } else if (bent) { bent = false; if (last) show(last); const i = mesh().ids.indexOf(a.m); if (i >= 0) paint('graft', i, a.m); } } catch (e) { console.error(e); }
     }, 140);
   };
-  /** The screen goes to the side of the tree the pointer is on, clear of the crown and a little higher than it. */
-  const screen = (x: number, y: number): Wall => {
-    const g = v.ground(x, y) ?? { x: 0, z: -1 }, spin = data.value?.spin ?? 0, az = Math.atan2(g.z, g.x) + spin, s = mesh().seg, wx = Math.cos(az), wz = Math.sin(az), pot = data.value!.pot, W = potRim(pot, [Math.cos(az - spin), 0, Math.sin(az - spin)]); let off = W + 0.3; for (let k = 0; k < s.length; k += 8) if (s[k + 6]) off = Math.max(off, s[k + 3] * wx + s[k + 5] * wz + 0.35); return { az: +az.toFixed(3), off: +off.toFixed(3), high: +Math.max(1.3, mesh().box[4] * 1.04 + 0.12).toFixed(3) };
+  /** The screen goes to the side of the tree the pointer is on, clear of the crown. */
+  let side: number | null = null;
+  const sideOf = (x: number, y: number) => { const g = v.ground(x, y) ?? { x: 0, z: -1 }; return side = Math.atan2(g.z, g.x) + (data.value?.spin ?? 0); };
+  const screen = (az: number): Wall => {
+    const spin = data.value?.spin ?? 0, p = plainScreen(), k = screenSize.value, s = mesh().seg, wx = Math.cos(az), wz = Math.sin(az), pot = data.value!.pot, W = potRim(pot, [Math.cos(az - spin), 0, Math.sin(az - spin)]); let off = W + 0.3; for (let k = 0; k < s.length; k += 8) if (s[k + 6]) off = Math.max(off, s[k + 3] * wx + s[k + 5] * wz + 0.35); return { az: +az.toFixed(3), off: +off.toFixed(3), high: +(p.high * k.high).toFixed(3), wide: +(p.wide * k.wide).toFixed(3) };
   };
-  const place = (w: Wall) => { const s = mesh().seg, m = new Uint8Array(mesh().ids.length); for (let i = 0; i < m.length; i++) if (flag(i) & 64 && hides(w, s[i * 8 + 3], s[i * 8 + 4], s[i * 8 + 5]) > 0.48) m[i] = 1; v.mark(m); v.tryOn({ wall: gearOf({ ...data.value!, wall: w }).wall }); note.value = { text: 'What glows would lose the most light.' }; };
+  const place = (w: Wall) => { const s = mesh().seg, m = new Uint8Array(mesh().ids.length); for (let i = 0; i < m.length; i++) if (flag(i) & 64 && hides(w, s[i * 8 + 3], s[i * 8 + 4], s[i * 8 + 5]) > 0.36) m[i] = 1; v.mark(m); v.tryOn({ wall: gearOf({ ...data.value!, wall: w }).wall }); note.value = { text: m.some((x) => x) ? 'What glows would lose the most light.' : 'So small a screen takes little light from any leaf.' }; };
+  reshow = () => { if (tool.value !== 'wall' || !v.mesh || !editable()) return; side ??= data.value?.wall?.az ?? sideOf(innerWidth / 2, 0); place(screen(side)); if (touch && !confirmCut.value) offer(innerWidth / 2, innerHeight / 3); };
+  /** On a touch screen the screen is shown first, and put there by a second step. Its size can still be changed in between. */
+  const offer = (x: number, y: number) => { confirmCut.value = { x, y, go: () => { confirmCut.value = null; const w = screen(side!); wipe(); void act({ k: 'wall', wall: w }); } }; };
   const hover = (x: number, y: number) => {
     aim = null; at = { x, y };
     const t = tool.value; if (t === 'look' || !editable()) { if (!probe.value) v.mark(null); c.style.cursor = t === 'look' && lens.value && editable() && v.pick(x, y, 12) ? 'pointer' : ''; return null; }
-    if (t === 'pinch' || t === 'defoliate') { const ids = v.brush(x, y, BRUSH, (f) => (t === 'pinch' ? !!(f & 1) : !!(f & 64))); const m = new Uint8Array(mesh().ids.length); ids.forEach((i) => { m[i] = 3; }); brushSet?.forEach((i) => { m[i] = 3; }); v.mark(m); c.style.cursor = 'none'; return null; }
-    if (t === 'wall') { place(screen(x, y)); c.style.cursor = 'pointer'; return null; }
+    const takes = BRUSHED[t]; if (takes) { const ids = v.brush(x, y, BRUSH, (f) => !!(f & takes)); const m = new Uint8Array(mesh().ids.length); ids.forEach((i) => { m[i] = 3; }); brushSet?.forEach((i) => { m[i] = 3; }); v.mark(m); c.style.cursor = 'none'; return null; }
+    if (t === 'wall') { place(screen(sideOf(x, y))); c.style.cursor = 'pointer'; return null; }
     if (t === 'graft') { const a = shoot.value === null ? -1 : mesh().ids.indexOf(shoot.value); if (shoot.value !== null && a < 0) shoot.value = null; own = a >= 0 ? above(a, 1) : null; }
+    if (t === 'tie' && knot.value !== null) { tieTo(knot.value, fast(x, y)); c.style.cursor = 'pointer'; return null; }
     // What is there already goes before the wood under it: it can be looked at and taken off.
     if ((t === 'moss' || t === 'tie' || t === 'graft') && shoot.value === null) { const q = v.grip(x, y, t, touch ? 20 : 8), i = q ? mesh().ids.indexOf(q.id) : -1; if (q && i >= 0) { wipe(); const m = new Uint8Array(mesh().ids.length); m[i] = 1; v.mark(m); c.style.cursor = 'pointer'; return null; } }
     let h = v.pick(x, y, touch ? 20 : t === 'seal' ? 16 : 9, wood[t]);
@@ -494,18 +529,19 @@ function attachTools(v: Viewer) {
     return h;
   };
   const use = (x: number, y: number) => {
-    if (tool.value === 'wall') { const w = screen(x, y); wipe(); void act({ k: 'wall', wall: w }); return; }
+    if (tool.value === 'tie' && knot.value !== null) { const n = knot.value, to = fast(x, y); knot.value = null; wipe(); void act(tie(n, to)); return; }
+    if (tool.value === 'wall') { const w = screen(sideOf(x, y)); wipe(); void act({ k: 'wall', wall: w }); return; }
     const t = tool.value, held = aim && Math.hypot(aim.x - x, aim.y - y) < 6 ? mesh().ids.indexOf(aim.id) : -1;
     const h = held >= 0 ? v.pick(x, y, 14, (i) => i === held) ?? { index: held, id: aim!.id, t: 0.5 } : hover(x, y); if (!h) return; aim = null;
     if (t === 'prune') void act({ k: 'prune', n: h.id }); else if (t === 'jin') void act({ k: 'jin', n: h.id }); else if (t === 'seal') void act({ k: 'seal', n: h.id });
-    else if (t === 'shari') void act({ k: 'shari', n: h.id, az: facing(h) }); else if (t === 'moss') void act({ k: 'moss', n: h.id, on: true, ring: true }); else if (t === 'tie') void act({ k: 'tie', n: h.id, on: true });
+    else if (t === 'shari') void act({ k: 'shari', n: h.id, az: facing(h) }); else if (t === 'moss') void act({ k: 'moss', n: h.id, on: true, ring: true }); else if (t === 'tie') { choose(h.id); return; }
     else if (t === 'graft') { if (shoot.value === null) { shoot.value = h.id; wipe(); return; } const n = shoot.value; bent = false; shoot.value = null; void act({ k: 'graft', n, m: h.id }); return; }
     else if (t === 'wire') { const w = wireOf(h.id); if (w) wireMenu.value = { id: w.id, x, y }; else void act({ k: 'wire', n: h.id }); }
     wipe();
   };
   c.addEventListener('pointerdown', (e) => {
     touch = e.pointerType === 'touch'; down = { x: e.clientX, y: e.clientY, moved: false }; wireMenu.value = null; gearMenu.value = null; if (confirmCut.value) { confirmCut.value = null; wipe(); } if (e.button !== 0 || !editable()) return; const t = tool.value;
-    if (t === 'pinch' || t === 'defoliate') { v.controls.enabled = false; brushSet = new Set(); dragging = true; brushAt.value = { x: e.clientX, y: e.clientY }; v.brush(e.clientX, e.clientY, BRUSH, (f) => (t === 'pinch' ? !!(f & 1) : !!(f & 64))).forEach((i) => brushSet!.add(i)); hover(e.clientX, e.clientY); c.setPointerCapture(e.pointerId); }
+    const takes = BRUSHED[t]; if (takes) { v.controls.enabled = false; brushSet = new Set(); dragging = true; brushAt.value = { x: e.clientX, y: e.clientY }; v.brush(e.clientX, e.clientY, BRUSH, (f) => !!(f & takes)).forEach((i) => brushSet!.add(i)); hover(e.clientX, e.clientY); c.setPointerCapture(e.pointerId); }
     else if (t === 'wire') {
       const h = v.pick(e.clientX, e.clientY, touch ? 20 : 12, (i) => !!(flag(i) & 8)), front = v.pick(e.clientX, e.clientY, touch ? 20 : 9), w = h && wireOf(h.id); if (!h || !w || (front && front.dist < h.dist - 0.35)) return;
       const s = mesh().seg, r = mesh().ids.indexOf(w.root), k = r * 8; const pivot = new V(s[k], s[k + 1], s[k + 2]), n = v.camera.getWorldDirection(new V()).transformDirection(v.tree.matrixWorld.clone().invert());
@@ -514,8 +550,8 @@ function attachTools(v: Viewer) {
   });
   c.addEventListener('pointermove', (e) => {
     touch = e.pointerType === 'touch'; if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true;
-    if (tool.value === 'pinch' || tool.value === 'defoliate') brushAt.value = { x: e.clientX, y: e.clientY }; else if (brushAt.value) brushAt.value = null;
-    if (brushSet) { v.brush(e.clientX, e.clientY, BRUSH, (f) => (tool.value === 'pinch' ? !!(f & 1) : !!(f & 64))).forEach((i) => brushSet!.add(i)); hover(e.clientX, e.clientY); return; }
+    const takes = BRUSHED[tool.value] ?? 0; if (takes) brushAt.value = { x: e.clientX, y: e.clientY }; else if (brushAt.value) brushAt.value = null;
+    if (brushSet) { v.brush(e.clientX, e.clientY, BRUSH, (f) => !!(f & takes)).forEach((i) => brushSet!.add(i)); hover(e.clientX, e.clientY); return; }
     if (bend && down?.moved) {
       const q = v.ray(e.clientX, e.clientY).intersectPlane(bend.plane, new V()); if (!q) return; const a = bend.grab.clone().sub(bend.pivot), b = q.sub(bend.pivot); if (a.lengthSq() < 1e-5) return;
       const ax = a.clone().cross(b); if (ax.lengthSq() < 1e-9) return; bend.axis = ax.normalize(); bend.a = Math.min(2.6, a.angleTo(b) * 1.7);
@@ -526,17 +562,19 @@ function attachTools(v: Viewer) {
   });
   const up = (e: PointerEvent) => {
     const d = down; down = null; v.controls.enabled = true;
-    if (brushSet) { const ids = [...brushSet].map((i) => mesh().ids[i]), t = tool.value; brushSet = null; dragging = false; v.mark(null); if (touch) brushAt.value = null; if (ids.length) void act({ k: t === 'defoliate' ? 'defoliate' : 'pinch', ns: ids }); return; }
+    if (brushSet) { const ids = [...brushSet].map((i) => mesh().ids[i]), t = tool.value; brushSet = null; dragging = false; v.mark(null); if (touch) brushAt.value = null; if (ids.length) void act({ k: t === 'defoliate' || t === 'thin' ? t : 'pinch', ns: ids }); return; }
     if (bend) { const B = bend; bend = null; dragging = false; c.style.cursor = ''; if (d?.moved && B.a > 0.02) void act({ k: 'bend', n: B.n, m: B.m, axis: B.axis.toArray(), a: B.a }); else use(e.clientX, e.clientY); return; }
     // Under a lens a click on the wood looks at that joint closely.
     if (d && !d.moved && e.button === 0 && editable() && tool.value === 'look' && lens.value) { void inspect(v.pick(e.clientX, e.clientY, touch ? 20 : 12)?.id ?? null); return; }
     if (!d || d.moved || e.button !== 0 || !editable() || tool.value === 'look') return;
-    { const t = tool.value; if ((t === 'moss' || t === 'tie' || t === 'graft') && shoot.value === null) { const q = v.grip(e.clientX, e.clientY, t, touch ? 20 : 8); if (q) { hover(e.clientX, e.clientY); gearMenu.value = { k: q.k, id: q.id, x: e.clientX, y: e.clientY }; return; } } }
+    { const t = tool.value; if ((t === 'moss' || t === 'tie' || t === 'graft') && shoot.value === null && knot.value === null) { const q = v.grip(e.clientX, e.clientY, t, touch ? 20 : 8); if (q) { hover(e.clientX, e.clientY); gearMenu.value = { k: q.k, id: q.id, x: e.clientX, y: e.clientY }; return; } } }
     // Fingers hide the branch, so a tap first shows what would be done and a second step confirms it. Bark can be taken off again and again at one place.
-    if (touch && tool.value === 'wall') { const w = screen(e.clientX, e.clientY); place(w); confirmCut.value = { x: e.clientX, y: e.clientY, go: () => { confirmCut.value = null; wipe(); void act({ k: 'wall', wall: w }); } }; return; }
-    if (touch && (tool.value === 'shari' || tool.value === 'moss' || tool.value === 'tie' || (tool.value === 'graft' && shoot.value !== null))) {
+    if (touch && tool.value === 'wall') { place(screen(sideOf(e.clientX, e.clientY))); offer(e.clientX, e.clientY); return; }
+    // A tie is shown the plainest way at first. Every tap after that says where it is made fast, until it is tied.
+    if (touch && tool.value === 'tie') { const x = e.clientX, y = e.clientY; let to: Fast = null; if (knot.value === null) { const h = hover(x, y); if (!h) return; aim = null; choose(h.id); } else tieTo(knot.value, to = fast(x, y)); confirmCut.value = { x, y, go: () => { const n = knot.value; confirmCut.value = null; knot.value = null; wipe(); if (n !== null) void act(tie(n, to)); } }; return; }
+    if (touch && (tool.value === 'shari' || tool.value === 'moss' || (tool.value === 'graft' && shoot.value !== null))) {
       const t = tool.value, h = hover(e.clientX, e.clientY); if (!h) { confirmCut.value = null; return; } const az = aim?.az ?? 0, x = e.clientX, y = e.clientY, n = shoot.value;
-      confirmCut.value = { x, y, go: () => { if (t === 'shari') { const id = h.id; void act({ k: 'shari', n: id, az }).then(() => { if (tool.value !== 'shari' || !confirmCut.value) return; aim = { id, x, y, az }; cost = null; const i = mesh().ids.indexOf(id); if (i >= 0) paint('shari', i, id); void foresee(); }); return; } aim = null; bent = false; confirmCut.value = null; shoot.value = null; wipe(); void act(t === 'moss' ? { k: 'moss', n: h.id, on: true, ring: true } : t === 'tie' ? { k: 'tie', n: h.id, on: true } : { k: 'graft', n: n!, m: h.id }); } }; return;
+      confirmCut.value = { x, y, go: () => { if (t === 'shari') { const id = h.id; void act({ k: 'shari', n: id, az }).then(() => { if (tool.value !== 'shari' || !confirmCut.value) return; aim = { id, x, y, az }; cost = null; const i = mesh().ids.indexOf(id); if (i >= 0) paint('shari', i, id); void foresee(); }); return; } aim = null; bent = false; confirmCut.value = null; shoot.value = null; wipe(); void act(t === 'moss' ? { k: 'moss', n: h.id, on: true, ring: true } : { k: 'graft', n: n!, m: h.id }); } }; return;
     }
     if (touch && (tool.value === 'prune' || tool.value === 'jin')) { const h = hover(e.clientX, e.clientY); touchPick = h?.id ?? null; confirmCut.value = h ? { x: e.clientX, y: e.clientY, go: () => { const n = touchPick; confirmCut.value = null; v.mark(null); if (n !== null) void act({ k: tool.value === 'jin' ? 'jin' : 'prune', n }); } } : null; return; }
     use(e.clientX, e.clientY);
@@ -544,7 +582,7 @@ function attachTools(v: Viewer) {
   c.addEventListener('pointerup', up);
   c.addEventListener('pointercancel', () => { down = null; brushSet = null; if (bend) { bend = null; if (last) show(last); } dragging = false; v.controls.enabled = true; v.mark(null); });
   c.addEventListener('pointerleave', () => { if (!down) { at = null; brushAt.value = null; if (!confirmCut.value && !probe.value && !gearMenu.value) wipe(); } });
-  shoot.subscribe(() => { if (v.mesh) wipe(); }); gearMenu.subscribe((m) => { if (!m && v.mesh && !confirmCut.value) wipe(); }); unshow = wipe;
+  shoot.subscribe(() => { if (v.mesh) wipe(); }); knot.subscribe(() => { if (v.mesh) wipe(); }); gearMenu.subscribe((m) => { if (!m && v.mesh && !confirmCut.value) wipe(); }); unshow = () => { knot.value = null; wipe(); };
   c.addEventListener('dblclick', (e) => { if (tool.value !== 'look') return; const h = v.pick(e.clientX, e.clientY, 14); if (h) v.focus(h.point); });
-  tool.subscribe(() => { probe.value = null; shoot.value = null; gearMenu.value = null; if (v.mesh) wipe(); v.mark(null); brushAt.value = null; confirmCut.value = null; wireMenu.value = null; c.style.cursor = ''; });
+  tool.subscribe(() => { probe.value = null; shoot.value = null; knot.value = null; side = null; gearMenu.value = null; if (v.mesh) wipe(); v.mark(null); brushAt.value = null; confirmCut.value = null; wireMenu.value = null; c.style.cursor = ''; });
 }

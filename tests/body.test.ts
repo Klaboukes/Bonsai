@@ -11,6 +11,15 @@ const longest = (b: Body) => { const s = b.s, X = s.x; let m = 0; for (let h = 0
 /** The thickest side branch on the trunk that the sheet has taken in. */
 const limb = (t: Tree) => { const ax = new Set(t.axis(0)); let best = -1; t.nodes.forEach((n, i) => { if (i && !ax.has(i) && ax.has(n.p) && t.skin!.has(n.id) && (best < 0 || n.area > t.nodes[best].area)) best = i; }); return best; };
 
+/** What becomes of the cut of its stoutest limb: how much more it closed from its sides than from above and below in three years, how far it is shut after eight, and how far out the scar stands then, against the bark of the stem around it, as a share of its radius. */
+const heal = (id0: SpeciesId, seed: number) => {
+  const t = grow(id0, 10.3, seed), n = t.nodes[limb(t)], id = n.id, up = t.nodes[n.p].id; expect(closing(t, id)).toBe(null); t.apply({ k: 'prune', n: id }); const b = t.skin!, g = b.faces.get(id)!, f = { r: g.r, c: [...g.c], n: [...g.n] }; expect(closing(t, id)!.done).toBeLessThan(0.02);
+  let sides = 0; for (let y = 11.3; y < 13.4; y++) { t.advanceTo(y); const c = closing(t, id); sides += c ? c.sides - c.ends : 0; } t.advanceTo(18.3); const shut = closing(t, id)?.done ?? 1;
+  // Only the stem itself: a shoot that has sprung up beside the cut is no scar.
+  const s = b.s, ax = new Set(t.axis(0).map((i) => t.nodes[i].id)), l = b.limbOf(up)!, on: number[] = [], off: number[] = []; for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0 || !ax.has(b.limbs[s.jt[v]]!.id)) continue; const p = [0, 1, 2].map((k) => s.x[v * 3 + k] - f.c[k]), h = p[0] * f.n[0] + p[1] * f.n[1] + p[2] * f.n[2], q = Math.sqrt(Math.max(0, p[0] ** 2 + p[1] ** 2 + p[2] ** 2 - h * h)) / f.r; if (Math.abs(h) > 2 * f.r + 0.1 || q > 2.2) continue; const w = [0, 1, 2].map((k) => s.x[v * 3 + k] - l.B[k]), u = w[0] * l.d[0] + w[1] * l.d[1] + w[2] * l.d[2], o = w.map((x, k) => x - l.d[k] * u), rho = Math.hypot(...o); if ((o[0] * f.n[0] + o[1] * f.n[1] + o[2] * f.n[2]) / rho < 0.3) continue; if (q < 0.9) on.push(rho); else if (q > 1.5) off.push(rho); }
+  const mid = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]; return { sides, shut, out: on.length > 2 ? (mid(on) - mid(off)) / f.r : NaN };
+};
+
 describe('the sheet of living bark', () => {
   it.each(['maple', 'pine', 'juniper', 'elm'] as const)('of a young %s is closed, holds the wood of its joints and brings all auxin down', (id) => {
     const t = grow(id, 7.5), b = t.skin!; expect(b.s.faults()).toEqual([]); expect(Math.abs(b.down / b.made - 1)).toBeLessThan(0.02); expect(longest(b)).toBeLessThan(0.06);
@@ -21,18 +30,22 @@ describe('the sheet of living bark', () => {
     const t = grow('elm', 8.3), n = t.nodes[limb(t)], id = n.id; expect(t.apply({ k: 'prune', n: id }).ok).toBe(true); const b = t.skin!; expect(t.byId(id)!.state).toBe(KNOT); expect(b.s.faults()).toEqual([]); expect(b.has(id)).toBe(false);
     const open = b.bareness(id); expect(open).toBeGreaterThan(0.6); t.advanceTo(12.3); expect(b.s.faults()).toEqual([]); expect(b.bareness(id)).toBeLessThan(open * 0.6);
   }, 120_000);
-  it.each([['pine', 0.8, 42], ['elm', 0.9, 42]] as const)('closes a wound of a %s from its sides, and ends level with the stem', (id0, shut, seed) => {
-    const t = grow(id0, 10.3, seed), n = t.nodes[limb(t)], id = n.id, up = t.nodes[n.p].id; expect(closing(t, id)).toBe(null); t.apply({ k: 'prune', n: id }); const b = t.skin!, g = b.faces.get(id)!, f = { r: g.r, c: [...g.c], n: [...g.n] }; expect(closing(t, id)!.done).toBeLessThan(0.02);
-    let sides = 0, ends = 0; for (let y = 11.3; y < 13.4; y++) { t.advanceTo(y); const c = closing(t, id)!; sides += c.sides; ends += c.ends; } expect(sides).toBeGreaterThan(ends); t.advanceTo(18.3); expect(closing(t, id)?.done ?? 1).toBeGreaterThan(shut); /* Four of nine elms are slower: a cut nearly as wide as the trunk under it gets no sap past its end */ if (id0 === 'pine') return; // Three cells are left on its scar by then, too few to measure.
-    // How far out the scar stands, against the bark of the stem around it.
-    const s = b.s, l = b.limbOf(up)!, on: number[] = [], off: number[] = []; for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0) continue; const p = [0, 1, 2].map((k) => s.x[v * 3 + k] - f.c[k]), h = p[0] * f.n[0] + p[1] * f.n[1] + p[2] * f.n[2], q = Math.sqrt(Math.max(0, p[0] ** 2 + p[1] ** 2 + p[2] ** 2 - h * h)) / f.r; if (Math.abs(h) > 2 * f.r + 0.1 || q > 2.2) continue; const w = [0, 1, 2].map((k) => s.x[v * 3 + k] - l.B[k]), u = w[0] * l.d[0] + w[1] * l.d[1] + w[2] * l.d[2], o = w.map((x, k) => x - l.d[k] * u), rho = Math.hypot(...o); if ((o[0] * f.n[0] + o[1] * f.n[1] + o[2] * f.n[2]) / rho < 0.3) continue; if (q < 0.9) on.push(rho); else if (q > 1.5) off.push(rho); }
-    const mid = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]; expect(on.length).toBeGreaterThan(5); expect((mid(on) - mid(off)) / f.r).toBeLessThan(0.3); /* the collar is left, and stands out for some years */
-  }, 150_000);
+  it('closes a wound of a pine from its sides', () => { const w = heal('pine', 42); expect(w.sides).toBeGreaterThan(0); expect(w.shut).toBeGreaterThan(0.8); /* Three cells are left on its scar by then, too few to measure how it lies. */ }, 150_000);
+  it('closes the wounds of elms from their sides, and ends level with the stem', () => {
+    // One tree says little: a cut nearly as wide as the trunk under it gets no sap past its end and closes slowly, and the collar that is left stands out for some years, on some by 0.4 of the radius. So the middle one of five.
+    const w = [42, 77, 7, 11, 13].map((x) => heal('elm', x)), mid = (k: 'sides' | 'shut' | 'out') => { const a = w.map((x) => x[k]).filter(Number.isFinite).sort((x, y) => x - y); expect(a.length).toBeGreaterThan(3); return a[a.length >> 1]; };
+    expect(mid('sides')).toBeGreaterThan(0); expect(mid('shut')).toBeGreaterThan(0.9); expect(mid('out')).toBeLessThan(0.3);
+  }, 480_000);
   it.each([['maple', [42]], ['pine', [7, 1, 2]]] as const)('of a grown %s does not run through itself, and sap runs through nearly all of it', (id, seeds) => {
     // How many cells a pine has differs by half from one seed to the next, so there the middle one of three counts.
     const size = seeds.map((seed) => { const t = grow(id, 13.4, seed), b = t.skin!, s = b.s; let on = 0, all = 0; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v]) { all++; if (s.fl[v] > 0) on++; } expect(on / all, `${seed}`).toBeGreaterThan(0.8); expect(look(t, b).hits, `${seed}`).toBeLessThan(5); return s.verts; });
     expect(size.sort((a, b) => a - b)[size.length >> 1]).toBeGreaterThan(7000);
   }, 360_000);
+  it('takes in the leader that goes on beside a cut', () => {
+    // Of this maple the leader was cut back at six years, and the shoot that took over stood half on the face of that cut. It waited outside for good, and let the sap of half the crown in at one cell.
+    const t = grow('maple', 14.1, 3), b = t.skin!, N = t.nodes; expect(Math.max(0, ...N.filter((n) => n.p >= 0 && n.state === ALIVE && !b.has(n.id) && b.has(N[n.p].id)).map((n) => n.aux / N[0].aux))).toBeLessThan(0.2);
+    const wet = N.filter((n) => t.leafy(n)).map((n) => n.wet).sort((x, y) => x - y); expect(wet[wet.length >> 1]).toBeGreaterThan(0.99);
+  }, 120_000);
   it('keeps its sole down at the roots, and lets nowhere pass more sap than the tree sends', () => {
     const P = Body.prototype as unknown as { stream: (...a: unknown[]) => { made: number } }, was = P.stream; let most = 0;
     P.stream = function (this: Body, ...a: unknown[]) { const r = was.apply(this, a), way = a[1] as Float32Array, s = this.s; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v]) most = Math.max(most, Math.hypot(way[v * 3], way[v * 3 + 1], way[v * 3 + 2]) / r.made); return r; };
