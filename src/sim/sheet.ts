@@ -69,8 +69,8 @@ export class Sheet {
   joined(v: number, w: number, X = this.x): boolean { if (this.pin[v] | this.pin[w]) return false; const { ba, bs, bw } = this, a = turn(ba[w] - ba[v]) * Math.min(bw[v], bw[w]), s = bs[w] - bs[v], i = v * 3, j = w * 3, x = X[i] - X[j], y = X[i + 1] - X[j + 1], z = X[i + 2] - X[j + 2]; return a * a + s * s < 6.25 * (x * x + y * y + z * z) + 4e-6; }
   /** The bark of a new point m on the edge from a to b. Between two barks it goes by that of one of them, as if that ran on. */
   private between(m: number, a: number, b: number, u: number, like: number) {
-    const { ba, bs, bb, bw, trail: T } = this; if (this.joined(a, b)) { ba[m] = ba[a] + turn(ba[b] - ba[a]) * u; bs[m] = bs[a] + (bs[b] - bs[a]) * u; bb[m] = bb[a] + (bb[b] - bb[a]) * u; bw[m] = bw[a] + (bw[b] - bw[a]) * u; } else this.lie(m, like, this.x[m * 3], this.x[m * 3 + 1], this.x[m * 3 + 2]);
-    if (T.length) for (let k = 0; k < TRAIL; k++) T[m * TRAIL + k] = T[a * TRAIL + k] + (T[b * TRAIL + k] - T[a * TRAIL + k]) * u;
+    const { ba, bs, bb, bw, trail: T } = this, whole = this.joined(a, b); if (whole) { ba[m] = ba[a] + turn(ba[b] - ba[a]) * u; bs[m] = bs[a] + (bs[b] - bs[a]) * u; bb[m] = bb[a] + (bb[b] - bb[a]) * u; bw[m] = bw[a] + (bw[b] - bw[a]) * u; } else this.lie(m, like, this.x[m * 3], this.x[m * 3 + 1], this.x[m * 3 + 2]);
+    if (T.length) for (let k = 0; k < TRAIL; k++) T[m * TRAIL + k] = whole || k < 3 ? T[a * TRAIL + k] + (T[b * TRAIL + k] - T[a * TRAIL + k]) * u : T[like * TRAIL + k];
   }
   /** Which way the place in the bark runs around point v: 0 to 2 for turns, 3 to 5 for length along, and 6 to 8 the way out. */
   private slope = new Float64Array(9);
