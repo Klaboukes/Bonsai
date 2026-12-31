@@ -14,6 +14,8 @@ const ADOPT = 0.0018, SEAM = 0.4, DEEP = 0.24, SOLE = 1e-4 - DEEP, SOIL = -0.03;
 /** The sheet looks at the tree once in this many steps, which is three times a year: as the sap rises, in summer, and when the wood of the year is all laid. YOUNG: a sheet of fewer points lays its wood in summer as well as at the end. In a larger one a year adds little to what is there, and one ring at a time will do. */
 export const EVERY = 16;
 const YOUNG = 4000, MANY = 8000;
+/** A piece of bark of fewer cells than this, between larger ones, comes off. */
+const CRUMB = 48;
 /** How much of what feeds an old sheet from the sides may come and go before its sap is followed again, within the year: gone here and come there counts twice. */
 const TURN = 0.12;
 /** How much faster a lip creeps over bare wood than the wood beside it thickens, and how fast on wood of each kind: the face of a cut, a stripped or bleached stretch, bark that died by itself. */
@@ -462,7 +464,7 @@ export class Body {
     }
     { const sum = new Float64Array(nl * K), a = new Float64Array(nl * K); for (let v = 0; v < nv; v++) if (vh[v] >= 0 && !pin[v] && (jt[v] !== foot || X[v * 3 + 1] >= SOIL)) { const k = jt[v] * K + (Math.round((Math.atan2(sn[v], cs[v]) / TAU) * K + K) % K); if (st[v]) { a[k] += ar[v]; sum[k] += dh[v] * ar[v]; } } L.forEach((l, j) => { if (l) for (let k = 0; k < K; k++) if (a[j * K + k] > 0) l.laid[k] += sum[j * K + k] / a[j * K + k]; }); }
     this.front(dh, by, far, rx);
-    this.ease(tree, dt); { const half = dt > 0.5 ? 2 : 1; for (let i = 0; i < half; i++) this.heal(tree, dh, half); }
+    this.ease(tree); { const half = dt > 0.5 ? 2 : 1; for (let i = 0; i < half; i++) this.heal(tree, dh, half); }
     // How far apart the points should stand, finer towards thin wood and at the lip of a wound.
     for (let v = 0; v < nv; v++) if (vh[v] >= 0 && !s.kn[v]) sz[v] = this.held[v] > 0 ? this.thin[v] : this.grain * pace(G[jt[v] * 14 + 7]) * (st[v] && by[v] & 4 ? 0.5 : F[v] > 0.3 ? 0.72 : 1);
     // From fine to coarse in steps, from cell to cell. Counted from what they were the last time, a stem would stay fine for years where a wire has been.
@@ -741,7 +743,10 @@ export class Body {
   }
 
   /** Bark is dead and does not stretch. What it is made for (bw) stays what it was when it formed, but for what forms anew under it: that is made for the stem as it is by then, and takes the place of the old within so many years (hold). */
-  private ease(tree: Tree, dt: number) { const s = this.s, one = s.pieces(), W = s.widths(s.x, one), k = Math.exp(-dt / tree.sp.bark.hold); for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v]) s.bw[v] = W[v] * (s.bw[v] / W[v]) ** k; s.straighten(W, one, 1 - Math.exp(-dt / 0.4), 3); }
+  private ease(tree: Tree) {
+    // Bark takes its time: once a year is enough, also on a small tree that lays wood three times.
+    if (tree.d.step % 48 !== 32) return; const s = this.s; let one = s.pieces(); if (s.mend(one, CRUMB)) one = s.pieces(); const W = s.widths(s.x, one), k = Math.exp(-1 / tree.sp.bark.hold); for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v]) s.bw[v] = W[v] * (s.bw[v] / W[v]) ** k; s.straighten(W, one, 0.92, 3);
+  }
 
   /** The lip of a wound: living cells creep over bare wood beside them as fast as they lay wood themselves. So a wound closes from where sap passes, and one that no sap comes by stays open. Over stripped wood only bark with a living way down gains ground: above the break it swells and stays where it is. */
   private heal(tree: Tree, dh: Float32Array, parts: number) {

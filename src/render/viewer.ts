@@ -195,7 +195,7 @@ export class Viewer {
     }
     const B = this.bark!.geometry; this.bark!.geometry = new THREE.BufferGeometry(); B.dispose();
     const g = this.bark!.geometry, a = (n: string, d: Float32Array, k: number, to = g) => to.setAttribute(n, new THREE.BufferAttribute(d, k));
-    a('position', mesh.bark.pos, 3); a('normal', mesh.bark.nor, 3); a('uv', mesh.bark.uv, 2); a('aData', mesh.bark.data, 4); a('aNode', mesh.bark.node, 1); a('aJoin', mesh.bark.join, 3); a('aRep', mesh.bark.rep, 4); g.setIndex(new THREE.BufferAttribute(mesh.bark.index, 1));
+    a('position', mesh.bark.pos, 3); a('normal', mesh.bark.nor, 3); a('uv', mesh.bark.uv, 2); a('aData', mesh.bark.data, 4); a('aNode', mesh.bark.node, 1); a('aJoin', mesh.bark.join, 3); a('aRep', mesh.bark.rep, 4); if (mesh.bark.fold) a('aFold', mesh.bark.fold, 4); g.setIndex(new THREE.BufferAttribute(mesh.bark.index, 1));
     const grows = growMs > 0 && !!mesh.bark.pos0 && !!mesh.bark.was;
     if (grows) { a('aPos0', mesh.bark.pos0!, 3); a('aWas', mesh.bark.was!, 4); } else { g.setAttribute('aPos0', g.attributes.position); a('aWas', new Float32Array(mesh.bark.pos.length / 3 * 4), 4); }
     this.growth = grows ? { t0: performance.now(), ms: growMs } : null; this.u.uGrow.value = grows ? 0 : 1;

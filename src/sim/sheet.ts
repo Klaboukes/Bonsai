@@ -24,8 +24,8 @@ export class Sheet {
   g = new Float32Array(0); fl = new Float32Array(0); k = new Float32Array(0); cv = new Float32Array(0); sz = new Float32Array(0); at = new Float32Array(0); pr = new Float32Array(0);
   /** The bark on a point, which growth does not look at. ba, bs: the place it has in the bark of the stem it formed on, in turns around that stem and in length along it. It stays with the wood: a point that moves over the wood takes on the place of what it comes to lie on. bb: the year it formed. bw: how long a turn around the stem it is made for. How long a turn is now against that is how far it has been stretched. */
   ba = new Float32Array(0); bs = new Float32Array(0); bb = new Float32Array(0); bw = new Float32Array(0);
-  /** Where every point was when the tree was last drawn (x, y, z), how long a turn of its bark was then, and how far the bark on it has crept since (straighten): for the picture only, so it is not saved. Empty when nobody asks. trailAt: when that was. */
-  trail: Float32Array = new Float32Array(0); trailAt = -1;
+  /** Where every point was when the tree was last drawn (x, y, z), how long a turn of its bark was then, and how far the bark on it has crept since (straighten): for the picture only, so it is not saved. Empty when nobody asks. trailAt: when that was. rough: it was worked out without a drawing (trace in mesh/body.ts). */
+  trail: Float32Array = new Float32Array(0); trailAt = -1; rough = false;
   /** st: 1 for living cambium, 0 for bare wood. kd: what laid it bare. pin: 1 for the point in the middle of an end where a thin shoot goes on. */
   st = new Uint8Array(0); kd = new Uint8Array(0); pin = new Uint8Array(0);
   /** The joint a point belongs to, and the knot whose face it lies on (0 for none). */
@@ -112,6 +112,21 @@ export class Sheet {
     for (let v = 0; v < nv; v++) { const x = on[v] / own[v], w = bw[v]; on[v] = x > 0 && x < 1e6 ? (x < w / 4 ? w / 4 : x > w * 40 ? w * 40 : x) : w; } return on;
   }
 
+  /** Crumbs of bark, of fewer cells than most, that lie between larger pieces and every one its own way: where branches have grown together and wounds have closed over each other. They come off, and the larger piece they touch most runs on in their place. one: as pieces() has it. */
+  mend(one: Uint8Array, most: number): boolean {
+    const { org, tw, vh, st, pin } = this, nv = this.nv, nf = this.nf * 3, of = new Int32Array(nv).fill(-1), size: number[] = [], all: number[][] = []; let some = false;
+    for (let v = 0; v < nv; v++) { if (vh[v] < 0 || of[v] >= 0 || pin[v]) continue; const k = size.length, list = [v]; of[v] = k; for (let i = 0; i < list.length; i++) { const h0 = vh[list[i]]; let h = h0; do { const w = org[tw[h]]; if (one[h] && of[w] < 0) { of[w] = k; list.push(w); } h = tw[h % 3 === 0 ? h + 2 : h - 1]; } while (h !== h0); } size.push(list.length); all.push(list.length < most ? list : []); }
+    for (const k of all.map((_, i) => i).filter((i) => all[i].length).sort((a, b) => size[a] - size[b] || a - b)) {
+      const by = new Map<number, number>(); for (const v of all[k]) { const h0 = vh[v]; let h = h0; do { const w = org[tw[h]]; if (of[w] >= 0 && size[of[w]] > size[k]) by.set(of[w], (by.get(of[w]) ?? 0) + (st[w] ? 1 : 0.1)); h = tw[h % 3 === 0 ? h + 2 : h - 1]; } while (h !== h0); }
+      let to = -1, best = 0; for (const [q, n] of by) if (n > best || (n === best && q < to)) { best = n; to = q; } if (to < 0) continue;
+      // From its edge inward, each cell by those that have it already.
+      let left = all[k]; some = true; while (left.length) {
+        const next: number[] = [], now: [number, number][] = []; for (const v of left) { const h0 = vh[v], i = v * 3; let h = h0, w0 = -1, near = 1e9; do { const w = org[tw[h]], j = w * 3; if (of[w] === to) { const d = (this.x[i] - this.x[j]) ** 2 + (this.x[i + 1] - this.x[j + 1]) ** 2 + (this.x[i + 2] - this.x[j + 2]) ** 2; if (d < near) { near = d; w0 = w; } } h = tw[h % 3 === 0 ? h + 2 : h - 1]; } while (h !== h0); if (w0 >= 0) now.push([v, w0]); else next.push(v); }
+        if (!now.length) break; for (const [v, w] of now) this.lie(v, w, this.x[v * 3], this.x[v * 3 + 1], this.x[v * 3 + 2]); for (const [v] of now) of[v] = to; size[to] += now.length; left = next;
+      }
+    }
+    return some;
+  }
   /** Bark that has been wrung or drawn out crooked does not keep that for good: what forms under it forms straight. There, and only there, the places on it creep back to as far apart as they lie on the wood, by a share k. wide: how long a turn is at every point. */
   straighten(wide: Float32Array, one: Uint8Array, k: number, times: number) {
     const X = this.x, { ba, bs, org, tw, vh, st } = this, nv = this.nv, nf = this.nf * 3, N = new Float32Array(nv * 3), G = new Float32Array(nv * 6), W = new Float32Array(nv), D = new Float32Array(nv * 2), C = new Uint16Array(nv), R = new Float32Array(nv), near = new Uint8Array(nv).fill(1); let list: number[] = [], lie = wide, way = 0;
