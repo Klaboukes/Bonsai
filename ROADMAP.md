@@ -14,8 +14,9 @@ What is still open after the work on storms, mould, stores and trunks, and after
 - **Young trees run low in spring.** They dip to about 0.4 of their stores in their fifth to ninth spring. A healthy young tree probably should not go that low.
 - **Which pests and moulds pass between which trees is partly guessed.** They pass between the trees of a garden now (`src/sim/drift.ts`). The hosts that scale insects and the fungi of one species share were not looked up; the notes say which.
 - **Old kept trees die.** Kept to 130 years, a larch was dead at 100, and a juniper, a pine, a maple and another larch by 130. A tree has no last year, so something else kills them. Not looked into.
-- **Roots cut on one side hardly show in the crown.** Water mixes sideways on its way up, so the branches above the cut barely notice. Whether it mixes too much has not been judged against real trees.
-- **Roots are round.** They have no strips of cambium as the wood above them has, so a root cannot be alive on one side and dead on the other. See "Roots as tissue" below.
+- **How far water moves sideways is set by trying.** Every root lifts its own water now, and a cut on one side shows in the crown above it. How far the water spreads on its way up is `weft` of the species: the order of the species comes from the literature, the sizes from trying, and old junipers are delicate to it.
+- **The year after roots are cut is too lean on an elm.** Its ring per leaf stands at about 0.4 of an uncut twin in the second summer and is back in the fourth; a real elm is near normal the next year. A pine is back sooner.
+- **Kept larches run a little short of water for some years.** When the sap moves to another side of an old trunk the root under it follows late: 0.95 to 0.98 of the water for six years on one, 0.9 on another at 80 years.
 
 ## The sheet of living bark
 
@@ -57,13 +58,11 @@ From a step away the trees are good. Close up the bark is a painted tile laid ov
 
 ## Next: roots as tissue
 
-Above the soil the tree is tissue; below it, it is tubes and one number of fine roots. In a bonsai the spread of roots at the foot is half of what is judged. Models of root systems (CRootBox with its water solver MARSHAL, OpenSimRoot, and "Rhizomorph" by Li and others, 2023, for pictures) grow each root through soil that holds water and food from place to place, and take up water root by root.
+Above the soil the tree is tissue, and since December 2026 the main roots are too: they have strips of living bark, stores of their own, lift their own water and grow back by the sap that reaches them. What they stand in is still one pot of soil with one wetness. In a bonsai the spread of roots at the foot is half of what is judged. Models of root systems (CRootBox with its water solver MARSHAL, OpenSimRoot, and "Rhizomorph" by Li and others, 2023, for pictures) grow each root through soil that holds water and food from place to place, and take up water root by root.
 
-- **Strips on roots.** Give a root the strips of cambium a stem has. Then a root can be alive on one side, a root that lies bare can grow bark, and the roots under a stripped side of the trunk starve as they should.
 - **The foot and the surface roots in the sheet.** Take the first stretch of every main root into the sheet, so that the flare, the roots that leave it and the hollows between them are one surface grown by sap and strain. Now the foot only stands out over each root by a rule, and the root beyond it is a tube.
 - **Roots thickened by load.** A surface root is pulled on the windward side and pressed on the other, and lays wood on its upper side for it: that is how a buttress comes about (Mattheck; Clair and others, 2003, who add wood where the surface is strained until the strain is even). `pulls()` already does this for the trunk.
 - **Soil with places in it.** Divide the pot into a few dozen cells that each hold water, air, food and salt. Water goes in at the top and drains down; the middle of an old ball stays wet and sours first; a shallow pot dries from the rim. Roots grow towards damp soil with air in it, turn along the wall of the pot and die where it is sour. Then how and where a player waters, the shape of the pot and how old the soil is all work through the same thing.
-- **Water taken up root by root.** Each root lifts by its fine roots and by the water in the soil around them, and passes it to the strips above it. A cut on one side then shows in the crown on that side, which it hardly does now.
 - **Root work that can be seen.** At repotting, show the ball: the roots that circle, the thick ones under the trunk, the fine ones. Let the player comb it out and choose what to cut, as with branches.
 - **Roots that grow together.** Surface roots that press on each other fuse into a plate on an old maple. `knit()` joins stems already.
 - **Roots in the air.** With strips and bark a root can be laid bare over years, for a tree on a rock or on exposed roots.
