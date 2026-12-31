@@ -2,7 +2,7 @@
 
 What was learned while building the tree, that the code does not say by itself. `CLAUDE.md` holds the rules; this holds how to check a change, why some numbers are what they are, and what is still open. Add to it after a piece of work, and take out what is no longer true.
 
-Last brought up to date on 30 December 2026, after the sheet of living bark became what new trees grow with, its wounds learned to close across their face, its search for the stream stopped dividing by nothing, and the keeper learned to tie only while it trains and to seal its cuts.
+Last brought up to date on 31 December 2026, after the size of packed trees was measured and the tests learned to run without the sheet. Before that the sheet of living bark became what new trees grow with, its wounds learned to close across their face, its search for the stream stopped dividing by nothing, and the keeper learned to tie only while it trains and to seal its cuts.
 
 ## How to check a change
 
@@ -152,7 +152,7 @@ Last brought up to date on 30 December 2026, after the sheet of living bark beca
 - **A wire bites slowly on a sapling.** On a weak branch the bite is still 0.15 after six years. On a strong one it is full in the sixth. Wood swells by 0.4 of the bite, not more: at 1.0 every tree that was wired in the nursery came out with another trunk, and that alone turned three surgeries red.
 - **`create()` draws from the `Rng` in a fixed order.** The main roots are built from numbers that were already drawn there. A new draw in between changes every tree of every seed.
 - **The sheet: `EVERY = 16`, `YOUNG = 4000` and `MANY = 8000`.** Below `YOUNG` points it lays wood three times a year, above it once, in late August, and three times again while a wound is open or the joints are more than a fifth ahead of it (`behind()`): once a year is too coarse there, and a strong and a weak tree then close a wound in the same step. Above `MANY` the cells grow up to twice as coarse. The drawing splits large triangles on a copy, so coarse cells do not show.
-- **The size of cells is graded from cell to cell, 1.25 at most, in one go.** Graded a step a year, a kept cherry with new wires every winter ran up to 27,000 cells and a juniper swung between 3,000 and 30,000. Now eight species kept to 80 years stay near 8,000, with peaks of 13,000.
+- **The size of cells is graded from cell to cell, 1.25 at most, in one go.** Graded a step a year, a kept cherry with new wires every winter ran up to 27,000 cells and a juniper swung between 3,000 and 30,000. That holds for living bark. Bare wood on an old tree is another matter: see "In the size of a packed tree".
 - **Why late August.** In winter was wrong: a broadleaf lays nothing then, `grow()` stops early, and maples and elms went on for years with the sap of their eighth.
 - **Sap is pumped down the grain (`stream()`), and leaks a little to the sides.** By the shortest way it ran in ropes, up to twelve times as dense as beside them. By pressure it also went up: half of what a branch sent went around the trunk above its foot and came down on the other side. How far it leaks is `weave`, by the measure of `mingle()`. The cells themselves smear it a little, and that is taken off (`STRAY = 0.8`), down to a floor (`SPILL = 0.03`).
 - **No cell pumps up, and pits in the way down are filled first.** Above a shoulder or a scar, cells pumped into each other in a round: one cell then carried up to 25 times the sap of the whole tree, one strip of a joint got 7.5 of 8 parts, the water of old trees fell to 0.7 of what they asked, and on an azalea of 80 the sum was no longer solved. `r.down / r.made` near 1 does not show it. Look at the most that passes one cell: 0.1 to 0.2 of all.
@@ -248,11 +248,42 @@ What still falls short of real trees, and what is left to check on a device, is 
 - Tried without gain on the bare side, before the sap was given a direction: less spread across the grain, more or less evenness, no canals, no bonus for hollows.
 - What it costs in time and in bytes is in the table under "Pictures and timing".
 - The trunk within a dense whorl stands at 0.91 to 0.95 of the girth its joints count, elm and juniper lowest.
-- The tree of the opening page grows without the sheet (`sheet: false`): a visitor waits for it, and with the sheet that took one and a half minutes on a busy machine. Look again at the size of a packed tree against the 4 MB of the server.
+- The tree of the opening page grows without the sheet (`sheet: false`): a visitor waits for it, and with the sheet that took one and a half minutes on a busy machine.
 - A closed wound on an elm stays a little hollow for years, by up to half the radius of its face.
 - The main roots themselves are not part of the sheet, only the foot over them.
 - The bark of the sheet does not blend from one moment to the next in the time-lapse.
 
+### In the size of a packed tree
+
+`node scripts/size.ts` measures it. Kept by the keeper, with the sheet, seeds 3 and 42: kB packed, and between brackets the thousands of points in the sheet.
+
+| | 40 years | 60 | 80 | 100 | 130 |
+| --- | --- | --- | --- | --- | --- |
+| juniper 3 | 235 (7.6) | 180 (6.9) | 293 (8.6) | 379 (11.3) | 440 (15.6) |
+| juniper 42 | 304 (10.3) | 342 (11.6) | 321 (11.7) | 398 (16.7) | 312 (15.7) dead |
+| pine 3 | 580 (14.4) | 889 (25.3) | 1,221 (43.8) | 867 (40.2) | - |
+| pine 42 | 454 (9.3) | 646 (15.6) | 775 (27.3) | 848 (30.9) | 1,196 (67.2) dead |
+| maple 3 | 363 (7.7) | 393 (7.5) | 437 (7.7) | 437 (8.3) | 421 (7.5) |
+| maple 42 | 417 (8.0) | 492 (13.3) | 620 (23.1) | 570 (24.7) | 450 (25.0) dead |
+| elm 3 | 345 (8.2) | 455 (8.8) | 467 (9.5) | 564 (12.0) | 719 (20.3) |
+| elm 42 | 316 (7.8) | 400 (8.1) | 494 (9.5) | 568 (10.7) | 736 (18.1) |
+| ficus 3 | 582 (8.3) | 748 (12.9) | 772 (14.8) | 1,160 (38.5) | - |
+| ficus 42 | 585 (8.7) | 714 (9.8) | 853 (14.1) | 998 (21.4) | - |
+| azalea 3 | 542 (10.0) | 653 (9.0) | 763 (10.4) | 855 (13.3) | 919 (11.5) |
+| azalea 42 | 492 (8.4) | 638 (8.8) | 736 (9.1) | 813 (9.7) | 1,158 (32.5) |
+| cherry 3 | 542 (11.5) | 724 (18.1) | 1,023 (35.5) | - | - |
+| cherry 42 | 441 (8.2) | 672 (21.0) | 797 (29.2) | - | - |
+| larch 3 | 309 (11.5) | 401 (13.7) | 348 (16.2) | 310 (16.2) dead | 310 (16.2) dead |
+| larch 42 | 422 (10.9) | 538 (14.8) | 697 (21.5) | 1,019 (45.7) | 1,525 (137) dead |
+
+A dash is a tree that was not followed that far, since a year of it took minutes: cherry 3 was left in its 92nd year, cherry 42 at 90, pine 3 at 103 (53,700 points), ficus 3 somewhere after 100. Five kept trees of these sixteen were dead by 130 years, larch 3 by 100.
+
+- **What makes a tree large is dead wood in the sheet, not its age.** The joints and their rings come to 100 to 700 kB. Living bark takes some 8,000 to 12,000 points at any age. Elm, maple 3 and azalea 3, which keep little bare wood, stay near that at 100 years and under 21,000 at 130.
+- **Bare wood in the sheet runs away.** `remesh()` divides an edge between two bare points that has become long, and never joins two that have come close, so every fold is kept and the next one starts from it. A kept cherry (seed 3) has 35,500 points at 80 years, 61,600 at 86, 71,000 at 88, 148,000 at 90 and 195,000 at 91, which is 2.9 MB; those last three years took 19 minutes, and its next was not done after 16 more. Cherry 42 goes from 31,000 at 85 to 81,000 at 90. One dead joint of it has 42,000 points on a skin twenty times what its wood asks for, where the size of its cells asks for some 5,500. Pine, larch 42 and ficus go the same way later, and azalea 42 has begun to at 130.
+- So 4 MB is in reach, some two or three years further. A tree was not seen to pass it: by then a year takes a quarter of an hour. At an hour for some twenty years a player has a cherry of 90 after four and a half hours with the page open. No limit in the codec or on the server mends that; the skin of the bare wood has to stop growing.
+- What gave way first was not the 4 MB but the 60,000 points that `unpackSkin()` took, since a point was numbered in two bytes. The cherry passes that at 86 years. In the Pages version such a tree still opened from the browser, but could not be saved to a file; the server refused it as damaged, and it stopped syncing with only a line in the console. A sheet of more than 65,535 points is now numbered in four bytes, and 200,000 are taken. Smaller sheets are packed as before. For the cherry that is worth five years, no more. Opening a sheet of 195,000 points took ten seconds on a busy machine, most of a second for one of 40,000.
+- The 4 MB of the server were left alone. `addFiles()` in `src/game.ts` has the same limit for a file. A photo in the showcase (up to 1.5 MB) goes in one request with its tree, so there a tree has some 2.5 MB. What a player does adds to it: pinching half the joints of a pine three times a year for forty years took it from 580 to 949 kB.
+- **Tried on a copy of the sim, and not put in: let two bare points join as well, onto one of the two and not in between, so that nothing shrinks.** The same cherry from its 80th year has 24,200 points at 86 and 43,400 at 90 instead of 61,600 and 148,000, in less than half the time. It slows the growth and does not end it, since the skin itself still folds: in the 87th year `follow()` adds an eighth to the bare skin and 7,700 points as it moves the bark along with the wood, and `remesh()` then divides what was stretched. Bare points are kept apart because joining them once made a thin jin shrink to nothing (see "In the sheet of living bark"). Of six jins on junipers and pines, followed for ten years, five kept the girth they have now to within a tenth, with half the points, and one of 0.027 came out 18% thinner.
 ### In the surgeries
 
 - **Judge on seeds that were not used to tune.** Seeds 1, 3, 5, 8, 11, 19, 23, 42 and 77 were looked at for some twenty variants. On 2, 4, 6, 7, 13 and 29, which were not, 436 of 478 pass; at 42bd317 it was 399 of 480 (without the two rows about feed, which could not be asked then).
@@ -271,6 +302,6 @@ What still falls short of real trees, and what is left to check on a device, is 
 - A line between two branches of one tree is not a tie: a tie always holds to something outside it.
 - Rules that still go by the order of a shoot, by age or by a count, where a cause inside the tree would do: branch angles by order, `RIGHT` for the trunk alone, and storms that never break the trunk.
 - The stores of a tree of a hundred years go into winter at 0.65 to 0.9, below the 0.75 to 0.98 of a tree of 23.
-- A tree of a hundred years takes 25 to 60 seconds to regrow, so its time-lapse starts slowly. Packed it is over 2 MB; past about 130 years it can go over the 4 MB the server takes.
+- A tree of a hundred years takes 25 to 60 seconds to regrow, so its time-lapse starts slowly. How large it is when packed: see "In the size of a packed tree".
 - `rootWork` is still a number beside the roots. The review reads it for the nebari, and the mesh for how high the roots stand at the trunk.
 - `born()` is used in the cross-section and the strands. The face of a knot in the mesh still shows the branch's own rings from its heart.

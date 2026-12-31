@@ -1,5 +1,5 @@
 // node scripts/size.ts [species,species] [ages, as 40,60,80,100,130] [seeds, as 3,42]   How large a tree is when it is packed, and what makes it so. One tree after the other, a line for every age as it comes. A life of 130 years takes ten minutes and more: run species side by side by hand.
-// kB: packed. raw: before it is packed, against the 64 MB that unpack() takes. head, joints, rings, sheet: what each part comes to packed by itself. n: joints, winters: the rings of all of them together, cells: the points of the sheet, of which unpackSkin() takes 60000. REFUSED: unpack() does not take it, so it goes into no file and to no server; it is not followed any further.
+// kB: packed. raw: before it is packed, against the 64 MB that unpack() takes. head, joints, rings, sheet: what each part comes to packed by itself. n: joints, winters: the rings of all of them together, cells: the points of the sheet, of which unpackSkin() takes 200000. REFUSED: unpack() does not take it, so it goes into no file and to no server; it is not followed any further.
 // KEEP=0 leaves the keeper out and grows a tree that only has its caretaker. LIVING=0 grows without the sheet. OUT=dir keeps the packed trees there, and goes on from those it finds.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
