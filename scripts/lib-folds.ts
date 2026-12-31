@@ -7,8 +7,8 @@ export function folds(m: TreeMesh, cross = false) {
     if (Math.hypot(x, y, z) < 2e-12) { flat++; continue; }
     if (x * (n[a] + n[b] + n[c]) + y * (n[a + 1] + n[b + 1] + n[c + 1]) + z * (n[a + 2] + n[b + 2] + n[c + 2]) < 0) turned.push(i);
   }
-  // The sheet is laid down last, and its points are its own: it begins at the last place where nothing points back.
-  let from = ix.length; { const hi = new Float64Array(nt + 1); hi[0] = -1; for (let i = 0; i < nt; i++) hi[i + 1] = Math.max(hi[i], ix[i * 3], ix[i * 3 + 1], ix[i * 3 + 2]); let lo = Infinity; for (let i = nt - 1; i > 0; i--) { lo = Math.min(lo, ix[i * 3], ix[i * 3 + 1], ix[i * 3 + 2]); if (lo > hi[i]) { from = i * 3; break; } } }
+  // The mesh says where its sheet begins. An older copy of src/mesh does not: there it is laid down last with points of its own, and begins at the last place where nothing points back.
+  let from = m.bark.skin ?? ix.length; if (m.bark.skin === undefined) { const hi = new Float64Array(nt + 1); hi[0] = -1; for (let i = 0; i < nt; i++) hi[i + 1] = Math.max(hi[i], ix[i * 3], ix[i * 3 + 1], ix[i * 3 + 2]); let lo = Infinity; for (let i = nt - 1; i > 0; i--) { lo = Math.min(lo, ix[i * 3], ix[i * 3 + 1], ix[i * 3 + 2]); if (lo > hi[i]) { from = i * 3; break; } } }
   // A point stands there once for every bark it shows. Here it is one again.
   const id = new Map<string, number>(), one = (v: number) => { const k = `${p[v * 3]},${p[v * 3 + 1]},${p[v * 3 + 2]}`; let i = id.get(k); if (i === undefined) id.set(k, (i = v)); return i; }, T = new Int32Array(ix.length); for (let i = from; i < ix.length; i++) T[i] = one(ix[i]);
   const N = new Map<number, number[]>(), side = new Map<number, number>(); for (let i = from; i < ix.length; i++) { const f = i - (i % 3), q = N.get(T[i]) ?? [0, 0, 0]; for (let k = 0; k < 3; k++) q[k] += F[f + k]; N.set(T[i], q); }

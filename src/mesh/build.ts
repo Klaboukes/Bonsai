@@ -1,7 +1,8 @@
 import { under } from '../sim/body.ts';
 import { coil } from '../sim/coil.ts';
 import { clamp, cross, dot, hash, lerp, noise3, norm, perp, smooth, type V3 } from '../sim/math.ts';
-import { skinOf, trace } from './body.ts';
+import { skinOf, trace, type Skin } from './body.ts';
+import { inOrder, placed } from './order.ts';
 import { ALONG, dried, splinters, stands, tearOf, tornBy, woodOf } from './face.ts';
 import { JIN, ALIVE, DEAD, KNOT, K, collarOf, phaseOf, STEPS_PER_YEAR, type Node, type Tree, type TreeData } from '../sim/tree.ts';
 
@@ -14,8 +15,8 @@ export interface TreeMesh {
    *  rep: how often the finer textures repeat within a tile of old bark, packed by packReps, and the width of that tile; then the same for the parent.
    *  On the sheet (src/mesh/body.ts) uv is turns around the stem and tiles along it, and rep how many doublings a turn is wider than a tile, then -1 and how far its cracks stand open below that, then the doublings of the other bark, then how lately a lip laid this bark over a wound (1 for just now). On the face of a cut join is the place in its wood as if all its rings were as wide as each other (face.ts), the third of rep how many it has, or -1 for an old one that is not on record, the last how many years it has dried, and the fourth of data how far out its heartwood reaches. was holds the first of those a moment ago, then in one whole number, to 63 each, how far the cracks stood open, age, youth and that of the lip, and how far uv has crept since.
    *  fold, on the sheet: how far bark is pushed up in a fork, how much it lies over a closed wound, and where on that, across and along, from its middle to its edge.
-   *  pos0, was: the same points a moment ago; was holds bark v, the parent's bark v, age and youth. */
-  bark: { pos: Float32Array; nor: Float32Array; uv: Float32Array; data: Float32Array; node: Float32Array; join: Float32Array; rep: Float32Array; index: Uint32Array; pos0?: Float32Array; was?: Float32Array; fold?: Float32Array };
+   *  skin: where in index the sheet begins, after all the tubes and splinters. pos0, was: the same points a moment ago; was holds bark v, the parent's bark v, age and youth. */
+  bark: { pos: Float32Array; nor: Float32Array; uv: Float32Array; data: Float32Array; node: Float32Array; join: Float32Array; rep: Float32Array; index: Uint32Array; skin?: number; pos0?: Float32Array; was?: Float32Array; fold?: Float32Array };
   wire: { pos: Float32Array; nor: Float32Array; node: Float32Array; index: Uint32Array; pos0?: Float32Array };
   leaves: { m: Float32Array; data: Float32Array; count: number; m0?: Float32Array; data0?: Float32Array };
   flowers: { m: Float32Array; data: Float32Array; count: number; m0?: Float32Array; data0?: Float32Array };
@@ -1064,7 +1065,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       left.push(h); const k = 0.12 / l - d / (3 * l * l); for (const q of [a, b, c]) { const nx = n[q] + x * k, ny = n[q + 1] + y * k, nz = n[q + 2] + z * k, g = Math.hypot(nx, ny, nz) || 1; n[q] = nx / g; n[q + 1] = ny / g; n[q + 2] = nz / g; }
     } if (!left.length) break; list = left; } }
   const back = (i: number, p: V3): V3 => { const a = foot(i), b = at(i), c = footA(i), e = atA(i), l: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = clamp(dot([p[0] - a[0], p[1] - a[1], p[2] - a[2]], l) / (dot(l, l) || 1)), k = rad[i] > 0 ? Math.min(1.2, radA[i] / rad[i]) : 1; return [0, 1, 2].map((q) => lerp(c[q], e[q], f) + (p[q] - lerp(a[q], b[q], f)) * k) as V3; };
-  const foldAt = pos.n / 3; hide?.emit((i) => chainOf[i]?.rings, nebari, back, { pos, nor, uv, data, node: nodeB, join, rep, fold, ...(from ? { pos0, was } : {}) }, index);
+  const foldAt = pos.n / 3, into: Parameters<Skin['emit']>[3] = { pos, nor, uv, data, node: nodeB, join, rep, fold, ...(from ? { pos0, was } : {}) }; hide?.emit((i) => chainOf[i]?.rings, nebari, back, into, index);
 
   /* ---- foliage ---- */
   /**
@@ -1340,8 +1341,9 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     parent[i] = n.p; ids[i] = n.id;
     if (live[i]) for (let k = 0; k < 3; k++) { box[k] = Math.min(box[k], b[k]); box[k + 3] = Math.max(box[k + 3], b[k]); }
   }
+  const line = inOrder(index, pos.n / 3), put = (a: Float32Array) => placed(a, line.from);
   return {
-    bark: { pos: pos.done(), nor: nor.done(), uv: uv.done(), data: data.done(), node: nodeB.done(), join: join.done(), rep: rep.done(), ...(fold.length ? { fold: spread(fold, foldAt * 4, (pos.n / 3) * 4) } : {}), index: new Uint32Array(index), ...(from ? { pos0: pos0.done(), was: was.done() } : {}) },
+    bark: { pos: put(pos.done()), nor: put(nor.done()), uv: put(uv.done()), data: put(data.done()), node: put(nodeB.done()), join: put(join.done()), rep: put(rep.done()), ...(fold.length ? { fold: put(spread(fold, foldAt * 4, (pos.n / 3) * 4)) } : {}), index: line.index, skin: into.skin ?? index.length, ...(from ? { pos0: put(pos0.done()), was: put(was.done()) } : {}) },
     wire: { pos: wp.done(), nor: wn.done(), node: wi.done(), index: new Uint32Array(widx), ...(from ? { pos0: wp0.done() } : {}) },
     leaves: pair(leaf, leafA), flowers: pair(bloom, bloomA),
     seg, parent, ids, box, ...(from ? { from: tA } : {}),
