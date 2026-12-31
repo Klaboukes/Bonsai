@@ -2,7 +2,7 @@ import { clamp, cross, dot, lerp, norm, smooth, type V3 } from '../sim/math.ts';
 import { ALIVE, DEAD, JIN, KNOT, type Tree } from '../sim/tree.ts';
 import { CRUMB, DIED, FACE, type Body, type Limb } from '../sim/body.ts';
 import { Sheet, TRAIL, turn } from '../sim/sheet.ts';
-import { ALONG, astray, dried, ragged, splinters, stands, tearOf, tornBy, woodOf, type Tear, type Wood } from './face.ts';
+import { ALONG, astray, dried, heartAt, heartOf, ragged, shadeAt, splinters, stands, tearOf, tornBy, woodOf, type Tear, type Wood } from './face.ts';
 
 /** The sheet of living bark (src/sim/body.ts) as something to look at. It keeps the shape it has: here it only gets its light, and the lie of its bark. */
 
@@ -146,8 +146,8 @@ function emit(tree: Tree, b: Body, t: number, from: number, TILE: number, tube: 
     let v0 = 0; while (vh[v0] < 0 || kn[v0] !== id) v0++; const i = node[jt[v0]], on: number[] = []; for (let v = v0; v < nv; v++) if (vh[v] >= 0 && kn[v] === id && !st[v]) on.push(v);
     // Every one stands in the wood as it is drawn there.
     const foot = (a: number, c: number) => { let best = 1e9, up = 0; for (const v of on) { const x = X[v * 3] - q.c[0], y = X[v * 3 + 1] - q.c[1], z = X[v * 3 + 2] - q.c[2], d = (dot([x, y, z], q.e) / q.r - a) ** 2 + (dot([x, y, z], q.f) / q.r - c) ** 2; if (d < best) { best = d; up = dot([x, y, z], q.n) / q.r; } } return up; };
-    splinters(q, foot, (p, n, u, w) => {
-      const k = o.pos.n / 3; o.pos.p3(...p); o.nor.p3(...n); o.uv.p2(u, w); o.data.p4(1, 0, 1, 0); o.node.p1(i); o.join.p3(u, w * ALONG, -1); o.rep.p4(0, -1, -2, q.age); o.fold.push(0, 0, 0, 0); if (has) { o.pos0!.p3(...back(i, p)); o.was!.p4(0, 0, 0, 0); } return k;
+    splinters(q, foot, (p, n, u, w, heart, shade) => {
+      const k = o.pos.n / 3; o.pos.p3(...p); o.nor.p3(...n); o.uv.p2(u, w); o.data.p4(1, 0, 1, heart); o.node.p1(i); o.join.p3(u, w, -1); o.rep.p4(0, -1, -2 - shade, q.age); o.fold.push(0, 0, 0, 0); if (has) { o.pos0!.p3(...back(i, p)); o.was!.p4(0, 0, 0, 0); } return k;
     }, (a, b, c) => index.push(a, b, c));
   }
   o.skin = index.length; const first = new Int32Array(nv).fill(-1), more: number[] = [], start = o.pos.n / 3; let base = start;
@@ -158,7 +158,7 @@ function emit(tree: Tree, b: Body, t: number, from: number, TILE: number, tube: 
     if (has) { const e = v * TRAIL, h = v * 4; if (grows && T[e] === T[e]) o.pos0!.p3(T[e], T[e + 1], T[e + 2]); else { const p = back(node[jt[v]], [X[q], X[q + 1], X[q + 2]]); o.pos0!.p3(p[0], p[1], p[2]); } /* At a seam both sides have to stand equally high, so what crept there does so at once. */ const on = grows && T[e] === T[e], keep = cut ? 1 : 1 - 2 * Math.min(z, 1 - z), byte = (x: number) => Math.round(clamp(x) * 63); o.was!.p4(lt(was[h]) + l - lt(lv[v]), ((byte(was[h + 1]) * 64 + byte(was[h + 2])) * 64 + byte(cut ? cutHeart : was[h + 3])) * 64 + byte(cut ? 0 : lip(v, from)), on ? T[e + 4] * keep : 0, on ? (T[e + 5] / TILE) * keep : 0); }
     o.fold.push(cut ? 0 : fork[v], cut ? 0 : healed[v], cut ? lip(v, t) : across[v], along[v]); more.push(first[v]); first[v] = base; return base++;
   };
-  let cutAge = 0, cutHeart = 0; const woods = new Map<number, Wood | null>(), Q: [number, number] = [0, 0], EF = cuts.size ? tree.frames() : null;
+  let cutAge = 0, cutHeart = 0; const hearts = [0, 0, 0]; const woods = new Map<number, Wood | null>(), Q: [number, number] = [0, 0], EF = cuts.size ? tree.frames() : null;
   const edges = cuts.size ? new Map<number, V3[]>() : null; if (edges) for (let v = 0; v < nv; v++) if (vh[v] >= 0 && face(v)) { let l = edges.get(kn[v]); if (!l) edges.set(kn[v], l = []); l.push([X[v * 3], X[v * 3 + 1], X[v * 3 + 2]]); }
   /** The wood behind the face of a cut, as long as the tree still has its foot. The face goes with the bark around it and the joint does not, so the pith is where the middle of the face says it was. */
   const wood = (id: number): Wood | null => {
@@ -177,7 +177,7 @@ function emit(tree: Tree, b: Body, t: number, from: number, TILE: number, tube: 
       if (far[v] && fits(J[v * 6], J[v * 6 + 1], v, m, ba[m], bs[m])) { u[k] = ba[m] + turn(J[v * 6] - ba[m]); w[k] = J[v * 6 + 1]; } else { run(v, m, true, P); u[k] = P[0]; w[k] = P[1]; } l[k] = lv[m];
     }
     if (pin[V[0]] || pin[V[1]] || pin[V[2]]) { const k = V.findIndex((v) => pin[v]), a = (k + 1) % 3, b = (k + 2) % 3; u[k] = (u[a] + u[b]) / 2; w[k] = bs[V[k]]; }
-    if (id && tears.has(id)) { const q = tears.get(id)!; z[0] = z[1] = z[2] = -1; cutAge = q.age; cutHeart = 0; for (let k = 0; k < 3; k++) { const i = V[k] * 3, x = X[i] - q.c[0], y = X[i + 1] - q.c[1], c = X[i + 2] - q.c[2], up = (x * q.n[0] + y * q.n[1] + c * q.n[2]) * ALONG; ju[k] = x * q.e[0] + y * q.e[1] + c * q.e[2] + up; jw[k] = x * q.f[0] + y * q.f[1] + c * q.f[2] - up; l2[k] = -2; } }
+    if (id && tears.has(id)) { const q = tears.get(id)!; z[0] = z[1] = z[2] = -1; cutAge = q.age; cutHeart = 0; for (let k = 0; k < 3; k++) { const i = V[k] * 3, x = X[i] - q.c[0], y = X[i + 1] - q.c[1], c = X[i + 2] - q.c[2], h = x * q.n[0] + y * q.n[1] + c * q.n[2], a = x * q.e[0] + y * q.e[1] + c * q.e[2], g = x * q.f[0] + y * q.f[1] + c * q.f[2]; ju[k] = a + h * ALONG; jw[k] = g - h * ALONG; l2[k] = -2 - shadeAt(q, h / q.r); hearts[k] = heartAt(q, a / q.r, g / q.r); } }
     else if (id) { z[0] = z[1] = z[2] = -1; const f = cuts.get(id)!, W = wood(id); cutAge = cutHeart = 0; if (W) { const n = tree.byId(id)!; cutAge = dried(n, t); cutHeart = W.heart; for (let k = 0; k < 3; k++) { const q = V[k] * 3; W.lay([X[q], X[q + 1], X[q + 2]], Q); ju[k] = Q[0]; jw[k] = Q[1]; l2[k] = W.tot; } }
       else { const F = cross(f.n, f.e); V.forEach((v, k) => { const q = v * 3, x = X[q] - f.c[0], y = X[q + 1] - f.c[1], c = X[q + 2] - f.c[2]; ju[k] = 0.5 + (x * f.e[0] + y * f.e[1] + c * f.e[2]) / (2 * f.r); jw[k] = 0.5 + (x * F[0] + y * F[1] + c * F[2]) / (2 * f.r); l2[k] = -1; }); } }
     else if (!lost && (over >= 0 || Z[V[0]] > 0 || Z[V[1]] > 0 || Z[V[2]] > 0)) {
@@ -185,7 +185,7 @@ function emit(tree: Tree, b: Body, t: number, from: number, TILE: number, tube: 
       if (over < 0) for (let k = 0; k < 3; k++) if (far[V[k]] && (over < 0 || Z[V[k]] > Z[V[over]])) over = k; const n = V[over], own = !s.joined(n, m, flat), a0 = own ? ba[n] : J[n * 6], b0 = own ? bs[n] : J[n * 6 + 1], L = own ? lv[n] : J[n * 6 + 2];
       V.forEach((v, k) => { const beyond = own && (v === n || s.joined(v, n, flat)); if (v === n) { ju[k] = a0; jw[k] = b0; } else if (beyond) { ju[k] = a0 + turn(ba[v] - a0); jw[k] = bs[v]; } else if (far[v] && fits(J[v * 6], J[v * 6 + 1], v, n, a0, b0)) { ju[k] = a0 + turn(J[v * 6] - a0); jw[k] = J[v * 6 + 1]; } else { run(v, n, own, P); ju[k] = P[0]; jw[k] = P[1]; } l2[k] = beyond ? lv[v] : L; z[k] = beyond ? 1 - (Z[v] || 0.5) : Z[v] || (own ? 0.5 : 0); });
     }
-    for (let k = 0; k < 3; k++) index.push(point(V[k], id, u[k], w[k] / TILE, lt(l[k]), ju[k], id ? jw[k] : jw[k] / TILE, id ? l2[k] : lt(l2[k]), z[k]));
+    for (let k = 0; k < 3; k++) { if (id && tears.has(id)) cutHeart = hearts[k]; index.push(point(V[k], id, u[k], w[k] / TILE, lt(l[k]), ju[k], id ? jw[k] : jw[k] / TILE, id ? l2[k] : lt(l2[k]), z[k])); }
   }
   const n0 = b.s.nv, now = new Float32Array(n0 * TRAIL); for (let v = 0; v < n0; v++) { for (let k = 0; k < 3; k++) now[v * TRAIL + k] = X[v * 3 + k]; now[v * TRAIL + 3] = lv[v]; now[v * TRAIL + 4] = -moved[v * 2]; now[v * TRAIL + 5] = -moved[v * 2 + 1]; } return now;
 }
@@ -316,7 +316,7 @@ function tornIn(tree: Tree, b: Body, s: Sheet, t: number): Map<number, Tear> {
     const c: V3 = [0, 0, 0], q: V3 = [0, 0, 0]; let r = 0; for (const v of l) { for (let k = 0; k < 3; k++) c[k] += s.x[v * 3 + k] / l.length; const R = s.ring(v), p = (h: number): V3 => { const w = s.to(h); return [s.x[w * 3] - s.x[v * 3], s.x[w * 3 + 1] - s.x[v * 3 + 1], s.x[w * 3 + 2] - s.x[v * 3 + 2]]; }; for (let i = 0; i < R.length; i++) { const x = cross(p(R[i]), p(R[(i + 1) % R.length])); for (let k = 0; k < 3; k++) q[k] += x[k]; } }
     const f = b.faces.get(id), w = f ? f.n : norm(q); for (const v of l) r = Math.max(r, Math.hypot(s.x[v * 3] - c[0], s.x[v * 3 + 1] - c[1], s.x[v * 3 + 2] - c[2])); if (!(r > 1e-3)) continue;
     // The grain runs on along the stem that broke, as far as the face does not lean too much over it. New bark covers it, and rain and sun wear off what stands out.
-    const g = jin ? b.limbs[s.jt[l[0]]]!.d : n!.d, k = dot(w, g), age = jin ? t - s.at[l[0]] : dried(n!, t); out.set(id, tearOf(c, k > 0.75 ? g : w, r, id, age, (jin ? 1 : 1 - clamp(n!.lip)) * Math.exp(-age / (jin ? 60 : 25)), jin));
+    const g = jin ? b.limbs[s.jt[l[0]]]!.d : n!.d, k = dot(w, g), age = jin ? t - s.at[l[0]] : dried(n!, t); out.set(id, tearOf(c, k > 0.75 ? g : w, r, id, age, (jin ? 1 : 1 - clamp(n!.lip)) * Math.exp(-age / (jin ? 60 : 25)), jin, n ? heartOf(n, tree.sp.sapwood) : 0));
   } return out;
 }
 /** Draws them out along the grain. The end of a jin runs out thin as well: what was pulled off it took wood along. */
