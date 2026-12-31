@@ -1,8 +1,9 @@
 import type { SavedBody } from './body.ts';
-import { GRID, Sheet } from './sheet.ts';
+import { GRID, LIE, Sheet } from './sheet.ts';
 
 /** How the sheet of cambium travels in a saved tree: a line in the header, and behind the rings its places as steps on a grid, its numbers, then its triangles as small whole numbers. The first edge of every point and the other side of every edge are left out: they follow from the triangles, and finding them again shows that the skin is closed. */
-const FLOATS = 13, BYTES = 3, STRIPS = 8, MOST = 60000;
+/** The first ON numbers of a point are places, three in space and two on the bark. */
+const FLOATS = 14, ON = 5, BYTES = 3, STRIPS = 8, MOST = 60000;
 export interface SkinHead { nv: number; nf: number; o: Omit<SavedBody, 's'> }
 
 /** The first bytes of all numbers together, then the second ones: numbers close to each other then pack much smaller. */
@@ -10,13 +11,14 @@ export const comb = (a: Uint8Array, w: number, back: boolean) => { const n = a.l
 
 /** The first corner of a triangle as the step from that of the one before, the other two as steps from there. */
 const steps = (a: Uint16Array, back: boolean) => { const o = new Uint16Array(a.length); let was = 0; for (let h = 0; h < a.length; h += 3) if (back) { was = o[h] = was + a[h]; o[h + 1] = was + a[h + 1]; o[h + 2] = was + a[h + 2]; } else { o[h] = a[h] - was; o[h + 1] = a[h + 1] - a[h]; o[h + 2] = a[h + 2] - a[h]; was = a[h]; } return o; };
-/** Places in whole steps of the grid, each from the middle of the two points before it, and folded so that a small step either way is a small number. */
-const places = (f: Float32Array): Int32Array => { const o = new Int32Array(f.length), n = f.length / 3; for (let k = 0; k < 3; k++) { let a = 0, b = 0; for (let v = 0; v < n; v++) { const x = Math.round(f[v * 3 + k] * GRID), d = x - ((a + b) >> 1); o[k * n + v] = (d << 1) ^ (d >> 31); a = b; b = x; } } return o; };
-const placed = (i: Int32Array, f: Float32Array) => { const n = i.length / 3; for (let k = 0; k < 3; k++) { let a = 0, b = 0; for (let v = 0; v < n; v++) { const z = i[k * n + v], x = ((a + b) >> 1) + ((z >>> 1) ^ -(z & 1)); f[v * 3 + k] = x / GRID; a = b; b = x; } } };
+/** Places in whole steps of the grid, each from the middle of the two points before it, and folded so that a small step either way is a small number. Around a stem the count begins again after a turn. */
+const step = (k: number) => (k < 3 ? GRID : LIE), short = (d: number) => ((d + LIE * 1.5) & (LIE - 1)) - LIE / 2, guess = (k: number, a: number, b: number) => (k === 3 ? b + (short(a - b) >> 1) : (a + b) >> 1);
+const places = (f: Float32Array): Int32Array => { const o = new Int32Array(f.length), n = f.length / ON; for (let k = 0; k < ON; k++) { let a = 0, b = 0; for (let v = 0; v < n; v++) { const x = Math.round((k < 3 ? f[v * 3 + k] : f[n * k + v]) * step(k)); let d = x - guess(k, a, b); if (k === 3) d = short(d); o[k * n + v] = (d << 1) ^ (d >> 31); a = b; b = x; } } return o; };
+const placed = (i: Int32Array, f: Float32Array) => { const n = i.length / ON; for (let k = 0; k < ON; k++) { let a = 0, b = 0; for (let v = 0; v < n; v++) { const z = i[k * n + v]; let x = guess(k, a, b) + ((z >>> 1) ^ -(z & 1)); if (k === 3) x &= LIE - 1; f[k < 3 ? v * 3 + k : n * k + v] = x / step(k); a = b; b = x; } } };
 
 export function packSkin(b: SavedBody): { head: SkinHead; data: Uint8Array } {
   const { s, ...o } = b, n = s.nv, m = s.nf * 3, org = new Uint16Array(m); for (let h = 0; h < m; h++) org[h] = s.i[n * 3 + h] < 0 ? 65535 : s.i[n * 3 + h];
-  const all = [comb(bytes(places(s.f.subarray(0, n * 3))), 4, false), comb(bytes(s.f.subarray(n * 3)), 4, false), comb(bytes(s.i.subarray(n, n * 2)), 4, false), comb(bytes(Uint16Array.from(s.i.subarray(0, n))), 2, false), comb(bytes(steps(org, false)), 2, false), s.b], data = new Uint8Array(all.reduce((x, a) => x + a.length, 0)); let at = 0; for (const a of all) { data.set(a, at); at += a.length; }
+  const all = [comb(bytes(places(s.f.subarray(0, n * ON))), 4, false), comb(bytes(s.f.subarray(n * ON)), 4, false), comb(bytes(s.i.subarray(n, n * 2)), 4, false), comb(bytes(Uint16Array.from(s.i.subarray(0, n))), 2, false), comb(bytes(steps(org, false)), 2, false), s.b], data = new Uint8Array(all.reduce((x, a) => x + a.length, 0)); let at = 0; for (const a of all) { data.set(a, at); at += a.length; }
   return { head: { nv: n, nf: s.nf, o }, data };
 }
 
@@ -32,8 +34,8 @@ export function unpackSkin(h: SkinHead, d: Uint8Array, ids: Set<number>): SavedB
   if (!Array.isArray(o.faces) || o.faces.length > 4096 || !o.faces.every((f) => f && whole(f.id, 0, 1e9) && [f.c, f.n, f.e].every((v) => row(v, 3, -20, 20)) && [f.r, f.t, f.area, f.years, f.side, f.end].every((v) => num(v, -1, 1e5)))) bad('wounds');
   if (!Array.isArray(o.near) || o.near.length > L.length || !o.near.every((l) => l === null || (Array.isArray(l) && l.every((j) => whole(j, 0, L.length - 1))))) bad('neighbours');
   if (!Array.isArray(o.share) || !o.share.every((x) => Array.isArray(x) && whole(x[0], 0, 1e9) && row(x[1], STRIPS, 0, 100)) || !Array.isArray(o.foot) || !o.foot.every((x) => row(x, 2, 0, 1e9)) || !Array.isArray(o.fed) || !o.fed.every((x) => row(x, 2, 0, 1e9)) || !whole(o.count, 0, 1e9)) bad('shares');
-  const part = (at: number, len: number, w: number) => comb(d.subarray(at, at + len), w, true).buffer, F = n * FLOATS * 4, fl = new Float32Array(n * FLOATS), kn = new Int32Array(part(F, n * 4, 4)), small = new Uint16Array(part(F + n * 4, n * 2, 2)), tri = steps(new Uint16Array(part(F + n * 6, m * 2, 2)), true), vh = new Int32Array(n).fill(-1), b = d.slice(F + n * 6 + m * 2); placed(new Int32Array(part(0, n * 12, 4)), fl); fl.set(new Float32Array(part(n * 12, F - n * 12, 4)), n * 3);
-  for (let i = 0; i < fl.length; i++) if (!Number.isFinite(fl[i]) || (i < n * 3 && Math.abs(fl[i]) > 20)) bad('values'); for (let v = 0; v < n; v++) if (b[v] > 1 || b[n + v] > 3 || b[n * 2 + v] > 1 || kn[v] < 0) bad('cells');
+  const part = (at: number, len: number, w: number) => comb(d.subarray(at, at + len), w, true).buffer, F = n * FLOATS * 4, fl = new Float32Array(n * FLOATS), kn = new Int32Array(part(F, n * 4, 4)), small = new Uint16Array(part(F + n * 4, n * 2, 2)), tri = steps(new Uint16Array(part(F + n * 6, m * 2, 2)), true), vh = new Int32Array(n).fill(-1), b = d.slice(F + n * 6 + m * 2); placed(new Int32Array(part(0, n * ON * 4, 4)), fl); fl.set(new Float32Array(part(n * ON * 4, F - n * ON * 4, 4)), n * ON);
+  for (let i = 0; i < fl.length; i++) if (!Number.isFinite(fl[i]) || (i < n * 3 && Math.abs(fl[i]) > 20) || (i >= n * 4 && i < n * ON && Math.abs(fl[i]) > 1e4)) bad('values'); for (let v = 0; v < n; v++) if (b[v] > 1 || b[n + v] > 3 || b[n * 2 + v] > 1 || kn[v] < 0 || Math.abs(fl[n * 5 + v]) > 1e5 || !(fl[n * 6 + v] > 0 && fl[n * 6 + v] < 1e3)) bad('cells');
   const i = new Int32Array(n * 3 + m * 2), org = i.subarray(n * 3, n * 3 + m), tw = i.subarray(n * 3 + m).fill(-1); i.set(small.subarray(0, n)); i.set(kn, n);
   for (let e = 0; e < m; e++) org[e] = tri[e] === 65535 ? -1 : tri[e];
   // The first edge of a point is the lowest that leaves it, as settle() has it.

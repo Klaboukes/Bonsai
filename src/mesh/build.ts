@@ -1,15 +1,18 @@
 import { under } from '../sim/body.ts';
 import { coil } from '../sim/coil.ts';
 import { clamp, cross, dot, hash, lerp, noise3, norm, perp, smooth, type V3 } from '../sim/math.ts';
-import { skinOf } from './body.ts';
+import { skinOf, trace } from './body.ts';
 import { JIN, ALIVE, DEAD, KNOT, K, collarOf, phaseOf, STEPS_PER_YEAR, type Node, type Tree, type TreeData } from '../sim/tree.ts';
 
 /** The tree as it stood a moment ago. A mesh built with it also says where every point was then, so the picture can grow from one into the other. */
 export interface Was { t: number; nodes: Node[]; d: TreeData }
+/** Keeps the tree as it stands, just after it was drawn at time t, for the next drawing to grow out of. */
+export function remember(tree: Tree, t: number): Was { trace(tree, t); return { t, nodes: tree.nodes.map((n) => ({ ...n, d: [n.d[0], n.d[1], n.d[2]] })), d: structuredClone(tree.d) }; }
 export interface TreeMesh {
   /** join: where a branch leaves its parent, the parent's bark coordinates (xy) and how much of the parent's bark shows (z).
    *  On a sawn face join holds the place on that face instead.
    *  rep: how often the finer textures repeat within a tile of old bark, packed by packReps, and the width of that tile; then the same for the parent.
+   *  On the sheet (src/mesh/body.ts) uv is turns around the stem and tiles along it, and rep how many doublings a turn is wider than a tile, then -1 and how far its cracks stand open below that, then the doublings of the other bark. was holds the first two of those a moment ago, age and youth.
    *  pos0, was: the same points a moment ago; was holds bark v, the parent's bark v, age and youth. */
   bark: { pos: Float32Array; nor: Float32Array; uv: Float32Array; data: Float32Array; node: Float32Array; join: Float32Array; rep: Float32Array; index: Uint32Array; pos0?: Float32Array; was?: Float32Array };
   wire: { pos: Float32Array; nor: Float32Array; node: Float32Array; index: Uint32Array; pos0?: Float32Array };
@@ -124,7 +127,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
   /** Sets the muscles of this trunk apart from those of any other tree. */
   const own = (d.seed >>> 0) % 7919 * 0.317;
   // Thick wood that grows as a sheet of cells is drawn from that. What stands on it begins there.
-  const hide = skinOf(tree, t, TILE, packReps); if (hide) for (let i = 0; i < N; i++) if (hide.in[i]) mainOf[i] = -1;
+  const hide = skinOf(tree, t, TILE, from?.t); if (hide) for (let i = 0; i < N; i++) if (hide.in[i]) mainOf[i] = -1;
   const chainOf: (Chain | undefined)[] = new Array(N), ringOf = new Int32Array(N);
   /** Which way the strips of cambium of every joint face, and which joints are not simply round and whole. */
   const SE = tree.frames(), lump = new Uint8Array(N);
@@ -1037,7 +1040,8 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       const h = list ? list[e] : e, a = index[h] * 3, b = index[h + 1] * 3, c = index[h + 2] * 3, ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, d = x * (n[a] + n[b] + n[c]) + y * (n[a + 1] + n[b + 1] + n[c + 1]) + z * (n[a + 2] + n[b + 2] + n[c + 2]); if (d >= 0) continue; const l = Math.hypot(x, y, z); if (l < 2e-12) continue;
       left.push(h); const k = 0.12 / l - d / (3 * l * l); for (const q of [a, b, c]) { const nx = n[q] + x * k, ny = n[q + 1] + y * k, nz = n[q + 2] + z * k, g = Math.hypot(nx, ny, nz) || 1; n[q] = nx / g; n[q + 1] = ny / g; n[q + 2] = nz / g; }
     } if (!left.length) break; list = left; } }
-  hide?.emit((i) => chainOf[i]?.rings, nebari, { pos, nor, uv, data, node: nodeB, join, rep, ...(from ? { pos0, was } : {}) }, index);
+  const back = (i: number, p: V3): V3 => { const a = foot(i), b = at(i), c = footA(i), e = atA(i), l: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = clamp(dot([p[0] - a[0], p[1] - a[1], p[2] - a[2]], l) / (dot(l, l) || 1)), k = rad[i] > 0 ? Math.min(1.2, radA[i] / rad[i]) : 1; return [0, 1, 2].map((q) => lerp(c[q], e[q], f) + (p[q] - lerp(a[q], b[q], f)) * k) as V3; };
+  hide?.emit((i) => chainOf[i]?.rings, nebari, back, { pos, nor, uv, data, node: nodeB, join, rep, ...(from ? { pos0, was } : {}) }, index);
 
   /* ---- foliage ---- */
   /**

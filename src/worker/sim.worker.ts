@@ -1,5 +1,5 @@
 import { Tree, phaseOf, type LogEntry, STEPS_PER_YEAR } from '../sim/tree.ts';
-import { buildMesh, transferables, type Was } from '../mesh/build.ts';
+import { buildMesh, remember, transferables, type Was } from '../mesh/build.ts';
 import { review } from '../sim/evaluate.ts';
 import { Body } from '../sim/body.ts';
 import type { Req, Res, Snapshot } from './protocol.ts';
@@ -15,7 +15,7 @@ const drawn = new WeakMap<Tree, Was>();
 function snap(t: Tree, time: number, quality = 1, grow = false, keep = true): Snapshot {
   const at = Math.max(time, t.t), was = grow ? drawn.get(t) : undefined;
   const mesh = buildMesh(t, at, quality * detail, was && was.t < at ? was : undefined);
-  if (keep) drawn.set(t, { t: at, nodes: t.nodes.map((n) => ({ ...n, d: [n.d[0], n.d[1], n.d[2]] })), d: structuredClone(t.d) });
+  if (keep) drawn.set(t, remember(t, at));
   let wounds = 0;
   for (let i = 0; i < mesh.ids.length; i++) if (mesh.seg[i * 8 + 7] & 16) wounds++;
   return {
