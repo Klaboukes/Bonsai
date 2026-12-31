@@ -6,6 +6,7 @@ import type { TreeMesh } from '../mesh/build.ts';
 import { POT_SHAPES, SPECIES, type SpeciesId } from '../sim/species.ts';
 import type { Ground, Pot, Scan, Wall } from '../sim/tree.ts';
 import { hash, smooth } from '../sim/math.ts';
+import { finer } from './near.ts';
 import { barkMaterial, growDepth, leafMaterial, makeTreeUniforms, wireMaterial, type TreeUniforms } from './materials.ts';
 import { treeBark, type TreeBark } from './bark.ts';
 import { flowerKit, foliageKit, petalKit, type FoliageKit } from './foliage.ts';
@@ -30,6 +31,9 @@ class GradeEffect extends Effect {
 export type Quality = 'low' | 'medium' | 'high';
 export interface TreeLook { species: SpeciesId; pot: Pot; ground: Ground; seed: number; flower: number; water: number; phase: number; spin: number; trunkR: number; /** what the keeper put on it and beside it */ gear?: Gear }
 export interface Hit { index: number; id: number; point: THREE.Vector3; t: number; dist: number }
+
+/** How long an edge of the wood near the eye is on the screen, in points. */
+const EDGE = 9;
 
 export class Viewer {
   renderer: THREE.WebGLRenderer;
@@ -88,6 +92,8 @@ export class Viewer {
   lens: LensId | null = null;
   /** What the simulation last read inside the tree. Set it before the mesh it belongs to. */
   scanned: Scan | null = null;
+  /** The wood near the eye, divided more finely, for where the eye was when it last came to rest. */
+  private keen: { mesh: THREE.Mesh; all: THREE.BufferAttribute; eye: THREE.Vector3; t0: number } | null = null; private rested = { eye: new THREE.Vector3(), way: new THREE.Vector3(), t: 0, done: true };
   private barkMat: THREE.Material | null = null; private wireMat: THREE.Material | null = null;
   private glassBark: THREE.Material | null = null; private glassWire: THREE.Material | null = null;
   private glow: THREE.Mesh | null = null; private veins: THREE.Mesh | null = null; private buds: THREE.Points | null = null;
@@ -193,7 +199,7 @@ export class Viewer {
       this.bark.frustumCulled = this.wire.frustumCulled = false;
       this.tree.add(this.bark, this.wire); this.leaves = null; this.flowers = null; this.litterKey = '';
     }
-    const B = this.bark!.geometry; this.bark!.geometry = new THREE.BufferGeometry(); B.dispose();
+    this.blunt(); const B = this.bark!.geometry; this.bark!.geometry = new THREE.BufferGeometry(); B.dispose();
     const g = this.bark!.geometry, a = (n: string, d: Float32Array, k: number, to = g) => to.setAttribute(n, new THREE.BufferAttribute(d, k));
     a('position', mesh.bark.pos, 3); a('normal', mesh.bark.nor, 3); a('uv', mesh.bark.uv, 2); a('aData', mesh.bark.data, 4); a('aNode', mesh.bark.node, 1); a('aJoin', mesh.bark.join, 3); a('aRep', mesh.bark.rep, 4); if (mesh.bark.fold) a('aFold', mesh.bark.fold, 4); g.setIndex(new THREE.BufferAttribute(mesh.bark.index, 1));
     const grows = growMs > 0 && !!mesh.bark.pos0 && !!mesh.bark.was;
@@ -302,9 +308,20 @@ export class Viewer {
   }
   private scrap(f: Foliage | null) { if (!f) return; for (const m of f.materials()) m.dispose(); f.dispose(); }
   /** Give every leaf in view its level of detail for this camera. */
-  detail(camera: THREE.PerspectiveCamera, height = this.renderer.getDrawingBufferSize(new THREE.Vector2()).y) { for (const f of [this.leaves, this.flowers, this.litter]) f?.update(camera, height); }
+  /** Take the finer wood away again. */
+  private blunt() { const n = this.keen; this.keen = null; this.rested.done = false; this.u.uNearK.value = 0; if (!n) return; this.tree.remove(n.mesh); n.mesh.geometry.dispose(); this.bark!.geometry.setIndex(n.all); }
+  /** Divide the old bark near the eye once the eye has come to rest, or at once. Until then what was divided stays as it is. It takes a tenth of a second or two, so a slower machine does it for a photograph only. */
+  sharpen(camera: THREE.PerspectiveCamera, height: number, once = false) {
+    const now = performance.now(), s = this.rested; if (!this.bark || (this.quality !== 'high' && !(once && this.quality === 'medium')) || this.growth || this.bark.material !== this.barkMat) { if (this.keen) this.blunt(); return; }
+    if (this.keen) this.u.uNearK.value = Math.min(1, (now - this.keen.t0) / 300);
+    const eye = this.tree.worldToLocal(camera.position.clone()), way = this.tree.worldToLocal(camera.getWorldDirection(new THREE.Vector3()).add(camera.position)).sub(eye).normalize(); if (eye.distanceTo(s.eye) > 1e-4 || way.distanceTo(s.way) > 1e-3) { s.eye.copy(eye); s.way.copy(way); s.t = now; s.done = false; if (!once) return; } if (!once && (s.done || now - s.t < 120)) return;
+    const t0 = once ? -1e3 : this.keen?.t0 ?? now, all = this.keen?.all ?? this.bark.geometry.index!, fine = (EDGE * 2 * Math.tan((camera.fov * Math.PI) / 360)) / height, f = finer(this.bark.geometry, all.array as Uint32Array, { eye, way, fine, wide: Math.cos(Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect)) + 0.05) });
+    this.blunt(); s.done = true; if (!f) return; const mesh = new THREE.Mesh(f.near, this.barkMat!); mesh.castShadow = mesh.receiveShadow = true; mesh.customDepthMaterial = this.growDepth!; mesh.frustumCulled = false; this.tree.add(mesh); this.bark.geometry.setIndex(new THREE.BufferAttribute(f.rest, 1));
+    this.keen = { mesh, all, eye, t0 }; this.u.uNear.value.set(eye.x, eye.y, eye.z, f.fine); this.u.uNearK.value = Math.min(1, (now - t0) / 300);
+  }
+  detail(camera: THREE.PerspectiveCamera, height = this.renderer.getDrawingBufferSize(new THREE.Vector2()).y, photo = false) { if (!photo) this.sharpen(camera, height); for (const f of [this.leaves, this.flowers, this.litter]) f?.update(camera, height); }
   /** Triangles drawn in the last frame. */
-  stats() { const f = (x: Foliage | null) => x?.triangles ?? null; return { bark: (this.bark?.geometry.index?.count ?? 0) / 3, leaves: f(this.leaves), flowers: f(this.flowers), litter: f(this.litter) }; }
+  stats() { const f = (x: Foliage | null) => x?.triangles ?? null; return { bark: ((this.bark?.geometry.index?.count ?? 0) + (this.keen?.mesh.geometry.index?.count ?? 0)) / 3, leaves: f(this.leaves), flowers: f(this.flowers), litter: f(this.litter) }; }
 
   /** Leaves and petals that have come to rest around the pot. */
   private fallen(l: TreeLook, able: boolean) {
@@ -479,7 +496,8 @@ class Photo {
   restart() { this.n = 0; }
   sample() {
     const { r, cam, m } = this; this.size(); const i = this.n + 1;
-    if (this.n === 0) { r.setRenderTarget(this.sum); r.setClearColor(0, 1); r.clear(); }
+    // The camera shakes from here on, so the wood near it is divided now.
+    if (this.n === 0) { cam.updateMatrixWorld(); this.v.sharpen(cam, this.h, true); r.setRenderTarget(this.sum); r.setClearColor(0, 1); r.clear(); }
     this.p0.copy(cam.position); this.q0.copy(cam.quaternion); this.pj.copy(cam.projectionMatrix);
     // Soft sun
     const t = new THREE.Vector3(0, 1, 0).cross(m.sun).normalize(), b = m.sun.clone().cross(t), ra = Math.sqrt(halton(i, 2)) * 0.035 * (this.v.scenery === 'garden' ? 1 : 3.2), an = halton(i, 3) * 6.2832;
@@ -494,7 +512,7 @@ class Photo {
     cam.position.add(new THREE.Vector3(lx, ly, 0).applyQuaternion(cam.quaternion)); cam.updateMatrixWorld();
     const e = cam.projectionMatrix.elements; e[8] += -(lx / dist) * e[0] + ((halton(i, 17) - 0.5) * 2) / this.w; e[9] += -(ly / dist) * e[5] + ((halton(i, 19) - 0.5) * 2) / this.h; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     this.u.uWind.value = 0; this.u.uPulse.value = 0;
-    this.v.detail(cam, this.h); this.v.part(cam, true);
+    this.v.detail(cam, this.h, true); this.v.part(cam, true);
     r.setRenderTarget(this.a); r.clear(); r.render(this.scene, cam);
     cam.position.copy(this.p0); cam.quaternion.copy(this.q0); cam.projectionMatrix.copy(this.pj); cam.projectionMatrixInverse.copy(this.pj).invert(); cam.updateMatrixWorld(); this.scene.environmentIntensity = env;
     this.addM.uniforms.a.value = this.sum.texture; this.addM.uniforms.b.value = this.a.texture; FSQ.material = this.addM; r.setRenderTarget(this.sum2); r.render(FSQ, OC); [this.sum, this.sum2] = [this.sum2, this.sum];
