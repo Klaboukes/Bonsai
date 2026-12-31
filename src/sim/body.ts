@@ -468,7 +468,7 @@ export class Body {
     }
     { const sum = new Float64Array(nl * K), a = new Float64Array(nl * K); for (let v = 0; v < nv; v++) if (vh[v] >= 0 && !pin[v] && (jt[v] !== foot || X[v * 3 + 1] >= SOIL)) { const k = jt[v] * K + (Math.round((Math.atan2(sn[v], cs[v]) / TAU) * K + K) % K); if (st[v]) { a[k] += ar[v]; sum[k] += dh[v] * ar[v]; } } L.forEach((l, j) => { if (l) for (let k = 0; k < K; k++) if (a[j * K + k] > 0) l.laid[k] += sum[j * K + k] / a[j * K + k]; }); }
     this.front(dh, by, far, rx);
-    this.ease(tree); { const half = dt > 0.5 ? 2 : 1; for (let i = 0; i < half; i++) this.heal(tree, dh, half); }
+    this.ease(tree); { const half = dt > 0.5 ? 2 : 1; for (let i = 0; i < half; i++) this.heal(tree, dh, half, dt); }
     // How far apart the points should stand, finer towards thin wood and at the lip of a wound.
     for (let v = 0; v < nv; v++) if (vh[v] >= 0 && !s.kn[v]) sz[v] = this.held[v] > 0 ? this.thin[v] : this.grain * pace(G[jt[v] * 14 + 7]) * (st[v] && by[v] & 4 ? 0.5 : F[v] > 0.3 ? 0.72 : 1);
     // From fine to coarse in steps, from cell to cell. Counted from what they were the last time, a stem would stay fine for years where a wire has been.
@@ -755,18 +755,20 @@ export class Body {
   }
 
   /** The lip of a wound: living cells creep over bare wood beside them as fast as they lay wood themselves. So a wound closes from where sap passes, and one that no sap comes by stays open. Over stripped wood only bark with a living way down gains ground: above the break it swells and stays where it is. */
-  private heal(tree: Tree, dh: Float32Array, parts: number) {
-    const s = this.s, X = s.x, { st, kd, kn, cv, vh, org, tw } = s, call = HEAL * tree.sp.callus, f: V3 = [0, 0, 0]; let over = new Map<number, number>();
-    // What a lip has left when it has covered one point goes on to the next: small cells do not close slower than large ones.
+  private heal(tree: Tree, dh: Float32Array, parts: number, dt: number) {
+    const s = this.s, X = s.x, { st, kd, kn, cv, vh, org, tw } = s, call = HEAL * tree.sp.callus, f: V3 = [0, 0, 0]; let over = new Map<number, [number, number]>();
+    // What a lip has left when it has covered one point goes on to the next: small cells do not close slower than large ones. A point that several come to gets the mean of what they have left. By the most of it, the one spot where a lip rolls fastest crossed a small face all by itself.
+    // Wood that was laid before a place was laid bare has moved no lip there.
+    const since = (v: number) => (s.at[v] > this.t - dt ? clamp((this.t - s.at[v]) / dt) : 1);
     for (let round = 0; round < 5; round++) {
       const done: number[] = [], rest = new Map<number, number>(); for (let v = 0; v < s.nv; v++) {
         if (vh[v] < 0 || st[v] || (round && !over.has(v))) continue; let h = vh[v], n = 0, sum = 0, near = FAR, ax = 0, ay = 0, az = 0; const h0 = h, o = v * 3, fn = kd[v] === FACE ? this.faces.get(kn[v])?.n : undefined; do { const w = org[h % 3 === 2 ? h - 2 : h + 1]; if (st[w]) { const x = X[w * 3] - X[o], y = X[w * 3 + 1] - X[o + 1], z = X[w * 3 + 2] - X[o + 2], l = Math.sqrt(x * x + y * y + z * z) + 1e-9; n++; if (kd[v] === FACE || s.g[w] < DAM) sum += dh[w];
           // A lip rolls in across the face. How far the stem has grown out past it since is no way it has to go: or a wound on wood that thickens fast becomes a pit that never shuts.
           let far = l; if (fn) { const u = x * fn[0] + y * fn[1] + z * fn[2]; far = Math.sqrt(Math.max(l * l - u * u, 0.09 * l * l)); } near = Math.min(near, far); ax += x / l; ay += y / l; az += z / l; } h = tw[h % 3 === 0 ? h + 2 : h - 1]; } while (h !== h0); if (!n) continue; near *= 0.5 + (0.5 * Math.sqrt(ax * ax + ay * ay + az * az)) / n; // Between two lips each has half the way to go.
-        const q = kn[v] ? tree.byId(kn[v]) : undefined; cv[v] += round ? over.get(v)! : (call * OVER[kd[v]] * (q?.sealed ? 2 : 1) * sum) / n / parts; if (cv[v] >= near) { done.push(v); rest.set(v, cv[v] - near); }
+        const q = kn[v] ? tree.byId(kn[v]) : undefined; cv[v] += round ? over.get(v)![0] / over.get(v)![1] : (since(v) * call * OVER[kd[v]] * (q?.sealed ? 2 : 1) * sum) / n / parts; if (cv[v] >= near) { done.push(v); rest.set(v, cv[v] - near); }
       }
       if (!done.length) break; over = new Map(); for (const v of done) {
-        const o = v * 3; this.normal(v, f); let up = 0, n = 0, fl = 0, g = FAR, j = s.jt[v]; for (const h of s.ring(v)) { const w = s.to(h); if (!st[w]) { if (kd[w] === kd[v]) over.set(w, Math.max(over.get(w) ?? 0, rest.get(v)!)); continue; } const e = w * 3, x = X[e] - X[o], y = X[e + 1] - X[o + 1], z = X[e + 2] - X[o + 2]; up += x * f[0] + y * f[1] + z * f[2]; fl += s.fl[w]; const d = s.g[w] + Math.hypot(x, y, z); if (d < g) { g = d; j = s.jt[w]; } n++; }
+        const o = v * 3; this.normal(v, f); let up = 0, n = 0, fl = 0, g = FAR, j = s.jt[v]; for (const h of s.ring(v)) { const w = s.to(h); if (!st[w]) { if (kd[w] === kd[v]) { const q = over.get(w) ?? [0, 0]; over.set(w, [q[0] + rest.get(v)!, q[1] + 1]); } continue; } const e = w * 3, x = X[e] - X[o], y = X[e + 1] - X[o + 1], z = X[e + 2] - X[o + 2]; up += x * f[0] + y * f[1] + z * f[2]; fl += s.fl[w]; const d = s.g[w] + Math.hypot(x, y, z); if (d < g) { g = d; j = s.jt[w]; } n++; }
         if (!n) continue; const x = clamp((0.5 * up) / n, 0, s.sz[v]), p: V3 = [X[o] + f[0] * x, X[o + 1] + f[1] * x, X[o + 2] + f[2] * x]; if (!s.turns(v, -1, p[0], p[1], p[2], 0.05)) { X[o] = p[0]; X[o + 1] = p[1]; X[o + 2] = p[2]; }
         st[v] = 1; kd[v] = 0; kn[v] = 0; cv[v] = 0; s.at[v] = this.t; this.cover(v); s.fl[v] = (0.7 * fl) / n; s.g[v] = g; s.k[v] = 0.7; s.jt[v] = j; dh[v] = 0;
       }
