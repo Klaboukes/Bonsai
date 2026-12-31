@@ -36,7 +36,9 @@ The thick wood of a new tree grows as a sheet of cells now (`src/sim/body.ts`), 
 
 ## What a player cannot do yet
 
-- **A graft in the shade dies.** A thin shoot bent against the trunk often loses its light and dies in its first winter. The game warns while aiming; a real grafter would keep the shoot in leaf.
+- **A line holds from any side.** The player chooses where a tie is made fast, and that is drawn, but a tie takes the same part of the pull from the wood wherever it goes. A real line only pulls: on the wrong side it would hold nothing.
+- **A first time-lapse that is played at once is still slow.** The waymarks of a tree from a file are laid behind the page in some minutes. Who presses play before that watches the life being grown again.
+- **The keeper does not pull needles.** The player can. On four kept pines it did not even out the top against the low branches, so the keeper was left as it was.
 
 ## Next: wood and bark that hold up close
 

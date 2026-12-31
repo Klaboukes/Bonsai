@@ -101,6 +101,8 @@ export const GUST = 8e-5, EASE = 20, BRACE = 1, TAUT = 4.5, DULL = 0.2, SLACK = 
 export const SHEET: boolean = true;
 /** KNIT: how much new wood two stems that are pressed together have to lay between them, against the thickness of the thinner one, before their cambium has met and runs through. It takes more than one summer in any case. */
 const KNIT = 0.8;
+/** How much of a shoot has to stand free beyond the band that ties it to other wood, so that its leaves stay in the light. */
+const FREE = 0.15;
 /** RIGHT: how far the wood of another kind that a leaning trunk lays on one side turns it up in a year, for a joint as long as it is thick. */
 const RIGHT = 0.04;
 /** PLUMB: a leader also feels that it does not stand upright, whatever hangs on it. How much more it then lays on the side its kind uses, for one that lies flat. A branch is at rest at an angle of its own. */
@@ -1170,12 +1172,25 @@ export class Tree {
     const N = this.nodes, B = this.base, e = b * 3, o = a * 3, u: V3 = [P[e] - B[e], P[e + 1] - B[e + 1], P[e + 2] - B[e + 2]], w: V3 = [P[o] - B[e], P[o + 1] - B[e + 1], P[o + 2] - B[e + 2]], at = clamp(dot(w, u) / (dot(u, u) + 1e-12), 0.05, 0.95), x: V3 = [w[0] - u[0] * at, w[1] - u[1] * at, w[2] - u[2] * at], l = Math.hypot(...x) + 1e-9, R = Math.sqrt(N[a].area / Math.PI) + Math.sqrt(N[b].area / Math.PI), g = (0.96 * R - l) / l;
     return { v: [x[0] * g, x[1] * g, x[2] * g], out: [x[0] / l, x[1] / l, x[2] / l], far: l - R, at };
   }
+  /** The foot of the shoot that joint a is on: where it leaves wood much stouter than itself. */
+  private footOf(a: number): number { const N = this.nodes; let k = a; while (N[k].p > 0 && N[N[k].p].order > 0 && (N[k].main || N[N[k].p].area < Math.max(1.3e-3, 2 * N[k].area))) k = N[k].p; return k; }
   /** Bring joint a to the bark of joint b, bending what lies between it and the fork the two share. false when that wood is too stiff or too short. */
   private press(a: number, b: number): boolean {
     const N = this.nodes, up = new Set<number>(); for (let k = b; k >= 0; k = N[k].p) up.add(k); let top = a; while (!up.has(top)) top = N[top].p; if (top === a) return false;
     const P = this.computePos(this.t), B = this.base, place = (i: number) => { const k = N[i], q = N[k.p], l = k.len * this.extension(k, this.t), back = k.at ? k.at * q.len * this.extension(q, this.t) : 0, e = k.p * 3, o = i * 3; for (let c = 0; c < 3; c++) { B[o + c] = P[e + c] - q.d[c] * back; P[o + c] = B[o + c] + k.d[c] * l; } };
-    for (let it = 0; it < 60; it++) { const g = this.gap(a, b, P); if (Math.abs(g.far) < 0.004) break; const l = Math.hypot(...g.v), x = Math.min(1, 0.05 / l); if (!this.give(a, top, [g.v[0] * x, g.v[1] * x, g.v[2] * x], place)) return false; }
+    // The shoot goes along the bark and not through the wood, also where the band holds it beyond the end of joint b: a shoot that ran into the stem was taken for overgrown in its first winter.
+    const R = (i: number) => Math.sqrt(N[i].area / Math.PI), way: number[] = []; for (let k = N[a].p; k !== top; k = N[k].p) way.unshift(k); const foot = this.footOf(a), mine = this.subtree(foot), stem = [...N.keys()].filter((k) => !mine[k] && N[k].state !== KNOT && R(k) >= 0.02);
+    const aside = (): boolean => { let moved = false, run = 0; for (const m of [...way, a]) { place(m); if (!mine[m]) continue; run += N[m].len; const o = m * 3; let need = 1.5e-3, out: V3 | null = null; for (const k of stem) { if (m === a && k === b) continue; const e = k * 3, u: V3 = [P[e] - B[e], P[e + 1] - B[e + 1], P[e + 2] - B[e + 2]], w: V3 = [P[o] - B[e], P[o + 1] - B[e + 1], P[o + 2] - B[e + 2]], f = clamp(dot(w, u) / (dot(u, u) + 1e-12)), x: V3 = [w[0] - u[0] * f, w[1] - u[1] * f, w[2] - u[2] * f], l = Math.hypot(...x), deep = Math.min(R(k) + R(m), run * 0.85) - l; if (deep > need) { need = deep; out = l > 1e-6 ? [x[0] / l, x[1] / l, x[2] / l] : null; } } if (out && this.give(m, top, [out[0] * Math.min(need, 0.03), out[1] * Math.min(need, 0.03), out[2] * Math.min(need, 0.03)], place)) moved = true; } return moved; };
+    for (let it = 0; it < 60; it++) { const off = aside(), g = this.gap(a, b, P); if (Math.abs(g.far) < 0.004) { if (off) continue; break; } const l = Math.hypot(...g.v), x = Math.min(1, 0.05 / l); if (!this.give(a, top, [g.v[0] * x, g.v[1] * x, g.v[2] * x], place)) return false; }
     this.computePos(this.t); return this.gap(a, b, this.pos).far < 0.02;
+  }
+  /** What stands beyond the band is led out to where its leaves have the most light, as a grafter does it: past the stem, and out of the shade the crown throws on it. Stout wood turns less far than thin. */
+  private lead(a: number) {
+    const N = this.nodes, up = this.subtree(a), P = this.computePos(this.t).slice(), o: V3 = [P[a * 3], P[a * 3 + 1], P[a * 3 + 2]], mine = [...N.keys()].filter((i) => i !== a && up[i]), tips = mine.filter((i) => N[i].tip && N[i].state === ALIVE); if (!tips.length) return;
+    const at = (i: number): V3 => [P[i * 3] - o[0], P[i * 3 + 1] - o[1], P[i * 3 + 2] - o[2]], h = norm(tips.reduce<V3>((s, i) => { const v = at(i); return [s[0] + v[0], s[1] + v[1], s[2] + v[2]]; }, [0, 0, 0])), S = shadeGrid(this, P, up), W = woodGrid(this, P, 1), most = 1.7 * Math.min(1, 0.02 / Math.sqrt(N[a].area / Math.PI));
+    const worth = (f: (v: V3) => V3) => { let best = 0, sum = 0; for (const i of tips) { const v = f(at(i)), x = o[0] + v[0], y = o[1] + v[1], z = o[2] + v[2]; if (y < 0.02 || W.deep(x, y, z, (k) => (up[k] ? 9 : 0)) > -0.01 || W.deep(o[0] + v[0] / 2, o[1] + v[1] / 2, o[2] + v[2] / 2, (k) => (up[k] ? 9 : 0)) > 0) continue; const q = S.at(x, y, z); sum += q; best = Math.max(best, q); } return best + (0.5 * sum) / tips.length; };
+    let top = worth((v) => v) + 0.03, how: ((v: V3) => V3) | null = null; for (let e = -1; e <= 3; e++) for (let k = 0; k < 12; k++) { const c = Math.cos((e * Math.PI) / 8), u: V3 = [Math.cos((k * Math.PI) / 6) * c, Math.sin((e * Math.PI) / 8), Math.sin((k * Math.PI) / 6) * c], x = Math.acos(clamp(dot(h, u), -1, 1)); if (x > most || x < 0.1) continue; const axis = norm(cross(h, u)), turn = (v: V3) => rot(v, axis, x), w = worth(turn) - 0.06 * x; if (w > top) { top = w; how = turn; } }
+    if (how) { for (const i of mine) N[i].d = norm(how(N[i].d)); this.computePos(this.t); }
   }
   /** Which strip of joint b faces the end of joint a. */
   private faces(a: number, b: number): number { return this.strip(this.frames(), b, this.gap(a, b, this.computePos(this.t)).out); }
@@ -1292,6 +1307,8 @@ export class Tree {
       if (n.lb > 0 && t - n.birth > Math.max(3, sp.spurs) && now[i] > n.aux * 0.95 && hash(n.id, 5) > sp.backbud * (n.rank === 0 || n.rank === 1 ? 1 : 0.4)) n.lb = 0;
     }
     // Swelling wood smothers the thin shoots it grows over, and an end bud that stopped short of a stem years ago dries up.
+    // Tied wood is moved out first with the bark it lies on.
+    if (this.d.joins.length) this.bound();
     const P = this.computePos(t), W = woodGrid(this, P, 0.92), tied = this.tied();
     for (let i = 1; i < N; i++) {
       const n = this.nodes[i], p = i * 3, B = this.base;
@@ -2018,8 +2035,10 @@ export class Tree {
         const n = this.nodes[i1], q = this.nodes[b]; if (n.state !== ALIVE || q.state !== ALIVE) return { ok: false, msg: 'Only living wood grows together.' };
         if (this.subtree(i1)[b]) return { ok: false, msg: 'A shoot cannot be tied to what grows on it.' };
         if (d.joins.some((j) => j.a === a.n)) return { ok: false, msg: 'This shoot is already tied.' };
-        const was = this.nodes.map((x) => x.d); if (!this.press(i1, b)) { this.nodes.forEach((x, i) => { x.d = was[i]; }); this.computePos(this.t); return { ok: false, msg: 'This shoot does not reach that far.' }; }
-        d.joins.push({ a: a.n, b: a.m, seat: this.faces(i1, b), on: 0, held: true }); this.bound(); return { ok: true, msg: 'Tied. Where living bark lies on living bark the two grow together, in a year or a few.' };
+        // The band goes on below the end of the shoot, so that some of it stands free in the light, but not so low that the shoot is still on its way out of the stem there. Where it is too short for that it is tied at its end.
+        const was = this.nodes.map((x) => x.d), up = new Set<number>(); for (let k = b; k >= 0; k = this.nodes[k].p) up.add(k); let free = this.axis(i1).slice(1).reduce((s, i) => s + this.nodes[i].len, 0); const at = [i1], foot = this.footOf(i1), run = (k: number) => { let s = this.nodes[k].len; for (; k !== foot; k = this.nodes[k].p) s += this.nodes[this.nodes[k].p].len; return s; }, clear = 1.4 * Math.sqrt(q.area / Math.PI); for (let k = i1; free < FREE && k !== foot; ) { free += this.nodes[k].len; k = this.nodes[k].p; if (up.has(k) || run(k) < clear || this.nodes[k].state !== ALIVE || d.joins.some((j) => j.a === this.nodes[k].id)) break; at.unshift(k); }
+        const i2 = at.find((k) => { if (this.press(k, b)) return true; this.nodes.forEach((x, i) => { x.d = was[i]; }); this.computePos(this.t); return false; }); if (i2 === undefined) return { ok: false, msg: 'This shoot does not reach that far.' };
+        d.joins.push({ a: this.nodes[i2].id, b: a.m, seat: this.faces(i2, b), on: 0, held: true }); this.lead(i2); this.bound(); return { ok: true, msg: 'Tied. Where living bark lies on living bark the two grow together, in a year or a few.' };
       }
       case 'jin': {
         const i = this.idx(a.n); if (i <= 0) return { ok: false, msg: 'Choose a branch, not the base of the trunk.' };
@@ -2268,12 +2287,12 @@ interface Shade { at(x: number, y: number, z: number): number; grad(x: number, y
 const C = 0.16, GX = 64, GY = 64, OY = 4;
 /** How much of full light comes in from the side, under a closed crown. */
 const SIDE = 0.38;
-/** Shadow propagation after Palubicki et al. 2009: each tuft of leaves darkens a pyramid below it. */
-function shadeGrid(tree: Tree, P: Float32Array): Shade {
+/** Shadow propagation after Palubicki et al. 2009: each tuft of leaves darkens a pyramid below it. less: joints whose leaves are left out. */
+function shadeGrid(tree: Tree, P: Float32Array, less?: Uint8Array): Shade {
   const g = new Float32Array(GX * GY * GX), dn = new Float32Array(GX * GY * GX), dens = new Map<number, number>();
   const ix = (x: number) => Math.floor(x / C + GX / 2), iy = (y: number) => Math.floor((y + OY) / C);
   tree.nodes.forEach((n, i) => {
-    if (!tree.leafy(n, tree.t + 1)) return;
+    if (less?.[i] || !tree.leafy(n, tree.t + 1)) return;
     const X = ix(P[i * 3]), Y = iy(P[i * 3 + 1]), Z = ix(P[i * 3 + 2]);
     if (X < 5 || Y < 5 || Z < 5 || X >= GX - 5 || Y >= GY || Z >= GX - 5) return;
     const k = (Y * GX + Z) * GX + X;
