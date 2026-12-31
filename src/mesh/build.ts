@@ -39,8 +39,8 @@ class Buf {
 
 /** node, nb, nf: the joints it lies between, and how far towards the second; nb is -1 for wood that has no joints. c0, r0, s0, age0, young0: the same ring a moment ago. */
 interface Ring { c: V3; r: number; s: number; node: number; nb: number; nf: number; age: number; young: number; dead: number; bite: number; h: number; c0: V3; r0: number; s0: number; age0: number; young0: number; mark?: Mark }
-/** The joint next to a ring of a thin shoot, where a leaf stood or a year began: how far beyond it the ring lies, two ways across the shoot, the first of them to the side of its leaf, how clearly it shows, and what is there: 2 a leaf, 6 a leaf and the end of a year. */
-interface Mark { d: number; e: V3; f: V3; w: number; kind: number }
+/** The joint next to a ring of a thin shoot, where a leaf stood or a year began: how far beyond it the ring lies, two ways across the shoot, the first of them to the side of its leaf, and how clearly it shows: up to 1 for a leaf, up to 2 where a year ended as well. */
+interface Mark { d: number; e: V3; f: V3; w: number }
 /** A finished skin, kept so that side branches can find its surface. */
 interface Chain { rings: Ring[]; E1: Float32Array; T: Float32Array; V: Float32Array; V0: Float32Array; segs: number; reps: number; pack: number; seed: number; base: boolean; plain: boolean; up?: Chain; upHint: number;
   /** Its points and triangles in the buffers: the first point, rows of collar before the first ring, points a row, points in all, and the stretch of the index. */
@@ -325,10 +325,10 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         grid[w] = q.c[0] + nx * r; grid[w + 1] = q.c[1] + ny * r; grid[w + 2] = q.c[2] + nz * r;
         uv.p2((j / segs) * reps, v);
         data.p4(q.age, shDead, 0, q.young);
-        const fk = o.fork && k < o.fork.rows ? o.fork : null, fm = k * W + j, mk = !fk && k > 0 && q.mark && q.mark.w > 0 ? q.mark : null;
+        const fk = o.fork && k < o.fork.rows ? o.fork : null, fm = k * W + j, mk = !fk && k > 0 && q.mark ? q.mark : null;
         was.p4(vWas, k === 0 && o.skirt ? o.skirt.v20[J * W + j] : fk ? fk.v20[fm] : 0, q.age0, q.young0);
         if (k === 0 && o.skirt) join.p3(o.skirt.uv2[(J * W + j) * 2], o.skirt.uv2[(J * W + j) * 2 + 1], 0); else if (fk) join.p3(fk.uv2[fm * 2], fk.uv2[fm * 2 + 1], fk.z[k]); else if (mk) join.p3((nx * mk.e[0] + ny * mk.e[1] + nz * mk.e[2]) * mk.w, (nx * mk.f[0] + ny * mk.f[1] + nz * mk.f[2]) * mk.w, 0); else join.p3(0, 0, 0);
-        rep.p4(pack, (2 * Math.PI * Math.max(q.r, 0.004)) / reps, o.skirt?.pack ?? o.fork?.pack ?? pack, mk ? mk.kind + clamp(mk.d, -0.9, 0.9) : o.skirt?.tile ?? o.fork?.tile ?? 0);
+        rep.p4(pack, (2 * Math.PI * Math.max(q.r, 0.004)) / reps, o.skirt?.pack ?? o.fork?.pack ?? pack, mk ? 3 + clamp(mk.d, -0.9, 0.9) : o.skirt?.tile ?? o.fork?.tile ?? 0);
         nodeB.p1(q.node);
       }
     }
@@ -907,13 +907,14 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       return Math.max(rr, 0.0022) * lerp(F[chain[Math.max(0, k - 1)]], F[chain[k]], u);
     };
     // Every joint within a thin shoot was the place of a leaf, and where the next one is of a later year, that of an end bud.
-    const marked = !jin && !isTrunk && (sp.marks.scar[1] > 0 || sp.marks.ring[0] > 0) && total > 1 && rp[total] < 0.014 ? chain.slice(0, -1).map((c, k) => { const n = nodes[c], e0 = perp(n.d), f0 = cross(n.d, e0), az = n.az + (hash(n.id, 3) - 0.5) * (sp.phyll === 'pairs' ? 0.5 : 1.1), x = Math.cos(az), y = Math.sin(az), e = [0, 1, 2].map((i) => e0[i] * x + f0[i] * y) as V3; return { at: arc[k + 1], e, f: cross(n.d, e), kind: nodes[chain[k + 1]].birth - n.birth > 0.5 ? 6 : 2 }; }) : null;
-    // A joint shorter than this has no room for a scar, and a ring in the middle of it would fold where the shoot bends.
-    const roomy = (k: number) => k > 0 && arc[k + 1] - arc[k] > 3.5 * rp[k];
+    const marked = !jin && !isTrunk && (sp.marks.scar[1] > 0 || sp.marks.ring[0] > 0) && total > 1 && rp[total] < 0.014 ? chain.slice(0, -1).map((c, k) => { const n = nodes[c], e0 = perp(n.d), f0 = cross(n.d, e0), az = n.az + (hash(n.id, 3) - 0.5) * (sp.phyll === 'pairs' ? 0.5 : 1.1), x = Math.cos(az), y = Math.sin(az), e = [0, 1, 2].map((i) => e0[i] * x + f0[i] * y) as V3; return { at: arc[k + 1], e, f: cross(n.d, e), year: nodes[chain[k + 1]].birth - n.birth > 0.5 }; }) : null;
+    // A joint shorter than this has no room for a scar at both its ends, and a ring in the middle of it would fold where the shoot bends. There one of the two shows, the end of a year before a leaf.
+    const roomy = (k: number) => k > 0 && arc[k + 1] - arc[k] > 3.5 * rp[k], shown = marked?.map(() => false);
+    if (marked) for (const year of [true, false]) marked.forEach((m, k) => { if (m.year === year && (roomy(k) || !shown![k - 1]) && (roomy(k + 1) || !shown![k + 1])) shown![k] = true; });
     const markAt = (x: number, k: number, r: number): Mark | undefined => {
-      if (!marked || r > 0.014) return undefined; const j = k < marked.length && (k < 1 || marked[k].at - x < x - marked[k - 1].at) ? k : k - 1, m = marked[j]; if (!m || !roomy(j) || !roomy(j + 1)) return undefined; const d = x - m.at, gap = d > 0 ? (arc[j + 2] ?? Infinity) - m.at : m.at - arc[j];
-      // It counts beside the joint alone. In the middle between two there is none, or what is drawn between the rings would show a third.
-      return { d, e: m.e, f: m.f, kind: m.kind, w: smooth(0.5, 0.35, Math.abs(d) / gap) * smooth(0.045, 0.03, Math.abs(d)) * smooth(0.014, 0.008, r) };
+      if (!marked || r > 0.014) return undefined; let j = -1, l = Infinity; for (let i = Math.max(0, k - 2); i <= Math.min(marked.length - 1, k + 1); i++) if (shown![i] && Math.abs(x - marked[i].at) < l) { l = Math.abs(x - marked[i].at); j = i; } if (j < 0) return undefined;
+      // It counts beside the joint alone, and says so on the next ring too, or what is drawn between the rings would show a third.
+      const m = marked[j], d = x - m.at, s = d > 0 ? j + 1 : j, w = smooth(roomy(s) ? 0.33 : 0.99, 0.1, l / Math.max(1e-6, arc[s + 1] - arc[s])) * smooth(0.045, 0.03, l) * smooth(0.014, 0.008, r); return { d, e: m.e, f: m.f, w: m.year ? w * 2 : w };
     };
     /** Lay the rings of the chain. foot: close together at its foot too, for a branch that flows out of its parent; one with a collar loses that part. */
     const lay = (foot: boolean) => {
@@ -925,7 +926,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       const r = rp[k];
       const step = Math.max(r > 0.035 ? 0.014 : 0.024, Math.min(0.018, r * 0.3)) / quality;
       const turn = (p: V3, q: V3, o: V3) => { const x = norm([q[0] - p[0], q[1] - p[1], q[2] - p[2]]), y = norm([o[0] - q[0], o[1] - q[1], o[2] - q[2]]); return dot(x, y) < 0.8; };
-      const m = Math.max(r > 0.01 ? 2 : 1, Math.ceil(L / step), marked && roomy(k) ? 2 : 1) + (r > 0.006 && r < 0.035 && ((k && turn(a, b, c)) || turn(b, c, e)) ? 2 : 0);
+      const m = Math.max(r > 0.01 ? 2 : 1, Math.ceil(L / step), marked && roomy(k) ? 3 : 1) + (r > 0.006 && r < 0.035 && ((k && turn(a, b, c)) || turn(b, c, e)) ? 2 : 0);
       // Where along this stretch the rings stand: evenly, or closer near a joint.
       const us: number[] = [0]; if (hot.length) { for (let x = 0; x < L; ) { x += Math.min(L / m, stepAt(arc[k] + x, L / m)); us.push(x); } const g = us[us.length - 1]; for (let q = 0; q < us.length; q++) us[q] /= g; } else for (let q = 1; q <= m; q++) us.push(q / m);
       for (let q = k === 0 ? 0 : 1; q < us.length; q++) {
