@@ -419,13 +419,13 @@ function unfold(s: Sheet, flat: Float32Array, hold?: Set<number>) {
   const F = new Float32Array(nf), N = new Float32Array(s.nv * 3), face = (h: number) => { const i = org[h] * 3, j = org[h + 1] * 3, k = org[h + 2] * 3, ux = X[j] - X[i], uy = X[j + 1] - X[i + 1], uz = X[j + 2] - X[i + 2], wx = X[k] - X[i], wy = X[k + 1] - X[i + 1], wz = X[k + 2] - X[i + 2]; F[h] = uy * wz - uz * wy; F[h + 1] = uz * wx - ux * wz; F[h + 2] = ux * wy - uy * wx; };
   const add = (h: number) => { for (let e = 0; e < 3; e++) { const q = org[h + e] * 3; N[q] += F[h]; N[q + 1] += F[h + 1]; N[q + 2] += F[h + 2]; } }; for (let h = 0; h < nf; h += 3) if (org[h] >= 0) { face(h); add(h); }
   // Only what changed is looked at again. seen, met: in which round a triangle or a point was.
-  const seen = new Int32Array(nf).fill(-1), met = new Int32Array(s.nv).fill(-1); let look = list, tries = 0, last = 0; for (let it = 0; it < 48; it++) {
+  const seen = new Int32Array(nf).fill(-1), met = new Int32Array(s.nv).fill(-1); let look = list, tries = 0, last = 0; for (let it = 0; it < 72; it++) {
     const bad = new Set<number>(); for (const h of look) {
       const l = Math.sqrt(F[h] ** 2 + F[h + 1] ** 2 + F[h + 2] ** 2), x = F[h] / l, y = F[h + 1] / l, z = F[h + 2] / l; let d = 0, turned = !(l > 0); for (let e = 0; e < 3 && !turned; e++) { const q = org[h + e] * 3, m = Math.sqrt(N[q] ** 2 + N[q + 1] ** 2 + N[q + 2] ** 2) || 1, g = tw[h + e] - (tw[h + e] % 3); d += (x * N[q] + y * N[q + 1] + z * N[q + 2]) / m; const c = x * F[g] + y * F[g + 1] + z * F[g + 2]; if (c < 0 && c * c > 0.0625 * (F[g] ** 2 + F[g + 1] ** 2 + F[g + 2] ** 2)) turned = true; }
       if (turned || d < 0.3) for (let e = 0; e < 3; e++) if (moved[org[h + e]]) bad.add(org[h + e]);
     }
     // Bark can also come to lie through other bark, though it is folded nowhere. That is dear to look for, so only now and then.
-    if ((!bad.size || it % 12 === 11) && tries < 5) {
+    if ((!bad.size || it % 12 === 11) && tries < 9) {
       // It takes bark that was drawn out or pushed together to do so, and later on only what has moved since can have changed that. The end of a sheet is narrow and does it by a hair.
       const some: number[] = []; for (const h of list) { if (tries && seen[h] < last) continue; let on = pin[org[h]] + pin[org[h + 1]] + pin[org[h + 2]] > 0; for (let e = 0; e < 3 && !on; e++) { const p = org[h + e] * 3, q = org[h + ((e + 1) % 3)] * 3; on = (D[p] - D[q]) ** 2 + (D[p + 1] - D[q + 1]) ** 2 + (D[p + 2] - D[q + 2]) ** 2 > 0.2 * ((flat[p] - flat[q]) ** 2 + (flat[p + 1] - flat[q + 1]) ** 2 + (flat[p + 2] - flat[q + 2]) ** 2); } if (on) some.push(h); }
       tries++; last = it; for (const h of through(X, org, list, some)) for (let e = 0; e < 3; e++) if (moved[org[h + e]]) bad.add(org[h + e]);
@@ -434,8 +434,9 @@ function unfold(s: Sheet, flat: Float32Array, hold?: Set<number>) {
     // What does not come right by itself takes its surroundings along, and what was folded before is evened out itself.
     if (it > 12 && it % 3 === 0) for (const v of [...bad]) for (const h of s.ring(v)) if (moved[s.to(h)]) bad.add(s.to(h));
     if (!bad.size) { if (hold && it < 24) { it = 23; look = list; continue; } break; } const was = new Map<number, V3>(); for (const v of bad) { const R = s.ring(v), m: V3 = [0, 0, 0], g: V3 = [0, 0, 0]; for (const h of R) { const w = s.to(h) * 3; for (let k = 0; k < 3; k++) { m[k] += D[w + k] / R.length; g[k] += flat[w + k] / R.length; } } was.set(v, m); if (it > 24) for (let k = 0; k < 3; k++) flat[v * 3 + k] = lerp(flat[v * 3 + k], g[k], 0.3); }
-    look = []; const round: number[] = [];
-    for (const [v, m] of was) { let far = 0; for (let k = 0; k < 3; k++) { const q = v * 3 + k; D[q] = (0.5 * D[q] + 0.5 * m[k]) * (it < 12 ? 0.85 : 0.7); X[q] = flat[q] + D[q]; far += Math.abs(D[q]); } if (far < 1e-5 && it < 24) moved[v] = 0; for (const g of s.ring(v)) { const h = g - (g % 3); if (seen[h] !== it) { seen[h] = it; look.push(h); } } }
+    // Where many shoots crowd one spot it can go on not coming right. The sheet lay open before anything was drawn up, so there it goes back to that.
+    const back = it > 34 ? 0 : 1; look = []; const round: number[] = [];
+    for (const [v, m] of was) { let far = 0; for (let k = 0; k < 3; k++) { const q = v * 3 + k; D[q] = (0.5 * D[q] + 0.5 * m[k]) * (it < 12 ? 0.85 : 0.7) * back; X[q] = flat[q] + D[q]; far += Math.abs(D[q]); } if (far < 1e-5 && it < 24) moved[v] = 0; for (const g of s.ring(v)) { const h = g - (g % 3); if (seen[h] !== it) { seen[h] = it; look.push(h); } } }
     for (const h of look) { face(h); for (let e = 0; e < 3; e++) { const v = org[h + e]; if (met[v] !== it) { met[v] = it; round.push(v); } } }
     for (const v of round) { const q = v * 3; N[q] = N[q + 1] = N[q + 2] = 0; for (const g of s.ring(v)) { const h = g - (g % 3); N[q] += F[h]; N[q + 1] += F[h + 1]; N[q + 2] += F[h + 2]; if (seen[h] !== it) { seen[h] = it; look.push(h); } } }
   }
