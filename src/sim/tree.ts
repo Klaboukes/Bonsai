@@ -490,8 +490,8 @@ export class Tree {
     dries(soil, d.pot, fast * 0.5, fast * 0.75 * drink, lift); seeps(soil, d.pot, turn, old);
     // Food is used up: half of it by the roots, where they drink, and the rest goes by itself.
     { let tot = 0; for (const x of lift) tot += x; for (let c = 0; c < CELLS; c++) soil.food[c] = Math.max(0, soil.food[c] - (turn / 3.5) * (tot > 0 ? 0.5 + (0.5 * lift[c]) / (tot * partOf(c)) : 1)); }
-    // The caretaker waters before the roots feel it, wherever they are, and rinses salt out well.
-    if (d.relaxed) { const salty = this.food > 1.1; if (this.water < 0.35 || this.felt(this.moisture(), lies) < 0.98) pours(soil, 0.85, salty ? 3 : 0); if (this.food < 0.2) feeds(soil, 0.65 - this.food); }
+    // The caretaker waters before the roots feel it, wherever they are, and before the meter warns, and rinses salt out well.
+    if (d.relaxed) { const salty = this.food > 1.1; if (this.water < 0.35 || this.moist < 0.28 || this.felt(this.moisture(), lies) < 0.98) pours(soil, 0.85, salty ? 3 : 0); if (this.food < 0.2) feeds(soil, 0.65 - this.food); }
     // Roots breathe. In fresh, open soil water runs through and draws air in behind it, and it is hard to give too much. Old soil has broken down to mud: kept wet, the roots in it suffocate and rot. Rotten roots drink nothing, so the soil stays wet, and it goes on. Dry spells stop it. That goes place by place: the middle of an old ball dries last.
     const years = DT / clamp(potVolume(d.pot) / 2.2, 0.55, 1.7), airless = this.airless(); for (let c = 0; c < CELLS; c++) { soil.age[c] += years; soil.damp[c] += (smooth(0.6, 0.92, soil.w[c]) - soil.damp[c]) * Math.min(1, turn / 0.8); const x = airless[c], y = clamp(soil.rot[c] + DT * (1.8 * x * (0.15 + soil.rot[c]) - 0.9 * (1 - x) * soil.rot[c])); soil.rot[c] = y < 1e-4 ? 0 : y; }
     // Fine roots die where they rot, where salt draws the water out of them, and where the soil is dry: that is slow while the tree rests. And they grow where none of that is so.

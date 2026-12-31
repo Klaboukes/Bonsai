@@ -67,7 +67,7 @@ describe('soil with places in it', () => {
     const lost = t.d.roots.map((q, j) => ({ in: Math.min(-P[j * 3 + 1], 0.4 * (1 - Math.hypot(P[j * 3] / 1.22, P[j * 3 + 2] / 0.85))), k: 1 - q.f / was[j] })).filter((x) => Number.isFinite(x.k)).sort((a, b) => a.in - b.in), n = lost.length >> 2, av = (a: typeof lost) => a.reduce((s, x) => s + x.k, 0) / a.length; expect(av(lost.slice(0, n))).toBeGreaterThan(1.1 * av(lost.slice(-n)));
   });
   it('is kept by the caretaker so that the roots never feel it, in every shape of pot', () => {
-    for (const shape of ['oval', 'slab', 'cascade', 'round'] as const) { const t = grow('elm', 9.3, 2, shape); let low = 1; live(t, 11.3, () => { low = Math.min(low, gives(t)); }); expect(low, shape).toBeGreaterThan(0.97); expect(t.rot).toBe(0); }
+    for (const shape of ['oval', 'slab', 'cascade', 'round'] as const) { const t = grow('elm', 9.3, 2, shape); let low = 1, read = 1; live(t, 11.3, () => { low = Math.min(low, gives(t)); read = Math.min(read, t.moist); }); expect(low, shape).toBeGreaterThan(0.97); expect(read, shape).toBeGreaterThan(0.25); expect(t.rot).toBe(0); }
   });
   it('keeps the old ball around the trunk after light root work, less after more, and none after radial', () => {
     const age = (roots: 'light' | 'normal' | 'radial') => { const t = grow('elm', 9.3, 1), was = t.rootAge; t.apply({ k: 'repot', pot: pot('oval'), roots }); return [...[core, rim].map((on) => over(t.d.soil.age, on)), t.rootAge].map((x) => x / was); };
