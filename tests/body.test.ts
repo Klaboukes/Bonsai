@@ -28,9 +28,11 @@ describe('the sheet of living bark', () => {
     const s = b.s, l = b.limbOf(up)!, on: number[] = [], off: number[] = []; for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0) continue; const p = [0, 1, 2].map((k) => s.x[v * 3 + k] - f.c[k]), h = p[0] * f.n[0] + p[1] * f.n[1] + p[2] * f.n[2], q = Math.sqrt(Math.max(0, p[0] ** 2 + p[1] ** 2 + p[2] ** 2 - h * h)) / f.r; if (Math.abs(h) > 2 * f.r + 0.1 || q > 2.2) continue; const w = [0, 1, 2].map((k) => s.x[v * 3 + k] - l.B[k]), u = w[0] * l.d[0] + w[1] * l.d[1] + w[2] * l.d[2], o = w.map((x, k) => x - l.d[k] * u), rho = Math.hypot(...o); if ((o[0] * f.n[0] + o[1] * f.n[1] + o[2] * f.n[2]) / rho < 0.3) continue; if (q < 0.9) on.push(rho); else if (q > 1.5) off.push(rho); }
     const mid = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]; expect(on.length).toBeGreaterThan(5); expect((mid(on) - mid(off)) / f.r).toBeLessThan(0.3); /* the collar is left, and stands out for some years */
   }, 150_000);
-  it.each([['maple', 42], ['pine', 7]] as const)('of a grown %s does not run through itself, and sap runs through nearly all of it', (id, seed) => {
-    const t = grow(id, 13.4, seed), b = t.skin!, s = b.s; let on = 0, all = 0; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v]) { all++; if (s.fl[v] > 0) on++; } expect(s.verts).toBeGreaterThan(6000); expect(on / all).toBeGreaterThan(0.8); expect(look(t, b).hits).toBeLessThan(5);
-  }, 240_000);
+  it.each([['maple', [42]], ['pine', [7, 1, 2]]] as const)('of a grown %s does not run through itself, and sap runs through nearly all of it', (id, seeds) => {
+    // How many cells a pine has differs by half from one seed to the next, so there the middle one of three counts.
+    const size = seeds.map((seed) => { const t = grow(id, 13.4, seed), b = t.skin!, s = b.s; let on = 0, all = 0; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v]) { all++; if (s.fl[v] > 0) on++; } expect(on / all, `${seed}`).toBeGreaterThan(0.8); expect(look(t, b).hits, `${seed}`).toBeLessThan(5); return s.verts; });
+    expect(size.sort((a, b) => a - b)[size.length >> 1]).toBeGreaterThan(7000);
+  }, 360_000);
   it('keeps its sole down at the roots, and lets nowhere pass more sap than the tree sends', () => {
     const P = Body.prototype as unknown as { stream: (...a: unknown[]) => { made: number } }, was = P.stream; let most = 0;
     P.stream = function (this: Body, ...a: unknown[]) { const r = was.apply(this, a), way = a[1] as Float32Array, s = this.s; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v]) most = Math.max(most, Math.hypot(way[v * 3], way[v * 3 + 1], way[v * 3 + 2]) / r.made); return r; };
