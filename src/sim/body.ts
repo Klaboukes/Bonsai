@@ -26,8 +26,8 @@ const DAM = 128;
 const ADRIFT = -2;
 /** In how many places around a stem a cut through it is drawn. */
 const AROUND = 48;
-/** How far sap strays to the sides does not grow with the stem (REACH, as in mingle()): in a thick trunk it stays on its side for a long way. Sap handed on from cell to cell strays to the sides by itself, for the cells do not lie in rows along the grain: about this much of the width of a cell. What the wood of a kind asks for beyond that is leaked. SPILL: the least that leaks, as a part of the girth, or sap would stand still in a pocket above a wound. */
-const STRAY = 0.8, SPILL = 0.03;
+/** How far sap strays to the sides does not grow with the stem (REACH, as in mingle()): in a thick trunk it stays on its side for a long way. Sap handed on from cell to cell strays to the sides by itself, for the cells do not lie in rows along the grain: about this much of the width of a cell, measured on one cell that feeds alone. What the wood of a kind asks for beyond that is leaked. SPILL: the least that leaks, as a part of the girth, or sap would stand still in a pocket above a wound. */
+const STRAY = 0.1, SPILL = 0.03;
 /** How far apart the points stand on wood of radius r. */
 export const pace = (r: number) => 0.0082 + 0.17 * r;
 
@@ -398,7 +398,7 @@ export class Body {
       // At the foot the whole pull on the tree goes over into its roots, and strains the wood above each of them most.
       const cx = gx * G[q + 8] + gy * G[q + 9] + gz * G[q + 10], cy = gx * G[q + 11] + gy * G[q + 12] + gz * G[q + 13]; cs[v] = cx; sn[v] = cy; const hold = far0[j] < 4 ? Math.exp(-(far0[j] + Math.max(0, L[j]!.up < 0 ? gt - DEEP : gt) / (1.2 * R))) : 0;
       if (hold > 0.02) { if (nn[o + 1] < 0 && y < r0) { const q = Math.sqrt(nn[o] * nn[o] + nn[o + 2] * nn[o + 2]); if (q > 0.1) { nn[o] /= q; nn[o + 2] /= q; nn[o + 1] = 0; } } let h = 0; const a = Math.atan2(z, x); for (const q of roots) { let e = Math.abs(a - q.az); if (e > Math.PI) e = TAU - e; h += q.w * Math.exp(-((e / q.b) ** 2)); } if (y < low + 0.02 && h > 0.5) sinks[v] = 1; F[v] = FLARE * hold * h; }
-      const c = nn[o] * gx + nn[o + 1] * gy + nn[o + 2] * gz; if (c > 0 && gt > -1e-4 && gt < G[q + 6] + 1e-4 && !pin[v]) { const O = (ar[v] * c) / gr, q0 = hold > 0.15 ? gr : Math.min(gr, 1.1 * R); om[j] += O; if (gr < 1.8 * R) { const w = O / 2, r2 = gr * gr, k = j * 6; sec[k] += w * r2; const w3 = (w * r2 * gr * 2) / 3, w4 = (w * r2 * r2) / 2; sec[k + 1] += w3 * cx; sec[k + 2] += w3 * cy; sec[k + 3] += w4 * cx * cx; sec[k + 4] += w4 * cy * cy; sec[k + 5] += w4 * cx * cy; } if (gr < (hold > 0.15 ? 2.5 : 1.6) * R) { mw[j] += ar[v] * c * q0; ww[j] += (ar[v] * c) / q0; } } aa[j] += ar[v]; if (st[v]) la[j] += ar[v];
+      const c = nn[o] * gx + nn[o + 1] * gy + nn[o + 2] * gz; if (c > 0 && gt > -1e-4 && gt < G[q + 6] + 1e-4 && !pin[v]) { const O = (ar[v] * c) / gr, q0 = hold > 0.15 ? gr : Math.min(gr, 1.1 * R); om[j] += O; { const w = O / 2, r1 = Math.min(gr, WIDE * R), r2 = r1 * r1, k = j * 6; sec[k] += w * r2; const w3 = (w * r2 * r1 * 2) / 3, w4 = (w * r2 * r2) / 2; sec[k + 1] += w3 * cx; sec[k + 2] += w3 * cy; sec[k + 3] += w4 * cx * cx; sec[k + 4] += w4 * cy * cy; sec[k + 5] += w4 * cx * cy; } if (gr < (hold > 0.15 ? 2.5 : 1.6) * R) { mw[j] += ar[v] * c * q0; ww[j] += (ar[v] * c) / q0; } } aa[j] += ar[v]; if (st[v]) la[j] += ar[v];
     }
     /* Auxin, from cell to cell down to the collar. */
     const tie = this.buf('tie', nv), lim = this.buf('lim', nv), dam = this.dams(tree, node, G, by, at, nb, al, cs, sn, tie, lim); // A wire holds the bark under it, and a ring holds up what comes down.
@@ -522,7 +522,7 @@ export class Body {
       A = Math.max(A, 0.1 * c); x /= A; y /= A; xx -= A * x * x; yy -= A * y * y; xy -= A * x * y; J.set([x, y, xx, yy, xy, tx * G[o + 8] + ty * G[o + 9] + tz * G[o + 10], tx * G[o + 11] + ty * G[o + 12] + tz * G[o + 13], T.gust[i], Math.max(0.05 * all, 1e-12)], q);
     });
     for (let v = 0; v < nv; v++) {
-      if (vh[v] < 0 || !st[v]) continue; const j = jt[v], n = node[j]!, q = j * 9, x = rho[v] * cs[v] - J[q], y = rho[v] * sn[v] - J[q + 1], xx = J[q + 2], yy = J[q + 3], xy = J[q + 4], te = J[q + 5], tf = J[q + 6], tt = te * te + tf * tf, ll = x * x + y * y + 1e-12;
+      if (vh[v] < 0 || !st[v]) continue; const j = jt[v], n = node[j]!, q = j * 9, rr = Math.min(rho[v], WIDE * G[j * 14 + 7]), x = rr * cs[v] - J[q], y = rr * sn[v] - J[q + 1], xx = J[q + 2], yy = J[q + 3], xy = J[q + 4], te = J[q + 5], tf = J[q + 6], tt = te * te + tf * tf, ll = x * x + y * y + 1e-12;
       const g = tt > 0 ? ((x * te + y * tf) * tt) / Math.max(J[q + 8] * tt, xx * te * te + yy * tf * tf + 2 * xy * te * tf) : 0, far = (Math.sqrt(ll) * ll) / Math.max(J[q + 8] * ll, xx * x * x + yy * y * y + 2 * xy * x * y); let rim = 0; const h = hole[j]; if (h) { const a = ((Math.atan2(sn[v], cs[v]) / TAU) * K + K) % K, k = a | 0; rim = lerp(h[k % K], h[(k + 1) % K], a - k); }
       const up = cs[v] * G[j * 14 + 9] + sn[v] * G[j * 14 + 12]; out[v] = (n.order ? 1 : 1 + PLUMB * Math.max(0, react * up)) * braced((J[q + 7] * far + Math.abs(g) * (g * react > 0 ? 1 + Math.abs(react) : 1 - Math.abs(react))) * (1 + NOTCH * edge[v] + RIM * rim) * (1 + F[v]));
     }
@@ -867,6 +867,8 @@ export function closing(tree: Tree, knotId: number): { done: number; sides: numb
 const CLEAR = 0.5;
 /** How far the foot of a new shoot reaches for living bark, against its own radius. */
 const FOOT = 1.2;
+/** Wood further out than this, against the radius of its joint, is that of another stem beside it: it holds this joint no better, and is strained no more, than what lies here. */
+const WIDE = 1.8;
 /** How much faster a lip rolls in than the stem thickens, for all the sap that runs along it. */
 const LIP = 3.6;
 /** How much more is laid right above a place where sap is held up to the full. */
