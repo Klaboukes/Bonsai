@@ -17,7 +17,7 @@ export class Reel {
   /** How much of it was grown again, in years, and how much was drawn from waymarks. */
   grown = 0; leapt = 0;
   private stops: { t: number; at: From }[]; private rows: Frame[][]; private ended: boolean[]; private job = 0; private i = 0; private shut = false; private bell: (() => void)[] = []; private crew: Worker[]; private fault: unknown = null; private seen = false; private o;
-  constructor(o: { origin: CreateOpts; saved: SavedTree; marks: Mark[]; end: number; seconds: number; crew: Worker[]; keep: (m: Mark[]) => void }) {
+  constructor(o: { origin: CreateOpts; saved: SavedTree; marks: Mark[]; end: number; seconds: number; crew: Worker[]; keep: (m: Mark[]) => void; /** The time in seconds, where it is not that of the machine: a test sets its own, so that it does not go by how busy the machine is. */ clock?: () => number }) {
     this.o = o; this.crew = o.crew; const root = rootOf(o.saved), marks = valid(o.marks, o.saved.log, o.end * STEPS_PER_YEAR - 2), begin = marks.find((m) => m.s === root); this.from = root ? root / STEPS_PER_YEAR : 0.08;
     this.stops = [{ t: this.from, at: o.saved.first ?? begin?.b ?? o.origin }, ...marks.filter((m) => m.s > root + 4).map((m) => ({ t: m.s / STEPS_PER_YEAR, at: m.b as From })), { t: o.end, at: o.saved }];
     this.rows = this.stops.slice(1).map(() => []); this.ended = this.rows.map(() => false); for (const w of o.crew) void this.work(w);
@@ -35,8 +35,8 @@ export class Reel {
   /** Where the stretch that begins at waymark j ends: at the next, or further on when there is no time to draw them all. */
   private far(j: number) { let k = j + 1; if (j && !this.wild(j)) while (k < this.rows.length && k < j + 8 && this.slot(j, k) < pace.leap / this.crew.length) k++; return k; }
   private async stretch(w: Worker, j: number, k: number) {
-    const a = this.stops[j], b = this.stops[k], end = this.o.end, years = b.t - a.t, all = Math.max(0.01, end - this.from), slot = this.slot(j, k), last = k === this.rows.length, begun = performance.now(), hands = this.crew.length;
-    const put = (r: Res, t: number) => { if (r.marks?.length) this.o.keep(r.marks); if (this.shut) return; this.seen = true; this.rows[j].push({ t, snap: r.snap! }); this.ring(); }, clock = () => performance.now() / 1000;
+    const a = this.stops[j], b = this.stops[k], end = this.o.end, years = b.t - a.t, all = Math.max(0.01, end - this.from), slot = this.slot(j, k), last = k === this.rows.length, clock = this.o.clock ?? (() => performance.now() / 1000), begun = clock(), hands = this.crew.length;
+    const put = (r: Res, t: number) => { if (r.marks?.length) this.o.keep(r.marks); if (this.shut) return; this.seen = true; this.rows[j].push({ t, snap: r.snap! }); this.ring(); };
     // What is grown for want of waymarks leaves some for the next time.
     const wild = this.wild(j) && k === j + 1; await w.ask({ k: 'lapseOpen', from: a.at, log: this.o.saved.log, marks: wild }); if (!j) put(await w.ask({ k: 'lapse', t: a.t, end, first: true }), a.t);
     const year = (pace.year * jointsOf(this.o.saved)) / 1000; let t = a.t; if (wild || (!pace.year ? !j : (year * years + 2 * pace.draw) / hands < slot)) {
@@ -48,7 +48,7 @@ export class Reel {
       }
       if (!last) return;
     } else this.leapt += years;
-    const t0 = clock(); put(await w.ask({ k: 'lapse', t: b.t, end, leap: b.at as SavedTree }), b.t); pace.draw += (clock() - t0 - pace.draw) * 0.5; if (t === a.t && j) pace.leap += (clock() - begun / 1000 - pace.leap) * 0.5;
+    const t0 = clock(); put(await w.ask({ k: 'lapse', t: b.t, end, leap: b.at as SavedTree }), b.t); pace.draw += (clock() - t0 - pace.draw) * 0.5; if (t === a.t && j) pace.leap += (clock() - begun - pace.leap) * 0.5;
   }
   /** The next picture, or null after the last. */
   async next(): Promise<Frame | null> {
