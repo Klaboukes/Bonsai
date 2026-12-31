@@ -2,6 +2,7 @@ import { under } from '../sim/body.ts';
 import { coil } from '../sim/coil.ts';
 import { clamp, cross, dot, hash, lerp, noise3, norm, perp, smooth, type V3 } from '../sim/math.ts';
 import { skinOf, trace } from './body.ts';
+import { dried, woodOf } from './face.ts';
 import { JIN, ALIVE, DEAD, KNOT, K, collarOf, phaseOf, STEPS_PER_YEAR, type Node, type Tree, type TreeData } from '../sim/tree.ts';
 
 /** The tree as it stood a moment ago. A mesh built with it also says where every point was then, so the picture can grow from one into the other. */
@@ -10,9 +11,8 @@ export interface Was { t: number; nodes: Node[]; d: TreeData }
 export function remember(tree: Tree, t: number): Was { trace(tree, t); return { t, nodes: tree.nodes.map((n) => ({ ...n, d: [n.d[0], n.d[1], n.d[2]] })), d: structuredClone(tree.d) }; }
 export interface TreeMesh {
   /** join: where a branch leaves its parent, the parent's bark coordinates (xy) and how much of the parent's bark shows (z).
-   *  On a sawn face join holds the place on that face instead.
    *  rep: how often the finer textures repeat within a tile of old bark, packed by packReps, and the width of that tile; then the same for the parent.
-   *  On the sheet (src/mesh/body.ts) uv is turns around the stem and tiles along it, and rep how many doublings a turn is wider than a tile, then -1 and how far its cracks stand open below that, then the doublings of the other bark, then how lately a lip laid this bark over a wound (1 for just now). On the face of a cut the third is how many rings it has, or -1 for an old one that is not on record, and the last the year. was holds the first of those a moment ago, then in one whole number, to 63 each, how far the cracks stood open, age, youth and that of the lip, and how far uv has crept since.
+   *  On the sheet (src/mesh/body.ts) uv is turns around the stem and tiles along it, and rep how many doublings a turn is wider than a tile, then -1 and how far its cracks stand open below that, then the doublings of the other bark, then how lately a lip laid this bark over a wound (1 for just now). On the face of a cut join is the place in its wood as if all its rings were as wide as each other (face.ts), the third of rep how many it has, or -1 for an old one that is not on record, the last how many years it has dried, and the fourth of data how far out its heartwood reaches. was holds the first of those a moment ago, then in one whole number, to 63 each, how far the cracks stood open, age, youth and that of the lip, and how far uv has crept since.
    *  fold, on the sheet: how far bark is pushed up in a fork, how much it lies over a closed wound, and where on that, across and along, from its middle to its edge.
    *  pos0, was: the same points a moment ago; was holds bark v, the parent's bark v, age and youth. */
   bark: { pos: Float32Array; nor: Float32Array; uv: Float32Array; data: Float32Array; node: Float32Array; join: Float32Array; rep: Float32Array; index: Uint32Array; pos0?: Float32Array; was?: Float32Array; fold?: Float32Array };
@@ -353,17 +353,16 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     // How far a knot has closed is a matter of the wood around it. Only the cut end of a thin shoot closes by the clock.
     const heal = o.end === 'cut' ? o.heal ?? clamp((o.cutAge * (o.sealed ? 0.05 : 0.024)) / Math.max(lr, 0.01)) : 0;
     // The face shows the rings this wood really laid down: one row of points for every winter, out to where the roll of new wood covers them.
-    const e2 = cross(tan, e1), fn = o.end === 'cut' && L.nb >= 0 ? nodes[L.node] : null, years = fn ? fn.rings.length / K : 0, edge = lerp(0.8, 0.06, heal), tot = years + 0.6, rho: number[] = [];
+    const e2 = cross(tan, e1), fn = o.end === 'cut' && L.nb >= 0 ? nodes[L.node] : null, years = fn ? fn.rings.length / K : 0, edge = lerp(0.8, 0.06, heal), rho: number[] = [], lo = L.node * 3, wood = fn && woodOf(fn, L.c, tan, [SE[lo], SE[lo + 1], SE[lo + 2]], 0.8 * lr, sp.sapwood), spot: [number, number] = [0.5, 0.5], aged = fn ? dried(fn, t) : 0;
     for (let y = 0; y < years; y++) { let a = 0, b = 0; for (let k = 0; k < K; k++) { a += fn!.rings[y * K + k]; b += fn!.w[k]; } rho.push((0.8 * a) / b); }
-    let uE = tot; for (let y = years; y >= 0; y--) { const hi = y < years ? rho[y] : 0.8, lo = y ? rho[y - 1] : 0, uh = y < years ? y + 1 : tot; if (edge <= hi && hi > lo) uE = lerp(y, uh, clamp((edge - lo) / (hi - lo))); }
     // The roll of new wood stands above the face it covers. Where it has met in the middle, the wound is a low dome.
     // The roll is as thick as a few years of wood, whatever the size of the wound: around a large face it is a low rim, and the face lies in the hollow the trunk grows around it.
     const hk = Math.min(1, 0.022 / Math.max(lr, 1e-4)), dome = 0.2 * heal * heal * heal * hk;
     // Rotten wood has fallen out of the face: a bowl inside the roll, as deep as the rot went and no steeper than its opening lets one see.
     const pit = o.end === 'cut' ? Math.min(o.rot ?? 0, edge * 2.2) : 0, bowl = (x: number) => (x < edge ? pit * (1 - (x / edge) * (x / edge)) : 0);
-    /** Rows of the end: how wide, how high, whether it is bare wood, which year it is counted from the heart, and the ring it follows. */
+    /** Rows of the end: how wide, how high, whether it is bare wood, and the ring it follows. */
     const prof: number[][] = o.end === 'cut'
-      ? [[1.04, 0.06 * hk, 0, 0, -1], [0.98 - heal * 0.1, (0.16 + heal * 0.1) * hk, 0.1, uE, -1], [edge, 0.08 * hk + dome, 1, uE, -1], ...(pit > 0.05 ? [[edge * 0.93, 0.075 * hk + dome, 1, uE, -1]] : []), ...rho.map((x, y) => [x, 0.075 * hk + dome, 1, y + 1, y]).filter((x) => x[0] < edge * 0.9).reverse(), ...(pit > 0.05 && rho.length < 4 ? [[edge * 0.6, 0.07 * hk + dome, 1, 0, -1], [edge * 0.3, 0.07 * hk + dome, 1, 0, -1]] : []), [0, 0.07 * hk + dome, 1, 0, -1]].sort((a, b) => (a[2] > 0.5 && b[2] > 0.5 ? b[0] - a[0] : 0))
+      ? [[1.04, 0.06 * hk, 0, -1], [0.98 - heal * 0.1, (0.16 + heal * 0.1) * hk, 0.1, -1], [edge, 0.08 * hk + dome, 1, -1], ...(pit > 0.05 ? [[edge * 0.93, 0.075 * hk + dome, 1, -1]] : []), ...rho.map((x, y) => [x, 0.075 * hk + dome, 1, y]).filter((x) => x[0] < edge * 0.9).reverse(), ...(pit > 0.05 && rho.length < 4 ? [[edge * 0.6, 0.07 * hk + dome, 1, -1], [edge * 0.3, 0.07 * hk + dome, 1, -1]] : []), [0, 0.07 * hk + dome, 1, -1]].sort((a, b) => (a[2] > 0.5 && b[2] > 0.5 ? b[0] - a[0] : 0))
       : o.end === 'bud' ? [[0.99, 0.3, 0], [0.93, 0.75, 0], [0.78, 1.2, 0], [0.5, 1.7, 0], [0.2, 2.05, 0], [0, 2.15, 0]]
       // Dead wood that broke off ends in splinters.
       : o.end === 'snap' ? [[0.84, 0.3, 0], [0.55, 0.85, 0], [0.27, 0.55, 0], [0, 1, 0]] : [[0.5, 0.8, 0], [0, 1.6, 0]];
@@ -371,7 +370,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     let prev = start + (rows - 1) * W;
     const lg = L.r0 / Math.max(lr, 1e-6), tileL = (2 * Math.PI * Math.max(lr, 0.004)) / reps, tileL0 = (2 * Math.PI * Math.max(L.r0, 0.004)) / reps; let run = 0;
     for (let pi = 0; pi < prof.length; pi++) {
-      const [pr0, ph0, face] = prof[pi], s0 = pos.n / 3, ring = prof[pi][4] ?? -1;
+      const [pr0, ph0, face] = prof[pi], s0 = pos.n / 3, ring = prof[pi][3] ?? -1;
       // A bud is round: its light follows its outline.
       const pa = pi ? prof[pi - 1] : [1, 0, 0], pb = prof[Math.min(prof.length - 1, pi + 1)], sl = Math.hypot(pb[1] - pa[1], pb[0] - pa[0]) || 1, bn = (pb[1] - pa[1]) / sl, bt = (pa[0] - pb[0]) / sl;
       run += Math.hypot(pr0 - pa[0], ph0 - pa[1]) * lr;
@@ -380,17 +379,20 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         const n: V3 = [e1[0] * ct + e2[0] * st, e1[1] * ct + e2[1] * st, e1[2] * ct + e2[2] * st];
         // A ring is as wide on each side as the wood was that year.
         let pr = pr0; if (ring >= 0 && lump[L.node]) { const x = stripAt(L.node, th, e1[0], e1[1], e1[2], e2[0], e2[1], e2[2]); pr = Math.min(edge, (0.8 * sec(fn!.rings, ring * K, x)) / sec(fn!.w, 0, x)); }
+        // It has the outline of the stem it closes, which stands out where the strips have grown most.
+        if (o.end === 'cut') pr *= wide[(rings.length - 1) * segs + (j % segs)] / Math.max(lr, 1e-6);
         const hole = face > 0.5 ? bowl(pr) : 0, ph = (o.end === 'snap' ? ph0 * (0.3 + 1.6 * hash(o.seed + pi * 7, (j % segs) + 60)) : ph0) - hole + (fl ? (lean - (n[0] * fl[0] + n[1] * fl[1] + n[2] * fl[2]) * pr) / flc : 0);
-        pos.p3(L.c[0] + n[0] * lr * pr + tan[0] * lr * ph, L.c[1] + n[1] * lr * pr + tan[1] * lr * ph, L.c[2] + n[2] * lr * pr + tan[2] * lr * ph);
+        const px = L.c[0] + n[0] * lr * pr + tan[0] * lr * ph, py = L.c[1] + n[1] * lr * pr + tan[1] * lr * ph, pz = L.c[2] + n[2] * lr * pr + tan[2] * lr * ph; pos.p3(px, py, pz);
         pos0.p3(L.c0[0] + (n[0] * lr * pr + tan[0] * lr * ph) * lg, L.c0[1] + (n[1] * lr * pr + tan[1] * lr * ph) * lg, L.c0[2] + (n[2] * lr * pr + tan[2] * lr * ph) * lg);
-        was.p4(vWas + run * lg / tileL0, 0, L.age0, o.end === 'bud' ? Math.max(L.young0, 0.35) : L.young0);
+        // On a sawn face the last number says how far out its heartwood reaches.
+        const sawn = !!wood && pi > 0; was.p4(vWas + run * lg / tileL0, 0, L.age0, sawn ? wood.heart : o.end === 'bud' ? Math.max(L.young0, 0.35) : L.young0);
         const f = face > 0.5 ? 1 : 0.45;
         const steep = hole > 0 ? (2 * pit * pr) / (edge * edge) : 0, up0 = fl ?? tan, up: V3 = steep ? norm([up0[0] - n[0] * steep, up0[1] - n[1] * steep, up0[2] - n[2] * steep]) : up0, m = o.end === 'bud' ? norm([n[0] * bn + tan[0] * bt, n[1] * bn + tan[1] * bt, n[2] * bn + tan[2] * bt]) : norm([n[0] * (1 - f) + up[0] * f, n[1] * (1 - f) + up[1] * f, n[2] * (1 - f) + up[2] * f]);
         nor.p3(m[0], m[1], m[2]);
         uv.p2((j / segs) * reps, v + run / tileL);
-        data.p4(L.age, face > 0.5 ? 0.25 * clamp((o.rot ?? 0) * 2) * (0.35 + 0.65 * clamp(hole / Math.max(pit, 1e-4))) : L.dead, face > 0.5 ? 1 - heal * 0.4 : 0, o.end === 'bud' ? Math.max(L.young, 0.35) : L.young);
-        // Only a sawn face reads these: its rings run around the middle.
-        join.p3(ct * pr * 0.5 + 0.5, st * pr * 0.5 + 0.5, 0); if (o.end === 'cut' && pi && years) rep.p4(pack, tileL, tot, prof[pi][3]); else rep.p4(pack, tileL, pack, 0);
+        data.p4(L.age, face > 0.5 ? 0.25 * clamp((o.rot ?? 0) * 2) * (0.35 + 0.65 * clamp(hole / Math.max(pit, 1e-4))) : L.dead, face > 0.5 ? 1 - heal * 0.4 : 0, sawn ? wood.heart : o.end === 'bud' ? Math.max(L.young, 0.35) : L.young);
+        // Only a sawn face reads these: where in its wood this lies, how many years that has, and how long it has dried.
+        if (sawn) { wood.lay([px, py, pz], spot); join.p3(spot[0], spot[1], 0); rep.p4(pack, tileL, wood.tot, aged); } else { join.p3(ct * pr * 0.5 + 0.5, st * pr * 0.5 + 0.5, 0); rep.p4(pack, tileL, pack, 0); }
         nodeB.p1(L.node);
       }
       for (let j = 0; j < segs; j++) index.push(prev + j, prev + j + 1, s0 + j, prev + j + 1, s0 + j + 1, s0 + j);
