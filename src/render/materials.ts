@@ -32,17 +32,17 @@ export function makeTreeUniforms(): TreeUniforms {
   return { uTime: { value: 0 }, uWind: { value: 0.5 }, uState: { value: tex }, uPulse: { value: 0 }, uSnow: { value: 0 }, uPhase: { value: 0.5 }, uGrow: { value: 1 }, uBark: { value: null }, uLift: { value: new THREE.Vector3(0, 5) }, uScan: { value: scanTexture() }, uScanK: { value: new THREE.Vector4() }, uScanC: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector3()) } };
 }
 
-const STATE_VERT = `
+export const STATE_VERT = `
 uniform sampler2D uState; varying float vMark;
 float readMark(float id){ int i=int(id+.5); return texelFetch(uState,ivec2(i%${STATE_W},i/${STATE_W}),0).r*255.; }`;
 /** Marks: 1 selected (warm light), 2 to be removed (red), 3 worked on (cool green). */
-const MARK_FRAG = `
+export const MARK_FRAG = `
   if(vMark>.5){ vec3 mk = vMark<1.5?vec3(1.,.72,.34):vMark<2.5?vec3(1.,.13,.06):vec3(.55,.95,.6);
     float rim=pow(1.-saturate(dot(normal,normalize(vViewPosition))),1.6);
     float p=.6+.4*uPulse; diffuseColor.rgb=mix(diffuseColor.rgb,mk*.55,vMark<1.5?.22:.6); totalEmissiveRadiance+=mk*(vMark<1.5?.05+.5*rim:.1+.35*rim)*p; }`;
 
 /** Wood and wire grow from where each point was (aPos0) to where it is. */
-const GROW_PARS = 'attribute vec3 aPos0; uniform float uGrow;', GROW_POS = 'vec3 transformed=mix(aPos0,position,uGrow);';
+export const GROW_PARS = 'attribute vec3 aPos0; uniform float uGrow;', GROW_POS = 'vec3 transformed=mix(aPos0,position,uGrow);';
 /** Old bark stands out for real: its larger plates and ribbons move the mesh, so the outline and the shadows are as rough as the surface. Wire has none of these attributes and stays as it is. */
 const LIFT_PARS = `attribute vec4 aData; attribute vec3 aJoin; attribute vec4 aWas; attribute vec4 aRep; uniform sampler2D uBark; uniform vec3 uLift;
   float liftAt(vec2 b,float tile){ return (textureLod(uBark,vec2(b.x,b.y*.5),uLift.y+(tile<.3?1.:0.)).a-.6)*tile; }`;

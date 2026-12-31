@@ -1050,6 +1050,12 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     }
   }
 
+  // No light from behind. A collar takes the light of its parent where it leaves it, and dead wood that ends in splinters that of its outline: where the skin itself faces another way, its points turn as far as they have to.
+  { const p = pos.a, n = nor.a; let list: number[] | null = null;
+    for (let it = 0; it < 4; it++) { const left: number[] = []; for (let e = 0, m = list ? list.length : index.length; e < m; e += list ? 1 : 3) {
+      const h = list ? list[e] : e, a = index[h] * 3, b = index[h + 1] * 3, c = index[h + 2] * 3, ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, d = x * (n[a] + n[b] + n[c]) + y * (n[a + 1] + n[b + 1] + n[c + 1]) + z * (n[a + 2] + n[b + 2] + n[c + 2]); if (d >= 0) continue; const l = Math.hypot(x, y, z); if (l < 2e-12) continue;
+      left.push(h); const k = 0.12 / l - d / (3 * l * l); for (const q of [a, b, c]) { const nx = n[q] + x * k, ny = n[q + 1] + y * k, nz = n[q + 2] + z * k, g = Math.hypot(nx, ny, nz) || 1; n[q] = nx / g; n[q + 1] = ny / g; n[q + 2] = nz / g; }
+    } if (!left.length) break; list = left; } }
   hide?.emit((i) => chainOf[i]?.rings, nebari, { pos, nor, uv, data, node: nodeB, join, rep, ...(from ? { pos0, was } : {}) }, index);
 
   /* ---- foliage ---- */
