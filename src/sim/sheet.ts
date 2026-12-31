@@ -3,7 +3,7 @@
  *  Points and triangles that are gone stay as holes (vh and org of -1) until pack() closes the ranks. */
 const FLOATS = ['ba', 'bs', 'bb', 'bw', 'g', 'fl', 'k', 'cv', 'sz', 'at', 'pr'] as const, BYTES = ['st', 'kd', 'pin'] as const;
 /** Numbers in the trail of a point. */
-export const TRAIL = 4;
+export const TRAIL = 6;
 export type FloatField = (typeof FLOATS)[number];
 /** Places on the sheet are whole steps of one in this many. */
 export const GRID = 16384;
@@ -24,7 +24,7 @@ export class Sheet {
   g = new Float32Array(0); fl = new Float32Array(0); k = new Float32Array(0); cv = new Float32Array(0); sz = new Float32Array(0); at = new Float32Array(0); pr = new Float32Array(0);
   /** The bark on a point, which growth does not look at. ba, bs: the place it has in the bark of the stem it formed on, in turns around that stem and in length along it. It stays with the wood: a point that moves over the wood takes on the place of what it comes to lie on. bb: the year it formed. bw: how long a turn around the stem it is made for. How long a turn is now against that is how far it has been stretched. */
   ba = new Float32Array(0); bs = new Float32Array(0); bb = new Float32Array(0); bw = new Float32Array(0);
-  /** Where every point was when the tree was last drawn (x, y, z), and how long a turn of its bark was then: for the picture only, so it is not saved. Empty when nobody asks. trailAt: when that was. */
+  /** Where every point was when the tree was last drawn (x, y, z), how long a turn of its bark was then, and how far the bark on it has crept since (straighten): for the picture only, so it is not saved. Empty when nobody asks. trailAt: when that was. */
   trail: Float32Array = new Float32Array(0); trailAt = -1;
   /** st: 1 for living cambium, 0 for bare wood. kd: what laid it bare. pin: 1 for the point in the middle of an end where a thin shoot goes on. */
   st = new Uint8Array(0); kd = new Uint8Array(0); pin = new Uint8Array(0);
@@ -130,7 +130,7 @@ export class Sheet {
         const p = [a / l, b / l, c / l], t = [u * (y * p[2] - z * p[1]), u * (z * p[0] - x * p[2]), u * (x * p[1] - y * p[0])]; let far = 0; for (let e = 0; e < 3; e++) { far += (G[o + e] - p[e]) ** 2 + (G[o + 3 + e] - t[e]) ** 2; G[o + e] = p[e]; G[o + 3 + e] = t[e]; } far = Math.sqrt(far); R[v] = far < 0.25 ? 0 : far > 0.75 ? 1 : (far - 0.25) * 2;
       }
       for (let h = 0; h < nf; h++) { if (org[h] < 0 || !one[h]) continue; const v = org[h], w = org[tw[h]]; if (!(W[v] > 0) || !(W[w] > 0)) continue; const o = v * 6, e = w * 6, x = (X[v * 3] - X[w * 3]) / 2, y = (X[v * 3 + 1] - X[w * 3 + 1]) / 2, z = (X[v * 3 + 2] - X[w * 3 + 2]) / 2; D[v * 2] += turn(ba[w] - ba[v]) + ((G[o] + G[e]) * x + (G[o + 1] + G[e + 1]) * y + (G[o + 2] + G[e + 2]) * z) / lie[v]; D[v * 2 + 1] += bs[w] - bs[v] + (G[o + 3] + G[e + 3]) * x + (G[o + 4] + G[e + 4]) * y + (G[o + 5] + G[e + 5]) * z; C[v]++; }
-      for (let v = 0; v < nv; v++) if (vh[v] >= 0 && st[v] && C[v] && R[v] > 0) { const f = (0.7 * k * R[v]) / C[v]; ba[v] += D[v * 2] * f; bs[v] += D[v * 2 + 1] * f; }
+      for (let v = 0; v < nv; v++) if (vh[v] >= 0 && st[v] && C[v] && R[v] > 0) { const f = (0.7 * k * R[v]) / C[v]; ba[v] += D[v * 2] * f; bs[v] += D[v * 2 + 1] * f; if (this.trail.length) { this.trail[v * TRAIL + 4] += D[v * 2] * f; this.trail[v * TRAIL + 5] += D[v * 2 + 1] * f; } }
     }
   }
 

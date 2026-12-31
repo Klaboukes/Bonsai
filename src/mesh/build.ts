@@ -12,7 +12,7 @@ export interface TreeMesh {
   /** join: where a branch leaves its parent, the parent's bark coordinates (xy) and how much of the parent's bark shows (z).
    *  On a sawn face join holds the place on that face instead.
    *  rep: how often the finer textures repeat within a tile of old bark, packed by packReps, and the width of that tile; then the same for the parent.
-   *  On the sheet (src/mesh/body.ts) uv is turns around the stem and tiles along it, and rep how many doublings a turn is wider than a tile, then -1 and how far its cracks stand open below that, then the doublings of the other bark. was holds the first two of those a moment ago, age and youth.
+   *  On the sheet (src/mesh/body.ts) uv is turns around the stem and tiles along it, and rep how many doublings a turn is wider than a tile, then -1 and how far its cracks stand open below that, then the doublings of the other bark. was holds the first of those a moment ago, then in one whole number how far the cracks stood open (0 to 255), age (the same) and youth (to 63), and how far uv has crept since.
    *  pos0, was: the same points a moment ago; was holds bark v, the parent's bark v, age and youth. */
   bark: { pos: Float32Array; nor: Float32Array; uv: Float32Array; data: Float32Array; node: Float32Array; join: Float32Array; rep: Float32Array; index: Uint32Array; pos0?: Float32Array; was?: Float32Array };
   wire: { pos: Float32Array; nor: Float32Array; node: Float32Array; index: Uint32Array; pos0?: Float32Array };

@@ -48,9 +48,11 @@ const CRACK = 'vec2 lev(float n){ return vec2(exp2(max(n,0.)),exp2(max(-n,0.)));
 const GROW_PARS = 'attribute vec3 aPos0; uniform float uGrow;', GROW_POS = 'vec3 transformed=mix(aPos0,position,uGrow);';
 /** Old bark stands out for real: its larger plates and ribbons move the mesh, so the outline and the shadows are as rough as the surface. Wire has none of these attributes and stays as it is. */
 const LIFT_PARS = `attribute vec4 aData; attribute vec3 aJoin; attribute vec4 aWas; attribute vec4 aRep; uniform sampler2D uBark; uniform vec3 uLift; uniform vec4 uGap; ${CRACK}
+  // On the sheet three numbers share one (see build.ts).
+  vec4 wasOf(){ if(aRep.y>=0.) return aWas; float n=aWas.y,y=mod(n,64.); n=floor(n/64.); float a=mod(n,256.); return vec4(aWas.x,floor(n/256.)/255.,a/255.,y/63.); }
   float liftAt(vec2 b,float tile,float o){ vec4 t=textureLod(uBark,vec2(b.x,b.y*.5),uLift.y+(tile<.3?1.:0.)); return (t.r*wallAt(t.g,o)-.6)*tile; }
   float liftOn(vec2 b,float L,float o){ float n=floor(L),f=smoothstep(.4,.6,L-n),h=0.; if(f<.99) h=liftAt(b*lev(n),.95*exp2(min(n,0.)),o)*(1.-f); if(f>.01) h+=liftAt(b*lev(n+1.),.95*exp2(min(n+1.,0.)),o)*f; return h; }`;
-const LIFT = `{ bool sh=aRep.y<0.; vec2 lb=vec2(uv.x,sh?uv.y:mix(aWas.x,uv.y,uGrow)); vec3 lj=vec3(aJoin.x,sh?aJoin.y:mix(aWas.y,aJoin.y,uGrow),aJoin.z); float lo=sh?mix(aWas.y,-1.-aRep.y,uGrow):uGap.w,lk=smoothstep(.12,.6,mix(aWas.z,aData.x,uGrow))*(1.-aData.y)*(1.-aData.z)*uLift.x;
+const LIFT = `bool sh=aRep.y<0.; vec4 was=wasOf(); { vec2 lb=vec2(uv.x,uv.y); if(sh) lb-=aWas.zw*(1.-uGrow); else lb.y=mix(aWas.x,uv.y,uGrow); vec3 lj=vec3(aJoin.x,sh?aJoin.y:mix(aWas.y,aJoin.y,uGrow),aJoin.z); float lo=sh?mix(was.y,-1.-aRep.y,uGrow):uGap.w,lk=smoothstep(.12,.6,mix(was.z,aData.x,uGrow))*(1.-aData.y)*(1.-aData.z)*uLift.x;
   if(lk>.0004){ float lh=sh?liftOn(lb,mix(aWas.x,aRep.x,uGrow),lo):liftAt(lb,aRep.y,lo); if(lj.z>.003){ float l2=sh?liftOn(lj.xy,aRep.z,lo):liftAt(lj.xy,aRep.w,lo); lh=mix(lh,l2,mix(lj.z,smoothstep(.3,.7,lj.z),uLift.z)); } transformed+=normal*lh*lk; } }`;
 /** Shadows of wood and wire have to grow along with them. */
 export function growDepth(u: TreeUniforms): THREE.MeshDepthMaterial {
@@ -77,7 +79,7 @@ export function barkMaterial(bark: TreeBark, sp: Species, u: TreeUniforms, seed:
       // Facets of lifted bark would fall into their own shadow in blocks. The cracks draw their own.
       .replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace('directionalLightShadows[ i ].shadowNormalBias', '( directionalLightShadows[ i ].shadowNormalBias + lifted )'))
       .replace('#include <begin_vertex>', `${GROW_POS}${LIFT}
-      vData=vec4(mix(aWas.z,aData.x,uGrow),aData.yz,mix(aWas.w,aData.w,uGrow)); bool onSheet=aRep.y<0.; vBk=vec2(uv.x,onSheet?uv.y:mix(aWas.x,uv.y,uGrow)); vJoin=vec3(aJoin.x,onSheet?aJoin.y:mix(aWas.y,aJoin.y,uGrow),aJoin.z); vRep=aRep; if(onSheet) vRep.xy=vec2(mix(aWas.x,aRep.x,uGrow),-1.-mix(aWas.y,-1.-aRep.y,uGrow)); lifted=smoothstep(.12,.6,vData.x)*min(.016,uLift.x*(onSheet?.95*exp2(min(vRep.x,0.)):aRep.y)*.5);
+      vData=vec4(mix(was.z,aData.x,uGrow),aData.yz,mix(was.w,aData.w,uGrow)); vBk=sh?uv-aWas.zw*(1.-uGrow):vec2(uv.x,mix(aWas.x,uv.y,uGrow)); vJoin=vec3(aJoin.x,sh?aJoin.y:mix(aWas.y,aJoin.y,uGrow),aJoin.z); vRep=aRep; if(sh) vRep.xy=vec2(mix(aWas.x,aRep.x,uGrow),-1.-mix(was.y,-1.-aRep.y,uGrow)); lifted=smoothstep(.12,.6,vData.x)*min(.016,uLift.x*(sh?.95*exp2(min(vRep.x,0.)):aRep.y)*.5);
       vW=(modelMatrix*vec4(transformed,1.)).xyz; vWN=normalize(mat3(modelMatrix)*normal); vMark=readMark(aNode);`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       uniform vec4 uGap; uniform vec3 uFloor; ${CRACK} uniform sampler2D tRel,tOld,tOldN,tMid,tMidN,tSho,tShoN,tDead,tDeadN,tFine,tCloud; uniform vec4 uRel; uniform vec3 uOwn; uniform float uPlates; uniform float uPulse,uSnow,uTexW; varying vec4 vData; varying vec2 vBk; varying vec3 vJoin; varying vec4 vRep; varying vec3 vW; varying vec3 vWN; varying float vMark; ${NOISE}
