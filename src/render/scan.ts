@@ -162,6 +162,8 @@ export function strands(mesh: TreeMesh, s: Scan, lens: LensId, pot: { h: number 
   };
   // The roots are joints of their own: each main one stands under a strip of the foot of the trunk (seat). sub: the fine roots on a joint and on all that grow from it. head, next: the joints that grow from a joint.
   const gr = s.ground, R = gr.p.length, rs = gr.seg, sub = Float32Array.from(gr.fine), head = new Int16Array(R).fill(-1), next = new Int16Array(R).fill(-1), mains: number[] = [], share = new Float32Array(R), path: number[] = [], pts: number[] = []; let fine = 0;
+  // Where the soil around a root is dry it brings little, and there the water in it is dim.
+  const soak = (j: number) => (lens === 'water' ? 0.25 + 0.75 * Math.min(1, gr.wet[j] / 0.5) : 1);
   for (let j = R - 1; j >= 0; j--) { const p = gr.p[j]; if (p >= 0) { sub[p] += sub[j]; next[j] = head[p]; head[p] = j; } else { mains.push(j); fine += sub[j]; } }
   // The roots of a strand that came down under this strip of the foot (st): into a root that stands under it or beside it, along that and out by one of its forks, to end in a fine root on one of its joints. The strands are dealt out as the fine roots lie, so a root shows what it holds.
   const root = (id: number, st: number, r: number, v: number, rnd: number) => {
@@ -174,10 +176,10 @@ export function strands(mesh: TreeMesh, s: Scan, lens: LensId, pot: { h: number 
     while (n < last && Math.hypot(rs[path[n] * 7 + 3] - seg[0], rs[path[n] * 7 + 5] - seg[2]) < r * 1.15) n++;
     for (let m = n; m <= last; m++) {
       const o = path[m] * 7, rr = rs[o + 6], d = lie(rr), u = m < last ? 1 : w; dx = rs[o + 3] - rs[o]; dy = rs[o + 4] - rs[o + 1]; dz = rs[o + 5] - rs[o + 2]; l = Math.hypot(dx, dy, dz) || 1; const hl = Math.hypot(dx, dz) || 1; dx /= l; dy /= l; dz /= l; sx = (-dz * l) / hl; sz = (dx * l) / hl;
-      pts.push(rs[o] + dx * l * u + (sx * cp - ((dy * dx * l) / hl) * sp) * d, rs[o + 1] + dy * l * u + (hl / l) * sp * d, rs[o + 2] + dz * l * u + (sz * cp - ((dy * dz * l) / hl) * sp) * d, (F * sub[path[m]]) / (fine || 1) / Math.max(rr, 1e-4), 1);
+      pts.push(rs[o] + dx * l * u + (sx * cp - ((dy * dx * l) / hl) * sp) * d, rs[o + 1] + dy * l * u + (hl / l) * sp * d, rs[o + 2] + dz * l * u + (sz * cp - ((dy * dz * l) / hl) * sp) * d, (F * sub[path[m]]) / (fine || 1) / Math.max(rr, 1e-4), soak(path[m]));
     }
     const e = pts.length - 5, ex = pts[e], ey = pts[e + 1], ez = pts[e + 2], ps = hash(id, 9) * TAU, tl = 0.015 + 0.035 * hash(id, 8), on = Math.min(0.5 * tl, (1 - w) * l), rl = Math.hypot(ex - seg[0], ez - seg[2]) || 1, ox = (ex - seg[0]) / rl, oz = (ez - seg[2]) / rl; let tx = sx * Math.cos(ps), tz = sz * Math.cos(ps); const out = Math.max(0, tx * ox + tz * oz), ty = -(0.35 + 0.65 * Math.abs(Math.sin(ps))); tx -= ox * out; tz -= oz * out;
-    for (let m = 1; m <= 3; m++) { const u = m / 3; pts.push(ex + dx * on * u + tx * tl * u * u, Math.max(-pot.h * 0.72, ey + dy * on * u + ty * tl * u * u), ez + dz * on * u + tz * tl * u * u, 0, 1 - 0.4 * u); }
+    for (let m = 1; m <= 3; m++) { const u = m / 3; pts.push(ex + dx * on * u + tx * tl * u * u, Math.max(-pot.h * 0.72, ey + dy * on * u + ty * tl * u * u), ez + dz * on * u + tz * tl * u * u, 0, soak(path[last]) * (1 - 0.4 * u)); }
     // It comes out of the trunk in a bend, as it would out of a branch, straight down where the root lies under the trunk itself, and goes round the corners of the root.
     const bl = Math.hypot(pts[5] - pts[0], pts[6] - pts[1], pts[7] - pts[2]) || 1, under = Math.max(0, 1 - Math.hypot(pts[0] - seg[0], pts[2] - seg[2]) / (r * 1.15));
     hmax = Infinity; ej = -1; bend(r, pts[0], pts[1], pts[2], 0, v, rnd, pts[3], -(pts[5] - pts[0]) / bl, under - (pts[6] - pts[1]) / bl, -(pts[7] - pts[2]) / bl, true);

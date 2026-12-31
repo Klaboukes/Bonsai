@@ -10,6 +10,8 @@ const EDGE = [0, 0.4, 0.7, 1], MID = [0.2, 0.55, 0.85], SHARE = [0, 1, 2].map((r
 const SEEP = 3, SINK = 0.25, MUD = 0.7;
 /** Where the soil dries by itself. SKY: how open the surface of each ring lies to sun and wind: the crown shades the middle, and the rim is warm. WALL: what a piece of the wall takes, against as much of open surface. */
 const SKY = [0.4, 0.8, 1.3], WALL = 0.5;
+/** FAR: the way air has to come at which mud lets none of it through. OPEN: how much less short of air the soil right at the surface or the wall is. */
+const FAR = 0.3, OPEN = 0.4;
 /** A can. THROUGH: the water that runs on through every cell once the soil is full, against what a cell holds: it leaves about 0.6 of the salt. BOUND: how much of the feed that the soil can hold goes with it, against salt. */
 const THROUGH = 1.25, BOUND = 0.04;
 
@@ -39,21 +41,22 @@ export function around(p: Pot, spin: number, x: number, y: number, z: number, at
   for (let i = 0; i < 8; i++) { const dl = i & 1, dr = (i >> 1) & 1, ds = i >> 2; at[o + i] = ((l + dl) * RINGS + r + dr) * SECTORS + ((s + ds) % SECTORS); by[o + i] = k * (dl ? fl : 1 - fl) * (dr ? fr : 1 - fr) * (ds ? fs : 1 - fs); }
 }
 
-/** The faces between the cells of a pot. i, j: the cells on both sides, the upper one first. g: how well they are joined, by the size of the face and the way across it. sink: what the depth between them pulls. open: how much each cell dries to the air. */
-interface Bed { i: Uint8Array; j: Uint8Array; g: Float64Array; sink: Float64Array; open: Float64Array }
+/** The faces between the cells of a pot. i, j: the cells on both sides, the upper one first. g: how well they are joined, by the size of the face and the way across it. sink: what the depth between them pulls. open: how much each cell dries to the air. deep: how far air has to come to reach it, from the surface or the wall, 0 to 1. */
+interface Bed { i: Uint8Array; j: Uint8Array; g: Float64Array; sink: Float64Array; open: Float64Array; deep: Float64Array }
 const beds = new Map<string, Bed>();
 const bedOf = (p: Pot): Bed => {
   const key = `${p.shape}${p.size}`, have = beds.get(key); if (have) return have; if (beds.size > 40) beds.clear();
-  const [a, b, H] = inner(p), RR = a * b, h = H / LAYERS, i: number[] = [], j: number[] = [], g: number[] = [], sink: number[] = [], open = new Float64Array(CELLS); let tot = 0;
+  const [a, b, H] = inner(p), RR = a * b, h = H / LAYERS, i: number[] = [], j: number[] = [], g: number[] = [], sink: number[] = [], open = new Float64Array(CELLS), deep = new Float64Array(CELLS); let tot = 0;
   for (let c = 0; c < CELLS; c++) {
     const r = ringOf(c), l = layerOf(c), s = c % SECTORS, join = (d: number, x: number, y: number) => { i.push(c); j.push(d); g.push(x); sink.push(y); };
     if (l < LAYERS - 1) join(c + RINGS * SECTORS, SHARE[r] / (SECTORS * h * H), SINK * h);
     if (r < RINGS - 1) join(c + SECTORS, (2 * EDGE[r + 1]) / (SECTORS * LAYERS * RR * (MID[r + 1] - MID[r])), 0);
     join(c - s + ((s + 1) % SECTORS), ((EDGE[r + 1] - EDGE[r]) * SECTORS) / (2 * Math.PI ** 2 * MID[r] * RR * LAYERS), 0);
+    deep[c] = clamp(Math.min(h * (l + 0.5), Math.sqrt(RR) * (1 - MID[r])) / FAR);
     tot += open[c] = (l ? 0 : SHARE[r] * RR * SKY[r]) + (r === RINGS - 1 ? 2 * Math.sqrt(RR) * h * WALL : 0);
   }
   for (let c = 0; c < CELLS; c++) open[c] /= tot;
-  const bed = { i: Uint8Array.from(i), j: Uint8Array.from(j), g: Float64Array.from(g), sink: Float64Array.from(sink), open }; beds.set(key, bed); return bed;
+  const bed = { i: Uint8Array.from(i), j: Uint8Array.from(j), g: Float64Array.from(g), sink: Float64Array.from(sink), open, deep }; beds.set(key, bed); return bed;
 };
 
 /** The soil loses water, as shares of what the whole pot holds: `air` straight to the air, by how open each cell lies, and `drunk` through the roots, by how much they lift out of each (lift). A cell gives no more than it has, and then the others give it. */
@@ -62,6 +65,8 @@ export function dries(soil: Soil, p: Pot, air: number, drunk: number, lift: Floa
   for (let c = 0; c < CELLS; c++) { const v = partOf(c), x = (oo > 0 ? (air * open[c] * dry[c]) / oo : air * v) + (ll > 0 ? (drunk * lift[c]) / ll : drunk * v), y = w[c] * v - x; w[c] = Math.max(0, y) / v; left -= Math.min(0, y); }
   if (left > 0) { const has = meanOf(w), k = has > 0 ? Math.max(0, 1 - left / has) : 0; for (let c = 0; c < CELLS; c++) w[c] *= k; }
 }
+/** How far each cell is short of air, 0 to 1. The water in it takes the room of air, the more so the further it has turned to mud (old), and the further from the open it lies. */
+export const stale = (soil: Soil, p: Pot, old: Float32Array): Float32Array => { const { deep } = bedOf(p); return old.map((m, c) => smooth(0.35, 0.12, 1 - soil.damp[c] * (0.45 + 0.55 * m * (1 - OPEN * (1 - deep[c]))))); };
 /** Water goes from where it is wet to where it is dry, slower as the soil dries out and as it turns to mud, and it sinks. What is dissolved in it goes along, and evens out. time: in cans. old: how far each cell has turned to mud, 0 to 1. */
 export function seeps(soil: Soil, p: Pot, time: number, old: Float32Array) {
   const { i: I, j: J, g, sink } = bedOf(p), { w, food } = soil, n = clamp(Math.ceil((time * SEEP * LAYERS ** 2) / inner(p)[2] ** 2 / 0.15), 1, 4), dt = (time * SEEP) / n;
