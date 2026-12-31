@@ -9,8 +9,8 @@ import type { CreateOpts, Res, Snapshot, Vitals } from './worker/protocol.ts';
 import { GROWN_YEARS, SAPLING_YEARS, hides, potRim, type Action, type SavedTree, type Scan, type Slice, type TreeData, type Wall } from './sim/tree.ts';
 import { pack, unpack } from './sim/codec.ts';
 import { EPITAPH, type Review } from './sim/evaluate.ts';
-import { allTrees, dropTree, full, keepMarks, loadSettings, marksOf, putTree, saveSettings, type Settings, type TreeRecord } from './store/local.ts';
-import { Reel, rootOf } from './lapse.ts';
+import { allTrees, cramped, dropTree, full, keepMarks, loadSettings, marksOf, putTree, saveSettings, type Settings, type TreeRecord } from './store/local.ts';
+import { Reel, bare, lay, rootOf } from './lapse.ts';
 import { SLICE, nearness, threat, type Press } from './sim/drift.ts';
 import { api, ApiError } from './store/api.ts';
 import { readTree, writeTree } from './store/treefile.ts';
@@ -224,7 +224,7 @@ export async function openTree(id: string): Promise<boolean> {
     if (viewer) { viewer.scenery = r.scenery as SceneId; viewer.light = r.light as LightId; viewer.autoOrbit = 0; }
     accept(a.snap!, 'jump', 0, false); arrivals(a.came, a.snap!.data); viewer?.start(); sound.ambient(r.scenery === 'garden' ? 'garden' : 'quiet');
   } catch (e) { console.error(e); toast('This tree could not be opened.', { warn: true }); busy.value = false; active.value = null; return false; }
-  busy.value = false; pace(); return true;
+  busy.value = false; pace(); void layMarks(); return true;
 }
 /** Growth never jumps: each new drawing of the tree grows out of the last one, over the time until the next is due
  *  (2 seconds for an hour-long tree, a minute for a year-long one). The next is asked for early enough to be ready by then. */
@@ -257,7 +257,7 @@ export async function saveActive(cloud = false): Promise<void> {
   if (user.value && (cloud || Date.now() - lastSync > 60000)) { lastSync = Date.now(); void push(n.id); }
 }
 export async function closeTree() {
-  clearTimeout(timer); opened++; if (active.value && sim) { try { await saveActive(true); } catch (e) { console.error(e); } }
+  clearTimeout(timer); stopLaying(); opened++; if (active.value && sim) { try { await saveActive(true); } catch (e) { console.error(e); } }
   sim?.close(); sim = null; active.value = null; vitals.value = null; data.value = null; last = null; lens.value = null; inside.value = null; probe.value = null; viewer?.setScan(null, null); wireMenu.value = null; confirmCut.value = null; tool.value = 'look'; viewer?.endPhoto(); viewer?.mark(null);
 }
 export function pauseActive(p: boolean) { const r = active.value; if (!r) return; const n = { ...r, anchor: { real: Date.now(), sim: simNow(r) }, paused: p }; active.value = n; replace(n); void saveActive(); }
@@ -406,28 +406,39 @@ window.addEventListener('pagehide', () => { void saveActive(); });
 
 /* ---------- time-lapse ---------- */
 
-export const lapse = signal<{ t: number; playing: boolean; from: number; end: number; data: TreeData | null } | null>(null);
+export const lapse = signal<{ t: number; playing: boolean; from: number; end: number; data: TreeData | null; /** up to which year nothing is left to grow for want of waymarks */ ready: number } | null>(null);
 /** Hands for a time-lapse: how many simulations work on it at once. */
 const HANDS = Math.max(1, Math.min(matchMedia('(pointer: coarse)').matches ? 2 : 3, (navigator.hardwareConcurrency || 4) >> 1));
 let reel: Reel | null = null, lapseRun = 0;
+/** The one who grows a life again behind the page, for its waymarks. */
+let layer: Sim | null = null, layRun = 0;
+const stopLaying = () => { layRun++; layer?.close(); layer = null; };
+/** A tree from a file or from another device has no waymarks here, and its first time-lapse would take minutes. So they are laid while its player does other things: by one simulation that rests as long as it works, longer on a phone, and stands still while the page is hidden or the tree itself has something to work out. */
+async function layMarks() {
+  stopLaying(); const run = layRun, id = active.value?.id, still = () => run === layRun && active.value?.id === id && !lapse.value; if (!id) return; await sleep(4000); if (!still() || cramped) return;
+  const r = active.value!, saved = r.saved, end = saved.d.step / 48, life = { origin: r.origin, saved, marks: await marksOf(id), end }; if (!still() || !bare(life)) return; const hand = layer = new Sim(), root = rootOf(saved), slow = matchMedia('(pointer: coarse)').matches ? 3 : 1;
+  const rest = async (took: number) => { await sleep(took * slow); while (still() && (document.hidden || hold.value || sim?.busy)) await sleep(300); return still() && !cramped; };
+  try { await lay({ ...life, hand, rest, keep: (m) => void keepMarks(id, m, root, end - root / 48) }); } catch (e) { console.error(e); } hand.close(); if (layer === hand) layer = null;
+}
 export async function playLapse(seconds = 26, record = false): Promise<Blob | null> {
-  const r = active.value; if (!r || !viewer) return null; await look(null); await saveActive(); const now = active.value, v = vitals.value, run = ++lapseRun; if (!now || !v) return null; clearTimeout(timer); const saved = now.saved, root = rootOf(saved), end = v.t;
-  reel?.close(); lapse.value = { t: root / 48, playing: true, from: root / 48, end, data: null }; tool.value = 'look'; const marks = await marksOf(r.id); if (run !== lapseRun) return null;
+  const r = active.value; if (!r || !viewer) return null; await look(null); await saveActive(); const now = active.value, v = vitals.value, run = ++lapseRun; if (!now || !v) return null; clearTimeout(timer); stopLaying(); const saved = now.saved, root = rootOf(saved), end = v.t;
+  reel?.close(); lapse.value = { t: root / 48, playing: true, from: root / 48, end, data: null, ready: end }; tool.value = 'look'; const marks = await marksOf(r.id); if (run !== lapseRun) return null;
   const film = reel = new Reel({ origin: r.origin, saved, marks, end, seconds, crew: Array.from({ length: HANDS }, () => new Sim()), keep: (m) => void keepMarks(r.id, m, root, end - root / 48) });
+  lapse.value = { ...lapse.value, ready: film.ready }; const tick = setInterval(() => { if (run === lapseRun && lapse.value && lapse.value.ready !== film.ready) lapse.value = { ...lapse.value, ready: film.ready }; }, 400);
   viewer.frame(true, 1.02); let rec: MediaRecorder | null = null, at = film.from; const chunks: Blob[] = [];
   if (record && 'captureStream' in viewer.canvas) { const type = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)); rec = new MediaRecorder(viewer.canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 12e6 }); rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); }; rec.start(500); }
   // Each drawing grows out of the one before it, over the time that lies between them, so every frame in between shows growth.
   try {
     for (;;) {
       const f = await film.next(); if (run !== lapseRun || !f) break; const rest = viewer.growing; if (rest > 0) await sleep(rest); if (run !== lapseRun) break;
-      show(f.snap, false, f.t > at ? THREE.MathUtils.clamp(((f.t - at) / Math.max(0.01, end - film.from)) * seconds * 1000, 140, 3000) : 0); at = f.t; lapse.value = { t: f.t, playing: f.t < end, from: film.from, end, data: f.snap.data };
+      show(f.snap, false, f.t > at ? THREE.MathUtils.clamp(((f.t - at) / Math.max(0.01, end - film.from)) * seconds * 1000, 140, 3000) : 0); at = f.t; lapse.value = { t: f.t, playing: f.t < end, from: film.from, end, data: f.snap.data, ready: film.ready };
     }
   } catch (e) { console.error(e); if (run === lapseRun) { toast('The life of this tree could not be shown to its end.', { warn: true }); if (lapse.value) lapse.value = { ...lapse.value, playing: false }; } }
-  if (run === lapseRun) { if (viewer.growing > 0) await sleep(viewer.growing); film.close(); }
+  clearInterval(tick); if (run === lapseRun) { if (viewer.growing > 0) await sleep(viewer.growing); film.close(); }
   let blob: Blob | null = null; if (rec) { await new Promise((f) => setTimeout(f, 900)); blob = await new Promise<Blob>((ok) => { rec!.onstop = () => ok(new Blob(chunks, { type: rec!.mimeType })); rec!.stop(); }); }
   return run === lapseRun ? blob : null;
 }
-export function closeLapse() { lapseRun++; reel?.close(); reel = null; lapse.value = null; if (last) show(last, true); pace(); }
+export function closeLapse() { lapseRun++; reel?.close(); reel = null; lapse.value = null; if (last) show(last, true); pace(); void layMarks(); }
 
 /* ---------- hands on the tree ---------- */
 

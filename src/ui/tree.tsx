@@ -249,9 +249,10 @@ function Repot({ close }: { close: () => void }) {
 }
 
 function Lapse() {
-  const l = G.lapse.value!, r = G.active.value!, [saving, setSaving] = useState(false), can = 'MediaRecorder' in window && 'captureStream' in HTMLCanvasElement.prototype; const start = l.from;
+  const l = G.lapse.value!, r = G.active.value!, [saving, setSaving] = useState(false), can = 'MediaRecorder' in window && 'captureStream' in HTMLCanvasElement.prototype; const start = l.from, part = (t: number) => `${((t - start) / Math.max(0.01, l.end - start)) * 100}%`;
   const save = async () => { setSaving(true); const b = await G.playLapse(22, true); setSaving(false); if (b) download(b, `${r.name}.${b.type.includes('mp4') ? 'mp4' : 'webm'}`); };
-  return <div class="lapse" ref={deck}><Rings years={l.t} phase={(l.t + 0.17) % 1} size={76} seed={r.saved.d.seed % 50} /><div><h1>Year {Math.floor(l.t) + 1}</h1><p>{G.seasonName((l.t + 0.17) % 1)}</p><i><b style={{ width: `${((l.t - start) / Math.max(0.01, l.end - start)) * 100}%` }} /></i></div>
+  return <div class="lapse" ref={deck}><Rings years={l.t} phase={(l.t + 0.17) % 1} size={76} seed={r.saved.d.seed % 50} /><div><h1>Year {Math.floor(l.t) + 1}</h1><p>{G.seasonName((l.t + 0.17) % 1)}</p><i>{l.ready < l.end && <b class="grown" style={{ width: part(l.ready) }} />}<b style={{ width: part(l.t) }} /></i></div>
+    {l.playing && l.ready < l.end - 0.05 && <p class="again" role="status">Its life is grown again this once, and has come to year {Math.floor(l.ready) + 1} of {Math.floor(l.end) + 1}. After that it plays at once.</p>}
     <div class="row">{!l.playing && !saving && <Button icon="play" onClick={() => void G.playLapse()}>Again</Button>}{!l.playing && can && !saving && <Button icon="down" onClick={() => void save()}>Record video</Button>}{saving && <p class="wait">Recording</p>}<Button kind="main" onClick={G.closeLapse}>Back to now</Button></div></div>;
 }
 export function download(b: Blob, name: string) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name.replace(/[\\/:*?"<>|]/g, ' '); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); }

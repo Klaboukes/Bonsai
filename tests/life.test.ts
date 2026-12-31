@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Reel, rootOf } from '../src/lapse.ts';
+import { Reel, bare, lay, rootOf } from '../src/lapse.ts';
 import { pack, unpack } from '../src/sim/codec.ts';
 import { SLICE, landing, nearness, takesTo, type Press } from '../src/sim/drift.ts';
 import { review } from '../src/sim/evaluate.ts';
@@ -33,7 +33,18 @@ describe('the life of a tree, shown again', () => {
     // A clock of its own, a thousandth of a second a look: how much is grown and how much is leapt then goes by the time that is given, not by how busy the machine is.
     let tick = 0; const clock = () => (tick += 1e-3);
     for (const [m, seconds] of [[marks, 1e-3], [marks, 8], [[] as Mark[], 5]] as const) { const kept: Mark[] = [], film = new Reel({ origin: o, saved, marks: [...m], end, seconds, crew: [crew()], keep: (x) => void kept.push(...x), clock }), seen: number[] = []; let last; for (let f = await film.next(); f; f = await film.next()) { seen.push(f.t); last = f; } film.close();
-      expect(seen[0]).toBeCloseTo(5, 6); expect(seen).toEqual([...seen].sort((a, b) => a - b)); expect(seen[seen.length - 1]).toBe(end); expect(last!.snap.data).toEqual(saved.d); if (seconds < 1) { expect(seen.length).toBeLessThan(10); expect(film.grown).toBeLessThan(0.5); expect(film.leapt).toBeGreaterThan(3.9); } if (seconds === 8) expect(film.grown).toBeCloseTo(4.4, 5); if (!m.length) expect(valid(kept, saved.log, end * 48).length).toBe(4); }
+      expect(seen[0]).toBeCloseTo(5, 6); expect(seen).toEqual([...seen].sort((a, b) => a - b)); expect(seen[seen.length - 1]).toBe(end); expect(last!.snap.data).toEqual(saved.d); if (seconds < 1) { expect(seen.length).toBeLessThan(10); expect(film.grown).toBeLessThan(0.5); expect(film.leapt).toBeGreaterThan(3.9); } if (seconds === 8) expect(film.grown).toBeCloseTo(4.4, 5); if (!m.length) expect(valid(kept, saved.log, end * 48).map((x) => x.s)).toEqual(marks.map((x) => x.s)); }
+  });
+  it('gets the waymarks it lacks behind the page, bit by bit, the same as were laid when it was lived, and stops when it is told to', async () => {
+    const o = opts('elm'), { saved, marks } = await life(o, 9.4), end = 9.4, hand = { ask: (m: Parameters<typeof answer>[0]) => answer(m), close() {} }, kept: Mark[] = []; let asked = 0;
+    expect(bare({ origin: o, saved, marks, end })).toBe(false); expect(bare({ origin: o, saved, marks: [], end })).toBe(true); expect(bare({ origin: o, saved, marks: marks.filter((m) => m.s !== 310), end })).toBe(true);
+    // Stopped after some time, as when the player closes the tree. What was laid by then counts, and the next time it goes on from there.
+    await lay({ origin: o, saved, marks: [], end, hand, keep: (x) => void kept.push(...x), rest: async () => ++asked < 10 }); expect(kept.map((m) => m.s)).toEqual(marks.slice(0, 3).map((m) => m.s)); asked = 0;
+    const film = new Reel({ origin: o, saved, marks: [...kept], end, seconds: 5, crew: [{ ask: async (m) => { await new Promise((f) => setTimeout(f, 5)); return answer(m); }, close() {} }], keep: () => {} }); expect(film.ready).toBeCloseTo(kept[2].s / 48, 5); film.close();
+    // A time-lapse that is in a hurry leaps from waymark to waymark, but grows what lies past the last of them.
+    { const more: Mark[] = [], fast = new Reel({ origin: o, saved, marks: [...kept], end, seconds: 1e-3, crew: [hand], keep: (x) => void more.push(...x) }); while (await fast.next()); fast.close(); expect(fast.grown).toBeGreaterThan(end - kept[2].s / 48 - 0.1); expect(more.map((m) => m.s)).toEqual(marks.slice(3).map((m) => m.s)); }
+    await lay({ origin: o, saved, marks: [...kept], end, hand, keep: (x) => void kept.push(...x), rest: async () => { asked++; return true; } }); expect(kept.map((m) => m.s)).toEqual(marks.map((m) => m.s)); expect(asked).toBeLessThan(12);
+    kept.forEach((m, i) => { expect(m.h).toBe(marks[i].h); expect(m.b).toEqual(marks[i].b); }); expect(bare({ origin: o, saved, marks: kept, end })).toBe(false); asked = 0; await lay({ origin: o, saved, marks: kept, end, hand, keep: () => {}, rest: async () => { asked++; return true; } }); expect(asked).toBe(0);
   });
   it('keeps at most a few dozen waymarks, evenly spread', () => { for (const y of [10, 33, 70, 200]) { const n = Array.from({ length: y * 48 }, (_, s) => s).filter((s) => placed(s, y)).length; expect(n).toBeLessThanOrEqual(33); expect(n).toBeGreaterThan(Math.min(y, 15) - 2); } expect(spacing(20)).toBe(1); });
   it('begins for a tree that was cut from another on the day it was planted, and that day travels with it', async () => {

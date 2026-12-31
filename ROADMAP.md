@@ -37,7 +37,6 @@ The thick wood of a new tree grows as a sheet of cells now (`src/sim/body.ts`), 
 ## What a player cannot do yet
 
 - **A graft in the shade dies.** A thin shoot bent against the trunk often loses its light and dies in its first winter. The game warns while aiming; a real grafter would keep the shoot in leaf.
-- **A life that comes from a file is regrown in full once.** The time-lapse starts from waymarks kept in the browser; a tree from a file or another device has none, and its first time-lapse takes minutes.
 
 ## Next: wood and bark that hold up close
 
