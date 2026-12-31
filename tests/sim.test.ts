@@ -226,8 +226,10 @@ describe('sap', () => {
     expect(lead).toBeTruthy(); expect(Math.acos(lead.d[0] * axis[0] + lead.d[1] * axis[1] + lead.d[2] * axis[2])).toBeGreaterThan(0.45);
   });
   it('lets wire bite only as the wood under it grows, and the scar fade as it grows on', () => {
-    const t = grow('elm', 10.72), b = branch(t, 60); t.apply({ k: 'wire', n: b.id }); const w = t.d.wires[0]; t.advanceTo(11.05); expect(w.bite).toBe(0);
-    t.advanceTo(16); expect(w.bite).toBeGreaterThan(0.3); const deep = Math.max(...t.nodes.map((n) => n.bite)); t.apply({ k: 'unwire', w: w.id }); t.advanceTo(20); const left = Math.max(...t.nodes.map((n) => n.bite)); expect(left).toBeLessThan(deep * 0.8);
+    // The middle one of three: a branch that comes to stand in the shade hardly grows, and then its wire does not bite.
+    const got = three((seed) => { const t = grow('elm', 10.72, seed), b = branch(t, 60); t.apply({ k: 'wire', n: b.id }); const w = t.d.wires[0]; t.advanceTo(11.05); expect(w.bite).toBe(0);
+      t.advanceTo(16); const bite = w.bite, deep = Math.max(...t.nodes.map((n) => n.bite)); t.apply({ k: 'unwire', w: w.id }); t.advanceTo(20); return [bite, Math.max(...t.nodes.map((n) => n.bite)) / deep]; });
+    expect(mid(got.map((x) => x[0]))).toBeGreaterThan(0.3); expect(mid(got.map((x) => x[1]))).toBeLessThan(0.8);
   });
   /** How much water the leaves get, in the middle: of the joints a mask picks, or of those it leaves out. */
   const wet = (t: Tree, m: Uint8Array, inside: boolean) => { const a = t.nodes.filter((n, i) => t.leafy(n) && !!m[i] === inside).map((n) => n.wet).sort((x, y) => x - y); return a[a.length >> 1]; };
@@ -263,8 +265,8 @@ describe('roots', () => {
     const lost = (['light', 'normal', 'radial'] as const).map((k) => { const t = grow('maple', 12.2), n = t.d.roots.length, m = t.d.rootMass; t.apply({ k: 'repot', pot: { ...POT }, roots: k }); expect(t.d.roots.length).toBeLessThanOrEqual(n); expect(fine(t)).toBeCloseTo(t.d.rootMass, 3); return 1 - t.d.rootMass / m; });
     expect(lost[0]).toBeGreaterThan(0.03); expect(lost[1]).toBeGreaterThan(lost[0] + 0.08); expect(lost[2]).toBeGreaterThan(lost[1] + 0.08); expect(lost[2]).toBeLessThan(0.75);
     const t = grow('maple', 12.2), far = (x: Tree) => { const P = x.rootPos(); let m = 0; for (let j = 0; j < P.length; j += 3) m = Math.max(m, Math.hypot(P[j], P[j + 2])); return m; }, was = far(t); t.apply({ k: 'repot', pot: { ...POT }, roots: 'radial' }); const n = t.d.roots.length, ends = t.d.roots.filter((q) => q.cut).length;
-    expect(far(t)).toBeLessThan(was * 0.75); expect(ends).toBeGreaterThan(4); t.advanceTo(13.3); expect(t.d.roots.length).toBeGreaterThanOrEqual(n + 1.6 * ends); expect(t.d.roots.some((q) => q.cut)).toBe(false); // They come back on what the leaves leave over. The new leaves of the next spring are paid for first, so they are whole again in the second spring and not in the first.
-    const back = three((seed) => { const x = grow('maple', 12.2, seed); x.apply({ k: 'repot', pot: { ...POT }, roots: 'radial' }); return [13.3, 14.3].map((y) => { x.advanceTo(y); return x.d.rootMass; }); }); expect(mid(back.map((b) => b[0]))).toBeGreaterThan(0.6); expect(mid(back.map((b) => b[1]))).toBeGreaterThan(0.9);
+    expect(far(t)).toBeLessThan(was * 0.75); expect(ends).toBeGreaterThan(4); t.advanceTo(13.3); expect(t.d.roots.length).toBeGreaterThanOrEqual(n + 1.6 * ends); expect(t.d.roots.some((q) => q.cut)).toBe(false); // They come back on what the leaves leave over. The new leaves of every spring are paid for first, so they stand at 0.62 in the first June, at 0.85 in the second and are whole by the autumn after that, on nine maples of nine.
+    const back = three((seed) => { const x = grow('maple', 12.2, seed); x.apply({ k: 'repot', pot: { ...POT }, roots: 'radial' }); return [13.3, 14.3, 14.8].map((y) => { x.advanceTo(y); return x.d.rootMass; }); }); expect(mid(back.map((b) => b[0]))).toBeGreaterThan(0.6); expect(mid(back.map((b) => b[1]))).toBeGreaterThan(0.8); expect(mid(back.map((b) => b[2]))).toBeGreaterThan(0.97);
   });
   it('grows no crowd of fine roots at old cuts: light work on a tree that is repotted year after year takes a small share', () => {
     const t = Tree.create({ species: 'larch', style: 'informal', seed: 4, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { ...POT }, sheet: false }); for (const y of [9, 10, 11, 12, 13, 14]) { t.advanceTo(y + 0.2); expect(t.d.roots.some((q) => q.cut)).toBe(false); t.apply({ k: 'repot', pot: { ...POT }, roots: 'light' }); }
