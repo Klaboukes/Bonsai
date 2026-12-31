@@ -36,8 +36,8 @@ export interface Limb { id: number; up: number; u1: number; area: number; B: V3;
 /** The face of a cut. c: its middle, n: the way it faces, e: the way up the stem it was cut from, r: its size, side and end: how much of it lies beside its middle and how much above and below, all when it was made. */
 export interface Face { id: number; c: V3; n: V3; e: V3; r: number; t: number; area: number; years: number; side: number; end: number }
 export interface SavedBody { s: SavedSheet; limbs: (Omit<Limb, 'cam' | 'laid'> & { cam: number[]; laid: number[] } | null)[]; faces: Face[]; t: number; near: (number[] | null)[]; nearAt: number; nearN: number; grain: number; share: [number, number[]][]; foot: [number, number][]; fed: [number, number][]; count: number }
-/** What the sheet measures of a joint, strip by strip: how far the wood reaches, how much of the bark is alive, the auxin that passes, how much there is of it all, and of that the open face of a cut. */
-export interface Measure { w: Float32Array; live: Float32Array; flux: Float32Array; all: Float32Array; cut: Float32Array }
+/** What the sheet measures of a joint, strip by strip: how far the wood reaches, how much of the bark is alive, the auxin that passes, how much there is of it all, and of that the open face of a cut. seen: how much of the joint lies at the surface. */
+export interface Measure { w: Float32Array; live: Float32Array; flux: Float32Array; all: Float32Array; cut: Float32Array; seen: number }
 
 /** A line to lay a tube along: where it goes, how thick it is there, and the limb each stretch belongs to. */
 interface Path { p: V3[]; r: number[]; l: number[]; s: number[] }
@@ -99,14 +99,16 @@ export class Body {
       const j = this.slot.get(id)!, l = this.limbs[j]!, n = tree.byId(id)!; if (n.state !== ALIVE || this.rung.has(id)) continue; if (all[j] > 5) this.foot.set(id, on[j] / all[j]);
       const part = (0.25 * TAU * Math.sqrt(n.area / Math.PI) * l.len * l.u1) / K; let less = false;
       // Where the sap runs and where the wood was laid are both read over the same stretch, as long as the stem is thick: on a short joint a strip has a cell or two, one of those tells nothing, and wood read there would not fit the sap that is read further. The stretch tells it also for a joint that lies hidden in a crotch. Only living bark counts. The cells say how dense the sap runs: a strip that reaches further out is wider too, and passes more.
-      const R = 2 * Math.sqrt(n.area / Math.PI), f = new Float32Array(K), y0 = new Float32Array(K), g = new Float32Array(K); for (const way of [0, 1]) for (let q = j, d = 0; q >= 0 && d < R; ) { const e = this.limbs[q]!, x = M.get(e.id); if (x && (q !== j || !way)) for (let k = 0; k < K; k++) { const w = x.all[k] * (1 - d / R); f[k] += w * x.flux[k]; y0[k] += w * x.live[k] * e.laid[k]; g[k] += w * x.live[k]; } const p = way ? lead[q] : e.up; if (p < 0 || (!way && lead[p] !== q)) break; d += (e.len + this.limbs[p]!.len) / 2; q = p; }
+      const R = 2 * Math.sqrt(n.area / Math.PI), f = new Float32Array(K), y0 = new Float32Array(K), g = new Float32Array(K); let sees = 0, of = 0; for (const way of [0, 1]) for (let q = j, d = 0; q >= 0 && d < R; ) { const e = this.limbs[q]!, x = M.get(e.id); if (x && (q !== j || !way)) { const w = e.len * (1 - d / R); sees += w * x.seen; of += w; for (let k = 0; k < K; k++) { const w = x.all[k] * (1 - d / R); f[k] += w * x.flux[k]; y0[k] += w * x.live[k] * e.laid[k]; g[k] += w * x.live[k]; } } const p = way ? lead[q] : e.up; if (p < 0 || (!way && lead[p] !== q)) break; d += (e.len + this.limbs[p]!.len) / 2; q = p; }
+      // Where stout stems have grown into one, what is left of them at the surface lies far out on the whole and says nothing about one of them: there the wood and the sap both stay as the strips have them, and no bark is taken for dead.
+      const clear = sees > CLEAR * of;
       // A strip that lies under a shoot or a neighbour cannot be read: it is taken to do as those beside it. A small difference is only how coarse the cells are.
       const read = (x: Float32Array) => x.map((_, k) => { let a = 0, c = 0; for (let e = 0; e <= 2 && !c; e++) for (const q of e ? [(k + e) % K, (k + K - e) % K] : [k]) if (g[q] > part) { a += x[q]; c += g[q]; } return c ? a / c : 0; });
-      { let sum = 0; const x = read(f).map((a, k) => a * n.w[k]); for (const a of x) sum += a; if (sum > 0) this.share.set(id, x.map((a) => a / sum)); }
+      { let sum = 0; const x = read(f).map((a, k) => a * n.w[k]); for (const a of x) sum += a; if (clear && sum > 0) this.share.set(id, x.map((a) => a / sum)); }
       // The face of a cut is a wound the tree has on its own books, and lies at one place: it does not lay the joint bare over its whole length.
-      for (let k = 0; k < K; k++) { const own = 1 - m.cut[k] / (m.all[k] || 1); if (m.all[k] * own > part) { const a = m.live[k] / own, x = a > 0.97 ? 1 : a < (n.cam[k] > 0 ? 0.03 : 0.8) ? 0 : a; if (Math.abs(x - n.cam[k]) > 0.2 || (x === 1 && n.cam[k] < 1)) n.cam[k] = x; } if (n.cam[k] < 1) less = true; } n.whole = !less; l.cam.set(n.cam);
+      for (let k = 0; k < K; k++) { const own = 1 - m.cut[k] / (m.all[k] || 1); if (m.all[k] * own > part) { const a = m.live[k] / own, x = a > 0.97 ? 1 : a < (n.cam[k] > 0 ? 0.03 : 0.8) ? 0 : a; if ((clear || x > n.cam[k]) && (Math.abs(x - n.cam[k]) > 0.2 || (x === 1 && n.cam[k] < 1))) n.cam[k] = x; } if (n.cam[k] < 1) less = true; } n.whole = !less; l.cam.set(n.cam);
       // The wood since the last ring goes where the sheet laid it, as much as there was. Bare wood that a lip rolls over counts as bare until half of it is covered.
-      const y = n.rings.length - K; if (y < 0) continue; let had = 0, now = 0; const got = new Float32Array(K), near = read(y0);
+      const y = n.rings.length - K; if (y < 0 || !clear) continue; let had = 0, now = 0; const got = new Float32Array(K), near = read(y0);
       for (let k = 0; k < K; k++) { const h = n.rings[y + k], w = h + near[k]; if (!(n.cam[k] > 0)) continue; had += n.w[k] * n.w[k] - h * h; now += got[k] = w * w - h * h; }
       if (had > 0 && now > 0) for (let k = 0; k < K; k++) if (n.cam[k] > 0) { const h = n.rings[y + k]; n.w[k] = Math.sqrt(h * h + (got[k] * had) / now); }
     }
@@ -833,9 +835,9 @@ export class Body {
   }
   /** What every joint looks like from outside, strip by strip. Under the soil the sap already spreads out to the roots: the foot is read above it, where they begin. */
   measure(tree: Tree): Map<number, Measure> {
-    const s = this.s, out = new Map<number, Measure>(), E = tree.frames(), a = s.nv ? this.areas() : new Float32Array(0), F = this.limbs.map((l) => { if (!l) return null; const i = tree.idx(l.id), e: V3 = [E[i * 3], E[i * 3 + 1], E[i * 3 + 2]], n = tree.nodes[i], m = { w: new Float32Array(K), live: new Float32Array(K), flux: new Float32Array(K), all: new Float32Array(K), cut: new Float32Array(K), e, f: cross(n.d, e), l }; return m; });
-    for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0 || s.pin[v]) continue; const q = F[s.jt[v]]; if (!q || (q.l.up < 0 && s.x[v * 3 + 1] < SOIL)) continue; const o = v * 3, x = s.x[o] - q.l.B[0], y = s.x[o + 1] - q.l.B[1], z = s.x[o + 2] - q.l.B[2], t = x * q.l.d[0] + y * q.l.d[1] + z * q.l.d[2], w: V3 = [x - q.l.d[0] * t, y - q.l.d[1] * t, z - q.l.d[2] * t], r = Math.hypot(...w), k = Math.round((Math.atan2(dot(w, q.f), dot(w, q.e)) / TAU) * K + K) % K, A = a[v]; q.w[k] += r * A; q.all[k] += A; if (s.st[v]) { q.live[k] += A; q.flux[k] += s.fl[v] * A; } else if (s.kd[v] === FACE) q.cut[k] += A; }
-    for (const q of F) if (q) { for (let k = 0; k < K; k++) if (q.all[k] > 0) { q.w[k] /= q.all[k]; q.flux[k] /= q.all[k]; q.live[k] /= q.all[k]; } out.set(q.l.id, { w: q.w, live: q.live, flux: q.flux, all: q.all, cut: q.cut }); }
+    const s = this.s, out = new Map<number, Measure>(), E = tree.frames(), a = s.nv ? this.areas() : new Float32Array(0), F = this.limbs.map((l) => { if (!l) return null; const i = tree.idx(l.id), e: V3 = [E[i * 3], E[i * 3 + 1], E[i * 3 + 2]], n = tree.nodes[i], m = { w: new Float32Array(K), live: new Float32Array(K), flux: new Float32Array(K), all: new Float32Array(K), cut: new Float32Array(K), om: 0, e, f: cross(n.d, e), l }; return m; });
+    for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0 || s.pin[v]) continue; const q = F[s.jt[v]]; if (!q || (q.l.up < 0 && s.x[v * 3 + 1] < SOIL)) continue; const o = v * 3, x = s.x[o] - q.l.B[0], y = s.x[o + 1] - q.l.B[1], z = s.x[o + 2] - q.l.B[2], t = x * q.l.d[0] + y * q.l.d[1] + z * q.l.d[2], w: V3 = [x - q.l.d[0] * t, y - q.l.d[1] * t, z - q.l.d[2] * t], r = Math.hypot(...w), k = Math.round((Math.atan2(dot(w, q.f), dot(w, q.e)) / TAU) * K + K) % K, A = a[v]; q.w[k] += r * A; q.all[k] += A; q.om += A / Math.max(r, 1e-4); if (s.st[v]) { q.live[k] += A; q.flux[k] += s.fl[v] * A; } else if (s.kd[v] === FACE) q.cut[k] += A; }
+    for (const q of F) if (q) { for (let k = 0; k < K; k++) if (q.all[k] > 0) { q.w[k] /= q.all[k]; q.flux[k] /= q.all[k]; q.live[k] /= q.all[k]; } out.set(q.l.id, { w: q.w, live: q.live, flux: q.flux, all: q.all, cut: q.cut, seen: Math.min(1, q.om / (TAU * q.l.len * q.l.u1)) }); }
     return out;
   }
   private areas(): Float32Array { const s = this.s, X = s.x, a = new Float32Array(s.nv); for (let h = 0; h < s.nf * 3; h += 3) { const i = s.org[h] * 3; if (i < 0) continue; const j = s.org[h + 1] * 3, k = s.org[h + 2] * 3, A = Math.hypot(...cross([X[j] - X[i], X[j + 1] - X[i + 1], X[j + 2] - X[i + 2]], [X[k] - X[i], X[k + 1] - X[i + 1], X[k + 2] - X[i + 2]])) / 6; a[i / 3] += A; a[j / 3] += A; a[k / 3] += A; } return a; }
@@ -857,6 +859,8 @@ export class Body {
 export function closing(tree: Tree, knotId: number): { done: number; sides: number; ends: number } | null {
   const f = tree.skin?.faces.get(knotId); if (!f) return null; const b = tree.skin!.bared(f); return { done: clamp(1 - (b.side + b.end) / f.area), sides: clamp(1 - b.side / (f.side || 1)), ends: clamp(1 - b.end / (f.end || 1)) };
 }
+/** How much of a stretch of stem must lie at the surface for the sheet to say where its sap runs and its wood lies. */
+const CLEAR = 0.5;
 /** How much faster a lip rolls in than the stem thickens, for all the sap that runs along it. */
 const LIP = 3.6;
 /** How much more is laid right above a place where sap is held up to the full. */
