@@ -1,5 +1,6 @@
-import { clamp, cross, dot, type V3 } from '../sim/math.ts';
-import { K, phaseOf, type Node } from '../sim/tree.ts';
+import { clamp, cross, dot, hash, norm, perp, smooth, type V3 } from '../sim/math.ts';
+import { K, KNOT, PHASE0, SNOW, STEPS_PER_YEAR, phaseOf, type Node, type Tree } from '../sim/tree.ts';
+import { weatherOf } from '../sim/weather.ts';
 
 /** The wood on the face of a cut, as its strips laid it. tot: how many years it shows, the last of them as far as it had come. heart: how far out from the pith the dead heartwood reaches, as a share of those years. lay: where in the wood a place on the face lies. */
 export interface Wood { tot: number; heart: number; lay(p: V3, out: [number, number]): void }
@@ -30,4 +31,40 @@ export function woodOf(n: Node, c: V3, d: V3, e: V3, size: number, sapwood: numb
     const W = Math.max(1e-5, around(n.w, 0, q)), j = Math.floor(q * 3), f = q * 3 - j, g = out3[j % M] * (1 - f) + out3[(j + 1) % M] * f, at = s > g * W ? s / g : (2 * s) / (1 + Math.sqrt(Math.max(0, 1 + (4 * (g - 1) * s) / W))), u = (0.5 * year(q, at)) / tot / m;
     out[0] = 0.5 + a * u; out[1] = 0.5 + b * u;
   } };
+}
+
+/** Whether a wound was torn and not cut: it is of the hour a storm blew or wet snow lay, and its wood is torn some way in, as snap() in the simulation leaves it. */
+export function tornBy(tree: Tree, n: Node): boolean {
+  if (n.state !== KNOT || n.cut < 0 || n.dry < 0.25 * Math.sqrt(n.area / Math.PI)) return false; const w = weatherOf(tree.d.seed, Math.floor(n.cut + PHASE0)), ph = phaseOf(n.cut), on = (x: number) => ph >= x - 1e-3 && ph < x + 1 / STEPS_PER_YEAR + 1e-3; return (w.storm > 0 && on(w.storm)) || (w.snow > 0 && on(SNOW));
+}
+
+/** Where wood was torn apart: the middle of the place, the way of its grain (n), two ways across it, how wide it is, how long it has dried, how much of the tear still stands, and whether it is the end of a jin. low: the way down across it, where the branch hung on longest. */
+export interface Tear { c: V3; n: V3; e: V3; f: V3; low: [number, number]; r: number; seed: number; age: number; left: number; jin: boolean }
+export function tearOf(c: V3, n: V3, r: number, seed: number, age: number, left: number, jin: boolean): Tear {
+  const e = norm(cross(Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], n)), f = cross(n, e), a = hash(seed, 71) * Math.PI * 2, x = -e[1] + 0.25 * Math.cos(a), y = -f[1] + 0.25 * Math.sin(a), l = Math.hypot(x, y) || 1;
+  return { c, n, e, f, low: [x / l, y / l], r, seed, age, left, jin };
+}
+/** How much slower the look of torn wood changes along its fibres than across. */
+export const ALONG = 0.035;
+const speck = (x: number, y: number, seed: number) => { const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b), h = (p: number, q: number) => hash(seed + p * 57, q * 131 + 7); return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v; };
+/** How far the wood stands out at a place of a tear, a and b across it, all against its width. Wood parts along its fibres and not across them, so it ends in steps and spikes. A jin was pulled off in strips, and runs out to a point. */
+export function stands(q: Tear, a: number, b: number): number {
+  const m = Math.hypot(a, b), low = a * q.low[0] + b * q.low[1], x = speck(a * 4 + 9, b * 4 + 9, q.seed), y = speck(a * 9 + 20, b * 9 + 20, q.seed + 5);
+  return q.left * (q.jin ? 1.5 * smooth(1.05, 0.05, Math.hypot(a - 0.35 * q.low[0], b - 0.35 * q.low[1])) * (0.45 + 0.9 * x) + 0.6 * y * y : (0.75 + 0.55 * low) * (1.4 * x * x * x + 0.75 * y * y * y) - 0.12 * smooth(1, 0.3, m));
+}
+/** The splinters of a tear: thin blades along the grain, some together where the wood held, longest on the low side, and there on a branch one strip that was pulled out of the wood as it came down and hangs. put lays a point: where, which way it faces, and its place among the fibres, across and along. tri joins three. */
+export function splinters(q: Tear, put: (p: V3, n: V3, across: number, along: number) => number, tri: (a: number, b: number, c: number) => void) {
+  const { c, n, e, f, r } = q, N = q.jin ? 14 : 22, R = (k: number, i: number) => hash(q.seed + 13 * k, 300 + i); if (q.left < 0.05) return;
+  for (let k = 0; k <= N; k++) {
+    const strip = k === N; if (strip && (q.jin || Math.hypot(e[1], f[1]) < 0.3)) continue; const t0 = k % 4, th = R(t0, 0) * Math.PI * 2, w0 = 0.8 * Math.sqrt(R(t0, 1)), a0 = t0 ? w0 * Math.cos(th) : 0.6 * q.low[0], b0 = t0 ? w0 * Math.sin(th) : 0.6 * q.low[1], a1 = a0 + 0.42 * (R(k, 7) - 0.5), b1 = b0 + 0.42 * (R(k, 8) - 0.5), m0 = Math.max(1, Math.hypot(a1, b1) / 0.86), a = strip ? 0.8 * q.low[0] : a1 / m0, b = strip ? 0.8 * q.low[1] : b1 / m0, m = Math.hypot(a, b), low = a * q.low[0] + b * q.low[1];
+    const L = r * q.left * (strip ? 1.7 : (0.3 + 0.75 * R(k, 2) ** 2) * (0.6 + 0.7 * R(t0, 9)) * (1 + 0.6 * low) * (q.jin ? 1.4 * (1.2 - m) : 1)), W = r * (strip ? 0.24 : 0.035 + 0.13 * R(k, 3) ** 2), D = W * (strip ? 0.22 : 0.4), up = r * Math.max(0, stands(q, a, b)) * 0.6 - 0.12 * r, turn = strip ? Math.atan2(q.low[1], q.low[0]) + Math.PI / 2 : R(t0, 4) * Math.PI + 0.7 * R(k, 4), u: V3 = [0, 1, 2].map((i) => e[i] * Math.cos(turn) + f[i] * Math.sin(turn)) as V3, v = cross(n, u);
+    const at: V3 = [0, 1, 2].map((i) => c[i] + (e[i] * a + f[i] * b) * r + n[i] * up) as V3, tilt = [0.24 * (R(t0, 5) - 0.5) + 0.1 * (R(k, 5) - 0.5), 0.24 * (R(t0, 6) - 0.5) + 0.1 * (R(k, 6) - 0.5)]; let d: V3 = norm([0, 1, 2].map((i) => n[i] + u[i] * tilt[0] + v[i] * tilt[1]) as V3); const S = strip ? 8 : 4, rows: number[][] = [];
+    for (let j = 0; j <= S; j++) {
+      const g = j / S, w = W * (strip ? (1 - 0.75 * g * g) * (0.8 + 0.4 * R(k, 20 + j)) : 1 - g ** (1 + 0.7 * R(k, 10))), h = D * (1 - 0.8 * g), y = norm(cross(d, u)), row: number[] = []; if (j) for (let i = 0; i < 3; i++) at[i] += (d[i] * (L + 0.12 * r)) / S;
+      if (g === 1 && !strip) { row.push(put([at[0], at[1], at[2]], d, (k * 0.37 + a) * r, L)); rows.push(row); break; }
+      for (const [x, z] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 0]]) { const o = norm([0, 1, 2].map((i) => u[i] * x * D + y[i] * z * W) as V3); row.push(put([0, 1, 2].map((i) => at[i] + u[i] * x * w + y[i] * z * h) as V3, o, (k * 0.37 + a) * r + x * W + z * D, g * L)); }
+      rows.push(row); if (strip) d = norm([d[0], d[1] - 0.42 * (1 - 0.5 * g), d[2]]);
+    }
+    for (let j = 1; j < rows.length; j++) for (let i = 0; i < 4; i++) { const A = rows[j - 1], B = rows[j]; if (B.length === 1) tri(A[i], A[i + 1], B[0]); else { tri(A[i], A[i + 1], B[i]); tri(A[i + 1], B[i + 1], B[i]); } }
+  }
 }

@@ -17,7 +17,7 @@ const RING = 65536;
 /** The most buds around one joint. */
 const SLOTS = 5;
 /** Year 0 of every tree is a late winter. */
-const PHASE0 = 0.17;
+export const PHASE0 = 0.17;
 export const phaseOf = (t: number) => frac(t + PHASE0);
 
 /** KNOT: the foot of wood that was cut off. It stays in the tree, and its end is the wound. */
@@ -108,7 +108,7 @@ const ROUSE = 0.065, HARDEN = 0.64;
 /** COLD: the night of the year on which roots can freeze in their pot, late January. COVER: the light under cover, against that in the open. */
 const COLD = 0.07, COVER = 0.6;
 /** SNOW: the day of the year wet snow lies on the branches. TOUGH: the pull at which wood breaks, as load times lever over the cube of its radius. */
-const SNOW = 0.12, TOUGH = 1.1e6;
+export const SNOW = 0.12, TOUGH = 1.1e6;
 /** What the way up costs the water, as a share of the pull its wood can take. WAY: for a unit of length, and of leaf for the sapwood that has to supply it. FORK: the narrow vessels at the foot of a side shoot, as a length. ROOTWAY: the way through the roots, for a crown that asks all they can lift. SPARE_PULL: the share of that pull a tip can spare before its cells stretch less.
  *  DENSE: the strain from the wind, against ease, from which wood gets no denser.
  *  SWAY: the strain on the wood below a tip, against that at which wood is at ease, that halves its shoot: what is shaken stays short. */
