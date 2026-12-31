@@ -52,7 +52,7 @@ The year has 48 steps. In each one (`step()` in `tree.ts`):
 7. If the tree has a gardener, it does its work (see below).
 8. The sheet takes its step: it follows the auxin from cell to cell and moves its surface out where wood was laid.
 
-The same seed and the same actions always give the same tree. That is how the time-lapse can replay a life from its log.
+The same seed and the same actions always give the same tree. That is how the time-lapse can replay a life from its log. A branch that was planted as a tree of its own has no seed: it keeps how it stood on that day, and its life is replayed from there.
 
 ## Why the techniques work
 
@@ -77,6 +77,7 @@ None of these is written as a rule. Each follows from what the action takes away
 
 - **The gardener** (`src/sim/keeper.ts`) is a robot player. It shapes a tree with the player's own actions: it cuts back, wires, pinches, repots and seals its cuts. Growth knows no style; a style is always made by hand, the player's or the gardener's. It works on a sapling's first five years, on the nursery trees and on trees that are only shown.
 - **Weather, pests, mould, soil and pot** work through what is there: heat empties the pot, snow loads the branches by their leaves, old wet soil rots the roots.
+- **The trees beside it** pass on what they carry. Pests fly over from a tree that is full of them, spores splash, and what eats the pests follows. How much depends on how full the other tree is, how near it stands in the garden, whether one of the two is under cover, the season, and whether the pest feeds on this species at all. The tree itself knows only that something arrived: it is a line in its log, like a cut.
 - **The surgeries** (`scripts/surgery.ts`, `tests/surgery.test.ts`) are how the model is judged. Each does one thing to a tree, leaves its twin alone, and asks what a gardener or a botanist would expect to differ: does the trunk swell above a ring, does a pinched branch fall behind. There are 98.
 - **The drawing** (`src/mesh`, `src/render`) adds nothing. It shows the skin, the bare wood and the cut faces the tissue has, and paints bark on them.
 - **Looking inside** (`scan()`, `src/render/scan.ts`) shows the flows of water, sugar, signals and growth as strands in a clear tree. It reads the tissue and may not change it.
@@ -85,4 +86,4 @@ None of these is written as a rule. Each follows from what the action takes away
 
 ## What is still simple
 
-Roots are round tubes with one number for their fine roots. Bark is painted on and does not yet know where its trunk grew. The numbers are set by judgement. Measured against real trees, branches add up at a fork as they should, wounds close at the right pace and trunks in a pot thicken as fast as growers see. Old branches keep far more living wood than their leaves need, and a tree in open ground grows only about half as fast as a real one. `ROADMAP.md` says what to do about each.
+Roots are round tubes with one number for their fine roots. A tree has room for one kind of pest at a time, and a fungus never crosses to another species. Bark is painted on and does not yet know where its trunk grew. The numbers are set by judgement. Measured against real trees, branches add up at a fork as they should, wounds close at the right pace and trunks in a pot thicken as fast as growers see. Old branches keep far more living wood than their leaves need, and a tree in open ground grows only about half as fast as a real one. `ROADMAP.md` says what to do about each.
