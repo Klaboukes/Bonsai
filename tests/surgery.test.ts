@@ -7,10 +7,10 @@ import type { SpeciesId } from '../src/sim/species.ts';
 // When growth changes on purpose and a test here turns red, ask that row of all ten before anything else: SEEDS=42,3,77,2,4,6,7,13,29,11 SPECIES=elm node scripts/surgery.ts <name>. If as many pass as before, take the next seed by the same rule. If fewer do, the change broke something.
 const SEEDS = [42, 3, 77, 2, 4, 6, 7, 13, 29, 11];
 const ON: Record<string, [species: SpeciesId, seed: number]> = {
-  'ring-branch': ['elm', 42], 'ring-trunk': ['elm', 42], 'ring-half': ['elm', 42], 'wire-left': ['elm', 42], 'wound-vigour': ['pine', 3], 'wound-drawer': ['elm', 42],
+  'ring-branch': ['elm', 3], 'ring-trunk': ['elm', 42], 'ring-half': ['elm', 42], 'wire-left': ['elm', 42], 'wound-vigour': ['pine', 3], 'wound-drawer': ['elm', 42],
   'wound-size': ['elm', 42], 'wound-seal': ['elm', 42], 'wound-sides': ['pine', 42], 'cut-leader': ['elm', 42], sacrifice: ['elm', 3], lean: ['pine', 42],
   'strip-leaves': ['maple', 42], 'bare-branch': ['maple', 42], 'cut-roots': ['elm', 42], 'roots-side': ['elm', 3], 'strip-foot': ['elm', 42], 'bare-side': ['elm', 3],
-  'shade-side': ['elm', 42], 'pinch-branch': ['elm', 77], shari: ['juniper', 42], stub: ['pine', 42], hollow: ['elm', 42], graft: ['elm', 42],
+  'shade-side': ['elm', 42], 'pinch-branch': ['elm', 2], shari: ['juniper', 42], stub: ['pine', 42], hollow: ['elm', 42], graft: ['elm', 42],
   'air-layer': ['elm', 42], stake: ['elm', 2], 'long-life': ['elm', 42], 'long-repotted': ['elm', 42], drought: ['elm', 3], 'never-watered': ['elm', 42],
   'hard-cut': ['elm', 42], underfeed: ['elm', 42], overfeed: ['elm', 42], 'rich-feed': ['azalea', 42], 'pot-size': ['elm', 42],
 };
@@ -25,7 +25,8 @@ const OPEN: [name: string, species: SpeciesId, seed: number, why: string][] = pr
   ['roots-side', 'juniper', 42, '4 of 10 pass. The side over the cut roots makes 0.87 as much shoot as the other, where 0.85 is asked: two sides of a crown differ by as much from tree to tree'],
   ['roots-side', 'pine', 3, '5 of 10 pass. The same, 0.88'],
   ['roots-side', 'maple', 3, '3 of 10 pass. The same, 0.92, and that is what a maple does: its water goes around the trunk'],
-  ['long-life', 'juniper', 42, '10 of 20 pass. All live, and the height between 40 and 60 years grows by more than a fifth on some and drops by more than a seventh on others'],
+  ['pinch-branch', 'elm', 42, '5 of 10 pass. The branches beside it grow 1.03 times as much as on the twin, where 1.02 is asked, and on half the trees less than that'],
+  ['long-life', 'juniper', 77, '5 of 10 pass. All live, but on the other half the height between 40 and 60 years grows by more than a fifth'],
   ['long-repotted', 'juniper', 3, '4 of 10 pass. The same'],
   ['drought', 'pine', 42, '7 of 20 pass. Two years later it lays 0.89 of a normal ring, where 0.9 is asked'],
 ];
