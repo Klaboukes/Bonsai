@@ -1034,7 +1034,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
   }
 
   /** Leaves on wood that is past carrying any of its own come from its side buds, which open every year on a shoot too short to count as a joint. On a thin twig nobody sees more than the bud. On wood twice as thick it is drawn, or the stalks would stand on bare bark. */
-  const spurred = (n: Node, t: number) => sp.leafKind === 'blade' && !n.tip && t - n.birth > sp.leafYears && n.area > Math.PI * (2 * sp.twig) ** 2 && tree.leafy(n, t);
+  const spurred = (n: Node, t: number) => sp.leafKind !== 'spray' && !n.tip && t - n.birth > sp.leafYears && n.area > Math.PI * (2 * sp.twig) ** 2 && tree.leafy(n, t);
   /** Such a short shoot, from the heart of its joint (a) to where its leaves stand (e). */
   const spurOf = (n: Node, side: number, p: V3, b: V3, r: number): { a: V3; d: V3; e: V3; l: number } => {
     const x = perp(n.d), y = cross(n.d, x), w = n.az + side * Math.PI, h = hash(n.id, 30 + side), d = norm([0, 1, 2].map((k) => 0.85 * (x[k] * Math.cos(w) + y[k] * Math.sin(w)) + 0.4 * n.d[k] + (k === 1 ? 0.15 : 0)) as V3), l = 1.2 * r + 0.014 + 0.012 * h, u = Math.min(n.ba, 0.6), a: V3 = [lerp(p[0], b[0], u), lerp(p[1], b[1], u), lerp(p[2], b[2], u)];
@@ -1208,7 +1208,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         if (pairs) { if (k > 1) { const l = Math.hypot(p[0] - b[0], p[1] - b[1], p[2] - b[2]) || 1, m = 1 - Math.min(0.5, ((k >> 1) * 0.016) / l); q = [lerp(b[0], p[0], m), lerp(b[1], p[1], m), lerp(b[2], p[2], m)]; } }
         else if (count > 3 || k > 1) { const m = 1 - (k / count) * 0.75; q = [lerp(b[0], p[0], m), lerp(b[1], p[1], m), lerp(b[2], p[2], m)]; }
       }
-      const own = spurred(n, t) ? spurOf(n, k & 1, p, b, R[i]).e : null; if (own) q = [own[0], own[1], own[2]];
+      const short = spurred(n, t) ? spurOf(n, k & 1, p, b, R[i]) : null, own = short?.e; if (own) q = [own[0], own[1], own[2]]; if (short && sp.leafKind === 'tuft') f = [short.d[0], short.d[1], short.d[2]];
       const kind = sp.leafKind, fit = clear(q, f, up, sc * (bud ? 0.3 : kind === 'blade' ? 1.2 : 0.95), sc * (kind === 'blade' ? 0.1 : 0.14), i, own ?? p);
       if (fit < 0.4) continue;
       put(L, i * 64 + k, q, f, up, sc * fit, h4, col, i, limp ? 1.7 + 0.3 * h1 : clamp((dry + spoilt) * (0.6 + h1 * 0.8) + (n.q < 0.3 ? 0.15 : 0) + (h2 < spots * 0.8 ? 0.4 + 0.5 * h3 : 0)));
