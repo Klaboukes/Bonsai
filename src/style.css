@@ -177,6 +177,7 @@ dialog[open] { animation: rise .28s var(--ease); }
 .tools::-webkit-scrollbar { display: none; }
 .tools .done { margin-right: 8px; color: var(--soft); }
 .shaping p { contain: inline-size; padding: 0 12px; text-align: center; text-wrap: balance; font-size: 14px; color: var(--soft); }
+.sizes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 30px; width: min(520px, 100%); margin: 0 auto; padding: 2px 14px 0; }
 .shaping strong { font-weight: 550; color: var(--alarm); }
 .inline { color: var(--alarm); text-decoration: underline; text-underline-offset: 3px; margin-left: 8px; }
 .first { display: flex; align-items: center; gap: 14px; max-width: min(560px, 100%); padding: 5px 7px 5px 18px; background: var(--panel); border-radius: 14px; box-shadow: 0 0 0 1px var(--line); font-size: 14px; }

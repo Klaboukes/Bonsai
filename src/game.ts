@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Viewer } from './render/viewer.ts';
 import { LIGHTS, SCENES, type LightId, type SceneId } from './render/stage.ts';
 import type { LensId } from './render/scan.ts';
-import { gearOf, type Grip } from './render/gear.ts';
+import { gearOf, spread, type Grip } from './render/gear.ts';
 import { Sim } from './worker/client.ts';
 import type { CreateOpts, Res, Snapshot, Vitals } from './worker/protocol.ts';
 import { GROWN_YEARS, SAPLING_YEARS, hides, potRim, type Action, type SavedTree, type Scan, type Slice, type TreeData, type Wall } from './sim/tree.ts';
@@ -37,6 +37,12 @@ export const confirmCut = signal<{ x: number; y: number; go: () => void } | null
 /** Moss, a tie or a band that was pointed at, and the shoot that is about to be tied to other wood. */
 export const gearMenu = signal<{ k: Grip['k']; id: number; x: number; y: number } | null>(null);
 export const shoot = signal<number | null>(null);
+/** The wood that is about to be tied, while its keeper points at where the tie is made fast. */
+export const knot = signal<number | null>(null);
+/** How high and how wide the next screen is, against one that goes by the tree. */
+export const screenSize = signal({ high: 1, wide: 1 });
+/** A screen as the tree in sight would get it: a little higher than its crown. */
+export const plainScreen = () => { const high = Math.max(1.3, (viewer?.mesh?.box[4] ?? 0) * 1.04 + 0.12); return { high, wide: spread(high) }; };
 /** What would happen where the player points now, in a line. warn: it costs something. */
 export const note = signal<{ text: string; warn?: boolean } | null>(null);
 export const brushAt = signal<{ x: number; y: number } | null>(null);
@@ -429,6 +435,8 @@ export function closeLapse() { lapseRun++; reel?.close(); reel = null; lapse.val
 let dragging = false, bent = false, potting = false;
 /** Stop showing what a tool would do. */
 export let unshow = () => {};
+/** Show the screen once more, after its size was changed. */
+export let reshow = () => {};
 function attachTools(v: Viewer) {
   const c = v.canvas, V = THREE.Vector3; let down: { x: number; y: number; moved: boolean } | null = null, brushSet: Set<number> | null = null, bend: { n: number; m: number; plane: THREE.Plane; pivot: THREE.Vector3; grab: THREE.Vector3; axis: THREE.Vector3; a: number; sent: boolean } | null = null, touchPick: number | null = null, touch = false;
   const mesh = () => v.mesh!, flag = (i: number) => mesh().seg[i * 8 + 7], editable = () => !!active.value && !!sim && !lapse.value && !busy.value && here().startsWith('/tree/');
@@ -445,18 +453,26 @@ function attachTools(v: Viewer) {
   const paint = (t: ToolId, i: number, id: number) => {
     if (t === 'prune') v.mark(above(i, 2)); else if (t === 'jin') v.mark(above(i, 1));
     else if (t === 'moss') { const m = above(i, 1); m[mesh().parent[i]] = 2; v.mark(m); v.tryOn({ packs: [{ n: id, moss: 1, mass: 0, roots: [] }] }); let all = 0, on = 0; m.forEach((x, k) => { if (flag(k) & 64) { all++; if (x === 1) on++; } }); const k = all ? on / all : 0; note.value = k > 0.6 ? { text: `${Math.round(k * 100)}% of the leaves are above this ring. The roots below it would starve.`, warn: true } : { text: all ? `A ring of bark comes off here. ${k < 0.01 ? 'Hardly any' : `${Math.round(k * 100)}%`} of the leaves are above it.` : 'A ring of bark comes off here.' }; }
-    else if (t === 'tie') { const m = new Uint8Array(mesh().ids.length); m[i] = 1; v.mark(m); v.tryOn({ stays: [id] }); }
+    else if (t === 'tie') tieTo(id, null);
     else if (t === 'graft') { const m = new Uint8Array(mesh().ids.length), a = shoot.value === null ? -1 : mesh().ids.indexOf(shoot.value); if (a >= 0) { for (const q of [along(a, 1), above(a, 1)]) q.forEach((x, k) => { if (x) m[k] = 1; }); m[i] = 3; attempt({ k: 'graft', n: shoot.value!, m: id }); } else for (const q of [along(i, 1), above(i, 1)]) q.forEach((x, k) => { if (x) m[k] = 1; }); v.mark(m); }
     else if (t === 'shari') { const m = new Uint8Array(mesh().ids.length); m[i] = 1; const p = mesh().parent[i]; if (p >= 0) m[p] = 1; if (cost && cost.id === id) for (const l of cost.lost) { const k = mesh().ids.indexOf(l); if (k >= 0) above(k, 2).forEach((x, e) => { if (x) m[e] = 2; }); } v.mark(m); }
     else if (t === 'wire') { const w = wireOf(id); if (w) { const m = new Uint8Array(mesh().ids.length), s = new Set(w.nodes); mesh().ids.forEach((q, k) => { if (s.has(q)) m[k] = 1; }); v.mark(m); c.style.cursor = 'grab'; } else v.mark(along(i, 1)); }
     else { const m = new Uint8Array(mesh().ids.length); m[i] = 1; v.mark(m); }
   };
+  /** A tie on this wood, and where it is made fast: a place in the pot or on its rim, or nothing for the plainest way. */
+  type Fast = { az: number; far: number } | null;
+  const tieTo = (id: number, to: Fast) => { const m = new Uint8Array(mesh().ids.length), i = mesh().ids.indexOf(id); if (i >= 0) m[i] = 1; v.mark(m); v.tryOn({ stays: [id], holds: to ? [{ n: id, ...to }] : [] }); };
+  /** The pot is pointed at next, and a message about the tie before this one would lie over it. */
+  const choose = (id: number) => { knot.value = id; toasts.value = toasts.value.filter((x) => x.warn); };
+  const tie = (n: number, to: Fast): Action => ({ k: 'tie', n, on: true, ...(to ? { to } : {}) });
+  /** Where the pointer makes the tie fast. On the wood that is tied itself it leaves that to the tie. What lies past the rim counts as the rim. */
+  const fast = (x: number, y: number): Fast => { if (v.pick(x, y, touch ? 20 : 12, (i) => mesh().ids[i] === knot.value)) return null; const g = v.ground(x, y); if (!g) return null; const a = Math.atan2(g.z, g.x), rim = potRim(data.value!.pot, [Math.cos(a), 0, Math.sin(a)]); return { az: +(a + data.value!.spin).toFixed(3), far: +Math.min(1, Math.max(0.02, Math.hypot(g.x, g.z) / rim)).toFixed(3) }; };
   reaim = () => {
-    if (tool.value === 'look' || down || !v.mesh || !editable()) return; const i = aim ? mesh().ids.indexOf(aim.id) : -1;
+    if (tool.value === 'look' || down || !v.mesh || !editable()) return; if (knot.value !== null && (touch || !at)) return; const i = aim ? mesh().ids.indexOf(aim.id) : -1;
     cost = null; tried = ''; if (aim && i >= 0) { paint(tool.value, i, aim.id); if (tool.value === 'shari') void foresee(); } else if (at && !touch) hover(at.x, at.y);
   };
   /** Take away what was only shown: marks, veils, a shoot bent on trial, and the line that went with them. */
-  const wipe = () => { v.mark(null); v.tryOn(null); note.value = null; cost = null; clearTimeout(waiting); tried = ''; if (bent) { bent = false; if (last) show(last); } if (tool.value === 'graft' && shoot.value !== null && v.mesh) { const a = v.mesh.ids.indexOf(shoot.value); if (a >= 0) { const m = along(a, 1); above(a, 1).forEach((x, k) => { if (x) m[k] = 1; }); v.mark(m); } } };
+  const wipe = () => { v.mark(null); v.tryOn(null); note.value = null; cost = null; clearTimeout(waiting); tried = ''; if (bent) { bent = false; if (last) show(last); } if (tool.value === 'tie' && knot.value !== null && v.mesh) { if (mesh().ids.includes(knot.value)) tieTo(knot.value, null); else knot.value = null; } if (tool.value === 'graft' && shoot.value !== null && v.mesh) { const a = v.mesh.ids.indexOf(shoot.value); if (a >= 0) { const m = along(a, 1); above(a, 1).forEach((x, k) => { if (x) m[k] = 1; }); v.mark(m); } } };
   /** The bark comes off on the side that faces the player. */
   const facing = (h: { index: number; t: number }) => { const s = mesh().seg, k = h.index * 8, ax = s[k] + (s[k + 3] - s[k]) * h.t, az = s[k + 2] + (s[k + 5] - s[k + 2]) * h.t, cam = v.camera.position.clone().applyMatrix4(v.tree.matrixWorld.clone().invert()); return Math.atan2(cam.z - az, cam.x - ax); };
   /** What a strip of bark here would cost, asked of the simulation as the pointer moves: the branches it would kill, or why it cannot be done. */
@@ -474,17 +490,23 @@ function attachTools(v: Viewer) {
       const s = sim, off = () => sim !== s || tried !== key || tool.value !== 'graft'; if (!s) return; try { let q = await s.ask({ k: 'try', a }); if (off()) return; note.value = q.dark ? { text: 'It reaches, but its leaves would stand in the dark there. It may die back before it has grown in.', warn: true } : q.result!.ok ? { text: 'It reaches. Tied here, the two can grow together.' } : { text: q.result!.msg ?? 'That does not work here.', warn: true }; if (q.result!.ok) { q = await s.ask({ k: 'try', a, mesh: true }); if (off()) return; } if (q.snap) { show(q.snap); bent = true; const i = mesh().ids.indexOf(a.m); if (i >= 0) paint('graft', i, a.m); } else if (bent) { bent = false; if (last) show(last); const i = mesh().ids.indexOf(a.m); if (i >= 0) paint('graft', i, a.m); } } catch (e) { console.error(e); }
     }, 140);
   };
-  /** The screen goes to the side of the tree the pointer is on, clear of the crown and a little higher than it. */
-  const screen = (x: number, y: number): Wall => {
-    const g = v.ground(x, y) ?? { x: 0, z: -1 }, spin = data.value?.spin ?? 0, az = Math.atan2(g.z, g.x) + spin, s = mesh().seg, wx = Math.cos(az), wz = Math.sin(az), pot = data.value!.pot, W = potRim(pot, [Math.cos(az - spin), 0, Math.sin(az - spin)]); let off = W + 0.3; for (let k = 0; k < s.length; k += 8) if (s[k + 6]) off = Math.max(off, s[k + 3] * wx + s[k + 5] * wz + 0.35); return { az: +az.toFixed(3), off: +off.toFixed(3), high: +Math.max(1.3, mesh().box[4] * 1.04 + 0.12).toFixed(3) };
+  /** The screen goes to the side of the tree the pointer is on, clear of the crown. */
+  let side: number | null = null;
+  const sideOf = (x: number, y: number) => { const g = v.ground(x, y) ?? { x: 0, z: -1 }; return side = Math.atan2(g.z, g.x) + (data.value?.spin ?? 0); };
+  const screen = (az: number): Wall => {
+    const spin = data.value?.spin ?? 0, p = plainScreen(), k = screenSize.value, s = mesh().seg, wx = Math.cos(az), wz = Math.sin(az), pot = data.value!.pot, W = potRim(pot, [Math.cos(az - spin), 0, Math.sin(az - spin)]); let off = W + 0.3; for (let k = 0; k < s.length; k += 8) if (s[k + 6]) off = Math.max(off, s[k + 3] * wx + s[k + 5] * wz + 0.35); return { az: +az.toFixed(3), off: +off.toFixed(3), high: +(p.high * k.high).toFixed(3), wide: +(p.wide * k.wide).toFixed(3) };
   };
-  const place = (w: Wall) => { const s = mesh().seg, m = new Uint8Array(mesh().ids.length); for (let i = 0; i < m.length; i++) if (flag(i) & 64 && hides(w, s[i * 8 + 3], s[i * 8 + 4], s[i * 8 + 5]) > 0.48) m[i] = 1; v.mark(m); v.tryOn({ wall: gearOf({ ...data.value!, wall: w }).wall }); note.value = { text: 'What glows would lose the most light.' }; };
+  const place = (w: Wall) => { const s = mesh().seg, m = new Uint8Array(mesh().ids.length); for (let i = 0; i < m.length; i++) if (flag(i) & 64 && hides(w, s[i * 8 + 3], s[i * 8 + 4], s[i * 8 + 5]) > 0.36) m[i] = 1; v.mark(m); v.tryOn({ wall: gearOf({ ...data.value!, wall: w }).wall }); note.value = { text: m.some((x) => x) ? 'What glows would lose the most light.' : 'So small a screen takes little light from any leaf.' }; };
+  reshow = () => { if (tool.value !== 'wall' || !v.mesh || !editable()) return; side ??= data.value?.wall?.az ?? sideOf(innerWidth / 2, 0); place(screen(side)); if (touch && !confirmCut.value) offer(innerWidth / 2, innerHeight / 3); };
+  /** On a touch screen the screen is shown first, and put there by a second step. Its size can still be changed in between. */
+  const offer = (x: number, y: number) => { confirmCut.value = { x, y, go: () => { confirmCut.value = null; const w = screen(side!); wipe(); void act({ k: 'wall', wall: w }); } }; };
   const hover = (x: number, y: number) => {
     aim = null; at = { x, y };
     const t = tool.value; if (t === 'look' || !editable()) { if (!probe.value) v.mark(null); c.style.cursor = t === 'look' && lens.value && editable() && v.pick(x, y, 12) ? 'pointer' : ''; return null; }
     const takes = BRUSHED[t]; if (takes) { const ids = v.brush(x, y, BRUSH, (f) => !!(f & takes)); const m = new Uint8Array(mesh().ids.length); ids.forEach((i) => { m[i] = 3; }); brushSet?.forEach((i) => { m[i] = 3; }); v.mark(m); c.style.cursor = 'none'; return null; }
-    if (t === 'wall') { place(screen(x, y)); c.style.cursor = 'pointer'; return null; }
+    if (t === 'wall') { place(screen(sideOf(x, y))); c.style.cursor = 'pointer'; return null; }
     if (t === 'graft') { const a = shoot.value === null ? -1 : mesh().ids.indexOf(shoot.value); if (shoot.value !== null && a < 0) shoot.value = null; own = a >= 0 ? above(a, 1) : null; }
+    if (t === 'tie' && knot.value !== null) { tieTo(knot.value, fast(x, y)); c.style.cursor = 'pointer'; return null; }
     // What is there already goes before the wood under it: it can be looked at and taken off.
     if ((t === 'moss' || t === 'tie' || t === 'graft') && shoot.value === null) { const q = v.grip(x, y, t, touch ? 20 : 8), i = q ? mesh().ids.indexOf(q.id) : -1; if (q && i >= 0) { wipe(); const m = new Uint8Array(mesh().ids.length); m[i] = 1; v.mark(m); c.style.cursor = 'pointer'; return null; } }
     let h = v.pick(x, y, touch ? 20 : t === 'seal' ? 16 : 9, wood[t]);
@@ -495,11 +517,12 @@ function attachTools(v: Viewer) {
     return h;
   };
   const use = (x: number, y: number) => {
-    if (tool.value === 'wall') { const w = screen(x, y); wipe(); void act({ k: 'wall', wall: w }); return; }
+    if (tool.value === 'tie' && knot.value !== null) { const n = knot.value, to = fast(x, y); knot.value = null; wipe(); void act(tie(n, to)); return; }
+    if (tool.value === 'wall') { const w = screen(sideOf(x, y)); wipe(); void act({ k: 'wall', wall: w }); return; }
     const t = tool.value, held = aim && Math.hypot(aim.x - x, aim.y - y) < 6 ? mesh().ids.indexOf(aim.id) : -1;
     const h = held >= 0 ? v.pick(x, y, 14, (i) => i === held) ?? { index: held, id: aim!.id, t: 0.5 } : hover(x, y); if (!h) return; aim = null;
     if (t === 'prune') void act({ k: 'prune', n: h.id }); else if (t === 'jin') void act({ k: 'jin', n: h.id }); else if (t === 'seal') void act({ k: 'seal', n: h.id });
-    else if (t === 'shari') void act({ k: 'shari', n: h.id, az: facing(h) }); else if (t === 'moss') void act({ k: 'moss', n: h.id, on: true, ring: true }); else if (t === 'tie') void act({ k: 'tie', n: h.id, on: true });
+    else if (t === 'shari') void act({ k: 'shari', n: h.id, az: facing(h) }); else if (t === 'moss') void act({ k: 'moss', n: h.id, on: true, ring: true }); else if (t === 'tie') { choose(h.id); return; }
     else if (t === 'graft') { if (shoot.value === null) { shoot.value = h.id; wipe(); return; } const n = shoot.value; bent = false; shoot.value = null; void act({ k: 'graft', n, m: h.id }); return; }
     else if (t === 'wire') { const w = wireOf(h.id); if (w) wireMenu.value = { id: w.id, x, y }; else void act({ k: 'wire', n: h.id }); }
     wipe();
@@ -532,12 +555,14 @@ function attachTools(v: Viewer) {
     // Under a lens a click on the wood looks at that joint closely.
     if (d && !d.moved && e.button === 0 && editable() && tool.value === 'look' && lens.value) { void inspect(v.pick(e.clientX, e.clientY, touch ? 20 : 12)?.id ?? null); return; }
     if (!d || d.moved || e.button !== 0 || !editable() || tool.value === 'look') return;
-    { const t = tool.value; if ((t === 'moss' || t === 'tie' || t === 'graft') && shoot.value === null) { const q = v.grip(e.clientX, e.clientY, t, touch ? 20 : 8); if (q) { hover(e.clientX, e.clientY); gearMenu.value = { k: q.k, id: q.id, x: e.clientX, y: e.clientY }; return; } } }
+    { const t = tool.value; if ((t === 'moss' || t === 'tie' || t === 'graft') && shoot.value === null && knot.value === null) { const q = v.grip(e.clientX, e.clientY, t, touch ? 20 : 8); if (q) { hover(e.clientX, e.clientY); gearMenu.value = { k: q.k, id: q.id, x: e.clientX, y: e.clientY }; return; } } }
     // Fingers hide the branch, so a tap first shows what would be done and a second step confirms it. Bark can be taken off again and again at one place.
-    if (touch && tool.value === 'wall') { const w = screen(e.clientX, e.clientY); place(w); confirmCut.value = { x: e.clientX, y: e.clientY, go: () => { confirmCut.value = null; wipe(); void act({ k: 'wall', wall: w }); } }; return; }
-    if (touch && (tool.value === 'shari' || tool.value === 'moss' || tool.value === 'tie' || (tool.value === 'graft' && shoot.value !== null))) {
+    if (touch && tool.value === 'wall') { place(screen(sideOf(e.clientX, e.clientY))); offer(e.clientX, e.clientY); return; }
+    // A tie is shown the plainest way at first. Every tap after that says where it is made fast, until it is tied.
+    if (touch && tool.value === 'tie') { const x = e.clientX, y = e.clientY; let to: Fast = null; if (knot.value === null) { const h = hover(x, y); if (!h) return; aim = null; choose(h.id); } else tieTo(knot.value, to = fast(x, y)); confirmCut.value = { x, y, go: () => { const n = knot.value; confirmCut.value = null; knot.value = null; wipe(); if (n !== null) void act(tie(n, to)); } }; return; }
+    if (touch && (tool.value === 'shari' || tool.value === 'moss' || (tool.value === 'graft' && shoot.value !== null))) {
       const t = tool.value, h = hover(e.clientX, e.clientY); if (!h) { confirmCut.value = null; return; } const az = aim?.az ?? 0, x = e.clientX, y = e.clientY, n = shoot.value;
-      confirmCut.value = { x, y, go: () => { if (t === 'shari') { const id = h.id; void act({ k: 'shari', n: id, az }).then(() => { if (tool.value !== 'shari' || !confirmCut.value) return; aim = { id, x, y, az }; cost = null; const i = mesh().ids.indexOf(id); if (i >= 0) paint('shari', i, id); void foresee(); }); return; } aim = null; bent = false; confirmCut.value = null; shoot.value = null; wipe(); void act(t === 'moss' ? { k: 'moss', n: h.id, on: true, ring: true } : t === 'tie' ? { k: 'tie', n: h.id, on: true } : { k: 'graft', n: n!, m: h.id }); } }; return;
+      confirmCut.value = { x, y, go: () => { if (t === 'shari') { const id = h.id; void act({ k: 'shari', n: id, az }).then(() => { if (tool.value !== 'shari' || !confirmCut.value) return; aim = { id, x, y, az }; cost = null; const i = mesh().ids.indexOf(id); if (i >= 0) paint('shari', i, id); void foresee(); }); return; } aim = null; bent = false; confirmCut.value = null; shoot.value = null; wipe(); void act(t === 'moss' ? { k: 'moss', n: h.id, on: true, ring: true } : { k: 'graft', n: n!, m: h.id }); } }; return;
     }
     if (touch && (tool.value === 'prune' || tool.value === 'jin')) { const h = hover(e.clientX, e.clientY); touchPick = h?.id ?? null; confirmCut.value = h ? { x: e.clientX, y: e.clientY, go: () => { const n = touchPick; confirmCut.value = null; v.mark(null); if (n !== null) void act({ k: tool.value === 'jin' ? 'jin' : 'prune', n }); } } : null; return; }
     use(e.clientX, e.clientY);
@@ -545,7 +570,7 @@ function attachTools(v: Viewer) {
   c.addEventListener('pointerup', up);
   c.addEventListener('pointercancel', () => { down = null; brushSet = null; if (bend) { bend = null; if (last) show(last); } dragging = false; v.controls.enabled = true; v.mark(null); });
   c.addEventListener('pointerleave', () => { if (!down) { at = null; brushAt.value = null; if (!confirmCut.value && !probe.value && !gearMenu.value) wipe(); } });
-  shoot.subscribe(() => { if (v.mesh) wipe(); }); gearMenu.subscribe((m) => { if (!m && v.mesh && !confirmCut.value) wipe(); }); unshow = wipe;
+  shoot.subscribe(() => { if (v.mesh) wipe(); }); knot.subscribe(() => { if (v.mesh) wipe(); }); gearMenu.subscribe((m) => { if (!m && v.mesh && !confirmCut.value) wipe(); }); unshow = () => { knot.value = null; wipe(); };
   c.addEventListener('dblclick', (e) => { if (tool.value !== 'look') return; const h = v.pick(e.clientX, e.clientY, 14); if (h) v.focus(h.point); });
-  tool.subscribe(() => { probe.value = null; shoot.value = null; gearMenu.value = null; if (v.mesh) wipe(); v.mark(null); brushAt.value = null; confirmCut.value = null; wireMenu.value = null; c.style.cursor = ''; });
+  tool.subscribe(() => { probe.value = null; shoot.value = null; knot.value = null; side = null; gearMenu.value = null; if (v.mesh) wipe(); v.mark(null); brushAt.value = null; confirmCut.value = null; wireMenu.value = null; c.style.cursor = ''; });
 }

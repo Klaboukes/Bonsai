@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { gearOf, gearOn } from '../src/render/gear.ts';
+import { gearOf, gearOn, screenAt, spread } from '../src/render/gear.ts';
 import { buildMesh } from '../src/mesh/build.ts';
-import { ALIVE, KNOT, hides, Tree } from '../src/sim/tree.ts';
+import { ALIVE, KNOT, hides, potRim, Tree } from '../src/sim/tree.ts';
 import { pack, unpack } from '../src/sim/codec.ts';
 import type { TreeRecord } from '../src/store/local.ts';
 import { readTree, writeTree } from '../src/store/treefile.ts';
@@ -37,6 +37,22 @@ describe('bands and screens', () => {
       expect(t.apply({ k: 'repot', pot: { ...POT }, roots: 'light', spin }).ok).toBe(true); const w = t.d.wall!; expect(w.az).toBeGreaterThanOrEqual(0); expect(w.az).toBeLessThan(Math.PI * 2); expect(Math.cos(gearOf(t.d).wall!.az - a)).toBeCloseTo(1, 6);
       expect(dark(near[0], near[1])).toBeCloseTo(was[0], 6); expect(dark(-near[0], -near[1])).toBeCloseTo(was[1], 6); expect((await unpack(await pack(t.save()))).d.wall).toEqual(w);
     }
+  });
+  it('makes a tie fast where its keeper chose: a stake in the soil, a line at the rim, and both stay there when the tree is turned', async () => {
+    const t = grow('elm', 10.2), a = limb(t).id, b = t.nodes[t.axis(0)[4]].id; for (const [n, to] of [[a, { az: 1.2, far: 1.4 }], [b, { az: -2, far: 0.5 }]] as const) expect(t.apply({ k: 'tie', n, on: true, to }).ok).toBe(true); expect(t.d.holds).toEqual([{ n: a, az: 1.2, far: 1 }, { n: b, az: expect.closeTo(Math.PI * 2 - 2, 5), far: 0.5 }]);
+    // Where the string and the wire end, seen on the table: the lowest or the outermost point of each.
+    const ends = () => { const g = gearOn(buildMesh(t, t.t, 0.5), gearOf(t.d), t.d.pot, t.d.spin, null).geo, p = g.getAttribute('position').array, k = g.getAttribute('aKind').array, c = Math.cos(t.d.spin), s = Math.sin(t.d.spin), out = (i: number): [number, number, number] => [p[i * 3] * c + p[i * 3 + 2] * s, p[i * 3 + 1], p[i * 3 + 2] * c - p[i * 3] * s]; let foot: [number, number, number] = [0, 9, 0], rim: [number, number, number] = [0, 0, 0]; for (let i = 0; i < p.length / 3; i++) { const q = out(i); if (k[i * 2] === 2 && q[1] < foot[1]) foot = q; if (k[i * 2] === 4 && Math.abs(q[1]) < 0.1 && Math.hypot(q[0], q[2]) > Math.hypot(rim[0], rim[2])) rim = q; } return { foot, rim }; };
+    const was = ends(), R = (v: [number, number, number]) => potRim(t.d.pot, v) ; expect(Math.atan2(was.rim[2], was.rim[0])).toBeCloseTo(1.2, 1); expect(Math.hypot(was.rim[0], was.rim[2])).toBeGreaterThan(R([Math.cos(1.2), 0, Math.sin(1.2)]) * 0.95); expect(Math.atan2(was.foot[2], was.foot[0])).toBeCloseTo(-2, 0); expect(Math.hypot(was.foot[0], was.foot[2]) / R([Math.cos(-2), 0, Math.sin(-2)])).toBeCloseTo(0.5, 1);
+    expect(t.apply({ k: 'repot', pot: { ...POT }, roots: 'light', spin: 1.1 }).ok).toBe(true); const now = ends(); for (const e of ['foot', 'rim'] as const) expect(Math.hypot(now[e][0] - was[e][0], now[e][2] - was[e][2])).toBeLessThan(0.06);
+    const s = t.save(); same(await unpack(await pack(s)), s); for (const holds of [[{ n: a, az: null, far: 1 }], [{ n: a, az: 1, far: 0 }], [{ n: 1e6, az: 1, far: 1 }], [{ n: a, az: 1, far: 2 }], 3]) await expect(pack({ ...s, d: { ...s.d, holds: holds as never } }).then((x) => unpack(x))).rejects.toThrow(/ties/);
+    t.apply({ k: 'tie', n: a, on: false }); expect(t.d.holds!.map((h) => h.n)).toEqual([b]); t.apply({ k: 'prune', n: b }); expect(t.d.stays).toEqual([]); expect(t.d.holds).toBeUndefined();
+  });
+  it('takes more light with a wider and a higher screen, and is as large as it was chosen', async () => {
+    const at = (w: { high: number; wide?: number }) => hides({ az: 0.7, off: 1.4, ...w }, 0.3, 0.6, 0.3); expect(at({ high: 2, wide: 1 })).toBeLessThan(at({ high: 2, wide: 3 }) * 0.7); expect(at({ high: 1, wide: 3 })).toBeLessThan(at({ high: 2, wide: 3 }) * 0.7); expect(at({ high: 2, wide: 3 })).toBeLessThan(at({ high: 2 })); expect(at({ high: 2, wide: 49 })).toBeCloseTo(at({ high: 2 }), 1);
+    const size = (wide: number, high: number) => { const g = screenAt({ az: 0, off: 1.5, high, wide }, 0); g.computeBoundingBox(); const b = g.boundingBox!; return [b.max.z - b.min.z, b.max.y]; }; expect(size(1.5, 1)[0]).toBeGreaterThan(1.5); expect(size(1.5, 1)[0]).toBeLessThan(1.95); expect(size(3, 2)[0]).toBeGreaterThan(3); expect(size(3, 2)[1]).toBeCloseTo(2.1, 1);
+    // One of the size it comes in by itself still holds its side back.
+    const t = grow('elm', 8.05), c = grow('elm', 8.05), P = t.computePos(t.t), H = Math.max(...t.nodes.map((_, i) => P[i * 3 + 1])), X = Math.max(...t.nodes.map((_, i) => P[i * 3])), high = H * 1.04 + 0.12; t.apply({ k: 'wall', wall: { az: 0, off: X + 0.35, high, wide: spread(high) } }); t.advanceTo(8.4); c.advanceTo(8.4); const light = (x: Tree, s: number) => { const Q = x.computePos(x.t); let a = 0, b = 0; x.nodes.forEach((n, i) => { if (x.leafy(n) && Q[i * 3] * s > 0.2) { a += n.q; b++; } }); return a / b; }; expect(light(t, 1)).toBeLessThan(light(c, 1) * 0.92); expect(light(t, -1)).toBeGreaterThan(light(c, -1) * 0.9);
+    const s = t.save(); same(await unpack(await pack(s)), s); for (const wide of [null, 0, -1, 99]) await expect(pack({ ...s, d: { ...s.d, wall: { ...s.d.wall!, wide: wide as never } } }).then((x) => unpack(x))).rejects.toThrow(/wall/);
   });
   it('is drawn from the data and the mesh alone', () => {
     const t = grow('elm', 10.2), n = limb(t); t.apply({ k: 'moss', n: n.id, on: true, ring: true }); t.apply({ k: 'tie', n: t.nodes[t.axis(0)[4]].id, on: true }); const g = gearOn(buildMesh(t, t.t, 0.5), gearOf(t.d), t.d.pot, t.d.spin ?? 0, null)!; expect(g.grips.map((x) => x.k).sort()).toEqual(['moss', 'tie']);
