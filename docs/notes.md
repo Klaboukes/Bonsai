@@ -2,7 +2,7 @@
 
 What was learned while building the tree, that the code does not say by itself. `CLAUDE.md` holds the rules; this holds how to check a change, why some numbers are what they are, and what is still open. Add to it after a piece of work, and take out what is no longer true.
 
-Last brought up to date on 30 December 2026, after the sheet of living bark became what new trees grow with, its wounds learned to close across their face, its search for the stream stopped dividing by nothing, and the keeper learned to tie only while it trains and to seal its cuts.
+Last brought up to date on 31 December 2026, after the model was measured against real trees, and before that after the sheet of living bark became what new trees grow with, its wounds learned to close across their face, its search for the stream stopped dividing by nothing, and the keeper learned to tie only while it trains and to seal its cuts.
 
 ## How to check a change
 
@@ -13,6 +13,7 @@ Last brought up to date on 30 December 2026, after the sheet of living bark beca
 - Look at size as well as clashes: trunk radius, the number of joints, the height of the top and `reserve` at a few ages, for the same seed before and after.
 - Count the new joints of each year up to the last one. A mature tree left alone should make 200 to 500 a year. Before, trees stood still from about year 14 (12 to 60 a year) while everything else looked fine. The tests in "a year in a tree" guard this and the rest of the calendar.
 - `node scripts/form.ts [species] [ages] [seeds] [style]` measures the shape: height, the radius of the trunk at the foot and at a quarter, half and three quarters, the stoutest branches against the trunk there, new joints, stores and `wet`. `SIM=` works here too. Go to 60 and 100 years with it: what goes wrong slowly does not show at 23. The second line counts the main branches and the pairs that stand at one height, and gives the girth of wood of one, two, three and five years at its foot and its end, in millimetres. A real twig of last summer is about 1 mm and nearly even.
+- `node scripts/real.ts [species] [forks,leaf,rings,wounds] [seeds]` sets the model beside what was measured on real trees: how the branches add up at a fork, sapwood for leaf, the rings of the first twenty years and how fast a wound closes. All of it takes well over an hour and a half on two cores (`JOBS=2`); one species at `AGES=8` some minutes. `TREES=folder` keeps the grown trees, so that a second look takes seconds: empty it after a change to growth. `SIM=` works here too. What to think of the numbers is under "Against real trees".
 - Look at the trees bare in winter as well (`t=23.85&bare=1`): spikes, gaps and stubs hide under leaves.
 - Most trees are followed with their caretaker (`relaxed`), and then no frost and few pests reach them. For the weather, grow one without, and set `d.water` and `d.food` back up every few steps, or it dies of thirst: an azalea that nobody waters from its fifth year is dead in its eighth. In the lab that is `alone=1`; `pest=0.6` puts pests on the leaves, `mould=0.6` a fungus.
 - In winter `fuse()` joins short joints, so a shoot can later stand on older wood than it grew from. Count what opens on old wood before the winter.
@@ -182,6 +183,79 @@ Last brought up to date on 30 December 2026, after the sheet of living bark beca
 - **A strand bends only as far as the first joint end.** From there it sinks to its place in the bundle over the next joints. One long curve cut through the inside of a bent trunk.
 - **`AHEAD = 3` for turning aside before dead bark.** 5 and 8 gave the same counts.
 - **Each strand's pulses are a whole beat out of step.** At 0.3 of a beat they still lined up into bands.
+
+## Against real trees
+
+Four simple things that hold on real trees and that nothing in the model knows, measured with `node scripts/real.ts` on all eight species, seeds 3, 42 and 77, kept and left alone, at 8, 23 and 60 years. Nothing in growth was changed for it. Where a source was read only as an abstract or as it is quoted by others, that is said.
+
+**The scale.** One unit is 100 mm: `species.ts` says so, the oval pot is then 26 by 18.5 cm, a new shoot 0.9 to 1.6 mm thick and a kept tree 24 to 35 cm high. The three agree, so the scale is sure to about a tenth.
+
+**A unit of leaf.** What is drawn for one unit of `leaf()` is 1 cm2 on an azalea, 1.3 to 2.3 on elm, ficus and maple, 2 to 3 on a cherry, 2 to 4 on a larch, and 7 to 12 on pine and juniper, one side of the blade counted. The area drawn is exact. That it is what the model means is a choice: sugar and water are counted in units and never saw an area. For needles and cords the share that counts as one side is good to about a third.
+
+### Branches add up: it holds, but for the thinnest
+
+- **Real.** The power of the diameters at which the arms of a fork equal its stem lies between 1.8 and 2.3 for many species, 2 being Leonardo's rule (Eloy 2011, a review of earlier counts). In beech and fir, on stems of 6 to 56 mm, the arms came to a little more than the stem at most forks of the beech and at some of the fir (Minamino and Tateno 2014). In nine young maples the arms equalled the stem (Sone and others 2005), and in 295 forks of another maple they did so where a branch had been shed, and not where none had (Sone and others 2009).
+- **Model.** Over stems of more than 3 mm the middle fork stands at 1.93 to 2.27 in all 48 groups of species, age and hand. A pine of eight years is highest. The arms come to 1.00 to 1.05 of the stem at 3 to 8 mm in most groups, and to 1.05 to 1.2 above 20 mm.
+- **Off:** stems under 3 mm. There the arms have 1.2 to 1.8 times the wood of the stem, most on young pine, ficus and azalea, and the power goes over 5. Old trees left alone grow out of it, kept trees do not, because the keeper makes new twigs every year. The cause is `sprout()`: every new shoot begins at the girth `twig`, 1 to 1.15 times, however weak it is and however thin the wood it stands on. Two shoots on a twig of last year are then twice its wood on the day they open. A girth that goes by how strongly the shoot grows and what leaf it carries would mend it. It would also make weak twigs finer, and it changes every tree.
+- Between forks a stem over 3 mm keeps only 0.2 to 0.65 of its wood over 10 cm at eight years and 0.03 to 0.25 later. A tree of 35 cm on a trunk of 4 cm must taper about like that, so this is no fault, but the rule holds at the forks and not from the trunk to the twigs. No measure of bonsai was found to set beside it.
+- `tests/sim.test.ts` guards the rule on a juniper of nine years ("adds up at a fork").
+
+### Sapwood for leaf: right on young conifers, far over on the others, and it drifts
+
+In cm2 of sapwood for a m2 of leaf (the Huber value), on branches of 5 to 15 mm:
+
+| | Real | Model, 8 years | 23 | 60 |
+| --- | --- | --- | --- | --- |
+| Juniper | 1.3 to 6.7, conifers at large | 2.3 to 2.7 | 8 | 12 to 16 |
+| Pine | 1.3 to 8.6 | 3.9 | 9 to 10 | 15 to 20 |
+| Larch | 1.3 to 6.7, conifers at large | 11 to 14 | 40 to 45 | 80 to 93 |
+| Maple | 1.5 to 4.2, an oak and an ash | 19 | 34 to 48 | 79 to 83 |
+| Elm | the same | 15 to 16 | 40 | 74 to 99 |
+| Cherry | the same | 16 to 22 | 41 | 77 to 103 |
+| Azalea | the same | 21 to 27 | 59 | 120 to 266 |
+| Ficus | 0.7 to 1 | 15 | 40 to 46 | 89 to 173 |
+
+- **Real.** Conifers carry 0.15 to 0.75 m2 of leaf on a cm2 of sapwood (Waring and others 1982, as quoted in a review), ponderosa pine 0.12 in the desert and 0.21 in the mountains (Maherali and others 2002), cherrybark oak 0.67 and green ash 0.24 (US Forest Service, abstract), and fourteen figs grown side by side about 1.2 (Hao and others 2011). Rings of wide vessels, as an elm has, carry more leaf for their sapwood than maples do (Martin and others 1998, abstract). Over 1135 species the value spans a thousandfold, and is highest in low shrubs with small leaves (Mencuccini and others 2019). **No number was found for maple, elm, cherry, azalea, juniper or larch themselves**, and none for any bonsai.
+- **How far off that really is.** Part of it is what a bonsai is: small leaves on a trunk made stout by cutting. A maple of 25 years that a dealer sells is 80 cm high on a trunk of 10 cm. With a crown as wide as it is high and five layers of leaf, both guesses, that is about 30 at the trunk. The model has 17 to 60 at the trunk of a maple. So the trunks of the broadleaves are believable, and the branches at eight years are high by perhaps 2 to 4.
+- **The drift is the fault.** From 8 to 60 years the value grows four to twelve times, in every species and in both hands. On real trees it stays about steady, since wood that is no longer needed turns to heartwood. In the model sapwood is a fixed depth (`sapwood` of the species, 4.5 to 12 mm), so a branch of 15 mm or less is alive nearly to its heart for ever, while it lays a ring each year for leaves that no longer increase.
+- **What would mend it:** let the inner rings die where the sapwood is more than some multiple of what the leaves above ask for, and keep `sapwood` as the most it can be. `stretch()` and `carries()` read it, and the stores (`hold()`) should follow. Shoots would then stay shorter on old wood, so `draw` needs setting anew. No single number of a species does this: a smaller `sapwood` lowers the trunk first and the thin branches last, and the drift stays.
+- **For water in real units:** set by published conductance, the broadleaves would have 5 to 20 times too much wood to lift their water through, and nothing would ever be thirsty. Mend the drift first, or set the units by the leaf and not by the wood.
+
+### Rings and girth: right in a pot, half of what they should be in the ground
+
+| Trunk in mm, 3 cm above the soil | Kept, 5, 10 and 20 years | Left alone | In the largest pot |
+| --- | --- | --- | --- |
+| Juniper | 6, 18, 28 | 8, 21, 39 | 9, 23, 49 |
+| Pine | 11, 24, 39 | 12, 27, 44 | 12, 31, 57 |
+| Maple | 15, 29, 46 | 16, 38, 58 | 18, 45, 69 |
+| Elm | 13, 26, 41 | 14, 30, 49 | 15, 37, 62 |
+| Ficus | 5, 17, 39 | 6, 21, 42 | 8, 26, 53 |
+| Azalea | 9, 19, 36 | 11, 25, 40 | 12, 30, 50 |
+| Cherry | 12, 22, 40 | 15, 30, 46 | 18, 37, 62 |
+| Larch | 13, 24, 37 | 13, 26, 42 | 15, 31, 55 |
+
+- **Real, in a pot.** One grower who measures every year finds pines in pots 3 to 6 mm thicker a year (a forum, the size of the pot not told). A rule of thumb among growers is that a bonsai pot takes three to ten times as long as the ground, which makes it 0.5 to 3 mm. **Model:** 2.4 mm a year for a kept pine and 2.9 for a kept maple over the first ten years, and about 1.5 after that. Inside the range, as far as such sources give one.
+- **Real, the course of it.** Rings of Japanese black pine in six stands ran from 0.05 to 9 mm, most of them 1 to 1.5. They were small in the first year, widest between the fourth and the twelfth, and shrank after about the tenth (a Japanese technical report, abstract). **Model:** the same course in all species, widest between the third and the thirteenth, most often the fifth to the ninth.
+- **Real, in the ground.** Black pine reaches 5 cm in 6 to 8 years, a hybrid maple 4 cm at six and 10.5 at fifteen (a plant patent), larch in plantations lays rings of 7 mm at first and 4.9 on average while young. **Model:** a pine has 3.1 cm after ten years, a maple about 2.3 at six and 6 at fifteen, a larch rings of 1.3 mm. Too thin by about 2 for pine and maple, and by 4 for larch.
+- **Why.** Twice the pot gives 43% more plant (Poorter and others 2012, 65 studies), so eight times the pot should give 2.9 times. The model gives 1.6 to 2.0, by girth squared times height. `fare` and `potCap` in `tree.ts` stop counting at 1.8 times the common pot, and height hardly follows the pot at all: `draw` ends it at 35 to 55 cm. For the pots of the game this is small. A trunk grown on in open ground, which is how real ones are made, would need that `1.8` to go, and a `draw` that knows the tree is free.
+
+### Wounds: the pace is right, the steps are coarse
+
+How much narrower a wound gets for every mm of ring beside it:
+
+| | Real | Model, middle of nine cuts |
+| --- | --- | --- |
+| Maple | 3.9 and 4.2, Norway maple | 4.0 |
+| Elm | 4.2, English elm | 3.8 |
+| Cherry | 2.3, wild cherry | 2.8 |
+| Pine | about 2.6, spruce | 2.7 |
+| Juniper, larch | none found | 1.9, 3.0 |
+| Azalea, ficus | none found | 3.4, 5.7 |
+
+- **Real.** Eight kinds of tree in Illinois came to 2.3 to 5.8, and to about 2.7 for ash, honeylocust and oak (Neely 1979 and 1988, wounds of 12 to 50 mm). Over twelve mm of girth, maple and elm closed 25 mm and birch 11, which is 1.9 to 4.5. In a later review a season closed 10.5 mm on oak, 5.8 on Norway maple, 4.1 on wild cherry and 4.0 on lime, on rings of 1.5 to 2.7 mm ("Pruning revisited", Forestry 2023). Pruning cuts of 2 cm on spruce took 4 to 12 years. The figure for spruce comes from a poorly readable page and is the least sure.
+- **Model.** The middle of every species lies inside the 1.5 to 5.8 seen on real trees, and `callus` puts maple, elm and cherry in the right order. In years: cuts under 8 mm close within two and a half, but for four of 46, most in about one and a half. Cuts of 12 to 23 mm take from one and a half to eight, one took twelve, and one had not closed after fourteen. That is slower than the 25 mm in one or two seasons that arborists see, only because the rings are: 1 to 2 mm here and 6 to 10 there. "2 to 9 years" is right for trees in pots.
+- **Too fast now and then.** Nine of the 72 cuts closed within 0.7 years at 6 to 20 mm for a mm of ring, four of them on ficus. Followed day by day, a cut of 10 mm on a ficus stood at a third closed on the day it was made, did not move for four months, and closed at one stroke on the day the sheet laid its wood. The sheet lays three times a year and has few points on so small a face. A lip that moves more often, or points as fine as the wound asks for, would end that. The pace itself needs no change.
+- **A cut as wide as the stem** on which it stands (14 on 15, 18 on 19) says nothing: the stub above it has nothing to live on and lays no ring. The table leaves those out.
 
 ## Loose ends
 
