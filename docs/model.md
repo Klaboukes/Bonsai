@@ -14,7 +14,7 @@ The tree is not a drawing that grows. It is a small organism that is worked out 
 | **Strips** | Eight slices of bark around every joint of stem and every stout root, like a pie | Whether the bark of that slice lives, how thick the wood under it is, where it stood each winter | `src/sim/tree.ts` (`w`, `cam`, `rings`) |
 | **Sheet** | One closed skin of thousands of small cells over all wood thicker than about 5 mm | The same as the strips, a hundred times finer, and unbroken from a branch onto its trunk | `src/sim/body.ts`, `src/sim/sheet.ts` |
 
-The joints are the organism: they keep the books of sugar and water. The strips let a stem be alive on one side and dead on the other. The sheet is the fine version of the strips. Each year the joints say **how much** wood a part can afford, the sheet says **where** on the surface it goes, and then it tells the strips what it found: which bark lives, where the wood went, how far a wound has closed. Where thick stems have grown into one, the sheet cannot tell them apart any more, and the strips go by themselves. Thin twigs have no sheet and stay simple lines.
+The joints are the organism: they keep the books of sugar and water. The strips let a stem be alive on one side and dead on the other. The sheet is the fine version of the strips. Each year the joints say **how much** wood a part can afford, the sheet says **where** on the surface it goes, and then it tells the strips what it found: which bark lives, where the wood went, how far a wound has closed. Thin twigs have no sheet and stay simple lines.
 
 ## What moves through the tree
 

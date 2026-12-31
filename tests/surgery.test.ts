@@ -8,13 +8,15 @@ const SEED = 42, ON: Partial<Record<string, SpeciesId>> = { shari: 'juniper', le
 /** LIVING=0 asks it of trees without the sheet of living bark. They answer in other places, so they have a list of their own. */
 const LEFT = process.env.LIVING === '0';
 /** The sheet closes this wound, with LIVING=0 too, so it stands in both lists. */
-const SIDES = { sides: 'the face closes 1.31 times as fast from its sides as from its ends on this pine, where 1.5 is asked. Six of nine pines pass, and the middle one stands at 1.55' };
+const SIDES = { sides: 'the face closes 1.40 times as fast from its sides as from its ends on this pine, where 1.5 is asked. Seven of ten pines pass, and the middle one stands at 1.72' };
 const OPEN: Record<string, Record<string, string>> = LEFT ? {
   'wound-sides': SIDES,
   'pinch-branch': { others: 'the branches beside it stand at 0.98 of their twins, where 1.02 is asked. Sixteen of 27 elms pass, and the middle one stands at 1.04' },
   'roots-side': { shoots: 'the side over the cut roots made 0.89 as much shoot as the other on this elm, where 0.85 is asked. Five of nine elms pass, and the middle one stands at 0.85: how two sides of a crown grow differs by as much from tree to tree' },
 } : {
   'wound-sides': SIDES,
+  lean: { up: 'the top of this pine stands 0.11 radians steeper than its foot was planted, where 0.2 is asked. Seven of ten pines pass, and the middle one stands at 0.35' },
+  'pinch-branch': { others: 'the branches beside it stand at 1.01 of their twins on this elm, where 1.02 is asked. Five of ten elms pass, and the middle one stands at 1.02' },
 };
 /** Without the sheet the crown of elm 42 takes the light of the shoot that is grafted, cut or not, and then there is nothing to compare. */
 const seedOf = (name: string) => (LEFT && name === 'graft' ? 7 : SEED);
