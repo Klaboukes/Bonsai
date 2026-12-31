@@ -239,7 +239,7 @@ export class Viewer {
   }
   private floor() { return -potHeight(this.look!.pot) - standHeight(this.look!.pot); }
   private fence() {
-    const w = this.look!.gear?.wall ?? null, key = w ? [w.az, w.off, w.high, this.floor()].join() : ''; if (key === this.screenKey) return; this.screenKey = key;
+    const w = this.look!.gear?.wall ?? null, key = w ? [w.az, w.off, w.high, w.wide, this.floor()].join() : ''; if (key === this.screenKey) return; this.screenKey = key;
     if (this.screen) { this.scene.remove(this.screen); this.screen.geometry.dispose(); this.screen = null; } if (!w) return;
     this.screen = new THREE.Mesh(screenAt(w, this.floor()), this.gearMat!); this.screen.castShadow = this.screen.receiveShadow = true; this.scene.add(this.screen);
   }
@@ -251,7 +251,7 @@ export class Viewer {
   /** Show something on the tree before it is there, or nothing. */
   tryOn(g: Partial<Gear> | null) {
     const key = g ? JSON.stringify(g) : ''; if (key === this.trialKey && (!g || this.trialOf === this.mesh)) return; this.trialKey = key; this.trialOf = this.mesh; if (this.trial) { this.trial.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); this.trial.removeFromParent(); this.trial = null; } if (!g || !this.mesh || !this.look) return;
-    const m = this.ghostly ??= gearMaterial(this.u, 0.42); this.trial = new THREE.Group(); if (g.wall) { this.trial.add(new THREE.Mesh(screenAt(g.wall, this.floor()), m)); this.scene.add(this.trial); } else { const x = new THREE.Mesh(gearOn(this.mesh, { stays: [], packs: [], joins: [], ...g }, this.look.pot, this.look.spin).geo, m); x.frustumCulled = false; this.trial.add(x); this.tree.add(this.trial); }
+    const m = this.ghostly ??= gearMaterial(this.u, 0.42); this.trial = new THREE.Group(); if (g.wall) { this.trial.add(new THREE.Mesh(screenAt(g.wall, this.floor()), m)); this.scene.add(this.trial); } else { const x = new THREE.Mesh(gearOn(this.mesh, { stays: [], holds: [], packs: [], joins: [], ...g }, this.look.pot, this.look.spin).geo, m); x.frustumCulled = false; this.trial.add(x); this.tree.add(this.trial); }
   }
   /** What the keeper put on the tree near a screen point. */
   grip(x: number, y: number, k: Grip['k'], slack = 9): Grip | null {
@@ -376,7 +376,7 @@ export class Viewer {
     for (let i = 0; i < n; i++) {
       const k = i * 8; if (!s[k + 6] || (filter && !filter(i))) continue;
       a.set(s[k], s[k + 1], s[k + 2]); b.set(s[k + 3], s[k + 4], s[k + 5]);
-      const d2 = ray.distanceSqToSegment(a, b, q, w), dist = q.distanceTo(o), miss = Math.max(0, Math.sqrt(d2) - s[k + 6]);
+      const d2 = ray.distanceSqToSegment(a, b, q, w), dist = q.distanceTo(o), miss = Math.max(0, Math.sqrt(Math.max(0, d2)) - s[k + 6]);
       const tol = slack * px * dist; if (miss > tol) continue;
       // Prefer what lies right under the pointer, then sturdier wood over stray twigs.
       const sc = dist + (miss / tol) * 1.1 - Math.min(0.4, s[k + 6] * 7); if (sc < score) { score = sc; const L = b.distanceTo(a) || 1; best = { index: i, id: this.mesh.ids[i], point: w.clone(), t: w.distanceTo(a) / L, dist }; }

@@ -35,11 +35,13 @@ async function run<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBReq
 export const allTrees = () => run<TreeRecord[]>('readonly', (s) => s.getAll());
 export const full = (e: unknown) => (e as DOMException | null)?.name === 'QuotaExceededError';
 const newest = new Map<string, TreeRecord>();
+/** Whether this browser ran out of room since the page was opened. Then no waymarks are laid that nobody asked for. */
+export let cramped = false;
 /** When the browser has no room left, the waymarks go first, and whatever comes of that the tree is tried again. A write that fails leaves the tree as it was stored before. */
 export async function putTree(t: TreeRecord): Promise<void> {
   const put = () => run('readwrite', (s) => s.put(t)); newest.set(t.id, t);
   try { await put(); } catch (e) {
-    if (!full(e)) throw e; await marks('readwrite', (s) => s.clear()).catch(() => {});
+    if (!full(e)) throw e; cramped = true; await marks('readwrite', (s) => s.clear()).catch(() => {});
     // Meanwhile it may have been saved again, or released: then this older copy must not come after that.
     if (newest.get(t.id) === t) await put();
   }

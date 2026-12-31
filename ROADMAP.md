@@ -4,7 +4,8 @@ What is still open after the work on storms, mould, stores and trunks, and after
 
 ## Left over from what was fixed
 
-- **Folds in the tubes of thin shoots.** The skin of the sheet no longer folds where branches meet the trunk. The tubes of thin shoots keep 1 to 186 folded triangles a tree, most in the splinters of dead twigs; `scripts/meshcheck.ts` counts them apart.
+- **Folds in the tubes of thin shoots.** The skin of the sheet no longer folds where branches meet the trunk. The tubes of thin shoots keep 1 to 26 folded triangles a tree at 23 years and 106 on a pine, most in the splinters of dead twigs and on short stubs; `scripts/meshcheck.ts` counts them apart. On trees with cuts and jins a few are left in the skin of the sheet as well: 4 or 5 on two pines and a larch, 1 on a ficus and a maple. The larch has 20 in its shoots where it had 12 before the second pass over close wood.
+- **What the drawing of close wood costs to work out is not settled per species.** Against the code before it (0519840), at 23 years, each in a process of its own on a shared machine and twice: all eight together 1% slower by the faster round and 7% by the slower. By the faster round pine 4% slower, elm 6, ficus 5, larch 18, azalea 0, and cherry 3, maple 8 and juniper 11 faster. The same code differed by 10 to 25% between the two rounds, and in one process together the larch came out faster and the azalea and the juniper 10 to 13% slower. Time it again on a quiet machine (`ALONE=1` in `scripts/meshtime.ts`), the larch first.
 - **Stores of old junipers.** Old cherries and larches now go into winter well filled. Junipers over 15 years old reach about 0.73 to 0.86, less than the other species. Whether that is right for a juniper has not been judged.
 - **Shoots killed by a late frost.** Their leaves hang on limp and black for four weeks, but young shoots that die are gone at once. They should wither on the tree first.
 - **What the Shari tool foretells is not sure.** It marks the branches that would lose the living bark at their foot before the bark comes off. Most of those die; some twigs of a millimetre die that it did not name, and the lowest branch of a pine is sometimes named and lives.
@@ -12,7 +13,6 @@ What is still open after the work on storms, mould, stores and trunks, and after
 ## Still simpler than real trees
 
 - **Young trees run low in spring.** They dip to about 0.4 of their stores in their fifth to ninth spring. A healthy young tree probably should not go that low.
-- **Which pests and moulds pass between which trees is partly guessed.** They pass between the trees of a garden now (`src/sim/drift.ts`). The hosts that scale insects and the fungi of one species share were not looked up; the notes say which.
 - **Old kept trees die.** Kept to 130 years, a larch was dead at 100, and a juniper, a pine, a maple and another larch by 130. A tree has no last year, so something else kills them. Not looked into.
 - **An old pine can still lose most of its crown at once.** Pine 3 lives to 101 now, with stores of 0.97, and was dead at 99 before its foot was read by the width of its living bark. But at 88 its stores begin to fall, with all its roots there and its leaves full of water, from 0.98 to 0.41 within three years, and in its 91st spring it goes from 3773 living joints to 1328. The trunk has 4 to 6 living strips of 8 over ten joints at that time. That looks like another place that holds the sap up. Not looked into. The case: `Tree.create()` as `scripts/form.ts` does it, pine 3 with its keeper, from 86 on.
 - **How far water moves sideways is set by trying.** Every root lifts its own water now, and a cut on one side shows in the crown above it. How far the water spreads on its way up is `weft` of the species: the order of the species comes from the literature, the sizes from trying, and old junipers are delicate to it.
@@ -40,10 +40,9 @@ The thick wood of a new tree grows as a sheet of cells now (`src/sim/body.ts`), 
 
 ## What a player cannot do yet
 
-- **Choose where a tie holds and how large a screen is.** Moss, a tie, a graft and a screen have their tools now. The anchor of a tie and the size of a screen are set for the player.
-- **A graft in the shade dies.** A thin shoot bent against the trunk often loses its light and dies in its first winter. The game warns while aiming; a real grafter would keep the shoot in leaf.
-- **A life that comes from a file is regrown in full once.** The time-lapse starts from waymarks kept in the browser; a tree from a file or another device has none, and its first time-lapse takes minutes.
-- **Needles cannot be thinned.** There is no action for it.
+- **A line holds from any side.** The player chooses where a tie is made fast, and that is drawn, but a tie takes the same part of the pull from the wood wherever it goes. A real line only pulls: on the wrong side it would hold nothing.
+- **A first time-lapse that is played at once is still slow.** The waymarks of a tree from a file are laid behind the page in some minutes. Who presses play before that watches the life being grown again.
+- **The keeper does not pull needles.** The player can. On four kept pines it did not even out the top against the low branches, so the keeper was left as it was.
 
 ## Next: wood and bark that hold up close
 
@@ -53,6 +52,7 @@ From a step away the trees are good. Close up the bark is a painted tile laid ov
 - **Bark that stays where it is.** Carry the place of the bark in its tile along with the cell, as that paper does, so bark no longer slides over the wood as a joint lengthens or thickens, and blends from year to year in the time-lapse.
 - **Grain around a wound.** On a stem the bark and the bare wood run as the sap does, also where it winds. Beside the face of a wound they are still 30 to 50 degrees off: the bark of the stub runs straight at the face, where the sap goes around it. Let a lip lay its bark along the sap, so that it curls in. `docs/notes.md` says what was tried. The clean edge of a sawn face gave no way of its own for that: `Body.cut()` takes off the skin of the trunk that belonged to the branch too, so the hole is neither flat nor of one piece, and the lip starts from that.
 - **Cracks that shade themselves for real.** Near the eye the mesh now goes down into the wider cracks, but the shadow in them is still the painted one, and the shadow map does not see them.
+- **The torn end of a thick old jin in the shade.** It goes grey with its wood now, but turned from the light it is nearly black (the larch of `scripts/close.mjs`), where the wood beside it is not.
 - **A thin twig on thin wood.** Where a twig leaves the sheet it has a small collar now. On a branch that is itself a tube it only swells a little, and now and then one still shows the end of its foot beside the branch (a cherry of 19 years, `scripts/close.mjs` keeps it).
 - **Leafy twigs that still end inside wood.** A leaf now stays on its own shoot, and an end bud that stout wood grows around grows a short joint out into the open (`spur()`). `scripts/buried.ts` still counts some leafy twigs that end inside wood of 4 mm or more, 95 over 288 trees where there were 636: mostly thin ends under bent branches of a ficus and joints beside a collar.
 - **A tear that runs down the trunk.** A break stands in splinters now, with one strip that hangs from its low side. On a real tree that strip takes bark and wood of the trunk along and leaves a groove below the branch. That is a wound of the trunk, and has to be made in the simulation (`snap()`).

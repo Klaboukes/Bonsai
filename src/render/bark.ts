@@ -140,7 +140,7 @@ const MID: Record<SpeciesId, string> = {
   // Thin tan shreds along the grain.
   azalea: `void bark(vec2 U,out vec3 c,out float h,out float r){ vec2 w=U+vec2(fb(U,vec2(3,4),3,1.)*.06,0.); float fib=fb(w,vec2(46,8),4,10.), f=fb(U,vec2(80,130),2,15.), g=fb(U,vec2(6,9),3,18.); Cell a=slips(w,vec2(10,9),20.); float on=ss(.4,.52,a.id.x+.2*g)*ss(-.02,.1,a.e+.12*fib); h=.35+.28*on+.14*fib+.04*f+.08*g; c=mix(vec3(.31,.165,.095),vec3(.38,.24,.15),.5+.5*fib); c=mix(c,mix(vec3(.35,.27,.205),vec3(.46,.38,.3),a.id.y),on*.8); c*=1.+.2*fib+.1*f; r=.82; }`,
   // Polished red-brown under a silvery film, with pores drawn out sideways.
-  cherry: `void bark(vec2 U,out vec3 c,out float h,out float r){ float a=fb(U,vec2(2,5),4,5.), hz=fb(U,vec2(5,80),4,10.), f=fb(U,vec2(70,120),3,20.), film=ss(-.1,.45,fb(U,vec2(3,9),4,25.)+.2*hz); vec3 s=spots(U,vec2(6,24),30.,vec2(.42,.2),.6,.14*f), s2=spots(U,vec2(15,46),34.,vec2(.3,.24),.4,.1*f); float p=max(ss(.0,.4,s.x),.8*ss(.0,.45,s2.x));
+  cherry: `void bark(vec2 U,out vec3 c,out float h,out float r){ float a=fb(U,vec2(2,5),4,5.), hz=fb(U,vec2(5,80),4,10.), f=fb(U,vec2(70,120),3,20.), film=ss(-.1,.45,fb(U,vec2(3,9),4,25.)+.2*hz); vec3 s=spots(U,vec2(8,26),30.,vec2(.3,.15),.5,.14*f), s2=spots(U,vec2(17,48),34.,vec2(.24,.2),.35,.1*f); float p=max(ss(.0,.4,s.x),.8*ss(.0,.45,s2.x));
     h=.45+.05*a+.05*hz+.04*film+.24*p+.03*f; c=mix(vec3(.2,.085,.055),vec3(.28,.14,.095),sat(.5+.4*a+.2*hz)); c=mix(c,vec3(.36,.31,.28),film*.62); c=mix(c,mix(vec3(.42,.25,.14),vec3(.55,.42,.29),s.y),p*.8); c*=1.+.08*f; r=mix(.42,.85,p); }`,
 };
 
@@ -161,7 +161,7 @@ const SHOOT: Record<SpeciesId, string> = {
   // Covered in flat brown bristles that point to the tip.
   azalea: `void bark(vec2 U,out vec3 c,out float h,out float r){ vec4 s=scales(U+vec2(fb(U,vec2(6,14),2,1.)*.05,0.),vec2(15,34),3.4,1.2,10.); float f=fb(U,vec2(40,80),3,20.), b=ss(.45,.6,s.z)*ss(.0,.16,s.w); h=.35+.5*b*s.y+.05*f; c=mix(vec3(.33,.38,.14),vec3(.42,.34,.16),.5+.5*f); c=mix(c,mix(vec3(.31,.14,.06),vec3(.5,.29,.14),s.y),b*.85); r=.66; }`,
   // Bronze and glossy, with pale pores drawn out around it.
-  cherry: `void bark(vec2 U,out vec3 c,out float h,out float r){ float a=fb(U,vec2(2,7),3,1.), f=fb(U,vec2(50,150),3,5.); vec3 s=spots(U,vec2(4,70),20.,vec2(.36,.26),.5,.05*f); float p=ss(.0,.5,s.x); h=.48+.05*a+.03*f+.2*p; c=mix(vec3(.3,.12,.06),vec3(.37,.29,.12),ss(-.2,.8,a)); c=mix(c,vec3(.6,.47,.33),p*.75); c*=1.+.08*f; r=.36; }`,
+  cherry: `void bark(vec2 U,out vec3 c,out float h,out float r){ float a=fb(U,vec2(2,7),3,1.), f=fb(U,vec2(50,150),3,5.); vec3 s=spots(U,vec2(13,64),20.,vec2(.15,.2),.3,.05*f), s2=spots(U,vec2(8,44),24.,vec2(.2,.12),.22,.05*f); float p=max(ss(.0,.5,s.x),.8*ss(.0,.5,s2.x)); h=.48+.05*a+.03*f+.13*p; c=mix(vec3(.3,.12,.06),vec3(.37,.29,.12),ss(-.2,.8,a)); c=mix(c,vec3(.56,.42,.29),p*.6); c*=1.+.08*f; r=.36; }`,
 };
 
 /** Bare wood: silver grain with long drying cracks that follow its twist. */
