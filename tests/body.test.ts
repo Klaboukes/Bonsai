@@ -38,6 +38,11 @@ describe('the sheet of living bark', () => {
   it.each(['maple', 'pine'] as const)('of a grown %s does not run through itself, and sap runs through nearly all of it', (id) => {
     const t = grow(id, 13.4), b = t.skin!, s = b.s; let on = 0, all = 0; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v]) { all++; if (s.fl[v] > 0) on++; } expect(s.verts).toBeGreaterThan(6000); expect(on / all).toBeGreaterThan(0.8); expect(look(t, b).hits).toBeLessThan(5);
   }, 240_000);
+  it('takes in the leader that goes on beside a cut', () => {
+    // Of this maple the leader was cut back at six years, and the shoot that took over stood half on the face of that cut. It waited outside for good, and let the sap of half the crown in at one cell.
+    const t = grow('maple', 14.1, 3), b = t.skin!, N = t.nodes; expect(Math.max(0, ...N.filter((n) => n.p >= 0 && n.state === ALIVE && !b.has(n.id) && b.has(N[n.p].id)).map((n) => n.aux / N[0].aux))).toBeLessThan(0.2);
+    const wet = N.filter((n) => t.leafy(n)).map((n) => n.wet).sort((x, y) => x - y); expect(wet[wet.length >> 1]).toBeGreaterThan(0.99);
+  }, 120_000);
   it('keeps its sole down at the roots, and lets nowhere pass more sap than the tree sends', () => {
     const P = Body.prototype as unknown as { stream: (...a: unknown[]) => { made: number } }, was = P.stream; let most = 0;
     P.stream = function (this: Body, ...a: unknown[]) { const r = was.apply(this, a), way = a[1] as Float32Array, s = this.s; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v]) most = Math.max(most, Math.hypot(way[v * 3], way[v * 3 + 1], way[v * 3 + 2]) / r.made); return r; };
