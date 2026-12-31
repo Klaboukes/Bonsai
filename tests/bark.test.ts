@@ -6,10 +6,24 @@ import { turn } from '../src/sim/sheet.ts';
 import { buildMesh, remember } from '../src/mesh/build.ts';
 import { inOrder } from '../src/mesh/order.ts';
 import { finer } from '../src/render/near.ts';
-import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, ShaderLib, Texture, Vector3, type MeshStandardMaterial, type WebGLRenderer } from 'three';
+import { barkMaterial, leafMaterial, makeTreeUniforms, wireMaterial } from '../src/render/materials.ts';
+import { gearMaterial } from '../src/render/gear.ts';
+import { SPECIES } from '../src/sim/species.ts';
+import type { TreeBark } from '../src/render/bark.ts';
 
 const grow = (species: SpeciesId, t: number, seed = 42) => { const x = Tree.create({ species, style: 'informal', seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 } }); x.keeper = true; x.living = x.heeds = true; x.advanceTo(t); return x; };
 const all = (t: Tree) => { const s = t.save(); return Buffer.concat([Buffer.from(s.n.buffer), Buffer.from(s.r.buffer), Buffer.from(s.skin!.s.f.buffer), Buffer.from(s.skin!.s.i.buffer), Buffer.from(JSON.stringify([s.d, s.skin!.limbs, s.skin!.faces]))]); };
+
+describe('the materials of a tree', () => {
+  it('ask for no more textures than any graphics card has, also in a photograph', () => {
+    const x = () => new Texture(), skin = () => ({ map: x(), nor: x() }), bark = { old: skin(), rel: x(), mid: skin(), shoot: skin(), dead: skin(), fine: x(), look: { gap: [0, 0, 0, 0], floor: [0, 0, 0], aged: [0, 0, 0], lip: [0, 0, 0, 0], fold: [0, 0, 0, 0], sap: [0, 0, 0], heart: [0, 0, 0], ring: [0, 0, 0] }, way: [0, 0, 0, 0], relief: [0, 0, 0], grain: 1, width: 2048, dispose() {} } as unknown as TreeBark, u = makeTreeUniforms(), sp = SPECIES.elm;
+    // Three.js counts the samplers of both stages together. Its own four: what is mirrored of the surroundings, how that spreads, and the shadows of the sun and, in a photograph, of the sky.
+    const L = ShaderLib.physical, names = (a: string) => [...a.matchAll(/uniform (?:\w+ )?sampler\w+ ([^;]+);/g)].flatMap((q) => q[1].split(',').map((n) => n.trim())), theirs = new Set(names(L.fragmentShader)); // those of kinds of surface that no tree has
+    const count = (m: MeshStandardMaterial) => { const s = { uniforms: {}, vertexShader: L.vertexShader, fragmentShader: L.fragmentShader }; m.onBeforeCompile(s as never, null as unknown as WebGLRenderer); return new Set(names(`${s.vertexShader}\n${s.fragmentShader}`).filter((n) => !theirs.has(n))).size + (m.map ? 1 : 0) + 4; };
+    expect(count(barkMaterial(bark, sp, u, 1, 8))).toBe(16); for (const m of [wireMaterial(u), gearMaterial(u), leafMaterial(sp, u, { kind: 'blade' }).mat, leafMaterial(sp, u, { kind: 'petal', tex: x() }).mat]) expect(count(m)).toBeLessThan(12);
+  });
+});
 
 describe('a saved sheet of bark', () => {
   it('comes back from a file as it was, and grows on the same', async () => {
