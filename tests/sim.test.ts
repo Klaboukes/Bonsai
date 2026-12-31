@@ -324,6 +324,10 @@ describe('a year in a tree', () => {
     // Rings get thinner as the girth grows, and never stop.
     const r = t.nodes[0].rings, ring = (y: number) => { let v = 0; for (let s = 0; s < K; s++) v += r[y * K + s] - r[(y - 1) * K + s]; return v / K; }, n = r.length / K; expect(ring(n - 1)).toBeGreaterThan(0.002); expect(ring(n - 1)).toBeLessThan(ring(6));
   });
+  it.each(['maple', 'elm', 'larch', 'juniper', 'azalea'] as const)('takes a young %s through its springs on about half of its stores, and fills them again', (id) => {
+    const lows: number[] = []; for (const seed of [3, 42]) { const t = grow(id, at(5, 0.05), seed); for (let y = 5; y < 9; y++) { let low = 1; for (let p = 0.1; p < 0.6; p += 1 / 48) { t.advanceTo(at(y, p)); low = Math.min(low, t.d.reserve); } lows.push(low); t.advanceTo(at(y, 0.87)); expect(t.d.reserve).toBeGreaterThan(0.75); } }
+    lows.sort((a, b) => a - b); expect(lows[0]).toBeGreaterThan(0.4); expect(lows[3]).toBeGreaterThan(0.5); expect(lows[4]).toBeLessThan(0.85);
+  });
   it('empties the stores of a leaf-losing tree in spring and fills them again by autumn', () => { const t = grow('maple', at(10, 0.18)), full = t.d.reserve; let low = 1; for (let p = 0.2; p < 0.5; p += 0.02) { t.advanceTo(at(10, p)); low = Math.min(low, t.d.reserve); } expect(low).toBeLessThan(full - 0.15); t.advanceTo(at(10, 0.85)); expect(t.d.reserve).toBeGreaterThan(low + 0.15); });
   it('lets a pine whose candles are taken in early summer bud again the same year, but not in autumn', () => {
     const cut = (ph: number) => { const t = grow('pine', at(9, ph)); expect(t.apply({ k: 'pinch', ns: lightest(t) }).ok).toBe(true); const from = t.t; t.advanceTo(at(9, 0.9)); return made(t, from); };
@@ -372,6 +376,14 @@ describe('weather', () => {
     const t = out('maple', (w) => w.late > 0 && w.bite > 0.8 && w.cold < 0.3), late = t.weather().late; live(t, at(9, late - 0.02)); expect(t.omen).toBe('frost'); const b = Tree.load(structuredClone(t.save())); expect(b.apply({ k: 'shelter', on: true }).ok).toBe(true); expect(b.omen).toBe('');
     const green = (x: Tree) => x.nodes.filter((n) => x.leafy(n) && x.t - n.defol > 0.06).length; live(t, at(9, late + 0.03)); live(b, at(9, late + 0.03)); expect(t.d.hurtBy).toBe(1); expect(b.d.hurt).toBe(0); expect(green(t)).toBeLessThan(green(b) * 0.7);
     const from = t.t; live(t, at(9, 0.6)); live(b, at(9, 0.6)); expect(t.nodes.filter((n) => n.birth > from).length).toBeGreaterThan(50);
+  });
+  it('lets the shoots that a late frost killed wither on the tree for some weeks before they fall, the same in a saved tree', () => {
+    const t = out('maple', (w) => w.late > 0 && w.bite > 0.8 && w.cold < 0.3), late = t.weather().late; live(t, at(9, late - 0.02)); const was = new Map(t.nodes.map((n) => [n.id, n.len * t.extension(n, t.t)])); live(t, at(9, late + 0.03));
+    const hang = (x: Tree) => x.nodes.filter((n) => x.wilt(n) >= 0), dead = hang(t); expect(dead.length).toBeGreaterThan(50); for (const n of dead) { expect(n.state).toBe(DEAD); expect(n.birth).toBeGreaterThan(t.t - 0.3); expect(t.iced(n.defol)).toBe(true); expect(n.len).toBeGreaterThanOrEqual(was.get(n.id)! * 0.99); }
+    // They are drawn dark, and fall one after the other.
+    const black = (x: Tree) => { const m = buildMesh(x, x.t).bark, on = new Set(hang(x).map((n) => x.idx(n.id))); let c = 0, dark = 0; m.node.forEach((k, v) => { if (on.has(k)) { c++; if (m.data[v * 4 + 3] < -0.5) dark++; } }); return dark / c; };
+    const b = Tree.load(structuredClone(t.save())); live(t, at(9, late + 0.09)); live(b, at(9, late + 0.09)); expect(hang(t).length).toBeGreaterThan(dead.length * 0.9); expect(black(t)).toBeGreaterThan(0.6);
+    live(t, at(9, late + 0.25)); live(b, at(9, late + 0.25)); expect(hang(t).length).toBe(0); expect(dead.every((n) => t.idx(n.id) < 0)).toBe(true); same(b.save(), t.save());
   });
   it('freezes the roots of an azalea in a hard winter, and not those of a larch', () => { const roots = (id: SpeciesId) => { const t = out(id, (w) => w.cold > 0.85), was = t.d.rootMass; live(t, at(9, 0.1)); return t.d.rootMass / was; }; expect(roots('azalea')).toBeLessThan(0.85); expect(roots('larch')).toBeGreaterThan(0.9); });
   it('brings pests that take sugar, and that a rinse takes off', () => {

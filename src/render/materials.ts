@@ -127,6 +127,8 @@ export function barkMaterial(bark: TreeBark, sp: Species, u: TreeUniforms, seed:
       // moss creeping up from the soil on the shaded side, first in the cracks
       if(vW.y<.5&&vData.x>.02){ float mg=cn3(pW*110.),ms=smoothstep(.3,.02,vW.y+.12*cf3(pW*9.)+.34*(bkH-.45))*smoothstep(.4,.66,cf3(pW*7.+4.)+.1*(mg-.5))*(1.-bkDead); col=mix(col,vec3(.13,.17,.045)*(.55+.9*mg),ms*.7); }
       col*=mix(.55,1.,smoothstep(-.06,.14,vW.y));
+      // A young shoot that died: brown when it dried out, black from frost.
+      if(vData.w<-.01){ float k=-vData.w; col=mix(col,mix(vec3(.13,.085,.045),vec3(.036,.028,.02),smoothstep(.5,1.,k))*(.75+.5*cn3(vW*60.)),smoothstep(0.,.5,k)*.93); bkAO=mix(bkAO,1.,.5); bkR=.9; }
       if(bkCut>.01){ vec2 q=vJoin.xy; float d=length(q-.5)*2.; vec3 cc;
         // A face of sawn wood shows the tree's own rings: vRep.z is how many it has, vRep.w the year this spot was laid down, counted from the heart.
         if(vRep.z>.05){ float u=vRep.w+(cf3(vW*26.)-.5)*.22, yr=fract(u), late=smoothstep(.35,.9,yr)*(1.-smoothstep(.9,1.,yr)), old=smoothstep(-.5,1.5,vRep.z-u-max(2.5,vRep.z*.42));

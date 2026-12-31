@@ -67,9 +67,27 @@ const TILE = 0.95;
 /** Whole repeats around the wood of thickness R: branch bark, shoots and the finest grain, for every repeat of old bark. */
 const packReps = (R: number, reps: number) => { const w = (2 * Math.PI * R) / reps, n = (size: number, max: number) => Math.max(1, Math.min(max, Math.round(w / size))); return n(0.4, 15) + 16 * n(0.16, 15) + 256 * n(0.13, 60); };
 
+/** A way that something soft hangs, k of the way down from where it pointed. */
+const hung = (v: V3, k: number): V3 => norm([v[0] * (1 - k), v[1] * (1 - k) - k, v[2] * (1 - k) + 1e-6]);
+/** The tree with its dead shoots as they hang. A shoot of this year stands by the water in its cells. When these are dead it hangs down within days, further with every joint from its foot, and then it dries and shrinks. The same list when there are none. */
+const limped = (tree: Tree, nodes: Node[], t: number): Node[] => {
+  if (!nodes.some((n) => tree.wilt(n, t) >= 0)) return nodes; const on = new Uint8Array(nodes.length);
+  return nodes.map((n, i) => { const x = tree.wilt(n, t); if (x < 0) return n; on[i] = Math.min(9, 1 + (n.p >= 0 ? on[n.p] : 0)); return { ...n, d: hung(n.d, smooth(0, 0.02, x) * Math.min(0.92, 0.3 + 0.22 * on[i]) * (0.85 + 0.15 * hash(n.id, 81))), len: n.len * (1 - 0.2 * smooth(0.01, 0.1, x)) }; });
+};
+/** Where every joint of such a list begins and ends. */
+const placed = (tree: Tree, nodes: Node[], t: number): { P: Float32Array; B: Float32Array } => {
+  const N = nodes.length, P = new Float32Array(N * 3), B = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    const n = nodes[i], l = n.len * tree.extension(n, t), b = n.p * 3;
+    if (n.p < 0) { for (let c = 0; c < 3; c++) P[c] = n.d[c] * l; continue; }
+    const q = nodes[n.p], back = n.at * q.len * tree.extension(q, t); for (let c = 0; c < 3; c++) { B[i * 3 + c] = P[b + c] - q.d[c] * back; P[i * 3 + c] = B[i * 3 + c] + n.d[c] * l; }
+  }
+  return { P, B };
+};
+
 export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeMesh {
-  const nodes = tree.nodes, N = nodes.length, sp = tree.sp, d = tree.d;
-  const P = tree.computePos(t), B = tree.base.slice(0, N * 3);
+  const nodes = limped(tree, tree.nodes, t), N = nodes.length, sp = tree.sp, d = tree.d;
+  const { P, B } = nodes === tree.nodes ? { P: tree.computePos(t), B: tree.base.slice(0, N * 3) } : placed(tree, nodes, t);
   const pos = new Buf(), nor = new Buf(), uv = new Buf(), data = new Buf(), nodeB = new Buf(), join = new Buf(), rep = new Buf(), pos0 = new Buf(), was = new Buf();
   const index: number[] = [];
   const mainOf = new Int32Array(N).fill(-1);
@@ -81,7 +99,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     const n = nodes[i];
     const e = tree.extension(n, t);
     live[i] = e > 0.01 && (n.p < 0 || live[n.p]) ? 1 : 0;
-    rad[i] = slim(Math.sqrt(n.area / Math.PI)) * (0.55 + 0.45 * e);
+    rad[i] = slim(Math.sqrt(n.area / Math.PI)) * (0.55 + 0.45 * e) * (1 - 0.45 * smooth(0, 0.08, tree.wilt(n, t)));
     full[i] = smooth(0, 0.1, e);
     if (live[i] && n.main && n.p >= 0) mainOf[n.p] = i;
   }
@@ -90,13 +108,11 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
   let nodesA = nodes, PA = P, BA = B, radA = rad, fullA = full, liveA = live;
   if (from) {
     const byId = new Map<number, Node>(); for (const n of from.nodes) byId.set(n.id, n);
-    nodesA = nodes.map((n) => { const a = byId.get(n.id); return !a ? n : a.p === n.p ? a : { ...a, p: n.p }; });
-    PA = new Float32Array(N * 3); BA = new Float32Array(N * 3); radA = new Float32Array(N); fullA = new Float32Array(N); liveA = new Uint8Array(N);
+    nodesA = limped(tree, tree.nodes.map((n) => { const a = byId.get(n.id); return !a ? n : a.p === n.p ? a : { ...a, p: n.p }; }), tA);
+    ({ P: PA, B: BA } = placed(tree, nodesA, tA)); radA = new Float32Array(N); fullA = new Float32Array(N); liveA = new Uint8Array(N);
     for (let i = 0; i < N; i++) {
-      const n = nodesA[i], e = tree.extension(n, tA), l = n.len * e, b = n.p * 3;
-      if (n.p < 0) { PA[0] = n.d[0] * l; PA[1] = n.d[1] * l; PA[2] = n.d[2] * l; }
-      else { const q = nodesA[n.p], back = n.at * q.len * tree.extension(q, tA); for (let c = 0; c < 3; c++) { BA[i * 3 + c] = PA[b + c] - q.d[c] * back; PA[i * 3 + c] = BA[i * 3 + c] + n.d[c] * l; } }
-      radA[i] = slim(Math.sqrt(n.area / Math.PI)) * (0.55 + 0.45 * e); fullA[i] = smooth(0, 0.1, e); liveA[i] = e > 0.01 && (n.p < 0 || liveA[n.p]) ? 1 : 0;
+      const n = nodesA[i], e = tree.extension(n, tA);
+      radA[i] = slim(Math.sqrt(n.area / Math.PI)) * (0.55 + 0.45 * e) * (1 - 0.45 * smooth(0, 0.08, tree.wilt(n, tA))); fullA[i] = smooth(0, 0.1, e); liveA[i] = e > 0.01 && (n.p < 0 || liveA[n.p]) ? 1 : 0;
     }
   }
   const atA = (i: number): V3 => (i < 0 ? [0, 0, 0] : [PA[i * 3], PA[i * 3 + 1], PA[i * 3 + 2]]);
@@ -847,7 +863,10 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     const parent = isTrunk ? undefined : chainOf[n0.p], pAge = isTrunk ? 0 : clamp((t - nodes[n0.p].birth) / 8) * smooth(0.006, 0.06, pr), pAge0 = isTrunk ? 0 : clamp((tA - nodes[n0.p].birth) / 8) * smooth(0.006, 0.06, prA);
     /** Stripped wood is bare. Wood that died by itself loses its bark over the years. */
     // Dead wood sheds its bark in a few years.
-    const bareOf = (n: Node) => (n.state === JIN ? 1 : n.state === DEAD ? clamp(0.2 + n.dry * 0.3) : 0);
+    // A shoot of this year that died has no bark to shed yet: it withers.
+    const bareOf = (n: Node) => (n.state === JIN ? 1 : n.state === DEAD && tree.wilt(n, t) < 0 ? clamp(0.2 + n.dry * 0.3) : 0);
+    // How green the wood is, 1 for a new shoot. Below 0 it is one that died: brown when it dried out, and at -1 black from frost.
+    const green = (n: Node, now: number, age: number) => { const x = tree.wilt(n, now); return x >= 0 ? (tree.iced(n.defol) ? -1 : -0.5) * smooth(0, 0.015, x) : n.state === ALIVE ? smooth(1.15, 0.3, age) : 0; };
     const push = (c: V3, r: number, k: number, f: number, c0: V3, r0: number) => {
       const a = nodes[chain[Math.min(total - 1, Math.max(0, k))]], b = nodes[chain[Math.min(total - 1, k + 1)]];
       if (rings.length) { const l = rings[rings.length - 1]; s += Math.hypot(c[0] - l.c[0], c[1] - l.c[1], c[2] - l.c[2]); sA += Math.hypot(c0[0] - l.c0[0], c0[1] - l.c0[1], c0[2] - l.c0[2]); }
@@ -855,9 +874,9 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       // Living wood goes over into bare wood along the last stretch, not in a step.
       const dead = lerp(bareOf(a), bareOf(b), smooth(0, 1, f));
       rings.push({
-        c, r, s, node: chain[Math.min(total - 1, Math.max(0, k))], nb: chain[Math.min(total - 1, k + 1)], nf: clamp(f), age: clamp(age / 8) * smooth(0.006, 0.06, r), young: a.state === ALIVE ? smooth(1.15, 0.3, age) : 0,
+        c, r, s, node: chain[Math.min(total - 1, Math.max(0, k))], nb: chain[Math.min(total - 1, k + 1)], nf: clamp(f), age: clamp(age / 8) * smooth(0.006, 0.06, r), young: green(a, t, age),
         dead, bite: lerp(a.bite, b.bite, f), h: c[1],
-        c0, r0, s0: sA, age0: clamp(age0 / 8) * smooth(0.006, 0.06, r0), young0: a.state === ALIVE ? smooth(1.15, 0.3, age0) : 0,
+        c0, r0, s0: sA, age0: clamp(age0 / 8) * smooth(0.006, 0.06, r0), young0: from ? green(nodesA[chain[Math.min(total - 1, Math.max(0, k))]], tA, age0) : green(a, t, age),
       });
     };
     const arc: number[] = [0]; for (let k = 0; k < total; k++) arc.push(arc[k] + Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1], pts[k + 1][2] - pts[k][2]));
@@ -1129,14 +1148,15 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
   };
   const open0 = sp.flushes[0][0] + 0.015;
   // Leaves wilt when the roots cannot lift the water they lose, or when the wood below them cannot bring it.
-  const turgor = tree.turgor, parch = smooth(0.12, 0, d.water) * 0.4, dry0 = clamp(1 - turgor) * 0.8 + parch, frost = d.hurtBy === 1 ? d.hurt / STEPS_PER_YEAR : -99;
+  const turgor = tree.turgor, parch = smooth(0.12, 0, d.water) * 0.4, dry0 = clamp(1 - turgor) * 0.8 + parch;
   for (let i = 0; i < N; i++) {
     const n = nodes[i];
-    const green = tree.leafy(n, t); if (!live[i] || !(green || (bloom && n.flo))) continue;
-    const age = t - n.birth;
+    // A shoot of this year that died keeps its leaves for some weeks, and drops them before it falls itself.
+    const gone = tree.wilt(n, t), hangs = gone >= 0 && gone < 0.13, green = hangs || tree.leafy(n, t); if (!live[i] || !(green || (bloom && n.flo))) continue;
+    const age = (hangs ? n.defol : t) - n.birth;
     const p = at(i), b = foot(i);
     const out = norm([p[0], 0.25, p[2]]);
-    const cnt = n.tip ? sp.leavesPerTip : sp.leavesPerNode, dry = n.wet !== 1 ? (1 - clamp(turgor * n.wet, 0.15, 1)) * 0.8 + parch : dry0, limp = t - frost < 0.075 && Math.abs(n.defol - frost) < 0.015, spoilt = limp ? 1 : d.pest > 0.02 ? 0.7 * tree.eaten(n) : 0, spots = d.mould > 0.02 ? d.mould * (1.35 - 0.7 * n.q) : 0;
+    const cnt = n.tip ? sp.leavesPerTip : sp.leavesPerNode, dry = n.wet !== 1 ? (1 - clamp(turgor * n.wet, 0.15, 1)) * 0.8 + parch : dry0, limp = hangs || (t - n.defol < 0.075 && tree.iced(n.defol)), burnt = limp && tree.iced(n.defol), sere = limp ? smooth(0, 0.09, t - n.defol) : 0, spoilt = limp ? 1 : d.pest > 0.02 ? 0.7 * tree.eaten(n) : 0, spots = d.mould > 0.02 ? d.mould * (1.35 - 0.7 * n.q) : 0;
     let count = Math.floor(cnt) + (hash(n.id, 77) < cnt % 1 ? 1 : 0);
     if (sp.id === 'juniper') count = n.tip ? 3 : 2;
     if (dry > 0.35) count = Math.ceil(count * (1.35 - dry)); if (!green) count = 0;
@@ -1159,10 +1179,12 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       }
       // Leaves that a frost has killed hang on for some weeks, limp and black: above 1 the dryness of a leaf says how black.
       const since = t - n.defol;
+      // The leaves of a dead shoot fall one by one.
+      if (hangs && gone > 0.055 + 0.07 * h4) continue;
       if (bud) grow = 0;
       else { if (since < 0.45 && !limp) { const g = smooth(0.05 + h4 * 0.03, 0.16, since); if (g < 0.02) continue; grow *= g; col = Math.min(col, smooth(0.08, 0.3, since)); } if (grow < 0.03) continue; }
       // A larch rosette keeps its spur at full size and opens in the shader; other leaves grow as a whole.
-      const sc = sp.leafSize * sizeK * vig * (0.78 + 0.44 * h2) * (1 - 0.3 * n.fine) * (sp.id === 'larch' ? 1 : 0.25 + 0.75 * grow) * (n.defol > 0 && since < 1 ? 0.8 : 1);
+      const sc = sp.leafSize * sizeK * vig * (0.78 + 0.44 * h2) * (1 - 0.3 * n.fine) * (sp.id === 'larch' ? 1 : 0.25 + 0.75 * grow) * (n.defol > 0 && since < 1 ? 0.8 : 1) * (1 - 0.4 * sere);
       // Leaves in pairs stand opposite each other, and each pair a quarter turn from the last.
       const az = pairs ? n.az + (k >> 1) * 1.5708 + (k & 1) * Math.PI + (h3 - 0.5) * 0.5 : n.az + (k / Math.max(1, count)) * Math.PI * 2 + (h3 - 0.5) * 1.1;
       const radial: V3 = [side[0] * Math.cos(az) + side2[0] * Math.sin(az), side[1] * Math.cos(az) + side2[1] * Math.sin(az), side[2] * Math.cos(az) + side2[2] * Math.sin(az)];
@@ -1186,9 +1208,10 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
         if (pairs) { if (k > 1) { const l = Math.hypot(p[0] - b[0], p[1] - b[1], p[2] - b[2]) || 1, m = 1 - Math.min(0.5, ((k >> 1) * 0.016) / l); q = [lerp(b[0], p[0], m), lerp(b[1], p[1], m), lerp(b[2], p[2], m)]; } }
         else if (count > 3 || k > 1) { const m = 1 - (k / count) * 0.75; q = [lerp(b[0], p[0], m), lerp(b[1], p[1], m), lerp(b[2], p[2], m)]; }
       }
+      if (limp) f = hung(f, smooth(0, 0.012, since) * (0.6 + 0.25 * h3));
       const kind = sp.leafKind, fit = clear(q, f, up, sc * (bud ? 0.3 : kind === 'blade' ? 1.2 : 0.95), sc * (kind === 'blade' ? 0.1 : 0.14));
       if (fit < 0.4) continue;
-      put(L, i * 64 + k, q, f, up, sc * fit, h4, col, i, limp ? 1.7 + 0.3 * h1 : clamp((dry + spoilt) * (0.6 + h1 * 0.8) + (n.q < 0.3 ? 0.15 : 0) + (h2 < spots * 0.8 ? 0.4 + 0.5 * h3 : 0)));
+      put(L, i * 64 + k, q, f, up, sc * fit, h4, col, i, burnt ? 1.7 + 0.3 * h1 : hangs ? 0.8 + 0.2 * h1 : clamp((dry + spoilt) * (0.6 + h1 * 0.8) + (n.q < 0.3 ? 0.15 : 0) + (h2 < spots * 0.8 ? 0.4 + 0.5 * h3 : 0)));
     }
     // Blossom, where a flower bud was made last summer.
     const fl = sp.flower;

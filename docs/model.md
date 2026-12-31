@@ -37,7 +37,7 @@ flowchart TB
 
 Two more things decide where wood goes. **Strain**: wood that is bent by wind and by what hangs on it lays more, which gives the taper of a trunk and the flare at its foot. **What cannot get past stays above**: where bark is gone or a wire bites, sugar and auxin pile up above it, the wood swells there, and the roots below go hungry.
 
-There is no health number and no greatest height or girth. A part dies when it gets no sugar for seasons or no water for weeks. A tree stops getting taller because the water at its top runs short.
+There is no health number and no greatest height or girth. A part dies when it gets no sugar for seasons or no water for weeks. A young shoot that dies, in a late frost for one, hangs limp and dark on the tree for some weeks before it falls. A tree stops getting taller because the water at its top runs short.
 
 ## One step, and one year
 
@@ -45,7 +45,7 @@ The year has 48 steps. In each one (`step()` in `tree.ts`):
 
 1. The leaves work, by the season, their light and their water; the stores fill or empty.
 2. The weather of that week does what it does: heat, frost, snow, storm. Pests and mould grow or shrink.
-3. In its season a **flush** opens buds on the stores: new shoots, paid for with sugar.
+3. In its season a **flush** opens buds on the stores: new shoots and new leaves. They are paid for with sugar as they unfold, over some three weeks, and make some of it themselves by then.
 4. Every second step the cambium **lays wood** (`thicken()`), from spring until late August.
 5. Wires bite or bends set.
 6. Once a year, at the turn into **winter**: wood bows under its load, short joints are joined, roots lengthen, bare wet wood rots a little deeper, and twigs that lived on nothing are let go.
