@@ -27,7 +27,7 @@ The thick wood of a new tree grows as a sheet of cells now (`src/sim/body.ts`), 
 - **The opening page is not instant.** The tree stands there in plain bark after 7 to 9 seconds on a busy machine, on a first visit too, and nearly all of that is now its own shape: unpacking it and building the mesh in the worker. The painted bark comes up some 10 seconds later on a first visit, as the graphics driver takes that long over its shader. Often it does so on a second visit too, since Chrome does not always keep that shader. A shorter bark shader is what would help: sawn faces take about half of its time to compile, and noise a third.
 - **The main roots are not part of the sheet.**
 - **What still jumps in the time-lapse.** Bark, its light and its seams go over from one drawing into the next. Shoots that are cut and wires that are put on or taken off come and go at once, with their shadows, and so does a new sawn face. Where another worker takes over at a waymark with a tree it never drew, bark at a wound jumps nearly as before. `scripts/jump.mjs` measures it.
-- **Rings of dots on elm twigs.** The year marks of some thin elm twigs break up into a pattern of dots from close by.
+- **Rings of dots on thin twigs.** The year marks of some thin twigs of elm and maple break up into a pattern of dots from close by.
 
 ## The shape of old and trained trees
 
