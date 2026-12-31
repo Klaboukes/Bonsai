@@ -82,4 +82,4 @@ None of these is written as a rule. Each follows from what the action takes away
 
 ## What is still simple
 
-Roots are round tubes with one number for their fine roots. Bark is painted on and does not yet know where its trunk grew. Nothing was measured against real trees: the numbers are set by judgement. `ROADMAP.md` says what to do about each.
+Roots are round tubes with one number for their fine roots. Bark is painted on and does not yet know where its trunk grew. The numbers are set by judgement. Measured against real trees, branches add up at a fork as they should, wounds close at the right pace and trunks in a pot thicken as fast as growers see. Old branches keep far more living wood than their leaves need, and a tree in open ground grows only about half as fast as a real one. `ROADMAP.md` says what to do about each.
