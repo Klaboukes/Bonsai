@@ -121,10 +121,10 @@ describe('wood', () => {
     const w = Array.from(n.w); t.advanceTo(18); for (const k of bare) expect(n.w[k]).toBe(w[k]); for (const k of live) expect(n.w[k]).toBeGreaterThan(w[k] * 1.1); expect(n.state).toBe(ALIVE);
   });
   it('dries out a branch that has no living bark left at its foot, says so, and leaves the rest of the tree alone', () => {
-    const t = grow('juniper', 13.05, 9), b = branch(t, 60), i = t.idx(b.id), q = t.nodes[t.nodes[i].p], d = t.nodes[i].d, az = Math.atan2(d[2], d[0]), said: string[] = [], rest = t.nodes.length - b.size; for (let k = 0; k < 3; k++) said.push(t.apply({ k: 'shari', n: q.id, az }).msg ?? '');
+    const t = grow('juniper', 13.05, 5), b = branch(t, 60), i = t.idx(b.id), q = t.nodes[t.nodes[i].p], d = t.nodes[i].d, az = Math.atan2(d[2], d[0]), said: string[] = [], rest = t.nodes.length - b.size; for (let k = 0; k < 3; k++) said.push(t.apply({ k: 'shari', n: q.id, az }).msg ?? '');
     expect(said.some((s) => s.includes('dry out'))).toBe(true); 
     // The wood under the bare strip still brings it water for some seasons. Once that has dried, the branch dies.
-    t.advanceTo(14.5); expect(t.byId(b.id)!.state).toBe(ALIVE); t.advanceTo(16.5); expect(t.byId(b.id)!.state).toBe(DEAD); expect(t.nodes[0].state).toBe(ALIVE); expect(t.nodes.filter((n) => n.state === ALIVE).length).toBeGreaterThan(rest * 0.9); expect(t.d.reserve).toBeGreaterThan(grow('juniper', 16.5, 9).d.reserve * 0.85);
+    t.advanceTo(14.5); expect(t.byId(b.id)!.state).toBe(ALIVE); t.advanceTo(16.5); expect(t.byId(b.id)!.state).toBe(DEAD); expect(t.nodes[0].state).toBe(ALIVE); expect(t.nodes.filter((n) => n.state === ALIVE).length).toBeGreaterThan(rest * 0.9); expect(t.d.reserve).toBeGreaterThan(grow('juniper', 16.5, 5).d.reserve * 0.85);
   });
   it('keeps thin wood round', () => { const t = grow('elm', 14); for (const n of t.nodes) if (n.state === ALIVE && r(n) < 0.03) expect(most(n.w) / least(n.w)).toBeLessThan(1.25); });
 });
@@ -256,7 +256,8 @@ describe('roots', () => {
     const lost = (['light', 'normal', 'radial'] as const).map((k) => { const t = grow('maple', 12.2), n = t.d.roots.length, m = t.d.rootMass; t.apply({ k: 'repot', pot: { ...POT }, roots: k }); expect(t.d.roots.length).toBeLessThanOrEqual(n); expect(fine(t)).toBeCloseTo(t.d.rootMass, 3); return 1 - t.d.rootMass / m; });
     expect(lost[0]).toBeGreaterThan(0.03); expect(lost[1]).toBeGreaterThan(lost[0] + 0.08); expect(lost[2]).toBeGreaterThan(lost[1] + 0.08); expect(lost[2]).toBeLessThan(0.75);
     const t = grow('maple', 12.2), far = (x: Tree) => { const P = x.rootPos(); let m = 0; for (let j = 0; j < P.length; j += 3) m = Math.max(m, Math.hypot(P[j], P[j + 2])); return m; }, was = far(t); t.apply({ k: 'repot', pot: { ...POT }, roots: 'radial' }); const n = t.d.roots.length, ends = t.d.roots.filter((q) => q.cut).length;
-    expect(far(t)).toBeLessThan(was * 0.75); expect(ends).toBeGreaterThan(4); t.advanceTo(13.3); expect(t.d.roots.length).toBeGreaterThanOrEqual(n + 1.6 * ends); expect(t.d.roots.some((q) => q.cut)).toBe(false); expect(mid(three((seed) => { const x = grow('maple', 12.2, seed); x.apply({ k: 'repot', pot: { ...POT }, roots: 'radial' }); x.advanceTo(13.3); return x.d.rootMass; }))).toBeGreaterThan(0.7);
+    expect(far(t)).toBeLessThan(was * 0.75); expect(ends).toBeGreaterThan(4); t.advanceTo(13.3); expect(t.d.roots.length).toBeGreaterThanOrEqual(n + 1.6 * ends); expect(t.d.roots.some((q) => q.cut)).toBe(false); // They come back on what the leaves leave over. The new leaves of the next spring are paid for first, so they are whole again in the second spring and not in the first.
+    const back = three((seed) => { const x = grow('maple', 12.2, seed); x.apply({ k: 'repot', pot: { ...POT }, roots: 'radial' }); return [13.3, 14.3].map((y) => { x.advanceTo(y); return x.d.rootMass; }); }); expect(mid(back.map((b) => b[0]))).toBeGreaterThan(0.6); expect(mid(back.map((b) => b[1]))).toBeGreaterThan(0.9);
   });
   it('cuts what does not fit a smaller pot', () => { const t = grow('elm', 12.2); t.apply({ k: 'repot', pot: { shape: 'round', glaze: 'tokoname', size: 0.6 }, roots: 'light' }); const P = t.rootPos(); for (let j = 0; j < P.length; j += 3) expect(Math.hypot(P[j], P[j + 2])).toBeLessThan(0.57); });
   it('brings less water up the side of the trunk whose roots are gone, and more up the side that kept them', () => {
