@@ -9,11 +9,14 @@ type From = CreateOpts | SavedTree | Uint8Array<ArrayBuffer>;
 /** The first step of the life that can be shown: planted from seed, handed over as a sapling, or cut from another tree. */
 export const rootOf = (s: SavedTree) => s.d.cutting ?? s.d.start * STEPS_PER_YEAR;
 
+/** What this machine needs, in seconds: for a year of growth, for every thousand joints of the tree, and for one drawing. Learned on the way and kept for the next time. Until a first stretch has been grown there is nothing to go by. */
+const pace = { year: 0, draw: 0.25 };
+
 export class Reel {
   readonly from: number;
   /** How much of it was grown again, in years, and how much was drawn from waymarks. */
   grown = 0; leapt = 0;
-  private stops: { t: number; at: From }[]; private rows: Frame[][]; private ended: boolean[]; private job = 0; private i = 0; private shut = false; private bell: (() => void)[] = []; private crew: Worker[]; private fault: unknown = null; private year = 0.25; private draw = 0.15; private o;
+  private stops: { t: number; at: From }[]; private rows: Frame[][]; private ended: boolean[]; private job = 0; private i = 0; private shut = false; private bell: (() => void)[] = []; private crew: Worker[]; private fault: unknown = null; private joints = 0; private o;
   constructor(o: { origin: CreateOpts; saved: SavedTree; marks: Mark[]; end: number; seconds: number; crew: Worker[]; keep: (m: Mark[]) => void }) {
     this.o = o; this.crew = o.crew; const root = rootOf(o.saved), marks = valid(o.marks, o.saved.log, o.end * STEPS_PER_YEAR - 2), begin = marks.find((m) => m.s === root); this.from = root ? root / STEPS_PER_YEAR : 0.08;
     this.stops = [{ t: this.from, at: o.saved.first ?? begin?.b ?? o.origin }, ...marks.filter((m) => m.s > root + 4).map((m) => ({ t: m.s / STEPS_PER_YEAR, at: m.b as From })), { t: o.end, at: o.saved }];
@@ -26,19 +29,19 @@ export class Reel {
   }
   private async stretch(w: Worker, j: number) {
     const a = this.stops[j], b = this.stops[j + 1], end = this.o.end, years = b.t - a.t, all = Math.max(0.01, end - this.from), slot = (years / all) * this.o.seconds, last = j === this.rows.length - 1, apart = spacing(all), hands = this.crew.length;
-    const put = (r: Res, t: number) => { if (r.marks?.length) this.o.keep(r.marks); if (this.shut) return; this.rows[j].push({ t, snap: r.snap! }); this.ring(); }, clock = () => performance.now() / 1000;
+    const put = (r: Res, t: number) => { if (r.marks?.length) this.o.keep(r.marks); if (this.shut) return; this.joints = Math.max(this.joints, r.snap!.vitals.nodes); this.rows[j].push({ t, snap: r.snap! }); this.ring(); }, clock = () => performance.now() / 1000;
     // A stretch without waymarks has to be grown, however long that takes, and leaves marks for the next time.
     const wild = years > apart * 1.6 + 0.1; await w.ask({ k: 'lapseOpen', from: a.at, log: this.o.saved.log, marks: wild }); if (!j) put(await w.ask({ k: 'lapse', t: a.t, end, first: true }), a.t);
-    let t = a.t; if (wild || (this.year * years + 2 * this.draw) / hands < slot) {
-      const n = Math.max(2, Math.min(Math.ceil(slot / 0.14), Math.floor((slot * hands - this.year * years) / this.draw))); let dt = years / n; this.grown += years;
+    const year = (pace.year * this.joints) / 1000; let t = a.t; if (wild || (!pace.year ? !j : (year * years + 2 * pace.draw) / hands < slot)) {
+      const n = Math.max(2, Math.min(Math.ceil(slot / 0.14), Math.floor((slot * hands - year * years) / pace.draw))); let dt = years / n; this.grown += years;
       while (t < b.t - 1e-6 && !this.shut) {
         const u = t + dt > b.t - dt * 0.3 ? b.t : t + dt, t0 = clock(), r = await w.ask({ k: 'lapse', t: u, end }), took = clock() - t0; if (!last || u < b.t) put(r, u); else if (r.marks?.length) this.o.keep(r.marks);
         // Growing and drawing are not told apart on the way: a picture is taken for a fifth of a second and more on an old tree, the rest was growth.
-        const grow = Math.max(0, took - this.draw); this.year += (grow / (u - t) - this.year) * 0.35; if (wild) dt = (Math.min(1.5, Math.max(0.14, took * 1.15 + 0.025)) / this.o.seconds) * all; t = u;
+        const now = Math.max(0.01, took - pace.draw) / (u - t) / Math.max(0.05, (r.snap?.vitals.nodes ?? this.joints) / 1000); pace.year += (now - pace.year) * (pace.year ? 0.35 : 1); if (wild) dt = (Math.min(1.5, Math.max(0.14, took * 1.15 + 0.025)) / this.o.seconds) * all; t = u;
       }
       if (!last) return;
     } else this.leapt += years;
-    const t0 = clock(); put(await w.ask({ k: 'lapse', t: b.t, end, leap: b.at as SavedTree }), b.t); this.draw += (clock() - t0 - this.draw) * 0.5;
+    const t0 = clock(); put(await w.ask({ k: 'lapse', t: b.t, end, leap: b.at as SavedTree }), b.t); pace.draw += (clock() - t0 - pace.draw) * 0.5;
   }
   /** The next picture, or null after the last. */
   async next(): Promise<Frame | null> {

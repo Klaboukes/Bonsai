@@ -12,27 +12,27 @@ import { FEEDBACK, ONLINE } from '../site.ts';
 import { Icon } from './icons.tsx';
 import { Button, Choice, Dialog, IconButton, Link, Range, Rings, go, useDismiss } from './parts.tsx';
 import { Account, SettingsPanel } from './account.tsx';
-import { Inside, Probe } from './inside.tsx';
+import { Inside, Probe, useRoom } from './inside.tsx';
 
 type Panel = null | 'review' | 'scene' | 'settings' | 'repot' | 'photo' | 'account';
 
+/** On a touch screen the same is done with fingers. */
+const TOUCH = matchMedia('(pointer: coarse)').matches;
 const TOOLS: { id: G.ToolId; name: string; group: number; hint: string }[] = [
-  { id: 'look', name: 'Look', group: 0, hint: matchMedia('(pointer: coarse)').matches ? 'Drag to turn, pinch with two fingers to move closer. Double-tap any branch to step up to it.' : 'Drag to turn, scroll to move closer. Double-click any branch to step up to it.' },
-  { id: 'prune', name: 'Prune', group: 1, hint: 'Point at a branch. Everything in red will be removed.' },
+  { id: 'look', name: 'Look', group: 0, hint: TOUCH ? 'Drag to turn, pinch with two fingers to move closer. Double-tap any branch to step up to it.' : 'Drag to turn, scroll to move closer. Double-click any branch to step up to it.' },
+  { id: 'prune', name: 'Prune', group: 1, hint: `${TOUCH ? 'Tap' : 'Point at'} a branch. Everything in red will be removed.` },
   { id: 'pinch', name: 'Pinch', group: 1, hint: 'Brush over growing tips to shorten them. The twigs below divide.' },
-  { id: 'wire', name: 'Wire', group: 1, hint: 'Click a branch to wire it, then drag the wired branch to bend it. Click it again to remove the wire.' },
+  { id: 'wire', name: 'Wire', group: 1, hint: TOUCH ? 'Tap a branch to wire it, then drag the wired branch to bend it. Tap it again to remove the wire.' : 'Click a branch to wire it, then drag the wired branch to bend it. Click it again to remove the wire.' },
   { id: 'defoliate', name: 'Defoliate', group: 1, hint: 'Brush leaves away in early summer. The next flush comes in smaller.' },
   { id: 'jin', name: 'Jin', group: 2, hint: 'Turn a living branch into bleached deadwood.' },
   { id: 'shari', name: 'Shari', group: 2, hint: 'Strip bark from the side of the trunk facing you. Repeat to widen it.' },
   { id: 'seal', name: 'Seal', group: 2, hint: 'Cover a pruning wound with paste so it closes faster.' },
-  { id: 'tie', name: 'Tie', group: 3, hint: 'Tie the trunk to a stake, or a branch to the pot. What is held lays less wood below the tie. Point at a tie to take it off.' },
-  { id: 'moss', name: 'Air layer', group: 3, hint: 'Take a ring of bark off a branch and bind wet moss above it. Once it has rooted it can be planted. Point at the moss to see how far it is.' },
-  { id: 'graft', name: 'Graft', group: 3, hint: 'Choose a thin shoot, then the wood it has to grow into. Point at a band to take it off.' },
+  { id: 'tie', name: 'Tie', group: 3, hint: 'Tie the trunk to a stake, or a branch to the pot. What is held lays less wood below the tie. ' + (TOUCH ? 'Tap a tie to take it off.' : 'Point at a tie to take it off.') },
+  { id: 'moss', name: 'Air layer', group: 3, hint: 'Take a ring of bark off a branch and bind wet moss above it. Once it has rooted it can be planted. ' + (TOUCH ? 'Tap the moss to see how far it is.' : 'Point at the moss to see how far it is.') },
+  { id: 'graft', name: 'Graft', group: 3, hint: 'Choose a thin shoot, then the wood it has to grow into. ' + (TOUCH ? 'Tap a band to take it off.' : 'Point at a band to take it off.') },
   { id: 'wall', name: 'Screen', group: 3, hint: 'Stand a screen beside the tree. The side that faces it gets less light and grows less.' },
 ];
 const DECANDLE = { name: 'Decandle', hint: 'Brush over the candles in early summer. Short needles and new inner buds follow.' };
-/** On a touch screen the same is done with fingers. */
-const TOUCH = matchMedia('(pointer: coarse)').matches;
 const usable = (id: G.ToolId, species: string) => { const s = SPECIES[species as keyof typeof SPECIES]; return !((id === 'jin' || id === 'shari') && s.tropical) && !(id === 'defoliate' && s.conifer); };
 /** Which part of the year suits a tool, by species. Anything else still works, at a price. */
 function suits(id: G.ToolId, species: string, p: number): 'good' | 'poor' | null {
@@ -53,7 +53,7 @@ function Meter({ name, value, low, note }: { name: string; value: number; low: b
 
 export function TreePage({ id }: { id: string }) {
   const [missing, setMissing] = useState(false), panel = useSignal<Panel>(null), [naming, setNaming] = useState(false), [open, setOpen] = useState<null | 'about' | 'menu'>(null), shaping = useSignal(false), top = useRef<HTMLElement>(null);
-  useDismiss(open !== null, top, () => setOpen(null));
+  useDismiss(open !== null, top, () => setOpen(null)); useRoom();
   useEffect(() => { let live = true; if (viewer) viewer.inset = { top: 60, bottom: 128 }; void G.openTree(id).then((ok) => { if (!live) return; if (!ok) setMissing(true); }); return () => { live = false; if (viewer) viewer.inset = { top: 0, bottom: 0 }; void G.closeTree(); }; }, [id]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -70,16 +70,16 @@ export function TreePage({ id }: { id: string }) {
   const sp = SPECIES[r.origin.species], t = G.tool.value, d = G.data.value!, pest = SPECIES[d.bug ?? sp.id].pest, died = d.died;
   if (G.lapse.value) return <Lapse />;
   if (panel.value === 'photo') return <Photo close={() => { panel.value = null; }} />;
-  const tip = t === 'pinch' && sp.id === 'pine' ? DECANDLE.hint : t === 'look' ? (G.lens.value ? 'Choose a tool, or select wood to look at it closely.' : 'Choose a tool. Dragging still turns the tree.') : t === 'graft' && G.shoot.value !== null ? 'Now point at the wood this shoot has to grow into. Both need living bark.' : TOOLS.find((x) => x.id === t)!.hint;
+  const tip = t === 'pinch' && sp.id === 'pine' ? DECANDLE.hint : t === 'look' ? (G.lens.value ? 'Choose a tool, or select wood to look at it closely.' : 'Choose a tool. Dragging still turns the tree.') : t === 'graft' && G.shoot.value !== null ? `Now ${TOUCH ? 'tap' : 'point at'} the wood this shoot has to grow into. Both need living bark.` : TOOLS.find((x) => x.id === t)!.hint;
   const dry = v.water < 0.25, hungry = v.food < 0.2, weak = v.reserve < 0.3, limp = v.turgor < 0.6, crowded = v.rootbound > 0.95, eaten = v.pest > 0.1, mould = v.mould > 0.1, rot = v.rot > 0.15, salty = v.food > 1.4, bad = !!v.omen && v.omen !== 'heat', fit = t === 'look' ? null : suits(t, sp.id, v.phase);
-  const state = v.dead ? 'Dead' : dry ? 'Needs water' : salty ? 'Salt in the soil' : hungry ? 'Needs food' : bad ? COMING[v.omen] : v.hurt && v.t - v.hurt / 48 < 0.15 ? HARM[v.hurtBy] : rot ? 'Roots rot in wet soil' : eaten ? `${pest.name} on the leaves` : mould ? `${sp.mould.name} on the leaves` : limp ? 'Roots cannot keep up' : weak ? 'Low on reserves' : crowded ? 'Ready to repot' : v.omen === 'heat' ? 'Hot and dry' : 'Healthy', when = `${G.seasonName(v.phase)}, year ${v.year}`;
+  const state = v.dead ? 'Dead' : dry ? 'Needs water' : salty ? 'Salt in the soil' : hungry ? 'Needs food' : bad ? COMING[v.omen] : v.hurt && v.t - v.hurt / 48 < 0.15 ? HARM[v.hurtBy] : rot ? 'Roots rot in wet soil' : eaten ? `${pest.name} on the leaves` : mould ? `${sp.mould.name} on the leaves` : limp ? 'Roots cannot keep up' : weak ? 'Low on reserves' : crowded ? 'Ready to repot' : v.omen === 'heat' ? 'Hot and dry' : 'Healthy', ill = v.dead || dry ? '' : salty ? 'Salt in the soil' : weak && !hungry ? 'Low on reserves' : '', when = died ? `Died in year ${Math.floor(died.s / 48) + 1}` : `${G.seasonName(v.phase)}, year ${v.year}`;
   const item = (icon: string, label: string, run: () => void, off = false) => <button type="button" disabled={off} onClick={() => { setOpen(null); run(); }}><Icon n={icon} s={20} />{label}</button>;
   const act = (id: string, label: string, run: () => void, call = false, why = '') => <button type="button" title={why || undefined} onClick={run}><Icon n={id} s={24} /><span>{label}</span>{call && <i class="dot need" role="img" aria-label={why} />}</button>;
   return <>
     <header class="top" ref={top}>
       <Link class="iconbtn" to="/garden" aria-label="Back to the garden"><Icon n="back" /></Link>
       {naming ? <input class="name-edit" value={r.name} maxLength={40} autofocus aria-label="Tree name" onBlur={(e) => { G.renameActive(e.currentTarget.value); setNaming(false); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setNaming(false); }} />
-        : <div class="about"><button type="button" aria-expanded={open === 'about'} onClick={() => setOpen(open === 'about' ? null : 'about')}><h1>{r.name}</h1><span>{r.paused ? `${when}, resting` : when}{v.dead ? '. Dead' : salty && !dry ? '. Salt in the soil' : weak && !dry && !hungry ? '. Low on reserves' : ''}</span></button>
+        : <div class="about"><button type="button" aria-expanded={open === 'about'} onClick={() => setOpen(open === 'about' ? null : 'about')}><h1>{r.name}</h1><span>{ill ? `Year ${v.year}` : when}{r.paused && !v.dead ? ', resting' : ''}{ill && `. ${ill}`}</span></button>
           {open === 'about' && <section class="sheet" aria-label="Condition"><p><b>{state}</b><br />{sp.name}, {died ? `died in year ${Math.floor(died.s / 48) + 1}` : v.progress >= 1 ? 'mature' : r.paused ? 'resting' : `${G.span(G.remaining(r))} to maturity`}{v.shelter ? ', under cover' : ''}{r.saved.d.cutting !== undefined ? `. A branch of another tree until year ${Math.floor(r.saved.d.cutting / 48) + 1}` : ''}</p>
             {v.dead ? <p class="why">{died ? `${EPITAPH[died.by]} ` : ''}It keeps its shape, as deadwood. It can stay in your garden as it is, and its whole life can be looked back on.</p> : <>{salty && <p class="why">Feed that the roots cannot use stays behind as salt. It keeps the water from them and burns them. Water runs it out, and so does fresh soil. Do not feed it now.</p>}
             <Meter name="Water" value={v.water} low={dry} note={v.water > 0.8 ? 'Moist' : v.water > 0.35 ? 'Good' : v.water > 0.12 ? 'Drying' : 'Dry'} />
@@ -92,13 +92,13 @@ export function TreePage({ id }: { id: string }) {
         {open === 'menu' && <div class="sheet">
           {item('review', "Teacher's view", () => { panel.value = 'review'; })}
           {!v.dead && item('tidy', 'Ask the apprentice to tidy', () => void G.act({ k: 'tidy' }))}
-          {item('shelter', v.shelter ? 'Put it in the open' : 'Bring it under cover', () => void G.act({ k: 'shelter', on: !v.shelter }))}
-          {G.garden.value.length > 1 && item('apart', r.apart ? 'Put it back with the others' : 'Set it apart from the others', () => G.setApart(r.id, !r.apart))}<hr />
+          {!v.dead && item('shelter', v.shelter ? 'Put it in the open' : 'Bring it under cover', () => void G.act({ k: 'shelter', on: !v.shelter }))}
+          {G.garden.value.length > 1 && !v.dead && item('apart', r.apart ? 'Put it back in the row' : 'Set it apart', () => G.setApart(r.id, !r.apart))}<hr />
           {item('camera', 'Photograph', () => { void G.look(null); panel.value = 'photo'; })}
           {item('lapse', 'Replay growth', () => void G.playLapse(), v.t - rootOf(r.saved) / 48 < 0.4)}
           {item('scene', 'Place and light', () => { panel.value = 'scene'; })}
           {item('frame', 'Whole tree', () => viewer?.frame())}<hr />
-          {item(r.paused ? 'play' : 'pause', r.paused ? 'Let time run' : 'Let the tree rest', () => G.pauseActive(!r.paused))}
+          {!v.dead && item(r.paused ? 'play' : 'pause', r.paused ? 'Let time run' : 'Let the tree rest', () => G.pauseActive(!r.paused))}
           {item('down', 'Save to a file', () => void G.treeFile().then((f) => { if (f) download(f, `${r.name}.bonsai`); }))}<hr />
           {item('settings', 'Settings', () => { panel.value = 'settings'; })}
           {item('mode', G.day.value ? 'Dark mode' : 'Light mode', () => G.setSettings({ theme: G.day.value ? 'dark' : 'light' }))}
@@ -187,9 +187,9 @@ function CutMenu() {
 function Brush() { const b = G.brushAt.value; return b ? <div class="brush" style={{ left: `${b.x}px`, top: `${b.y}px`, width: `${G.BRUSH * 2}px`, height: `${G.BRUSH * 2}px` }} /> : null; }
 
 export function ReviewBody({ r }: { r: Review }) {
-  return <div class="review"><p class="verdict">{r.title}<span>{Math.round(r.overall * 100)}</span></p>
+  return <div class="review"><p class="verdict">{r.title}{r.marks.length > 0 && <span>{Math.round(r.overall * 100)}</span>}</p>
     <ul>{r.marks.map((m) => <li><b>{m.name}</b><i><s style={{ width: `${Math.max(3, m.score * 100)}%` }} /></i><p>{m.note}</p></li>)}</ul>
-    {r.advice.length > 0 && <div class="advice"><h3>Next</h3>{r.advice.map((a) => <p>{a}</p>)}</div>}</div>;
+    {r.advice.length > 0 && <div class="advice"><h3>{r.marks.length ? 'Next' : 'What happened'}</h3>{r.advice.map((a) => <p>{a}</p>)}</div>}</div>;
 }
 function ReviewDialog({ close }: { close: () => void }) {
   const [r, set] = useState<Review | null>(null), s = G.active.value, aim = G.data.value?.aim ?? '', dead = !!G.vitals.value?.dead; useEffect(() => { void G.askReview().then(set); }, [aim]);

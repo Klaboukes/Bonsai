@@ -127,12 +127,14 @@ function pressOn(r: TreeRecord, from: number, to: number): Press[] {
 async function growTo(s: Sim, r: TreeRecord, from: number, t: number, grow = false): Promise<Res> {
   const q = await s.ask({ k: 'advance', t, mesh: true, grow, marks: true, press: pressOn(r, from, t) }), rate = rateOf(r), real = (x: number) => r.anchor.real + (x - r.anchor.sim) / rate, root = rootOf(r.saved);
   if (q.marks?.length) void keepMarks(r.id, q.marks, root, t - root / 48);
-  if (q.air?.length) { const old = (r.air ?? []).filter((b) => b.at < real(q.air![0].t - SLICE / 48) + 1), add = q.air.filter((a) => a.pest > 0.03 || a.mould > 0.03 || a.foe > 0.05).map(({ t: x, ...a }) => ({ ...a, at: real(x - SLICE / 48), till: real(x), in: !!q.snap!.data.shelter })); const air = [...old, ...add].slice(-120); for (const x of [r, active.value, trees.value.find((y) => y.id === r.id)]) if (x?.id === r.id) x.air = air; }
+  if (q.air?.length) { const old = (r.air ?? []).filter((b) => b.at < real(q.air![0].t - SLICE / 48) + 1), add = q.air.filter((a, i) => i === q.air!.length - 1 || a.pest > 0.03 || a.mould > 0.03 || a.foe > 0.05).map(({ t: x, ...a }) => ({ ...a, at: real(x - SLICE / 48), till: real(x), in: !!q.snap!.data.shelter })); const air = [...old, ...add].slice(-120); for (const x of [r, active.value, trees.value.find((y) => y.id === r.id)]) if (x?.id === r.id) x.air = air; }
   return q;
 }
+/** What a tree carries, as far as is known: from when it was last grown, and that can be later than when it was last saved. */
+function carried(t: TreeRecord) { const p = portraits.value[t.id]?.d, a = t.air?.at(-1), d = t.saved.d; return p && p.step >= d.step ? p : a && a.till > t.savedAt ? { ...d, ...a, bug: a.bug, shelter: +a.in } : d; }
 /** What stands beside a tree and could make it sick, worst first: a name, and what it carries. */
 export function risks(r: TreeRecord): { name: string; what: string; pest: boolean }[] {
-  const out: { name: string; what: string; pest: boolean; k: number }[] = []; for (const { t, near } of beside(r)) { const p = portraits.value[t.id]?.d, d = p && p.step > t.saved.d.step ? p : t.saved.d, x = threat({ s: 0, of: t.id, species: d.species, bug: d.bug, near, air: { pest: d.pest, foe: d.foe, mould: d.mould, in: !!d.shelter } }, r.origin.species); if (t.paused) continue; if (x.pest > 0.02) out.push({ name: t.name, what: SPECIES[d.bug ?? d.species].pest.name, pest: true, k: x.pest }); if (x.mould > 0.02) out.push({ name: t.name, what: SPECIES[d.species].mould.name, pest: false, k: x.mould }); }
+  const out: { name: string; what: string; pest: boolean; k: number }[] = []; for (const { t, near } of beside(r)) { const d = carried(t), x = threat({ s: 0, of: t.id, species: d.species, bug: d.bug, near, air: { pest: d.pest, foe: d.foe, mould: d.mould, in: !!d.shelter } }, r.origin.species); if (t.paused) continue; if (x.pest > 0.02) out.push({ name: t.name, what: SPECIES[d.bug ?? d.species].pest.name, pest: true, k: x.pest }); if (x.mould > 0.02) out.push({ name: t.name, what: SPECIES[d.species].mould.name, pest: false, k: x.mould }); }
   return out.sort((a, b) => b.k - a.k);
 }
 /** Which trees this one could make sick. */
@@ -142,9 +144,9 @@ export function setApart(id: string, on: boolean) {
   if (active.value?.id === id) void saveActive(); else if (user.value) void push(id); toast(on ? `${r.name} stands apart now. Nothing passes between it and the others.` : `${r.name} is back in the row with the others.`);
 }
 let told = new Set<string>();
-/** Say it once a year for each neighbour: calmly, since it is only a few. */
+/** Say it once a year for each neighbour, and only of what is still there: calmly, since it is only a few. */
 function arrivals(came: Res['came'], d: TreeData) {
-  for (const c of came ?? []) for (const k of ['pest', 'mould'] as const) { const key = `${c.of} ${k} ${Math.floor(d.step / 48)}`; if (!c[k] || told.has(key)) continue; told.add(key); const who = trees.value.find((t) => t.id === c.of)?.name ?? 'a tree nearby';
+  for (const c of came ?? []) for (const k of ['pest', 'mould'] as const) { const key = `${c.of} ${k} ${Math.floor(d.step / 48)}`; if (!c[k] || d[k] < 0.006 || told.has(key)) continue; told.add(key); const who = trees.value.find((t) => t.id === c.of)?.name ?? 'a tree nearby';
     if (k === 'pest') { const p = SPECIES[d.bug ?? d.species].pest.name; toast(d.relaxed ? `A few ${p.toLowerCase()} have come over from ${who}. The caretaker keeps an eye on them.` : `A few ${p.toLowerCase()} have come over from ${who}. Look again in some weeks, and rinse them off if there are more.`, { ms: 12000 }); }
     else toast(`${SPECIES[d.species].mould.name} has come over from ${who}. It takes hold only where leaves stay damp.`, { ms: 12000 }); }
 }
@@ -158,9 +160,9 @@ const replace = (r: TreeRecord) => { trees.value = trees.value.map((t) => (t.id 
 const COMING: Record<string, string> = { frost: 'A late frost is on its way. Young leaves do not stand it. Bring the tree under cover.', cold: 'Hard frost is on its way. Roots in a pot freeze before anything else. Bring the tree under cover.', snow: 'Wet snow is on its way, more than some branches can carry. Bring the tree under cover.', storm: 'A storm is on its way, and some branches may not hold. Bring the tree under cover.' };
 const HARM = ['', 'A late frost took part of the young leaves. The buds behind them open in a few weeks.', 'A hard frost went through the pot and killed part of the roots. Go easy on this tree until summer.', 'Wood broke under the snow. Seal the torn end, or rot gets in.', 'Wood broke in the storm. Seal the torn end, or rot gets in.'];
 let harmed = 0, warned = '', rotted = false, salted = false, gone = false;
-function forecast(v: Vitals, d: TreeData) {
+function forecast(v: Vitals, d: TreeData, byHand: boolean) {
   if (v.dead) { if (!gone && d.died) toast(`This tree has died. ${EPITAPH[d.died.by]}`, { warn: true, ms: 15000 }); gone = true; return; } gone = false;
-  if (v.food > 1.6 !== salted) { salted = !salted; if (salted) toast('There is so much feed in the soil that its salt keeps the water from the roots, and burns them. Water the tree through a few times, or repot it into fresh soil.', { warn: true, ms: 12000 }); }
+  if (v.food > 1.6 !== salted) { salted = !salted; if (salted && !byHand) toast('There is so much feed in the soil that its salt keeps the water from the roots, and burns them. Water the tree through a few times, or repot it into fresh soil.', { warn: true, ms: 12000 }); }
   if (v.hurt > harmed) { harmed = v.hurt; toast(HARM[v.hurtBy], { warn: true, ms: 12000 }); }
   if (v.rot > 0.15 !== rotted) { rotted = !rotted; if (rotted) toast('The roots have stood wet for too long and begin to rot. Let the soil dry between waterings, or repot into fresh soil.', { warn: true, ms: 12000 }); }
   if (v.omen === warned) return; warned = v.omen;
@@ -177,7 +179,7 @@ function report(d: TreeData, byHand: boolean) {
   // Said once: a step that is undone brings no news back, only moss or a band that begins anew does. And it is saved at once, or a page that is closed now would say it again.
   for (const p of d.packs) if (!p.roots.length) rooted.delete(p.n); for (const j of d.joins) if (j.on < 1) knit.delete(j.a); n.roots.forEach((x) => rooted.add(x)); n.knit.forEach((x) => knit.add(x)); if (root || grown) setTimeout(() => void saveActive(), 0);
 }
-function accept(s: Snapshot, frame: boolean | 'jump' = false, growMs = 0, byHand = true) { forecast(s.vitals, s.data); report(s.data, byHand); drawn++; last = s; vitals.value = s.vitals; data.value = s.data; show(s, frame, growMs); reaim(); if (probe.value) void inspect(probe.value.slice.id); }
+function accept(s: Snapshot, frame: boolean | 'jump' = false, growMs = 0, byHand = true) { forecast(s.vitals, s.data, byHand); report(s.data, byHand); drawn++; last = s; vitals.value = s.vitals; data.value = s.data; show(s, frame, growMs); reaim(); if (probe.value) void inspect(probe.value.slice.id); }
 
 /** Look inside the tree through a lens, or with null see it as it is. */
 export async function look(l: LensId | null) {

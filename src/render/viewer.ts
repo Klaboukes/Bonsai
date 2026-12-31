@@ -377,8 +377,16 @@ export class Viewer {
     const b = this.mesh.box, ph = potHeight(this.look.pot), low = Math.min(b[1], -ph - (standHeight(this.look.pot) > 0.5 ? 0.5 : 0)), high = Math.max(b[4] + 0.2, 0.7), h = high - low, wide = Math.max(b[3] - b[0], 2.6 * this.look.pot.size, 1.6) + 0.5;
     const f = Math.tan((this.camera.fov * Math.PI) / 360), H = this.canvas.clientHeight || 1, free = Math.max(0.4, (H - this.inset.top - this.inset.bottom) / H), dist = Math.max(h / 2 / f / free, wide / 2 / f / this.camera.aspect) * (free < 1 ? 1.08 : 1.2) * close + 0.7;
     const t = new THREE.Vector3(((b[0] + b[3]) / 2) * (standHeight(this.look.pot) > 0.5 ? 0.9 : 0.5), (low + high) / 2 - ((this.inset.bottom - this.inset.top) / H) * f * dist, 0), side = keep ? this.camera.position.clone().sub(this.controls.target).setY(0).normalize().setY(0.13) : new THREE.Vector3(0.04, 0.13, 1), p = t.clone().add(side.normalize().multiplyScalar(dist));
-    this.controls.maxDistance = Math.max(13, dist + 0.5);
+    this.controls.maxDistance = Math.max(13, dist + 0.5); this.whole = dist;
     if (animate) this.flyTo(p, t); else { this.fly = null; this.camera.position.copy(p); this.controls.target.copy(t); this.controls.update(); }
+  }
+  /** How far off the whole tree is seen, as a share: 1 as it was framed, less closer by. */
+  private whole = 1;
+  get near() { return this.camera.position.distanceTo(this.controls.target) / this.whole; }
+  /** Bring joint i between the controls, when something lies over it, from as near as the player is now. */
+  reveal(i: number) {
+    if (!this.mesh) return; const s = this.mesh.seg, k = i * 8, w = new THREE.Vector3((s[k] + s[k + 3]) / 2, (s[k + 1] + s[k + 4]) / 2, (s[k + 2] + s[k + 5]) / 2).applyMatrix4(this.tree.matrixWorld), H = this.canvas.clientHeight || 1, y = ((1 - w.clone().project(this.camera).y) * H) / 2, a = this.inset.top + 20, b = H - this.inset.bottom - 20; if (y > a && y < b) return;
+    const up = ((y - (a + b) / 2) / H) * 2 * Math.tan((this.camera.fov * Math.PI) / 360) * w.distanceTo(this.camera.position), by = new THREE.Vector3(0, -up, 0); this.flyTo(this.camera.position.clone().add(by), this.controls.target.clone().add(by), 0.6);
   }
   flyTo(p: THREE.Vector3, t: THREE.Vector3, dur = 1.3) { this.fly = { p, t, p0: this.camera.position.clone(), t0: this.controls.target.clone(), k: 0, dur }; }
   focus(point: THREE.Vector3) { const w = point.clone().applyMatrix4(this.tree.matrixWorld), d = this.camera.position.clone().sub(this.controls.target).normalize(); this.flyTo(w.clone().addScaledVector(d, Math.min(1.7, this.camera.position.distanceTo(this.controls.target) * 0.5)), w, 0.9); }

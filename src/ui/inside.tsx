@@ -1,3 +1,4 @@
+import { useEffect } from 'preact/hooks';
 import * as G from '../game.ts';
 import { viewer } from '../game.ts';
 import { LENS, type LensId } from '../render/scan.ts';
@@ -38,6 +39,20 @@ export function beside(l: LensId, s: Scan): string {
   if (l === 'growth' && s.eased.length) { const m = s.eased.reduce((a, b) => Math.max(a, b), 0); if (m > 0.02) out.push(`The pale wood is held by a tie. It is strained up to ${pct(m)} less, and lays less wood for it.`); }
   if (l === 'sugar' && s.hid.length) { let on = 0, all = 0; for (let i = 0; i < s.n; i++) if (s.leaf[i] > 0) { all++; on += s.hid[i]; } if (all) out.push(`The screen takes ${pct(on / all)} of the light, most on the side that faces it. The leaves there make less sugar.`); }
   return out.join(' ');
+}
+
+/** On a phone the cards lie above and below the tree. Show the tree in what is left, and keep in sight the wood that was asked about. */
+export function useRoom() {
+  const on = !!G.lens.value, at = G.probe.value?.i ?? -1;
+  useEffect(() => {
+    if (!viewer || !on || innerWidth > 820) return; const v = viewer, old = v.inset; return () => { v.inset = old; if (v.near > 0.8) v.frame(true, 1, true); };
+  }, [on]);
+  useEffect(() => {
+    if (!viewer || !on || innerWidth > 820) return; const v = viewer, f = requestAnimationFrame(() => {
+      const edge = (q: string) => document.querySelector(q)?.getBoundingClientRect(), whole = v.near > 0.8; v.inset = { top: (edge('.inside')?.bottom ?? 60) + 4, bottom: innerHeight - (edge('.probe')?.top ?? edge('.deck')?.top ?? innerHeight) };
+      if (whole) v.frame(true, 1, true); else if (at >= 0) v.reveal(at);
+    }); return () => cancelAnimationFrame(f);
+  }, [on, G.probe.value?.slice.id ?? -1]);
 }
 
 export function Inside() {
