@@ -25,23 +25,34 @@ const dbs: Partial<Record<Store, Promise<IDBDatabase>>> = {};
 const open = (store: Store) => dbs[store] ??= new Promise((ok, no) => {
   const [name, keyPath] = STORES[store], r = indexedDB.open(name, 1);
   r.onupgradeneeded = () => { r.result.createObjectStore(store, { keyPath: keyPath as string }); };
-  r.onsuccess = () => ok(r.result); r.onerror = () => { delete dbs[store]; no(r.error); };
+  // A browser can close a database by itself, as when a visitor clears the site's data: the next call opens it again.
+  r.onsuccess = () => { r.result.onclose = () => { delete dbs[store]; }; ok(r.result); }; r.onerror = () => { delete dbs[store]; no(r.error); };
 });
 async function run<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>, store: Store = 'trees'): Promise<T> {
   const db = await open(store);
-  return new Promise((ok, no) => { const t = db.transaction(store, mode), r = f(t.objectStore(store)); t.oncomplete = () => ok(r.result); t.onerror = () => no(t.error); t.onabort = () => no(t.error); });
+  return new Promise((ok, no) => { const t = db.transaction(store, mode), r = f(t.objectStore(store)); t.oncomplete = () => ok(r.result); t.onabort = () => no(t.error ?? r.error); }); // what fails always ends in abort, and only then is the reason known
 }
 export const allTrees = () => run<TreeRecord[]>('readonly', (s) => s.getAll());
-/** When the browser has no room left, the waymarks go first. */
-export const putTree = async (t: TreeRecord) => { const put = () => run('readwrite', (s) => s.put(t)); try { return await put(); } catch (e) { if ((e as DOMException | null)?.name !== 'QuotaExceededError') throw e; await run('readwrite', (s) => s.clear(), 'marks'); return put(); } };
-export const dropTree = async (id: string) => { await run('readwrite', (s) => s.delete(id)); await dropMarks(id); };
+export const full = (e: unknown) => (e as DOMException | null)?.name === 'QuotaExceededError';
+const newest = new Map<string, TreeRecord>();
+/** When the browser has no room left, the waymarks go first, and whatever comes of that the tree is tried again. A write that fails leaves the tree as it was stored before. */
+export async function putTree(t: TreeRecord): Promise<void> {
+  const put = () => run('readwrite', (s) => s.put(t)); newest.set(t.id, t);
+  try { await put(); } catch (e) {
+    if (!full(e)) throw e; await marks('readwrite', (s) => s.clear()).catch(() => {});
+    // Meanwhile it may have been saved again, or released: then this older copy must not come after that.
+    if (newest.get(t.id) === t) await put();
+  }
+}
+export const dropTree = async (id: string) => { newest.delete(id); await run('readwrite', (s) => s.delete(id)); await dropMarks(id); };
 
-/** The waymarks of a tree. What goes wrong here costs time and nothing else. */
+/** The waymarks of a tree. What goes wrong here costs time and nothing else, and no one waits long for a database that does not answer. */
+const marks = <T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>) => Promise.race([run(mode, f, 'marks'), new Promise<never>((_, no) => setTimeout(() => no(new Error('The waymarks do not answer')), 4000))]);
 const span = (id: string) => IDBKeyRange.bound([id, 0], [id, 1e9]), fine = () => {};
-export const marksOf = (id: string): Promise<Mark[]> => run<Mark[]>('readonly', (s) => s.getAll(span(id)), 'marks').catch(() => []);
-export const dropMarks = (id: string) => run('readwrite', (s) => s.delete(span(id)), 'marks').then(fine, fine);
+export const marksOf = (id: string): Promise<Mark[]> => marks<Mark[]>('readonly', (s) => s.getAll(span(id))).catch(() => []);
+export const dropMarks = (id: string) => marks('readwrite', (s) => s.delete(span(id))).then(fine, fine);
 /** Keep these, and of the older ones those that still have their place in a life of so many years. root: the first step of that life, which is always kept. */
-export const keepMarks = (id: string, marks: Mark[], root: number, years: number) => run('readwrite', (s) => { for (const m of marks) s.put({ id, ...m }); const k = s.getAllKeys(span(id)); k.onsuccess = () => { for (const q of k.result as [string, number][]) if (q[1] !== root && !placed(q[1], years)) s.delete(q); }; return k; }, 'marks').then(fine, fine);
+export const keepMarks = (id: string, list: Mark[], root: number, years: number) => marks('readwrite', (s) => { for (const m of list) s.put({ id, ...m }); const k = s.getAllKeys(span(id)); k.onsuccess = () => { for (const q of k.result as [string, number][]) if (q[1] !== root && !placed(q[1], years)) s.delete(q); }; return k; }).then(fine, fine);
 
 export interface Settings { quality: 'low' | 'medium' | 'high'; sound: boolean; wind: boolean; hints: boolean; theme: 'auto' | 'dark' | 'light' }
 export function loadSettings(): Settings {
