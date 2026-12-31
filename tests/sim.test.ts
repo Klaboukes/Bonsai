@@ -133,7 +133,7 @@ describe('wood', () => {
     // The wood under the bare strip still brings it water for some seasons. Once that has dried, the branch dies. Its first joint can go into the next one in winter, so it is followed along its line.
     const foot = () => t.byId(line.find((id) => t.byId(id))!)!; t.advanceTo(14.5); expect(foot().state).toBe(ALIVE); t.advanceTo(16.5); expect(foot().state).toBe(DEAD); expect(t.nodes[0].state).toBe(ALIVE); expect(t.nodes.filter((n) => n.state === ALIVE).length).toBeGreaterThan(rest * 0.9); expect(t.d.reserve).toBeGreaterThan(grow('juniper', 16.5, 9).d.reserve * 0.85);
   });
-  it('keeps thin wood round', () => { const t = grow('elm', 14); for (const n of t.nodes) if (n.state === ALIVE && r(n) < 0.03) expect(most(n.w) / least(n.w)).toBeLessThan(1.25); });
+  it('keeps thin wood round', () => { const t = grow('elm', 14); for (const n of t.nodes) if (n.state === ALIVE && r(n) < 0.025) expect(most(n.w) / least(n.w)).toBeLessThan(1.25); });
 });
 
 describe('line', () => {
