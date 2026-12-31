@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useSignal } from '@preact/signals';
 import * as G from '../game.ts';
 import { viewer } from '../game.ts';
@@ -101,7 +101,7 @@ export function TreePage({ id }: { id: string }) {
           {item('mode', G.day.value ? 'Dark mode' : 'Light mode', () => G.setSettings({ theme: G.day.value ? 'dark' : 'light' }))}
           {item('talk', 'Give feedback', () => { window.open(FEEDBACK, '_blank', 'noopener'); })}</div>}</div>
     </header>
-    <footer class="deck">
+    <footer class="deck" ref={deck}>
       {G.settings.value.hints && <FirstSteps />}
       {!shaping.value ? <div class="dock" role="toolbar" aria-label="Care">
         {act('water', 'Water', () => void G.act({ k: 'water' }), dry, 'The tree is thirsty')}
@@ -143,7 +143,7 @@ function WireMenu() {
 }
 /** What was put on the tree: how far it is, and how it comes off. */
 function GearMenu() {
-  const m = G.gearMenu.value, d = G.data.value, [sure, setSure] = useState(false); useEffect(() => setSure(false), [m?.id, m?.k]); if (!m || !d) return null; const shut = () => { G.gearMenu.value = null; }, run = (a: Parameters<typeof G.act>[0]) => { shut(); void G.act(a); };
+  const m = G.gearMenu.value, d = G.data.value, [sure, setSure] = useState<'' | 'plant' | 'off'>(''); useEffect(() => setSure(''), [m]); if (!m || !d) return null; const shut = () => { G.gearMenu.value = null; }, run = (a: Parameters<typeof G.act>[0]) => { shut(); void G.act(a); };
   if (m.k === 'tie') return <div class="pop" style={popAt(m)}><p>It holds the wood still here. Below it the wood is strained less and thickens less.</p><Button kind="main" onClick={() => run({ k: 'tie', n: m.id, on: false })}>Take the tie off</Button><Button kind="quiet" onClick={shut}>Leave it</Button></div>;
   if (m.k === 'graft') {
     const j = d.joins.find((x) => x.a === m.id); if (!j) return null; const own = j.on >= 0.6 ? footOf(m.id) : null;
@@ -151,14 +151,34 @@ function GearMenu() {
       {own !== null && <Button kind="main" onClick={() => run({ k: 'prune', n: own })}>Cut its own foot</Button>}<Button kind={own !== null ? 'plain' : 'main'} onClick={() => run({ k: 'graft', n: m.id, m: j.b, on: false })}>Take the band off</Button><Button kind="quiet" onClick={shut}>Leave it</Button></div>;
   }
   const p = d.packs.find((x) => x.n === m.id); if (!p) return null; const roots = p.roots.length > 0, few = p.mass < 0.3;
+  if (sure === 'off') return <div class="pop" style={popAt(m)}><p>The bark below stays open. Without the roots in the moss, the branch above it dries out in a year or two.</p><Button kind="main" onClick={() => run({ k: 'moss', n: m.id, on: false })}>Take it off anyway</Button><Button kind="quiet" onClick={shut}>Leave it on</Button></div>;
   if (sure) return <div class="pop" style={popAt(m)}><p>The branch comes off this tree for good and gets a pot of its own. {few ? 'With so few roots it may not make it. ' : ''}The new tree has no life of its own to replay.</p><Button kind="main" onClick={() => { shut(); void G.plantLayer(m.id); }}>Cut and plant it</Button><Button kind="quiet" onClick={shut}>Leave it on</Button></div>;
   return <div class="pop" style={popAt(m)}><p>{!roots ? (p.near < 0.3 ? 'Nothing shows yet. Keep the soil moist, the moss gets the same water.' : `The bark swells above the ring. ${Math.round(p.near * 100)}% of the way to the first roots.`) : `Roots stand in the moss, ${p.mass >= 0.95 ? 'as many as the leaves above them need' : `for ${Math.max(1, Math.round(p.mass * 100))}% of what the leaves above them need`}.`}</p>
-    {roots && <Button kind="main" onClick={() => setSure(true)}>Plant it as a tree</Button>}<Button kind={roots ? 'plain' : 'main'} onClick={() => run({ k: 'moss', n: m.id, on: false })}>Take the moss off</Button><Button kind="quiet" onClick={shut}>Leave it</Button></div>;
+    {roots && <Button kind="main" onClick={() => setSure('plant')}>Plant it as a tree</Button>}<Button kind={roots ? 'plain' : 'main'} onClick={() => (roots ? setSure('off') : run({ k: 'moss', n: m.id, on: false }))}>Take the moss off</Button><Button kind="quiet" onClick={shut}>Leave it</Button></div>;
 }
 /** The first joint of the shoot that joint id is on, where its own foot stands. Nothing for the trunk. */
 function footOf(id: number): number | null { const m = viewer?.mesh; let i = m ? m.ids.indexOf(id) : -1; if (!m || i < 0) return null; while (m.seg[i * 8 + 7] & 32 && m.parent[i] > 0) i = m.parent[i]; return m.parent[i] >= 0 && !(m.seg[i * 8 + 7] & 32) ? m.ids[i] : null; }
 const DO: Partial<Record<G.ToolId, string>> = { jin: 'Make jin', shari: 'Strip here', moss: 'Bind moss here', tie: 'Tie it here', graft: 'Tie them together', wall: 'Put it here' };
-function CutMenu() { const m = G.confirmCut.value; if (!m) return null; return <div class="pop" style={popAt(m)}><Button kind="main" icon={G.tool.value} onClick={m.go}>{DO[G.tool.value] ?? 'Cut here'}</Button><Button kind="quiet" onClick={() => { G.confirmCut.value = null; G.unshow(); }}>{G.tool.value === 'shari' ? 'Done' : 'Cancel'}</Button></div>; }
+/** How high the deck or the bar of the time-lapse stands, for the messages that stack above it. A deck that is hidden or gone has no height, and the observer says that too. */
+let decked: HTMLElement | null = null, decks: ResizeObserver | null = null;
+const deck = (e: HTMLElement | null) => {
+  if (!e || e === decked) return; decks?.disconnect(); decked = e; const s = document.documentElement.style;
+  decks = new ResizeObserver(() => { const b = e.getBoundingClientRect(); if (b.height) s.setProperty('--deck', `${Math.round(innerHeight - b.top)}px`); else s.removeProperty('--deck'); }); decks.observe(e);
+};
+/** The place for a box of w by h near the aim that hides the least of what is marked: red counts most, then the aim itself. It stays where it is as long as that is good enough, since a finger may be on its way to it. */
+function clearOf(m: { x: number; y: number }, w: number, h: number, was: { x: number; y: number } | null): { x: number; y: number } {
+  const p = viewer?.marked() ?? [], red = p.some((v, i) => i % 3 === 2 && v === 2), top = 62, edge = (q: string) => { const e = document.querySelector(q)?.getBoundingClientRect(); return e && e.height ? e.top : innerHeight; }, low = Math.max(top + h, Math.min(edge('.deck'), edge('.toasts')) - 8); let all = 0; for (let i = 2; i < p.length; i += 3) if (!red || p[i] === 2) all++;
+  const cost = (x: number, y: number) => { let n = 0; for (let i = 0; i < p.length; i += 3) if ((!red || p[i + 2] === 2) && p[i] > x - 12 && p[i] < x + w + 12 && p[i + 1] > y - 12 && p[i + 1] < y + h + 12) n++; return (all ? (3 * n) / all : 0) + (m.x > x - 14 && m.x < x + w + 14 && m.y > y - 14 && m.y < y + h + 14 ? 1.5 : 0); };
+  if (was && was.y + h <= low && cost(was.x, was.y) < 0.05) return was; let best = { x: 8, y: top }, least = Infinity;
+  for (let y = top; y <= low - h; y += 10) for (let x = 8; x <= innerWidth - w - 8; x += 10) { const c = cost(x, y) + Math.hypot(x + w / 2 - m.x, y + h + 16 - m.y) / 900; if (c < least) { least = c; best = { x, y }; } }
+  return best;
+}
+function CutMenu() {
+  const m = G.confirmCut.value, box = useRef<HTMLDivElement>(null), at = useRef<{ x: number; y: number } | null>(null), aim = useRef<unknown>(null); void G.note.value; void G.toasts.value; void G.data.value;
+  // After the frame in which the marks and the messages were set, both of which it has to keep clear of.
+  useLayoutEffect(() => { if (aim.current !== m) { aim.current = m; at.current = null; } const put = () => { const e = box.current; if (!m || !e) return; const q = at.current = clearOf(m, e.offsetWidth, e.offsetHeight, at.current); e.style.left = `${q.x}px`; e.style.top = `${q.y}px`; }; put(); const f = requestAnimationFrame(put); return () => cancelAnimationFrame(f); });
+  if (!m) return null; return <div class="pop placed" ref={box}><Button kind="main" icon={G.tool.value} onClick={m.go}>{DO[G.tool.value] ?? 'Cut here'}</Button><Button kind="quiet" onClick={() => { G.confirmCut.value = null; G.unshow(); }}>{G.tool.value === 'shari' ? 'Done' : 'Cancel'}</Button></div>;
+}
 function Brush() { const b = G.brushAt.value; return b ? <div class="brush" style={{ left: `${b.x}px`, top: `${b.y}px`, width: `${G.BRUSH * 2}px`, height: `${G.BRUSH * 2}px` }} /> : null; }
 
 export function ReviewBody({ r }: { r: Review }) {
@@ -211,7 +231,7 @@ function Repot({ close }: { close: () => void }) {
 function Lapse() {
   const l = G.lapse.value!, r = G.active.value!, [saving, setSaving] = useState(false), can = 'MediaRecorder' in window && 'captureStream' in HTMLCanvasElement.prototype; const start = r.saved.d.start;
   const save = async () => { setSaving(true); const b = await G.playLapse(22, true); setSaving(false); if (b) download(b, `${r.name}.${b.type.includes('mp4') ? 'mp4' : 'webm'}`); };
-  return <div class="lapse"><Rings years={l.t} phase={(l.t + 0.17) % 1} size={76} seed={r.saved.d.seed % 50} /><div><h1>Year {Math.floor(l.t) + 1}</h1><p>{G.seasonName((l.t + 0.17) % 1)}</p><i><b style={{ width: `${((l.t - start) / Math.max(0.01, l.end - start)) * 100}%` }} /></i></div>
+  return <div class="lapse" ref={deck}><Rings years={l.t} phase={(l.t + 0.17) % 1} size={76} seed={r.saved.d.seed % 50} /><div><h1>Year {Math.floor(l.t) + 1}</h1><p>{G.seasonName((l.t + 0.17) % 1)}</p><i><b style={{ width: `${((l.t - start) / Math.max(0.01, l.end - start)) * 100}%` }} /></i></div>
     <div class="row">{!l.playing && !saving && <Button icon="play" onClick={() => void G.playLapse()}>Again</Button>}{!l.playing && can && !saving && <Button icon="down" onClick={() => void save()}>Record video</Button>}{saving && <p class="wait">Recording</p>}<Button kind="main" onClick={G.closeLapse}>Back to now</Button></div></div>;
 }
 export function download(b: Blob, name: string) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name.replace(/[\\/:*?"<>|]/g, ' '); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); }

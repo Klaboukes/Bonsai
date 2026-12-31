@@ -49,7 +49,7 @@ export const toasts = signal<Toast[]>([]);
 let toastId = 0;
 export function toast(text: string, o: { warn?: boolean; undo?: boolean; ms?: number } = {}) {
   const t = { id: ++toastId, text, warn: !!o.warn, undo: o.undo };
-  toasts.value = [...toasts.value.filter((x) => !(o.undo && x.undo)), t].slice(-3);
+  toasts.value = [...toasts.value.filter((x) => !(o.undo && x.undo) && x.text !== text), t].slice(-3);
   setTimeout(() => { toasts.value = toasts.value.filter((x) => x.id !== t.id); }, o.ms ?? (o.undo ? 9000 : 5000));
 }
 const detailFor = () => { Sim.detail = settings.value.quality === 'low' ? 0.75 : 1; };
@@ -123,13 +123,17 @@ function forecast(v: Vitals) {
   if (COMING[v.omen]) toast(COMING[v.omen], { warn: true, ms: 12000 });
 }
 /** Roots that have come through the moss and shoots that have grown in are news too: only then is there something to do. */
-let rooted = new Set<number>(), knit = new Set<number>();
+let rooted = new Set<number>(), knit = new Set<number>(), bands: number[] = [];
 const news = (d: TreeData) => ({ roots: new Set(d.packs.filter((p) => p.moss && p.roots.length).map((p) => p.n)), knit: new Set(d.joins.filter((j) => j.on >= 1).map((j) => j.a)) });
-function report(d: TreeData) {
-  const n = news(d); if ([...n.roots].some((x) => !rooted.has(x))) toast('Roots show in the moss. Give them some months, then plant this branch as a tree of its own.', { ms: 12000 });
-  if ([...n.knit].some((x) => !knit.has(x))) toast('A tied shoot has grown into the other stem. Its own foot can be cut now.', { ms: 12000 }); rooted = n.roots; knit = n.knit;
+function report(d: TreeData, byHand: boolean) {
+  const n = news(d), root = [...n.roots].some((x) => !rooted.has(x)), grown = [...n.knit].some((x) => !knit.has(x)); if (root) toast('Roots show in the moss. Give them some months, then plant this branch as a tree of its own.', { ms: 12000 });
+  if (grown) toast('A tied shoot has grown into the other stem. Its own foot can be cut now.', { ms: 12000 });
+  // Only what went with the time: what the player took off is known.
+  if (!byHand && bands.some((a) => !d.joins.some((j) => j.a === a))) toast('A tied shoot has died back, and its band is gone. A strong shoot in the light has the best chance.', { warn: true, ms: 12000 }); bands = d.joins.filter((j) => j.held).map((j) => j.a);
+  // Said once: a step that is undone brings no news back, only moss or a band that begins anew does. And it is saved at once, or a page that is closed now would say it again.
+  for (const p of d.packs) if (!p.roots.length) rooted.delete(p.n); for (const j of d.joins) if (j.on < 1) knit.delete(j.a); n.roots.forEach((x) => rooted.add(x)); n.knit.forEach((x) => knit.add(x)); if (root || grown) setTimeout(() => void saveActive(), 0);
 }
-function accept(s: Snapshot, frame: boolean | 'jump' = false, growMs = 0) { forecast(s.vitals); report(s.data); drawn++; last = s; vitals.value = s.vitals; data.value = s.data; show(s, frame, growMs); reaim(); if (probe.value) void inspect(probe.value.slice.id); }
+function accept(s: Snapshot, frame: boolean | 'jump' = false, growMs = 0, byHand = true) { forecast(s.vitals); report(s.data, byHand); drawn++; last = s; vitals.value = s.vitals; data.value = s.data; show(s, frame, growMs); reaim(); if (probe.value) void inspect(probe.value.slice.id); }
 
 /** Look inside the tree through a lens, or with null see it as it is. */
 export async function look(l: LensId | null) {
@@ -150,13 +154,13 @@ let reaim = () => {};
 export async function openTree(id: string): Promise<boolean> {
   await loadTrees(); const r = trees.value.find((t) => t.id === id); if (!r) return false;
   await closeTree(); const me = ++opened; busy.value = true; active.value = r; tool.value = 'look';
-  sim = new Sim(); const s = sim; harmed = r.saved.d.hurt; warned = ''; rotted = r.saved.d.rot > 0.15; { const n = news(r.saved.d); rooted = n.roots; knit = n.knit; }
+  sim = new Sim(); const s = sim; harmed = r.saved.d.hurt; warned = ''; rotted = r.saved.d.rot > 0.15; { const n = news(r.saved.d); rooted = n.roots; knit = n.knit; bands = r.saved.d.joins.filter((j) => j.held).map((j) => j.a); }
   try {
     await s.ask({ k: 'load', s: r.saved }); const t = simNow(r);
     if (!r.paused && t < r.anchor.sim + (Date.now() - r.anchor.real) * rateOf(r) - 0.02) { r.anchor = { real: Date.now(), sim: t }; }
     const a = await s.ask({ k: 'advance', t, mesh: true }); if (me !== opened) return true;
     if (viewer) { viewer.scenery = r.scenery as SceneId; viewer.light = r.light as LightId; viewer.autoOrbit = 0; }
-    accept(a.snap!, 'jump'); viewer?.start(); sound.ambient(r.scenery === 'garden' ? 'garden' : 'quiet');
+    accept(a.snap!, 'jump', 0, false); viewer?.start(); sound.ambient(r.scenery === 'garden' ? 'garden' : 'quiet');
   } catch (e) { console.error(e); toast('This tree could not be opened.', { warn: true }); busy.value = false; active.value = null; return false; }
   busy.value = false; pace(); return true;
 }
@@ -172,7 +176,7 @@ function pace() {
         const t0 = performance.now(), seen = drawn, q = await s.ask({ k: 'advance', t: simNow(a), mesh: true, grow: true }); buildMs += (performance.now() - t0 - buildMs) * 0.5;
         const rest = viewer?.growing ?? 0; if (rest > 0) await sleep(rest);
         // Anything drawn in the meantime (a cut, an undo) is newer than this.
-        if (run === paceRun && sim === s && active.value?.id === a.id && !dragging && !bent && !hold.value && seen === drawn) { accept(q.snap!, false, wait); milestone(a); }
+        if (run === paceRun && sim === s && active.value?.id === a.id && !dragging && !bent && !hold.value && seen === drawn) { accept(q.snap!, false, wait, false); milestone(a); }
       } catch (e) { console.error(e); }
       if (Date.now() - lastSave > 25000) void saveActive();
     }
@@ -406,14 +410,15 @@ function attachTools(v: Viewer) {
   let cost: { id: number; az: number; lost: number[] } | null = null, asking = false;
   const foresee = async (): Promise<void> => {
     const s = sim, a = aim; if (!s || !a || a.az === undefined || asking || (cost && cost.id === a.id && Math.abs(Math.atan2(Math.sin(cost.az - a.az), Math.cos(cost.az - a.az))) < 0.12)) return; asking = true;
-    try { const q = await s.ask({ k: 'strip', n: a.id, az: a.az }); if (sim !== s || tool.value !== 'shari' || !aim) return; if (aim.id === a.id) { cost = { id: a.id, az: a.az, lost: q.lost ?? [] }; const n = cost.lost.length; note.value = !q.result!.ok ? (q.result!.msg ? { text: q.result!.msg, warn: true } : null) : n ? { text: n === 1 ? 'The branch in red would lose the living bark at its foot, and dry out.' : `The ${n} branches in red would lose the living bark at their foot, and dry out.`, warn: true } : null; const i = mesh().ids.indexOf(a.id); if (i >= 0) paint('shari', i, a.id); } }
+    // What comes back late, for another place, another side or a tree that has changed since, marks nothing: it is asked again.
+    try { const at = drawn, q = await s.ask({ k: 'strip', n: a.id, az: a.az }); if (sim !== s || tool.value !== 'shari' || !aim) return; if (at === drawn && aim.id === a.id && Math.abs(Math.atan2(Math.sin(a.az - aim.az!), Math.cos(a.az - aim.az!))) < 0.12) { cost = { id: a.id, az: a.az, lost: q.lost ?? [] }; const n = cost.lost.length; note.value = !q.result!.ok ? (q.result!.msg ? { text: q.result!.msg, warn: true } : null) : n ? { text: n === 1 ? 'The branch in red would lose the living bark at its foot. It would most likely dry out.' : `The ${n} branches in red would lose the living bark at their foot. They would most likely dry out.`, warn: true } : null; const i = mesh().ids.indexOf(a.id); if (i >= 0) paint('shari', i, a.id); } }
     catch (e) { console.error(e); return; } finally { asking = false; } if (aim) void foresee();
   };
   /** Bend a shoot to other wood on trial, once the pointer rests there. */
   let waiting = 0, tried = '';
   const attempt = (a: Action & { k: 'graft' }) => {
     const key = `${a.n},${a.m}`; if (key === tried) return; tried = key; clearTimeout(waiting); note.value = null; waiting = window.setTimeout(async () => {
-      const s = sim, off = () => sim !== s || tried !== key || tool.value !== 'graft'; if (!s) return; try { let q = await s.ask({ k: 'try', a }); if (off()) return; note.value = q.result!.ok ? { text: 'It reaches. Tied here, the two can grow together.' } : { text: q.result!.msg ?? 'That does not work here.', warn: true }; if (q.result!.ok) { q = await s.ask({ k: 'try', a, mesh: true }); if (off()) return; } if (q.snap) { show(q.snap); bent = true; const i = mesh().ids.indexOf(a.m); if (i >= 0) paint('graft', i, a.m); } else if (bent) { bent = false; if (last) show(last); const i = mesh().ids.indexOf(a.m); if (i >= 0) paint('graft', i, a.m); } } catch (e) { console.error(e); }
+      const s = sim, off = () => sim !== s || tried !== key || tool.value !== 'graft'; if (!s) return; try { let q = await s.ask({ k: 'try', a }); if (off()) return; note.value = q.dark ? { text: 'It reaches, but its leaves would stand in the dark there. It may die back before it has grown in.', warn: true } : q.result!.ok ? { text: 'It reaches. Tied here, the two can grow together.' } : { text: q.result!.msg ?? 'That does not work here.', warn: true }; if (q.result!.ok) { q = await s.ask({ k: 'try', a, mesh: true }); if (off()) return; } if (q.snap) { show(q.snap); bent = true; const i = mesh().ids.indexOf(a.m); if (i >= 0) paint('graft', i, a.m); } else if (bent) { bent = false; if (last) show(last); const i = mesh().ids.indexOf(a.m); if (i >= 0) paint('graft', i, a.m); } } catch (e) { console.error(e); }
     }, 140);
   };
   /** The screen goes to the side of the tree the pointer is on, clear of the crown and a little higher than it. */

@@ -1034,6 +1034,11 @@ export class Tree {
   }
   /** The side shoots without living bark at their foot, by id. Read from the strips and not from the sheet: that has not seen yet what came off just now, and a foot that is bare in it for a moment is often covered again from beside it. Nearly every shoot in this list dies, and none beside it. */
   private loose(): number[] { const none = new Map<number, number>(); return this.nodes.filter((n) => n.state === ALIVE && n.p >= 0 && !n.main && n.seat >= 0 && n.birth <= this.t && n.area > 2e-4 && this.holds(n, this.nodes[n.p], none) < 0.1).map((n) => n.id); }
+  /** Whether joint n and what grows on it would be let go in the coming winter for want of light, as the leaves stand now: the reckoning of winter(), on the light of this moment. */
+  gloomy(n: number): boolean {
+    const i = this.idx(n), q = this.nodes[i]; if (!q || q.state !== ALIVE) return false; const up = this.subtree(i), P = this.computePos(this.t).slice(), S = shadeGrid(this, P); let best = 0; this.nodes.forEach((x, j) => { if (up[j] && x.tip && x.state === ALIVE) best = Math.max(best, S.at(P[j * 3], P[j * 3 + 1], P[j * 3 + 2])); });
+    return q.dim + 2 * clamp(1 - best / Math.min(0.7, this.sp.shade)) >= 1 + 3.5 * smooth(0.008, 0.06, Math.sqrt(q.area / Math.PI));
+  }
   /** What a strip of bark would cost: the side shoots that would lose the living bark at their foot. Worked out on a copy, the tree itself is left as it is. */
   bared(n: number, az: number): Result & { lost: number[] } { const c = Tree.load(this.save(false)), was = new Set(c.loose()), r = c.act({ k: 'shari', n, az }); return { ...r, lost: r.ok ? c.loose().filter((id) => !was.has(id)) : [] }; }
   /** The joints that have grown together with another stem, by where they are: b the joint they pass sap to, x how much of it goes that way. Sap takes the shorter and the stouter way. */
@@ -1919,7 +1924,7 @@ export class Tree {
         const good = sp.tropical ? season !== 'winter' : p > 0.12 && p < 0.34;
         // The roots that are cut off take their store with them, and until new ones have grown the tree lifts less water. Before the buds open that costs little. In full leaf the pores close and the tree makes no sugar for weeks.
         if (a.tilt && Math.abs(a.tilt.a) > 1e-3) this.rotateSubtree(0, norm(a.tilt.axis), clamp(a.tilt.a, -0.6, 0.6));
-        if (a.spin) { d.spin += a.spin; if (d.wall) d.wall = { ...d.wall, az: (d.wall.az + a.spin) % TAU }; } // the wall stays where it stands
+        if (a.spin) { d.spin += a.spin; if (d.wall) d.wall = { ...d.wall, az: (((d.wall.az + a.spin) % TAU) + TAU) % TAU }; } // the wall stays where it stands
         const off = this.rootCut(TAKE[a.roots], a.roots === 'radial'); d.rootMass *= 1 - off; d.store *= 1 - off;
         // Dead roots come away with the old soil, and in the new soil there is air.
         const rotten = d.rot > 0.15; d.rot *= { light: 0.5, normal: 0.2, radial: 0.08 }[a.roots]; d.damp = Math.min(d.damp, 0.3);

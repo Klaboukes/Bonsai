@@ -60,7 +60,7 @@ export class Viewer {
   private skin: TreeBark | null = null;
   private growDepth: THREE.MeshDepthMaterial | null = null;
   private wire: THREE.Mesh | null = null;
-  private gear: THREE.Mesh | null = null; private gearMat: THREE.Material | null = null; private grips: Grip[] = [];
+  private gear: THREE.Mesh | null = null; private gearMat: THREE.Material | null = null; private warmed = false; private grips: Grip[] = [];
   /** The screen beside the tree, as it stands and as a veil from behind, and what is only being tried. */
   private screen: THREE.Mesh | null = null; private screenKey = ''; private veil: THREE.Material | null = null; private ghostly: THREE.Material | null = null; private glassGear: THREE.Material | null = null; private trial: THREE.Group | null = null; private trialKey = ''; private trialOf: TreeMesh | null = null;
   private leaves: Foliage | null = null;
@@ -217,8 +217,13 @@ export class Viewer {
 
   /** Put on what the keeper has tied to the tree. */
   private dress(was: TreeMesh | null) {
-    const g = this.look!.gear; if (!this.gear) { this.gear = new THREE.Mesh(new THREE.BufferGeometry(), this.gearMat = gearMaterial(this.u)); this.gear.castShadow = this.gear.receiveShadow = true; this.gear.frustumCulled = false; this.gear.customDepthMaterial = this.growDepth!; this.tree.add(this.gear); }
+    const g = this.look!.gear; if (!this.gear) { this.gear = new THREE.Mesh(new THREE.BufferGeometry(), this.gearMat = gearMaterial(this.u)); this.gear.castShadow = this.gear.receiveShadow = true; this.gear.frustumCulled = false; this.gear.customDepthMaterial = this.growDepth!; this.tree.add(this.gear); setTimeout(() => this.warm(), 1200); }
     const on = !!g && g.stays.length + g.packs.length + g.joins.length > 0, m = on ? gearOn(this.mesh!, g!, this.look!.pot, this.look!.spin, was) : { geo: new THREE.BufferGeometry(), grips: [] }; this.gear.geometry.dispose(); this.gear.geometry = m.geo; this.gear.visible = on; this.grips = m.grips;
+  }
+  /** Have the materials of the gear ready before the first of it is put on, in the time that nothing else needs: the driver works on them beside the page. */
+  private warm() {
+    if (this.warmed || !this.gearMat) return; this.warmed = true; const r = this.renderer, was = r.getRenderTarget(), to = new THREE.WebGLRenderTarget(1, 1), g = screenAt({ az: 0, off: 1, high: 0.3 }, 0), all = new THREE.Group(); for (const m of [this.gearMat, this.ghostly ??= gearMaterial(this.u, 0.42)]) { const x = new THREE.Mesh(g, m); x.castShadow = x.receiveShadow = true; all.add(x); }
+    r.setRenderTarget(to); r.compile(all, this.camera, this.scene); r.setRenderTarget(was); to.dispose(); g.dispose();
   }
   private floor() { return -potHeight(this.look!.pot) - standHeight(this.look!.pot); }
   private fence() {
@@ -322,6 +327,12 @@ export class Viewer {
 
   /* ---- marking and picking ---- */
 
+  /** Where on the screen the marked joints are, and what each is marked with: three numbers for each. */
+  marked(): number[] {
+    const m = this.mesh, out: number[] = []; if (!m) return out; this.tree.updateMatrixWorld(); const R = this.canvas.getBoundingClientRect(), v = new THREE.Vector3();
+    for (let i = 0; i < this.marks.length && i < m.ids.length; i++) { if (!this.marks[i]) continue; const k = i * 8; v.set(m.seg[k + 3], m.seg[k + 4], m.seg[k + 5]).applyMatrix4(this.tree.matrixWorld).project(this.camera); if (v.z < 1) out.push(R.left + ((v.x + 1) * R.width) / 2, R.top + ((1 - v.y) * R.height) / 2, this.marks[i]); }
+    return out;
+  }
   /** Tint nodes: a map of node index to mark, or null to clear. */
   mark(m: Uint8Array | null) {
     const t = this.u.uState.value, a = t.image.data as Uint8Array; a.fill(0);

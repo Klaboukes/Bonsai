@@ -34,4 +34,4 @@ export type Req =
   | { k: 'slice'; n: number }
   | { k: 'lapseOpen'; o: CreateOpts; log: SavedTree['log']; end: number }
   | { k: 'lapse'; t: number };
-export interface Res { snap?: Snapshot; result?: Result; saved?: SavedTree; review?: Review; scan?: Scan; slice?: Slice | null; lost?: number[] }
+export interface Res { snap?: Snapshot; result?: Result; saved?: SavedTree; review?: Review; scan?: Scan; slice?: Slice | null; lost?: number[]; /** a shoot that would be tied where its leaves get too little light to live on */ dark?: boolean }

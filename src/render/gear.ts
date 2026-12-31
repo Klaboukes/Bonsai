@@ -110,18 +110,20 @@ export function gearMaterial(u: TreeUniforms, ghost = 0): THREE.MeshStandardMate
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute float aNode; attribute vec2 aKind; varying vec2 vKind; varying vec3 vP; ${GROW_PARS}${STATE_VERT}`).replace('#include <begin_vertex>', `${GROW_POS}\nvMark=aNode<0.?0.:readMark(aNode); vKind=aKind; vP=position;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vMark; varying vec2 vKind; varying vec3 vP; uniform float uPulse,uSnow; ${NOISE}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vMark; varying vec2 vKind; varying vec3 vP; uniform float uPulse,uSnow; float fine; ${NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        { vec3 c; float k=vKind.x,v=vKind.y;
-          if(k<.5){ float n=fbm3(vP*22.),t=v<0.?0.:max(0.,v-1.),y=v<0.?1.6*fbm3(vP*110.)-.5:fract(v); c=mix(vec3(.07,.105,.024),vec3(.17,.22,.055),smoothstep(.25,.7,n)); c=mix(c,vec3(.24,.19,.08),smoothstep(.45,.62,fbm3(vP*9.+4.))*.7); c*=v<0.?.35+.7*y:.55+.6*y+.75*t; }
-          else if(k<1.5){ c=vec3(.42,.31,.17)*(.7+.5*h31(floor(vP*420.)))*(.8+.3*sin(v*900.)); }
-          else if(k<2.5){ c=mix(vec3(.5,.37,.17),vec3(.3,.25,.1),fbm3(vP*vec3(9.,3.,9.))); c*=.7+.55*fbm3(vP*vec3(110.,5.,110.)); if(v<0.) c=vec3(.5,.42,.26); else { float q=abs(v-floor(v+.5)); c=mix(c,vec3(.62,.52,.34),smoothstep(.07,.03,q)*.6); c=mix(c,vec3(.12,.08,.04),smoothstep(.02,.008,q)*.8); } }
-          else if(k<3.5){ c=vec3(.62,.54,.4)*(.8+.3*fbm3(vP*60.)); }
+        // Every kind looks its noise up in the same four calls: one for each kind apart takes the compiler seconds, and the page stands still for it.
+        { vec3 c; float k=vKind.x,v=vKind.y; vec3 q=k<.5?vP*22.:k<2.5?vP*vec3(9.,3.,9.):k<3.5?vP*60.:vP*vec3(60.,3.,60.)+v*30.,g=k<.5?vP*110.:k<1.5?vP*300.:vP*vec3(110.,5.,110.);
+          float n=.65*vn3(q)+.35*vn3(q*2.1+3.),b=vn3(vP*13.+4.); fine=vn3(g);
+          if(k<.5){ float t=v<0.?0.:max(0.,v-1.),y=v<0.?1.4*fine-.4:fract(v); c=mix(vec3(.07,.105,.024),vec3(.17,.22,.055),smoothstep(.25,.7,n)); c=mix(c,vec3(.24,.19,.08),smoothstep(.45,.7,b)*.7); c*=v<0.?.35+.7*y:.55+.6*y+.75*t; }
+          else if(k<1.5){ c=vec3(.42,.31,.17)*(.7+.5*fine)*(.8+.3*sin(v*900.)); }
+          else if(k<2.5){ c=mix(vec3(.5,.37,.17),vec3(.3,.25,.1),n); c*=.7+.55*fine; if(v<0.) c=vec3(.5,.42,.26); else { float q=abs(v-floor(v+.5)); c=mix(c,vec3(.62,.52,.34),smoothstep(.07,.03,q)*.6); c=mix(c,vec3(.12,.08,.04),smoothstep(.02,.008,q)*.8); } }
+          else if(k<3.5){ c=vec3(.62,.54,.4)*(.8+.3*n); }
           else if(k<4.5){ c=vec3(.2,.14,.1); }
-          else { c=mix(vec3(.4,.27,.12),vec3(.6,.44,.21),v)*(.75+.45*fbm3(vP*vec3(60.,3.,60.)+v*30.)); }
-          c=mix(c,vec3(.86,.9,.96),uSnow*smoothstep(.42,.62,fbm3(vP*7.)+.1)*step(k,.5)*.8);
+          else { c=mix(vec3(.4,.27,.12),vec3(.6,.44,.21),v)*(.75+.45*n); }
+          c=mix(c,vec3(.86,.9,.96),uSnow*smoothstep(.42,.66,b+.1)*step(k,.5)*.8);
           diffuseColor.rgb=c${ghost ? '*1.5+.1' : ''}; }`)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif(vKind.x<.5){ normal=normalize(vNormal); if(vKind.y<0.) normal=normalize(normal+.9*(vec3(vn3(vP*140.),vn3(vP*140.+9.),vn3(vP*140.+17.))-.5)); }')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif(vKind.x<.5){ normal=normalize(vNormal); if(vKind.y<0.) normal=normalize(normal+.4*sin(vP.yzx*vec3(410.,370.,390.)+7.*fine)); }')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif(vKind.x>1.5&&vKind.x<2.5) roughnessFactor=.5; else if(vKind.x>3.5&&vKind.x<4.5) roughnessFactor=.42;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${MARK_FRAG}`);
   };

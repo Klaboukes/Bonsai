@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { gearOf, gearOn } from '../src/render/gear.ts';
 import { buildMesh } from '../src/mesh/build.ts';
-import { ALIVE, KNOT, Tree } from '../src/sim/tree.ts';
+import { ALIVE, KNOT, hides, Tree } from '../src/sim/tree.ts';
+import { pack, unpack } from '../src/sim/codec.ts';
 import type { TreeRecord } from '../src/store/local.ts';
 import { readTree, writeTree } from '../src/store/treefile.ts';
 import { handle } from '../src/worker/sim.worker.ts';
@@ -24,10 +25,18 @@ describe('bands and screens', () => {
   it('takes a band off a shoot that has not knit, and the shoot is free', () => {
     const t = grow('elm', 10.2), c = t.nodes.filter((n) => n.state === ALIVE && n.main && n.order > 0 && n.area < 4e-3 && n.area > 5e-5).map((n) => n.id), w = t.axis(0).map((i) => t.nodes[i].id); let on: number | null = null;
     find: for (const n of c) for (const m of w) if (t.apply({ k: 'graft', n, m }).ok) { on = m; break find; }
-    expect(on).not.toBeNull(); const j = t.d.joins[0]; expect(gearOf(t.d).joins.length).toBe(1); expect(t.apply({ k: 'graft', n: j.a, m: j.b, on: false }).ok).toBe(true); expect(t.d.joins.length).toBe(0);
+    expect(on).not.toBeNull(); const j = t.d.joins[0]; expect(gearOf(t.d).joins.length).toBe(1);
+    // The forecast for a tied shoot only looks.
+    const was = JSON.stringify(t.save()); expect(typeof t.gloomy(j.a)).toBe('boolean'); expect(JSON.stringify(t.save())).toBe(was); expect(t.apply({ k: 'graft', n: j.a, m: j.b, on: false }).ok).toBe(true); expect(t.d.joins.length).toBe(0);
   });
-  it('leaves a screen where it stands when the tree is turned in its pot', () => {
-    const t = grow('elm', 7.1); t.apply({ k: 'wall', wall: { az: 1, off: 1.5, high: 2 } }); const a = gearOf(t.d).wall!.az, r = t.apply({ k: 'repot', pot: { ...POT }, roots: 'light', spin: 0.8 }); expect(r.ok).toBe(true); expect(Math.cos(gearOf(t.d).wall!.az - a)).toBeCloseTo(1, 6);
+  it('leaves a screen where it stands when the tree is turned in its pot, either way round', async () => {
+    const t = grow('elm', 7.1); t.apply({ k: 'wall', wall: { az: 1, off: 1.5, high: 2 } }); const a = gearOf(t.d).wall!.az;
+    // A place on the table, as the tree sees it: the drawing turns the tree by its spin, the light is reckoned in the frame of the tree.
+    const dark = (x: number, z: number) => { const s = t.d.spin, c = Math.cos(s), k = Math.sin(s); return hides(t.d.wall!, x * c - z * k, 0.5, x * k + z * c); }, near = [Math.cos(a), Math.sin(a)], was = [dark(near[0], near[1]), dark(-near[0], -near[1])]; expect(was[0]).toBeGreaterThan(was[1] + 0.1);
+    for (const spin of [0.8, -2.5, -6.1, 5.9, -0.3]) {
+      expect(t.apply({ k: 'repot', pot: { ...POT }, roots: 'light', spin }).ok).toBe(true); const w = t.d.wall!; expect(w.az).toBeGreaterThanOrEqual(0); expect(w.az).toBeLessThan(Math.PI * 2); expect(Math.cos(gearOf(t.d).wall!.az - a)).toBeCloseTo(1, 6);
+      expect(dark(near[0], near[1])).toBeCloseTo(was[0], 6); expect(dark(-near[0], -near[1])).toBeCloseTo(was[1], 6); expect((await unpack(await pack(t.save()))).d.wall).toEqual(w);
+    }
   });
   it('is drawn from the data and the mesh alone', () => {
     const t = grow('elm', 10.2), n = limb(t); t.apply({ k: 'moss', n: n.id, on: true, ring: true }); t.apply({ k: 'tie', n: t.nodes[t.axis(0)[4]].id, on: true }); const g = gearOn(buildMesh(t, t.t, 0.5), gearOf(t.d), t.d.pot, t.d.spin ?? 0, null)!; expect(g.grips.map((x) => x.k).sort()).toEqual(['moss', 'tie']);
