@@ -245,6 +245,7 @@ What still falls short of real trees, and what is left to check on a device, is 
 - **A wire that is left on holds a lip back.** Two of those nine cuts stopped at 0.8 while the wires of the keeper were left on the trunk for ten years. Take the wires off before timing a wound.
 - **Cell numbers change when the year turns** (`tidy()` packs the sheet). What a script reads from `scr.dh` or `stress` by the number of a cell is only right between two growths of one year: read at .4 of a year, not at .3.
 - A lip covers about twice the width of the ring beside it in a year, with the sheet as with a real tree, and a little faster than the strips make it. `HEAL` in `body.ts` was left alone.
+- The sheet can fold where a dead leader stands between living wood. Of thirteen junipers of 23 years two ran through themselves there, in 7 and 71 pairs of triangles, and one maple of three in 5. The dead wood is as common as before roots had strips, when none of these did.
 - Water on old kept conifers: `wet` at the tips is 0.70 to 0.91 at 80 years, against 0.86 to 0.95 with the strips, and larch 3 is the lowest. On a leaning trunk pressure wood widens one side while the sap comes down the narrow one, so that side is asked for more water than its sapwood carries.
 - Some kept trees have wood that runs into other wood for up to 26 of their 80 years (`look()` in `scripts/body.ts`): larch 42 and maple 3 for 26, juniper 42 for 17, the others for 0 to 7.
 - A wire that has bitten leaves a groove around the limb with the sheet, not the turns of a spiral.
