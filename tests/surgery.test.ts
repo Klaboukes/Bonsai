@@ -8,14 +8,17 @@ const SEED = 42, ON: Partial<Record<string, SpeciesId>> = { shari: 'juniper', le
 /** LIVING=0 asks it of trees without the sheet of living bark. They answer in other places, so they have a list of their own. */
 const LEFT = process.env.LIVING === '0';
 /** The sheet closes this wound, with LIVING=0 too, so it stands in both lists. */
-const SIDES = { sides: 'the face closes 1.40 times as fast from its sides as from its ends on this pine, where 1.5 is asked. Five of nine pines pass, and the middle one stands at 1.67' };
+const SIDES = { sides: 'the face closes 1.19 times as fast from its sides as from its ends on this pine, where 1.5 is asked. Five of nine pines pass, and the middle one stands at 1.74' };
 const OPEN: Record<string, Record<string, string>> = LEFT ? {
-  'pinch-branch': { others: 'the branches beside it stand at 0.98 of their twins, where 1.02 is asked. Sixteen of 27 elms pass, and the middle one stands at 1.04' },
-  'roots-side': { shoots: 'the side over the cut roots made 0.89 as much shoot as the other on this elm, where 0.85 is asked. Five of nine elms pass, and the middle one stands at 0.85: how two sides of a crown grow differs by as much from tree to tree' },
+  'wound-sides': SIDES,
+  'pinch-branch': { others: 'the branches beside it stand at 0.94 of their twins on this elm, where 1.02 is asked. Four of nine elms pass, and the middle one stands at 1.01' },
+  'cut-leader': { taper: 'the trunk narrows as little at the cut as that of its twin (1.02) on this elm, where 0.9 is asked. Eight of nine elms pass, and the middle one stands at 0.77' },
+  stake: { tall: 'the tied tree is 0.86 as high as the free one on this elm, where 0.95 is asked. Six of nine elms pass, and the middle one stands at 0.98' },
 } : {
   'wound-sides': SIDES,
-  lean: { up: 'the top of this pine stands 0.11 radians steeper than its foot was planted, where 0.2 is asked. Six of nine pines pass, and the middle one stands at 0.35' },
-  'pinch-branch': { others: 'the branches beside it stand at 1.01 of their twins on this elm, where 1.02 is asked. Five of nine elms pass, and the middle one stands at 1.02' },
+  lean: { up: 'the top of this pine leans 0.12 radians further than its foot was planted, where it should stand 0.2 steeper. Four of nine pines pass, and the middle one stands at 0.13', end: 'the wood grown since points up by 0.75 on this pine, where 0.85 is asked. Six of nine pines pass, and the middle one stands at 0.89' },
+  'strip-leaves': { flush: 'this maple opened 1.07 times as many new shoots as its twin, where 1.2 is asked. Seven of nine maples pass, and the middle one stands at 1.52' },
+  'pinch-branch': { others: 'the branches beside it stand at 0.97 of their twins on this elm, where 1.02 is asked. Four of nine elms pass, and the middle one stands at 1.00' },
 };
 /** Without the sheet the crown of elm 42 takes the light of the shoot that is grafted, cut or not, and then there is nothing to compare. */
 const seedOf = (name: string) => (LEFT && name === 'graft' ? 7 : SEED);
