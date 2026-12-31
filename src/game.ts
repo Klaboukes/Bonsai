@@ -9,7 +9,7 @@ import type { CreateOpts, Res, Snapshot, Vitals } from './worker/protocol.ts';
 import { GROWN_YEARS, SAPLING_YEARS, hides, potRim, type Action, type SavedTree, type Scan, type Slice, type TreeData, type Wall } from './sim/tree.ts';
 import { pack, unpack } from './sim/codec.ts';
 import { EPITAPH, type Review } from './sim/evaluate.ts';
-import { allTrees, dropTree, keepMarks, loadSettings, marksOf, putTree, saveSettings, type Settings, type TreeRecord } from './store/local.ts';
+import { allTrees, dropTree, full, keepMarks, loadSettings, marksOf, putTree, saveSettings, type Settings, type TreeRecord } from './store/local.ts';
 import { Reel, rootOf } from './lapse.ts';
 import { SLICE, nearness, threat, type Press } from './sim/drift.ts';
 import { api, ApiError } from './store/api.ts';
@@ -85,7 +85,7 @@ export function show(s: Snapshot, frame: boolean | 'jump' = false, growMs = 0) {
 }
 export function setScene(s: SceneId, l: LightId) {
   viewer?.setScenery(s, l); sound.ambient(s === 'garden' ? 'garden' : 'quiet');
-  const a = active.value; if (a) { active.value = { ...a, scenery: s, light: l }; replace(active.value); void putTree(active.value); }
+  const a = active.value; if (a) { active.value = { ...a, scenery: s, light: l }; replace(active.value); void store(active.value); }
 }
 
 /* ---------- time ---------- */
@@ -140,7 +140,7 @@ export function risks(r: TreeRecord): { name: string; what: string; pest: boolea
 /** Which trees this one could make sick. */
 export const exposed = (r: TreeRecord, d: TreeData) => beside(r).filter(({ t, near }) => { const x = threat({ s: 0, of: r.id, species: d.species, bug: d.bug, near, air: { pest: d.pest, foe: d.foe, mould: d.mould, in: !!d.shelter } }, t.origin.species); return x.pest > 0.02 || x.mould > 0.02; }).map((x) => x.t.name);
 export function setApart(id: string, on: boolean) {
-  const r = trees.value.find((t) => t.id === id); if (!r) return; const n = { ...(active.value?.id === id ? active.value : r), apart: on }; if (active.value?.id === id) active.value = n; replace(n); void putTree(n);
+  const r = trees.value.find((t) => t.id === id); if (!r) return; const n = { ...(active.value?.id === id ? active.value : r), apart: on }; if (active.value?.id === id) active.value = n; replace(n); void store(n);
   if (active.value?.id === id) void saveActive(); else if (user.value) void push(id); toast(on ? `${r.name} stands apart now. Nothing passes between it and the others.` : `${r.name} is back in the row with the others.`);
 }
 let told = new Set<string>();
@@ -155,6 +155,14 @@ function arrivals(came: Res['came'], d: TreeData) {
 
 let sim: Sim | null = null, last: Snapshot | null = null, timer = 0, lastSave = 0, lastSync = 0, opened = 0, paceRun = 0, drawn = 0, buildMs = 300;
 const sleep = (ms: number) => new Promise<void>((f) => setTimeout(f, ms));
+let toldFull = 0;
+/** Store a tree. If that fails it lives on in this page, the copy stored before stays as it was, and the player hears of it, but not at every save. */
+async function store(r: TreeRecord): Promise<void> {
+  try { await putTree(r); toldFull = 0; } catch (e) {
+    console.error(e); if (Date.now() - toldFull < 3e5) return; toldFull = Date.now();
+    toast(full(e) ? `This browser has no room left, so ${r.name} is no longer being saved here. Save it to a file from its menu, or free some space.` : `This browser could not save ${r.name}. Save it to a file from its menu to be sure of it.`, { warn: true, ms: 15000 });
+  }
+}
 const replace = (r: TreeRecord) => { trees.value = trees.value.map((t) => (t.id === r.id ? r : t)); };
 /** The weather speaks up once: before a frost, snow or a storm, while there is time to bring the tree in, and after one that did harm. So does rot, which cannot be seen from above. */
 const COMING: Record<string, string> = { frost: 'A late frost is on its way. Young leaves do not stand it. Bring the tree under cover.', cold: 'Hard frost is on its way. Roots in a pot freeze before anything else. Bring the tree under cover.', snow: 'Wet snow is on its way, more than some branches can carry. Bring the tree under cover.', storm: 'A storm is on its way, and some branches may not hold. Bring the tree under cover.' };
@@ -237,7 +245,7 @@ export async function saveActive(cloud = false): Promise<void> {
   const r = active.value, s = sim; if (!r || !s) return; lastSave = Date.now();
   const q = await s.ask({ k: 'save' }); const v = vitals.value!, cur = active.value?.id === r.id ? active.value! : r;
   const n: TreeRecord = { ...cur, saved: q.saved!, savedAt: Date.now(), dirty: true, anchor: { real: Date.now(), sim: cur.paused ? cur.anchor.sim : Math.max(v.t, simNow(cur)) } };
-  if (active.value?.id === r.id) active.value = n; replace(n); await putTree(n);
+  if (active.value?.id === r.id) active.value = n; replace(n); await store(n);
   if (user.value && (cloud || Date.now() - lastSync > 60000)) { lastSync = Date.now(); void push(n.id); }
 }
 export async function closeTree() {
@@ -278,7 +286,7 @@ export async function plant(name: string, o: CreateOpts): Promise<string | null>
     id: crypto.randomUUID(), name, owner: user.value, created: now, anchor: { real: now, sim: o.start === 'sapling' ? SAPLING_YEARS : 0 }, paused: false, origin: o, saved: q.saved!, savedAt: now,
     thumb: null, thumbAt: 0, front: 0, rev: 0, dirty: true, scenery: 'garden', light: 'morning',
   };
-  trees.value = [...trees.value, r]; await putTree(r); if (q.marks) void keepMarks(r.id, q.marks, rootOf(r.saved), 0); if (user.value) void push(r.id); return r.id;
+  trees.value = [...trees.value, r]; await store(r); if (q.marks) void keepMarks(r.id, q.marks, rootOf(r.saved), 0); if (user.value) void push(r.id); return r.id;
 }
 /** A branch that has rooted in moss becomes a tree of its own in the garden. The new tree is stored before the old one is saved without it, so the branch is always in one of the two. */
 export async function plantLayer(n: number): Promise<string | null> {
@@ -300,7 +308,7 @@ async function cutOff(s: Sim, r: TreeRecord, n: number): Promise<string | null> 
 }
 export async function release(id: string) {
   if (active.value?.id === id) await closeTree(); const r = trees.value.find((t) => t.id === id);
-  trees.value = trees.value.filter((t) => t.id !== id); await dropTree(id); if (user.value && r?.rev) await api.dropTree(id).catch(() => {});
+  trees.value = trees.value.filter((t) => t.id !== id); await dropTree(id).catch(console.error); if (user.value && r?.rev) await api.dropTree(id).catch(() => {});
 }
 
 /** The open tree as a file to keep. */
@@ -336,7 +344,7 @@ export async function refreshPortraits() {
       if (r.thumb && Date.now() - r.thumbAt < 60000) continue;
       viewer.scenery = r.scenery as SceneId; viewer.light = r.light as LightId; const cam = viewer.camera, asp = cam.aspect; cam.aspect = 0.8; show(q.snap!); viewer.frame(false, 0.92); cam.updateMatrixWorld();
       const thumb = await viewer.still(480, 600, 14); cam.aspect = asp; cam.updateProjectionMatrix();
-      const cur = trees.value.find((t) => t.id === r.id); if (!cur) continue; const n = { ...cur, thumb, thumbAt: Date.now() }; replace(n); await putTree(n);
+      const cur = trees.value.find((t) => t.id === r.id); if (!cur) continue; const n = { ...cur, thumb, thumbAt: Date.now() }; replace(n); await putTree(n).catch(console.error);
     }
   } catch (e) { console.error(e); } finally { s.close(); }
 }
@@ -359,14 +367,14 @@ async function push(id: string): Promise<void> {
       if (Number(g.savedAt) > r.savedAt) { await pull(g); if (active.value?.id === id) { toast('A newer copy of this tree was tended on another device. It has been opened here.', { ms: 9000 }); const k = active.value.id; sim?.close(); sim = null; active.value = null; await openTree(k); } return; }
       rev = (await api.putTree(id, metaOf(r), await pack(r.saved), g.rev)).rev;
     }
-    const cur = trees.value.find((t) => t.id === id); if (cur) { const n = { ...cur, rev, owner: user.value, dirty: cur.savedAt > r.savedAt }; replace(n); if (active.value?.id === id) active.value = { ...active.value, rev, owner: user.value }; await putTree(n); }
+    const cur = trees.value.find((t) => t.id === id); if (cur) { const n = { ...cur, rev, owner: user.value, dirty: cur.savedAt > r.savedAt }; replace(n); if (active.value?.id === id) active.value = { ...active.value, rev, owner: user.value }; await store(n); }
     online.value = true;
   } catch (e) { if (e instanceof ApiError && e.status === 0) online.value = false; else console.error(e); } finally { pushing.delete(id); }
 }
 async function pull(g: Record<string, unknown> & { id: string; rev: number }) {
   const saved: SavedTree = await unpack(await api.gardenTree(g.id)); const m = g as unknown as ReturnType<typeof metaOf>;
   const r: TreeRecord = { ...m, id: g.id, rev: g.rev, owner: user.value, saved, dirty: false, thumb: null, thumbAt: 0, front: 0, created: Number(m.created) || Date.now(), savedAt: Number(m.savedAt) || Date.now() };
-  trees.value = [...trees.value.filter((t) => t.id !== g.id), r].sort((a, b) => a.created - b.created); await putTree(r);
+  trees.value = [...trees.value.filter((t) => t.id !== g.id), r].sort((a, b) => a.created - b.created); await store(r);
 }
 export async function sync() {
   if (!user.value) return; await loadTrees();
