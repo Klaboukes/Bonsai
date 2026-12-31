@@ -101,7 +101,7 @@ export function barkMaterial(bark: TreeBark, sp: Species, u: TreeUniforms, seed:
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       attribute float aNode; ${GROW_PARS}${LIFT_PARS} varying vec4 vData; varying vec2 vBk; varying vec3 vJoin; varying vec4 vRep; varying vec4 vFold; varying vec3 vW; varying vec3 vWN; varying float vNear; float lifted;${STATE_VERT}`)
       // Facets of lifted bark would fall into their own shadow in blocks. The cracks draw their own.
-      .replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace('directionalLightShadows[ i ].shadowNormalBias', '( directionalLightShadows[ i ].shadowNormalBias + lifted )'))
+      .replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace('directionalLightShadows[ i ].shadowNormalBias', 'mix( directionalLightShadows[ i ].shadowNormalBias + lifted, directionalLightShadows[ i ].shadowNormalBias * .3, vNear )'))
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=facing();').replace('#include <begin_vertex>', `${GROW_POS}${LIFT}
       vData=vec4(mix(was.z,aData.x,uGrow),dat.yz,mix(was.w,aData.w,uGrow)); vBk=sh?uv-aWas.zw*(1.-uGrow):vec2(uv.x,mix(aWas.x,uv.y,uGrow)); vJoin=lj; vRep=aRep; vRep.z=rep2; vFold=fld; if(sh) vRep.xy=vec2(mix(aWas.x,aRep.x,uGrow),-1.-mix(was.y,-1.-aRep.y,uGrow)); if(sh&&aData.z<.5) vRep.w=mix(aData0.w,aRep.w,uGrow); lifted=smoothstep(.12,.6,vData.x)*min(.016,uLift.x*(sh?.95*exp2(min(vRep.x,0.)):aRep.y)*.5);
       vW=(modelMatrix*vec4(transformed,1.)).xyz; vWN=normalize(mat3(modelMatrix)*nrm); vNear=smoothstep(.5,3.,nearer); vMark=readMark(aNode);`);
