@@ -11,7 +11,7 @@ interface Year { pest: number; mould: number; week: number; foe: number }
 function live(seed: number, joined: boolean): { years: Year[][]; came: number[][]; end: number[] } {
   const T = K.map((k, i) => make(k, seed * 10 + i, i > 0 && E.CARE === '1')), years: Year[][] = K.map(() => []), came = K.map(() => [0, 0, 0]);
   for (let s = FROM * 48 + 1; s <= (FROM + Y) * 48; s++) {
-    for (const t of T) { t.advanceTo(s / 48); if (t.d.water < 0.5) t.d.water = 0.95; if (t.d.food < 0.5) t.d.food = 0.8; }
+    for (const t of T) { t.advanceTo(s / 48); if (t.water < 0.5) t.water = 0.95; if (t.food < 0.5) t.food = 0.8; }
     const ph = phaseOf(s / 48); if (E.SICK === '1' && ph > 0.35 && ph < 0.75) { const d = T[0].d; if (E.WASH === '1') { if (Math.abs(ph - 0.36) < 0.012) { d.pest = 0.4; d.mould = 0.3; } if (d.pest > 0.12) T[0].apply({ k: 'wash' }); } else { d.pest = Math.max(d.pest, 0.4); d.mould = Math.max(d.mould, 0.3); } }
     if (joined && s % SLICE === 0) { const air: Air[] = T.map((t) => ({ pest: t.dead ? 0 : t.d.pest, foe: t.d.foe, mould: t.dead ? 0 : t.d.mould, in: !!t.d.shelter })); T.forEach((t, i) => T.forEach((o, j) => { if (i === j) return; const a = landing(t, { s, of: 'tree' + j, species: K[j], bug: o.d.bug, near: nearness(Math.abs(i - j) * gap), air: air[j] }); if (a && t.apply(a).ok) { if (a.pest) came[i][0]++; if (a.mould) came[i][1]++; if (a.foe) came[i][2]++; } })); }
     const y = Math.floor(s / 48 + 0.17) - FROM; T.forEach((t, i) => { const q = (years[i][y] ??= { pest: 0, mould: 0, week: 99, foe: 0 }); if (t.d.pest > 0.1 && q.week === 99) q.week = Math.round(ph * 52); q.pest = Math.max(q.pest, t.d.pest); q.mould = Math.max(q.mould, t.d.mould); q.foe = Math.max(q.foe, t.d.foe); });

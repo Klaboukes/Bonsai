@@ -11,6 +11,7 @@ import { pack, unpack } from './sim/codec.ts';
 import { EPITAPH, type Review } from './sim/evaluate.ts';
 import { allTrees, dropTree, full, keepMarks, loadSettings, marksOf, putTree, saveSettings, type Settings, type TreeRecord } from './store/local.ts';
 import { Reel, rootOf } from './lapse.ts';
+import { meanOf } from './sim/soil.ts';
 import { SLICE, nearness, threat, type Press } from './sim/drift.ts';
 import { api, ApiError } from './store/api.ts';
 import { readTree, writeTree } from './store/treefile.ts';
@@ -80,7 +81,7 @@ export function mountViewer(canvas: HTMLCanvasElement) {
 export function show(s: Snapshot, frame: boolean | 'jump' = false, growMs = 0) {
   if (!viewer) return;
   const d = s.data; if (s.scan) { inside.value = s.scan; viewer.scanned = s.scan; }
-  viewer.setTree(s.mesh, { species: d.species, pot: d.pot, ground: d.ground, seed: d.seed, flower: d.flower, water: d.water, phase: s.vitals.phase, spin: d.spin, trunkR: s.vitals.trunkR, gear: gearOf(d) }, growMs);
+  viewer.setTree(s.mesh, { species: d.species, pot: d.pot, ground: d.ground, seed: d.seed, flower: d.flower, water: s.vitals.water, phase: s.vitals.phase, spin: d.spin, trunkR: s.vitals.trunkR, gear: gearOf(d) }, growMs);
   if (frame) viewer.frame(frame !== 'jump');
 }
 export function setScene(s: SceneId, l: LightId) {
@@ -208,7 +209,7 @@ let reaim = () => {};
 export async function openTree(id: string): Promise<boolean> {
   await loadTrees(); const r = trees.value.find((t) => t.id === id); if (!r) return false;
   await closeTree(); const me = ++opened; busy.value = true; active.value = r; tool.value = 'look';
-  sim = new Sim(); const s = sim; harmed = r.saved.d.hurt; warned = ''; told = new Set(); rotted = r.saved.d.rot > 0.15; salted = r.saved.d.food > 1.6; gone = !!r.saved.d.died; { const n = news(r.saved.d); rooted = n.roots; knit = n.knit; bands = r.saved.d.joins.filter((j) => j.held).map((j) => j.a); }
+  sim = new Sim(); const s = sim; harmed = r.saved.d.hurt; warned = ''; told = new Set(); rotted = meanOf(r.saved.d.soil.rot) > 0.15; salted = meanOf(r.saved.d.soil.food) > 1.6; gone = !!r.saved.d.died; { const n = news(r.saved.d); rooted = n.roots; knit = n.knit; bands = r.saved.d.joins.filter((j) => j.held).map((j) => j.a); }
   try {
     await s.ask({ k: 'load', s: r.saved }); const t = simNow(r);
     if (!r.paused && t < r.anchor.sim + (Date.now() - r.anchor.real) * rateOf(r) - 0.02) { r.anchor = { real: Date.now(), sim: t }; }
