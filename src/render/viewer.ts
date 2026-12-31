@@ -156,7 +156,7 @@ export class Viewer {
   private prepare(coat: Coat) {
     const r = this.renderer, was = r.getRenderTarget(), off: [THREE.Object3D, THREE.Object3D][] = []; this.scene.traverse((o) => { if (!o.visible && o.parent) off.push([o, o.parent]); }); for (const [o, p] of off) p.remove(o);
     r.setRenderTarget(this.composer.inputBuffer); r.compile(this.scene, this.camera); r.setRenderTarget(was); for (const [o, p] of off) p.add(o);
-    this.drop(); if (!coat.done) void this.paint(coat);
+    /* The stand-ins stay until the last shader is there: what comes later, such as fallen leaves, uses theirs. */ if (coat.done) this.drop(); else void this.paint(coat).then(() => this.drop());
   }
   private drop() { for (const x of this.spare) x.dispose(); this.spare = []; }
   /** A bark for this tree: at once if need be, otherwise with a plain one to stand in for it. */
@@ -186,7 +186,7 @@ export class Viewer {
     if (this.mesh || this.coat || this.eager) return; const sp = SPECIES[l.species], r = this.renderer, c = this.coat = this.coatOf(sp, l.seed), late = () => c.gone || !!this.mesh; this.canvas.style.opacity = '0';
     this.scenery = 'garden'; this.light = l.light; const sky = backdropLater(r, ...this.sky(l.phase).paint); await sent; await breathe(); if (late()) return; this.surround(l.phase, sky()); void this.paint(c);
     // Stand-ins of no size for all that will be in sight. One picture of them brings the shadows and the lens forward too.
-    const all = new THREE.Group(), lod = this.quality === 'low' ? 1 : 0, kit = foliageKit(sp.id, lod), look = { species: l.species, seed: l.seed, flower: 0.5 } as TreeLook, pot = buildPot(l.pot, { moss: 0.55, stone: 0, gravel: 'akadama' }, l.seed % 97, 1, lod), dot = new THREE.BufferGeometry(), wire = wireMaterial(this.u);
+    const all = new THREE.Group(), lod = this.quality === 'low' ? 1 : 0, kit = foliageKit(sp.id, lod), look = { species: l.species, seed: l.seed, flower: 0 } as TreeLook, pot = buildPot(l.pot, { moss: 0.55, stone: 0, gravel: 'akadama' }, l.seed % 97, 1, lod), dot = new THREE.BufferGeometry(), wire = wireMaterial(this.u);
     for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2]] as const) dot.setAttribute(k, new THREE.BufferAttribute(new Float32Array(3 * n), n));
     const add = (m: THREE.Mesh, depth: THREE.Material | null) => { m.castShadow = m.receiveShadow = true; if (depth) m.customDepthMaterial = depth; m.frustumCulled = false; all.add(m); }; for (const m of [c.plain, wire]) add(new THREE.Mesh(dot, m), this.growDepth ??= growDepth(this.u));
     const crowns = [this.foliage(kit, look, all), ...(sp.flower ? [this.foliage(flowerKit(sp.id === 'cherry' ? 'cherry' : 'azalea', lod), look, all)] : [])]; for (const f of crowns) add(new THREE.InstancedMesh(dot, f.materials()[0], 1), f.depth);

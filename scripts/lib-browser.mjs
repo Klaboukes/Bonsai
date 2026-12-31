@@ -1,7 +1,8 @@
 // Shared helpers for the browser checks.
 import { chromium } from 'playwright-core';
 export const BASE = process.env.BASE ?? 'http://localhost:5173';
-export const launch = () => chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+export const ARGS = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'];
+export const launch = () => chromium.launch({ channel: 'chrome', headless: true, args: ARGS });
 export async function open(b, o = {}) {
   const c = await b.newContext({ viewport: { width: 1440, height: 860 }, acceptDownloads: true, ...o }), p = await c.newPage(); p.errs = [];
   p.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/X3595|GPU stall|X4122/.test(m.text())) p.errs.push(m.type() + ' ' + m.text().slice(0, 500)); });
