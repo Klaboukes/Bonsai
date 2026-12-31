@@ -65,7 +65,7 @@ const ROOTS = 0.16;
 /** How many leaves a full pot of roots in fresh, moist soil can keep supplied with water. */
 const LIFT = 5200;
 /** NEED: the sapwood a unit of leaf has to have below it. A strip with less than that for the leaves it feeds leaves them short. SPARE: how much more than what is asked of it wood under a tight wire can carry, and the foot of a side shoot. How far water moves sideways on its way up is `weft` of the species. */
-const NEED = 6e-6, SPARE = 2;
+const NEED = 5e-6, SPARE = 2;
 /** Roots. ROOTWOOD: the wood they lay for what the foot of the trunk lays above them. ROOT0: the wood of a new joint of root. ROOTCAP: no more joints of root than this. ROOTSPARE: what the roots under one side can lift beyond their share.
  *  BUSH: how much denser than on the rest the fine roots of one root can stand, where it is short for the sap it gets. BURST: the length of root that the tuft of young ones around a cut end counts for, against the thickness of that end, until they have grown out in winter: about what the fan that stands there then has. STUB: a cut end thicker than this grows a fan of new root, a thinner one two.
  *  TAKE: how much of the ball of roots each kind of root work takes off, measured in length of root. */
