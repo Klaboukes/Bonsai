@@ -186,17 +186,18 @@ const GRAIN: Record<SpeciesId, [keyof typeof FINE, number]> = {
 export const DEAD_RELIEF = 0.03;
 /** What happens to old bark where it is drawn out, by the way of the species: where the wall between bark and what lies under it begins and ends as it opens (as a share of the width, and of the soft edge), how much of the depth a closed crack has, and how smooth the ground is. In a crack the wall widens from its middle. Of what comes off in pieces each one goes whole. */
 const WAYS: Record<BarkWay, [number, number, number, number]> = { plates: [0.35, 1, 0.12, 0], furrows: [0.35, 1, 0.12, 0], bands: [0.7, 1, 0, 0], smooth: [0.35, 1, 0.1, 0.3], strips: [1, 0, 1, 0.1], flakes: [1, 0, 1, 0.35] };
-/** gap: how far in gF it goes when fully open, how wide the edge is, how deep it lies as a share of the bark (below 0 it stands out), and how open it is on thin wood that knows nothing of its stretch. floor: the colour of what is seen there, and the one that turns to with the years. lip: that of the bark on wood that a lip has just rolled over, and how much that counts. fold: how high bark that is pushed up stands, how many folds there are in a fork, how dark its crease is, and how many lie around a closed wound. */
-interface Look { gap: [number, number, number, number]; floor: [number, number, number]; aged: [number, number, number]; lip: [number, number, number, number]; fold: [number, number, number, number] }
+/** gap: how far in gF it goes when fully open, how wide the edge is, how deep it lies as a share of the bark (below 0 it stands out), and how open it is on thin wood that knows nothing of its stretch. floor: the colour of what is seen there, and the one that turns to with the years. lip: that of the bark on wood that a lip has just rolled over, and how much that counts. fold: how high bark that is pushed up stands, how many folds there are in a fork, how dark its crease is, and how many lie around a closed wound.
+ *  sap, heart: the colour of fresh sapwood and of the heartwood inside it, on a sawn face. ring: how dark the late wood of a year stands against the early, how far the wide pores of spring show as a band of their own, and how clearly the rays run across. */
+interface Look { sap: [number, number, number]; heart: [number, number, number]; ring: [number, number, number]; gap: [number, number, number, number]; floor: [number, number, number]; aged: [number, number, number]; lip: [number, number, number, number]; fold: [number, number, number, number] }
 const LOOKS: Record<SpeciesId, Look> = {
-  pine: { gap: [0.19, 0.15, 0.95, 0.45], floor: [0.03, 0.02, 0.015], aged: [0.03, 0.02, 0.015], lip: [0.3, 0.19, 0.12, 0.6], fold: [0.004, 1.2, 0.5, 2.5] },
-  larch: { gap: [0.16, 0.14, 0.9, 0.4], floor: [0.07, 0.03, 0.02], aged: [0.06, 0.03, 0.02], lip: [0.33, 0.15, 0.09, 0.65], fold: [0.004, 1.2, 0.5, 2.5] },
-  juniper: { gap: [0.45, 0.09, 0.5, 0.35], floor: [0.17, 0.075, 0.045], aged: [0.21, 0.135, 0.1], lip: [0.27, 0.12, 0.075, 0.6], fold: [0.003, 1.5, 0.45, 2.5] },
-  maple: { gap: [0.15, 0.09, 0.3, 0.35], floor: [0.38, 0.3, 0.21], aged: [0.38, 0.3, 0.21], lip: [0.42, 0.24, 0.13, 0.6], fold: [0.006, 2.2, 0.6, 3.5] },
-  elm: { gap: [0.42, 0.03, 0.34, 1.5], floor: [0.4, 0.235, 0.125], aged: [0.35, 0.32, 0.24], lip: [0.44, 0.38, 0.3, 0.6], fold: [0.005, 1.8, 0.55, 3.5] },
-  ficus: { gap: [0.16, 0.12, 0.25, 0.05], floor: [0.4, 0.34, 0.25], aged: [0.4, 0.34, 0.25], lip: [0.46, 0.4, 0.28, 0.6], fold: [0.007, 2.2, 0.5, 3.5] },
-  azalea: { gap: [0.46, 0.06, 0.4, 0.2], floor: [0.4, 0.2, 0.115], aged: [0.36, 0.25, 0.18], lip: [0.42, 0.24, 0.14, 0.6], fold: [0.004, 1.5, 0.4, 2.5] },
-  cherry: { gap: [0.34, 0.12, -0.2, 0.25], floor: [0.2, 0.11, 0.065], aged: [0.2, 0.11, 0.065], lip: [0.25, 0.15, 0.11, 0.5], fold: [0.007, 2, 0.65, 2.5] },
+  pine: { gap: [0.19, 0.15, 0.95, 0.45], floor: [0.03, 0.02, 0.015], aged: [0.03, 0.02, 0.015], lip: [0.3, 0.19, 0.12, 0.6], fold: [0.004, 1.2, 0.5, 2.5], sap: [0.7, 0.55, 0.33], heart: [0.5, 0.31, 0.16], ring: [1, 0, 0.1] },
+  larch: { gap: [0.16, 0.14, 0.9, 0.4], floor: [0.07, 0.03, 0.02], aged: [0.06, 0.03, 0.02], lip: [0.33, 0.15, 0.09, 0.65], fold: [0.004, 1.2, 0.5, 2.5], sap: [0.72, 0.54, 0.31], heart: [0.46, 0.22, 0.11], ring: [1, 0, 0.1] },
+  juniper: { gap: [0.45, 0.09, 0.5, 0.35], floor: [0.17, 0.075, 0.045], aged: [0.21, 0.135, 0.1], lip: [0.27, 0.12, 0.075, 0.6], fold: [0.003, 1.5, 0.45, 2.5], sap: [0.7, 0.57, 0.39], heart: [0.4, 0.19, 0.13], ring: [0.5, 0, 0.1] },
+  maple: { gap: [0.15, 0.09, 0.3, 0.35], floor: [0.38, 0.3, 0.21], aged: [0.38, 0.3, 0.21], lip: [0.42, 0.24, 0.13, 0.6], fold: [0.006, 2.2, 0.6, 3.5], sap: [0.74, 0.61, 0.44], heart: [0.66, 0.5, 0.34], ring: [0.4, 0, 0.6] },
+  elm: { gap: [0.42, 0.03, 0.34, 1.5], floor: [0.4, 0.235, 0.125], aged: [0.35, 0.32, 0.24], lip: [0.44, 0.38, 0.3, 0.6], fold: [0.005, 1.8, 0.55, 3.5], sap: [0.68, 0.53, 0.34], heart: [0.4, 0.25, 0.14], ring: [0.35, 0.9, 0.4] },
+  ficus: { gap: [0.16, 0.12, 0.25, 0.05], floor: [0.4, 0.34, 0.25], aged: [0.4, 0.34, 0.25], lip: [0.46, 0.4, 0.28, 0.6], fold: [0.007, 2.2, 0.5, 3.5], sap: [0.69, 0.6, 0.42], heart: [0.6, 0.48, 0.32], ring: [0.25, 0, 0.3] },
+  azalea: { gap: [0.46, 0.06, 0.4, 0.2], floor: [0.4, 0.2, 0.115], aged: [0.36, 0.25, 0.18], lip: [0.42, 0.24, 0.14, 0.6], fold: [0.004, 1.5, 0.4, 2.5], sap: [0.7, 0.55, 0.38], heart: [0.58, 0.4, 0.26], ring: [0.35, 0, 0.3] },
+  cherry: { gap: [0.34, 0.12, -0.2, 0.25], floor: [0.2, 0.11, 0.065], aged: [0.2, 0.11, 0.065], lip: [0.25, 0.15, 0.11, 0.5], fold: [0.007, 2, 0.65, 2.5], sap: [0.68, 0.5, 0.32], heart: [0.44, 0.21, 0.11], ring: [0.55, 0.2, 0.5] },
 };
 
 interface Skin { map: THREE.Texture; nor: THREE.Texture }
