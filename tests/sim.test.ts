@@ -98,6 +98,12 @@ describe('wood', () => {
     for (let k = 0; k < K; k++) { for (let j = 1; j < y; j++) expect(n.rings[j * K + k]).toBeGreaterThanOrEqual(n.rings[(j - 1) * K + k]); expect(n.w[k]).toBeGreaterThanOrEqual(n.rings[(y - 1) * K + k]); }
     for (const m of t.nodes) { expect(m.rings.length % K).toBe(0); let a = 0; for (let k = 0; k < K; k++) a += m.w[k] * m.w[k]; expect((a * Math.PI) / K).toBeCloseTo(m.area, 5); }
   });
+  it('adds up at a fork, as real trees do: the wood of the arms is that of the stem below', () => {
+    // Nothing in growth knows this rule of Leonardo's. On real trees the power at which the diameters add up lies between 1.8 and 2.3. Thinner stems are left out: every new shoot begins at the girth of a twig.
+    const t = grow('juniper', 9.6), arms = new Map<number, number[]>(); t.nodes.forEach((n, i) => { if (i && n.state === ALIVE && t.nodes[n.p].state === ALIVE && r(t.nodes[n.p]) > 0.015) arms.set(n.p, [...(arms.get(n.p) ?? []), n.area / t.nodes[n.p].area]); });
+    const at = (a: number[], e: number) => a.reduce((s, x) => s + x ** (e / 2), 0), forks = [...arms.values()].filter((a) => a.length > 1 && a.every((x) => x > 0.1)), low = forks.filter((a) => at(a, 1.8) < 1).length, high = forks.filter((a) => at(a, 2.3) > 1).length;
+    expect(forks.length).toBeGreaterThan(20); expect(low).toBeLessThan(forks.length / 4); expect(high).toBeLessThan(forks.length / 4);
+  });
   it('closes a wound from the wood around it, sooner under paste, and buries the knot', () => {
     // Of the branches of this size, the one with the most sap going by at its foot.
     const a = grow('elm', 10.05), b = grow('elm', 10.05), id = a.nodes.filter((n) => n.order === 1 && !n.main && n.area > 0.001 && n.area < 0.0045).sort((x, y) => a.nodes[y.p].aux - a.nodes[x.p].aux)[0].id; a.apply({ k: 'prune', n: id }); b.apply({ k: 'prune', n: id }); expect(b.apply({ k: 'seal', n: id }).ok).toBe(true);
