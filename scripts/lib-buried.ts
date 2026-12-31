@@ -1,8 +1,8 @@
 import type { Tree } from '../src/sim/tree.ts'; import type { TreeMesh } from '../src/mesh/build.ts';
 /** A living, leafy joint whose end lies inside other wood as it is drawn. host: the joint of that wood, deep: how far its end lies under that joint's reckoned bark (less than 0 where only the drawn skin reaches it), on: 1 when that wood is the stem its shoot stands on, 2 when it is the stem below that, and so on, 0 for any other wood, nth: its place along its shoot, from 1, len: how many joints that shoot has. */
 export interface Buried { i: number; host: number; deep: number; on: number; nth: number; len: number }
-/** Living leafy joints with their end inside other wood than their own twig. It is asked of the drawn skin, tube by tube and of the sheet: how much of the sky around the point each of them takes up. Also the leaves that are drawn away from their own joint (moved), and leafy joints that have no wood drawn at all (bare). */
-export function buried(t: Tree, m: TreeMesh): { leafy: number; in: Buried[]; moved: { i: number; far: number }[]; bare: number[] } {
+/** Living leafy joints with their end inside other wood than their own twig. It is asked of the drawn skin, tube by tube and of the sheet: how much of the sky around the point each of them takes up. Also the leaves that are drawn away from their own joint (moved), leafy joints that have no wood drawn at all (bare), and wood of 4 mm and more that leaves stand on with no shoot under them (stout). */
+export function buried(t: Tree, m: TreeMesh): { leafy: number; in: Buried[]; moved: { i: number; far: number }[]; bare: number[]; stout: number[] } {
   const N = t.nodes, S = m.seg, p = m.bark.pos, ix = m.bark.index, nv = p.length / 3, up = new Int32Array(nv).map((_, i) => i), top = (i: number) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
   for (let i = 0; i < ix.length; i += 3) { const a = top(ix[i]); up[top(ix[i + 1])] = a; up[top(ix[i + 2])] = a; }
   // Every piece of skin: its triangles, and the box around them.
@@ -24,5 +24,11 @@ export function buried(t: Tree, m: TreeMesh): { leafy: number; in: Buried[]; mov
       { let q = host; while (q > i) q = N[q].p; if (q === i) continue; } // what grows on it is not other wood
       const r = root(i), to = host < 0 ? -1 : root(host); let on1 = 0; for (let q = r, k = 1; N[q].p >= 0; k++) { q = root(N[q].p); if (q === to) { on1 = k; break; } } out.push({ i, host, deep, on: on1, nth: on[i] + 1, len: last.get(r)! }); break; }
   }
-  const moved = new Map<number, number>(); { const M = m.leaves.m; for (let l = 0; l < m.leaves.count; l++) { const i = m.leaves.data[l * 4 + 2]; if (!(i >= 0)) continue; const d = far(M[l * 16 + 12], M[l * 16 + 13], M[l * 16 + 14], i); if (d > 0.003) moved.set(l, d); } return { leafy, in: out, moved: [...moved].map(([l, far]) => ({ i: m.leaves.data[l * 4 + 2], far })), bare }; }
+  // Where every leaf stands: on its own joint, on the short shoot that is drawn beside that (bark of the same joint, out from its wood), or on neither.
+  const moved: { i: number; far: number }[] = [], stout = new Set<number>(), skin = new Map<number, number[]>(); for (let v = 0; v < nv; v++) { const n = m.bark.node[v]; let l = skin.get(n); if (!l) skin.set(n, (l = [])); l.push(v * 3); }
+  const M = m.leaves.m; for (let l = 0; l < m.leaves.count; l++) {
+    const i = m.leaves.data[l * 4 + 2], x = M[l * 16 + 12], y = M[l * 16 + 13], z = M[l * 16 + 14]; if (!(i > 0)) continue; const d = far(x, y, z, i), r = S[i * 8 + 6]; if (d > r * 1.15 && (skin.get(i) ?? []).some((v) => Math.hypot(p[v] - x, p[v + 1] - y, p[v + 2] - z) < 0.004)) continue;
+    if (d > 0.003 && !(d < r * 1.15 && r >= 0.02)) moved.push({ i, far: d }); if (r >= 0.02) stout.add(i);
+  }
+  return { leafy, in: out, moved, bare, stout: [...stout] };
 }
