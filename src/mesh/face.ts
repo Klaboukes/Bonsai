@@ -41,6 +41,8 @@ export function tornBy(tree: Tree, n: Node): boolean {
 
 /** Where wood was torn apart: the middle of the place, the way of its grain (n), two ways across it, how wide it is, how long it has dried, how much of the tear still stands, whether it is the end of a jin, and how far out from its middle the wood is heartwood, as a share of its width. low: the way down across it, where the branch hung on longest. */
 export interface Tear { c: V3; n: V3; e: V3; f: V3; low: [number, number]; r: number; seed: number; age: number; left: number; jin: boolean; heart: number }
+/** How fresh wood still looks so many years after its bark came off, 1 to 0: sun and rain take its colour within some years. The end of a jin and its sides go by the same, and so does torn wood in the shader. */
+export const pale = (years: number) => 1 - smooth(0.2, 5, years);
 export function tearOf(c: V3, n: V3, r: number, seed: number, age: number, left: number, jin: boolean, heart = 0): Tear {
   const e = norm(cross(Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], n)), f = cross(n, e), a = hash(seed, 71) * Math.PI * 2, x = -e[1] + 0.25 * Math.cos(a), y = -f[1] + 0.25 * Math.sin(a), l = Math.hypot(x, y) || 1;
   return { c, n, e, f, low: [x / l, y / l], r, seed, age, left, jin, heart };
