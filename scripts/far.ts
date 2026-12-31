@@ -1,16 +1,19 @@
-// Other computers that take part of a batch, over SSH. FAR=name, FAR=name:4 or FAR=name:4,other says which ones and how many jobs at once; left out, one less than it has threads. scripts/surgery.ts uses it.
+// Other computers that take part of a batch, over SSH. FAR=name, FAR=name:4 or FAR=name:4,other says which ones and how many jobs at once; left out, one less than it has threads. scripts/surgery.ts uses it for its own jobs, scripts/batch.ts for any other script of this folder.
 // Each needs an SSH server that takes a key and the same version of Node, and nothing else: no Git, no npm, no copy of the project. The code goes along with the batch, into bonsai-far/<a hash of it> in the home folder there, so batches of different code never meet.
 // Trees may only be laid side by side when all computers grow the same ones, so each batch begins with a proof: one tree grown here and there, compared to the last digit.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants, setPriority } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-export interface Far { name: string; jobs: number; /** What script `args` prints there, or null when the line is lost. */ run: (args: string[]) => Promise<string | null> }
+export interface Far { name: string; jobs: number; /** What script `args` prints there, or null when the line is lost. */ run: (args: string[], more?: Record<string, string>) => Promise<string | null> }
 
 if (process.argv[1]?.replaceAll('\\', '/').endsWith('/far.ts') && process.argv[2] === '--at') {
   // The far end. Below normal, so that whoever works there does not notice. Nothing arrives on stdin: when it closes, the batch is gone, and its job stops too.
   const { args, env } = JSON.parse(Buffer.from(process.argv[3], 'base64url').toString()) as { args: string[]; env: Record<string, string> };
+  // far:alt/0/sim names a folder that came along with the batch: another copy of the sim, which is a place on this disk only here.
+  for (const k in env) if (env[k].startsWith('far:')) env[k] = pathToFileURL(join(import.meta.dirname, '..', env[k].slice(4))).href;
   try { setPriority(constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* then as it is */ }
   const p = spawn(process.execPath, [join(import.meta.dirname, args[0]), ...args.slice(1)], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, ...env } });
   try { setPriority(p.pid!, constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* already over */ }
@@ -41,7 +44,7 @@ console.log(JSON.stringify({ node: process.version, arch: process.arch, threads:
   const r = await call(name, ['node', '-'], put); let is: { node: string; arch: string; threads: number };
   try { is = JSON.parse(r.out.trim().split('\n').pop()!); } catch { return `no answer from ${name}: ${(r.err || r.out).trim().split('\n').pop() || `ssh ended with ${r.code}`}`; }
   if (is.node !== process.version || is.arch !== process.arch) return `${name} has Node ${is.node} ${is.arch} and this computer ${process.version} ${process.arch}: they must be the same`;
-  const run = async (args: string[]) => { const x = await call(name, ['node', `${at}/scripts/far.ts`, '--at', Buffer.from(JSON.stringify({ args, env })).toString('base64url')]); return x.code ? null : x.out; };
+  const run = async (args: string[], more: Record<string, string> = {}) => { const x = await call(name, ['node', `${at}/scripts/far.ts`, '--at', Buffer.from(JSON.stringify({ args, env: { ...env, ...more } })).toString('base64url')]); return x.code ? null : x.out; };
   ours ??= new Promise<string>((done) => { let s = ''; const p = spawn(process.execPath, [join(import.meta.dirname, proof[0]), ...proof.slice(1)], { stdio: ['ignore', 'pipe', 'inherit'] }); p.stdout.on('data', (d) => { s += d; }); p.on('close', () => done(s.trim())); });
   const [a, b] = await Promise.all([ours, run(proof)]); if (!a || a !== b?.trim()) return b === null ? `${name} could not grow the tree of the proof` : `${name} grows another tree than this computer`;
   return { name, jobs: Math.max(1, m[2] ? +m[2] : is.threads - 1), run };
