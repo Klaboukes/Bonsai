@@ -1213,11 +1213,14 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     const out = norm([p[0], 0.25, p[2]]);
     const cnt = n.tip ? sp.leavesPerTip : sp.leavesPerNode, dry = n.wet !== 1 ? (1 - clamp(turgor * n.wet, 0.15, 1)) * 0.8 + parch : dry0, limp = t - frost < 0.075 && Math.abs(n.defol - frost) < 0.015, spoilt = limp ? 1 : d.pest > 0.02 ? 0.7 * tree.eaten(n) : 0, spots = d.mould > 0.02 ? d.mould * (1.35 - 0.7 * n.q) : 0;
     let count = Math.floor(cnt) + (hash(n.id, 77) < cnt % 1 ? 1 : 0);
+    const sparse = n.thin ? 1 - (n.tip ? 0.45 : 0.3) * n.thin : 1;
     if (sp.id === 'juniper') count = n.tip ? 3 : 2;
     if (dry > 0.35) count = Math.ceil(count * (1.35 - dry)); if (!green) count = 0;
     // A strong shoot is long, thick and large in leaf, a weak one short, thin and small in leaf.
     const vig = lerp(0.84, 1.1, smooth(0.15, 1, n.len / sp.internode)), side = perp(n.d), side2 = cross(n.d, side);
     for (let k = 0; k < count; k++) {
+      // Where needles were pulled whole tufts are gone on older wood, and the one at the end is thinner.
+      if (n.thin && !(n.tip && !k) && hash(n.id, 640 + k) < n.thin) continue;
       const h1 = hash(n.id, k * 7 + 1), h2 = hash(n.id, k * 7 + 2), h3 = hash(n.id, k * 7 + 3), h4 = hash(n.id, k * 7 + 4);
       // Season: how open, how coloured.
       let grow = smooth(0.0, 0.13, age - 0.015 - h1 * 0.03), col: number, bud = false;
@@ -1237,7 +1240,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       if (bud) grow = 0;
       else { if (since < 0.45 && !limp) { const g = smooth(0.05 + h4 * 0.03, 0.16, since); if (g < 0.02) continue; grow *= g; col = Math.min(col, smooth(0.08, 0.3, since)); } if (grow < 0.03) continue; }
       // A larch rosette keeps its spur at full size and opens in the shader; other leaves grow as a whole.
-      const sc = sp.leafSize * sizeK * vig * (0.78 + 0.44 * h2) * (1 - 0.3 * n.fine) * (sp.id === 'larch' ? 1 : 0.25 + 0.75 * grow) * (n.defol > 0 && since < 1 ? 0.8 : 1);
+      const sc = sp.leafSize * sizeK * vig * (0.78 + 0.44 * h2) * (1 - 0.3 * n.fine) * sparse * (sp.id === 'larch' ? 1 : 0.25 + 0.75 * grow) * (n.defol > 0 && since < 1 ? 0.8 : 1);
       // Leaves in pairs stand opposite each other, and each pair a quarter turn from the last.
       const az = pairs ? n.az + (k >> 1) * 1.5708 + (k & 1) * Math.PI + (h3 - 0.5) * 0.5 : n.az + (k / Math.max(1, count)) * Math.PI * 2 + (h3 - 0.5) * 1.1;
       const radial: V3 = [side[0] * Math.cos(az) + side2[0] * Math.sin(az), side[1] * Math.cos(az) + side2[1] * Math.sin(az), side[2] * Math.cos(az) + side2[2] * Math.sin(az)];

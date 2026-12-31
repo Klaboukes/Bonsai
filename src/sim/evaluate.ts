@@ -98,6 +98,7 @@ export function review(tree: Tree): Review {
   else if (p < 0.2 || p > 0.88) adv.push(sp.tips.prune);
   if (d.stays.length && t > 8) adv.push('Tied wood stays thinner than what it carries. Take a tie off as soon as the wood stands by itself.');
   if (!sp.conifer && t > 8 && d.reserve > 0.6 && p > 0.4 && p < 0.55) adv.push('Strong enough to defoliate this summer.');
+  if (sp.pluck[1] && t > 8 && d.reserve > 0.6 && p > 0.76 && p < 0.95 && !d.thin) adv.push('Pull the old needles of the strong shoots at the top this autumn, and leave the weak ones low down theirs.');
   const title = overall > 0.86 ? 'Masterpiece' : overall > 0.74 ? 'Exhibition quality' : overall > 0.6 ? 'Refined' : overall > 0.45 ? 'Taking shape' : t < 3 ? 'A beginning' : 'In development';
   return { overall, title, marks, advice: adv.slice(0, 4) };
 }
