@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALIVE, KNOT, Tree } from '../src/sim/tree.ts';
+import { ALIVE, DEAD, KNOT, Tree } from '../src/sim/tree.ts';
 import { Body, closing } from '../src/sim/body.ts';
 import type { SpeciesId } from '../src/sim/species.ts';
 import { buildMesh } from '../src/mesh/build.ts';
@@ -79,6 +79,19 @@ describe('the sheet of living bark', () => {
     const E = t.frames(), e = [0, 1, 2].map((k) => E[i * 3 + k]), f = [n.d[1] * e[2] - n.d[2] * e[1], n.d[2] * e[0] - n.d[0] * e[2], n.d[0] * e[1] - n.d[1] * e[0]], strip = (v: number) => { const w = [0, 1, 2].map((k) => s.x[v * 3 + k] - l.B[k]), d = (a: number[]) => w[0] * a[0] + w[1] * a[1] + w[2] * a[2]; return (Math.round((Math.atan2(d(f), d(e)) / (2 * Math.PI)) * 8) + 8) % 8; };
     const on: number[] = []; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.jt[v] === j && strip(v) === 2) on.push(v); expect(on.length).toBeGreaterThan(8); const bare = Math.ceil(on.length * 0.3); on.forEach((v, k) => { if (k < bare) { s.st[v] = 0; s.kd[v] = 2; } else s.jt[v] = l.up; });
     tell(t); expect(n.cam[2]).toBeGreaterThan(0.5); for (const v of on) if (s.jt[v] === l.up) { s.jt[v] = j; s.st[v] = 0; s.kd[v] = 2; } tell(t); expect(n.cam[2]).toBeLessThan(0.1);
+  }, 120_000);
+  it('keeps a way open for the sap of the wood above when the stem dies whose bark it came down', () => {
+    // A stout old limb grows into the trunk until its bark runs all round it, and then it starves. Every cell of two joints of the trunk is given to the limb here, as it looked on a juniper of ninety years. All its bark died with it, and with that half the crown.
+    const t = grow('juniper', 10.3), b = t.skin!, s = b.s, i = limb(t), ax = t.axis(0), k = ax.indexOf(t.nodes[i].p), of = (i: number) => b.limbs.findIndex((l) => l?.id === t.nodes[i].id), own = of(i), mid = [of(ax[k + 1]), of(ax[k + 2])], up = of(ax[k + 4]), band: number[] = [], B = b as unknown as { wither(t: Tree): void; rooted(): Uint8Array };
+    for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && mid.includes(s.jt[v]) && s.st[v]) { s.jt[v] = own; band.push(v); } expect(band.length).toBeGreaterThan(20); const above = (on: Uint8Array) => { let n = 0; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.jt[v] === up && s.st[v] && on[v]) n++; return n; }, was = above(B.rooted()); expect(was).toBeGreaterThan(20);
+    t.nodes[i].state = DEAD; B.wither(t); const left = band.filter((v) => s.st[v]); expect(s.faults()).toEqual([]); expect(left.length).toBeGreaterThan(1); expect(left.length).toBeLessThan(0.5 * band.length); expect(above(B.rooted())).toBeGreaterThan(0.9 * was); expect(left.every((v) => s.jt[v] !== own)).toBe(true);
+  }, 120_000);
+  it('lets go of a vein only where no sap comes by along a stretch of the stem', () => {
+    // Sap goes over to the strip beside it on its way down. Judged joint by joint, neighbours in an old trunk kept other strips, and water had to cross at every joint.
+    const t = grow('juniper', 9.3), N = t.nodes, ax = t.axis(0).slice(0, 8), flow = new Float32Array(N.length * 8), T = t as unknown as { veins(f: Float32Array, gone: number): void }; for (const i of ax) { N[i].area = Math.max(N[i].area, 0.02); N[i].len = 0.06; N[i].cam.fill(1); }
+    // Strips 0 and 1 take turns from joint to joint; nothing ever comes down 4 and 5.
+    ax.forEach((i, k) => { for (let s = 0; s < 8; s++) flow[i * 8 + s] = s === 4 || s === 5 ? 0 : s < 2 && k % 2 !== s ? 0 : 1; }); for (let k = 0; k < 40; k++) T.veins(flow, 0.05);
+    for (const i of ax) { const c = N[i].cam; expect([...c]).toEqual([1, 1, 1, 1, 0, 0, 1, 1]); }
   }, 120_000);
   it('is there only when asked for', () => { const t = grow('elm', 6, 42, false); expect(t.skin).toBe(null); expect(t.save().skin).toBeUndefined(); const u = Tree.create({ ...t.d, start: 'seed', sheet: true }); expect(u.living && u.heeds).toBe(true); /* and otherwise as the game has it, but for LIVING=0, see setup.ts */ expect(Tree.create({ ...t.d, start: 'seed' }).living).toBe(process.env.LIVING !== '0'); });
 });
