@@ -894,7 +894,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     if (budEnd) hot.push(len - spur - shoulder * 0.5, shoulder * 0.7, Math.max(0.0035, shoulder / 3.5));
     const stepAt = (x: number, far: number) => { let st = far; for (let j = 0; j < hot.length; j += 3) { const st1 = hot[j + 2] / quality; if (st1 < st) st = Math.min(st, lerp(st1, far, smooth(hot[j + 1], hot[j + 1] * 1.5 + 0.004, Math.abs(x - hot[j])))); } return st; };
     // Where a thin shoot comes out of the sheet both barks have laid wood in the corner between them: a small collar, wider the older the shoot. Its foot lies deeper or less deep in there, so the place is looked for.
-    let brim = -1; if (hide && !isTrunk && !jin && hide.in[n0.p] && total) { const d = norm([pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]]), way = (x: number) => { const q = hide.off([pts[0][0] + d[0] * x, pts[0][1] + d[1] * x, pts[0][2] + d[2] * x]); return q ? Math.max(0, x - q.h / Math.max(0.35, dot(q.n, d))) : -1; }; brim = way(0); if (brim > 0) brim = way(brim); if (brim > arc[1]) brim = -1; }
+    let brim = -1; if (hide && !isTrunk && !jin && hide.in[n0.p] && total && rad[i] < 0.02) { const d = norm([pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]]), way = (x: number) => { const q = hide.off([pts[0][0] + d[0] * x, pts[0][1] + d[1] * x, pts[0][2] + d[2] * x]); return q ? Math.max(0, x - q.h / Math.max(0.35, dot(q.n, d))) : -1; }; brim = way(0); if (brim > 0) brim = way(brim); if (brim > arc[1]) brim = -1; }
     if (girth && total && !jin) { const d = norm([pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]]), c = dot(d, nodes[n0.p].d); brim = girth / Math.max(0.5, Math.sqrt(Math.max(0, 1 - c * c))); if (brim > arc[1] * 0.9) brim = -1; }
     const swells = 0.45 + 0.5 * smooth(0.5, 5, t - n0.birth), swell = (x: number, r: number) => (brim < 0 ? 0 : swells * (x < brim ? 1 : (1 - smooth(0, 3.2 * r, x - brim)) ** 2)); if (brim >= 0) hot.push(brim + rs[0], rs[0] * 2.6, Math.max(0.0022, rs[0] * 0.55));
     /** Width of the wood at one spot along the chain, now (R, P) or a moment ago. */
@@ -908,8 +908,10 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     };
     // Every joint within a thin shoot was the place of a leaf, and where the next one is of a later year, that of an end bud.
     const marked = !jin && !isTrunk && (sp.marks.scar[1] > 0 || sp.marks.ring[0] > 0) && total > 1 && rp[total] < 0.014 ? chain.slice(0, -1).map((c, k) => { const n = nodes[c], e0 = perp(n.d), f0 = cross(n.d, e0), az = n.az + (hash(n.id, 3) - 0.5) * (sp.phyll === 'pairs' ? 0.5 : 1.1), x = Math.cos(az), y = Math.sin(az), e = [0, 1, 2].map((i) => e0[i] * x + f0[i] * y) as V3; return { at: arc[k + 1], e, f: cross(n.d, e), kind: nodes[chain[k + 1]].birth - n.birth > 0.5 ? 6 : 2 }; }) : null;
+    // A joint shorter than this has no room for a scar, and a ring in the middle of it would fold where the shoot bends.
+    const roomy = (k: number) => k > 0 && arc[k + 1] - arc[k] > 3.5 * rp[k];
     const markAt = (x: number, k: number, r: number): Mark | undefined => {
-      if (!marked || r > 0.014) return undefined; const j = k < marked.length && (k < 1 || marked[k].at - x < x - marked[k - 1].at) ? k : k - 1, m = marked[j]; if (!m) return undefined; const d = x - m.at, gap = d > 0 ? (arc[j + 2] ?? Infinity) - m.at : m.at - arc[j];
+      if (!marked || r > 0.014) return undefined; const j = k < marked.length && (k < 1 || marked[k].at - x < x - marked[k - 1].at) ? k : k - 1, m = marked[j]; if (!m || !roomy(j) || !roomy(j + 1)) return undefined; const d = x - m.at, gap = d > 0 ? (arc[j + 2] ?? Infinity) - m.at : m.at - arc[j];
       // It counts beside the joint alone. In the middle between two there is none, or what is drawn between the rings would show a third.
       return { d, e: m.e, f: m.f, kind: m.kind, w: smooth(0.5, 0.35, Math.abs(d) / gap) * smooth(0.045, 0.03, Math.abs(d)) * smooth(0.014, 0.008, r) };
     };
@@ -923,7 +925,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       const r = rp[k];
       const step = Math.max(r > 0.035 ? 0.014 : 0.024, Math.min(0.018, r * 0.3)) / quality;
       const turn = (p: V3, q: V3, o: V3) => { const x = norm([q[0] - p[0], q[1] - p[1], q[2] - p[2]]), y = norm([o[0] - q[0], o[1] - q[1], o[2] - q[2]]); return dot(x, y) < 0.8; };
-      const m = Math.max(r > 0.01 ? 2 : 1, Math.ceil(L / step), marked ? 2 : 1) + (r > 0.006 && r < 0.035 && ((k && turn(a, b, c)) || turn(b, c, e)) ? 2 : 0);
+      const m = Math.max(r > 0.01 ? 2 : 1, Math.ceil(L / step), marked && roomy(k) ? 2 : 1) + (r > 0.006 && r < 0.035 && ((k && turn(a, b, c)) || turn(b, c, e)) ? 2 : 0);
       // Where along this stretch the rings stand: evenly, or closer near a joint.
       const us: number[] = [0]; if (hot.length) { for (let x = 0; x < L; ) { x += Math.min(L / m, stepAt(arc[k] + x, L / m)); us.push(x); } const g = us[us.length - 1]; for (let q = 0; q < us.length; q++) us[q] /= g; } else for (let q = 1; q <= m; q++) us.push(q / m);
       for (let q = k === 0 ? 0 : 1; q < us.length; q++) {
@@ -945,7 +947,8 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     lay(false);
     // The first ring is the open end of the tube. A foot nearly as thick as the wood it stands in would show that edge at its side, so it is drawn no wider than it lies deep.
     if (hide && !isTrunk && hide.in[n0.p] && rings.length) { const q = rings[0], d = hide.off(q.c), w = d ? clamp((-d.h * 0.9) / q.r, 0.15, 1) : 1; q.r *= w; q.r0 *= w; }
-    if (brim >= 0) for (const q of rings) { const w = 1.2 * swell(Math.hypot(q.c[0] - pts[0][0], q.c[1] - pts[0][1], q.c[2] - pts[0][2]), rs[0]); if (w > 0) { q.age = Math.max(q.age, lerp(q.age, pAge, clamp(w))); q.age0 = Math.max(q.age0, lerp(q.age0, pAge0, clamp(w))); q.young *= 1 - clamp(w); q.young0 *= 1 - clamp(w); } }
+    // The bark of the wood below runs up over a thin foot. On a stouter one that would end in a dark band.
+    const over = 1.2 * smooth(0.02, 0.01, rs[0]); if (brim >= 0 && over > 0) for (const q of rings) { const w = over * swell(Math.hypot(q.c[0] - pts[0][0], q.c[1] - pts[0][1], q.c[2] - pts[0][2]), rs[0]); if (w > 0) { q.age = Math.max(q.age, lerp(q.age, pAge, clamp(w))); q.age0 = Math.max(q.age0, lerp(q.age0, pAge0, clamp(w))); q.young *= 1 - clamp(w); q.young0 *= 1 - clamp(w); } }
     let fr = frames(rings, n0.d), skirt: Skirt | null = null, fork: Fork | null = null;
     let par = parent, hint = isTrunk ? 0 : ringOf[n0.p], melts = false, big = 0;
     if (par && rings.length >= 2) {
