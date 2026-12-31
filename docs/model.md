@@ -11,7 +11,7 @@ The tree is not a drawing that grows. It is a small organism that is worked out 
 | Layer | What it is | What it knows | Where |
 | --- | --- | --- | --- |
 | **Joints** | Every piece of stem, twig and root, each with its parent | Length, direction, age, leaves, buds, sugar in store, the water it gets | `src/sim/tree.ts` |
-| **Strips** | Eight slices of bark around every joint, like a pie | Whether the bark of that slice lives, how thick the wood under it is, where it stood each winter | `src/sim/tree.ts` (`w`, `cam`, `rings`) |
+| **Strips** | Eight slices of bark around every joint of stem and every stout root, like a pie | Whether the bark of that slice lives, how thick the wood under it is, where it stood each winter | `src/sim/tree.ts` (`w`, `cam`, `rings`) |
 | **Sheet** | One closed skin of thousands of small cells over all wood thicker than about 5 mm | The same as the strips, a hundred times finer, and unbroken from a branch onto its trunk | `src/sim/body.ts`, `src/sim/sheet.ts` |
 
 The joints are the organism: they keep the books of sugar and water. The strips let a stem be alive on one side and dead on the other. The sheet is the fine version of the strips. Each year the joints say **how much** wood a part can afford, the sheet says **where** on the surface it goes, and then it tells the strips what it found: which bark lives, where the wood went, how far a wound has closed. Thin twigs have no sheet and stay simple lines.
@@ -22,7 +22,7 @@ The joints are the organism: they keep the books of sugar and water. The strips 
 | --- | --- | --- | --- |
 | **Sugar** | Leaves, by their light and their water | Down the bark to the roots | Every joint on the way burns some, stores some and builds its wood from it. What is left feeds the roots |
 | **Auxin** | Growing tips and young leaves | Down the bark, beside the sugar | A message, not food. Wood is laid where it passes. It keeps the buds it passes asleep. At a fork the side that sends more gets more sap |
-| **Water** | Taken up by fine roots | Up through the young wood to every leaf | Leaves need it to work. A long or narrow way carries less, so the shoot at its end stays short |
+| **Water** | Taken up by fine roots, by each root for itself | Up through the young wood to every leaf, mostly on the side of the trunk its root stands on | Leaves need it to work. A long or narrow way carries less, so the shoot at its end stays short |
 | **Cytokinin** | Roots | Up with the water | The opposite message: it wakes buds. More roots for the crown, more buds that open |
 
 ```mermaid
@@ -66,7 +66,8 @@ None of these is written as a rule. Each follows from what the action takes away
 | Take a ring of bark off | Sugar and auxin cannot get down | The wood above swells, the roots starve, the tree dies from below. In moss, the bark above the ring makes roots: an air layer |
 | Strip bark on one side (shari) | That side lays no wood and carries water for a season or two more | The living side grows into a vein. A branch with no living bark at its foot dries out |
 | Take the leaves off | No sugar for a while, and a new set to pay for | The buds behind them open, and the stores are emptier next spring |
-| Cut roots | Fewer fine roots, so less water and less cytokinin | Shorter shoots until the roots are back |
+| Cut roots | Fewer fine roots, so less water and less cytokinin | Shorter shoots until the roots are back. Cut on one side, it is that side of the crown that goes short, for two or three years. An elm or a juniper shows it more than a maple |
+| Take the bark off down to the soil on one side | No sugar for the roots under it | Their fine roots die, then their bark. The other roots and the crown live on |
 | Feed too much | Salt in the soil | Long soft shoots at first, then the roots burn |
 | Forget to water | The pores shut, fine roots and twigs die | A tree left dry is dead within a few years |
 
@@ -82,4 +83,4 @@ None of these is written as a rule. Each follows from what the action takes away
 
 ## What is still simple
 
-Roots are round tubes with one number for their fine roots. Bark is painted on and does not yet know where its trunk grew. Nothing was measured against real trees: the numbers are set by judgement. `ROADMAP.md` says what to do about each.
+The soil is one body: it is as wet around one root as around the next. Roots are drawn as round tubes, though they can be alive on one side only. Bark is painted on and does not yet know where its trunk grew. Nothing was measured against real trees: the numbers are set by judgement. `ROADMAP.md` says what to do about each.
