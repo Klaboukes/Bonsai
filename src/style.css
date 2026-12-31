@@ -177,6 +177,7 @@ dialog[open] { animation: rise .28s var(--ease); }
 .tools::-webkit-scrollbar { display: none; }
 .tools .done { margin-right: 8px; color: var(--soft); }
 .shaping p { contain: inline-size; padding: 0 12px; text-align: center; text-wrap: balance; font-size: 14px; color: var(--soft); }
+.sizes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 30px; width: min(520px, 100%); margin: 0 auto; padding: 2px 14px 0; }
 .shaping strong { font-weight: 550; color: var(--alarm); }
 .inline { color: var(--alarm); text-decoration: underline; text-underline-offset: 3px; margin-left: 8px; }
 .first { display: flex; align-items: center; gap: 14px; max-width: min(560px, 100%); padding: 5px 7px 5px 18px; background: var(--panel); border-radius: 14px; box-shadow: 0 0 0 1px var(--line); font-size: 14px; }
@@ -263,7 +264,10 @@ dialog[open] { animation: rise .28s var(--ease); }
 .lapse h1 { font-size: 25px; font-variant-numeric: tabular-nums; }
 .lapse p { font-size: 14px; color: var(--soft); min-width: 104px; }
 .lapse i { display: block; width: 170px; height: 3px; background: color-mix(in srgb, var(--paper) 17%, transparent); margin-top: 8px; }
-.lapse i b { display: block; height: 100%; background: var(--kaki); }
+.lapse i { position: relative; }
+.lapse i b { position: absolute; left: 0; top: 0; height: 100%; background: var(--kaki); }
+.lapse i b.grown { background: color-mix(in srgb, var(--paper) 38%, transparent); }
+.lapse .again { max-width: 230px; }
 .photo-top { position: fixed; z-index: 4; top: 16px; left: 18px; right: 18px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
 .photo-top > * { pointer-events: auto; }
 .photo-top .btn { background: var(--panel); }
@@ -430,6 +434,7 @@ h2.apart { margin: 46px 0 20px; font-size: 25px; }
   .enter, .sp { grid-template-columns: 1fr; }
   .enter-img { max-height: 40vh; width: auto; justify-self: center; }
   .lapse { flex-wrap: wrap; width: calc(100vw - 16px); bottom: 8px; gap: 12px; }
+  .lapse .again { max-width: none; flex: 1 1 100%; }
   .photo-panel { left: 0; right: 0; bottom: 0; top: 50vh; width: auto; max-width: none; padding: 14px 16px; overflow: auto; border-radius: 14px 14px 0 0; background: var(--ground); align-content: start; }
   .photo-panel > .row { position: sticky; bottom: -14px; margin: 0 -16px; padding: 10px 16px 14px; background: var(--ground); }
   .app:has(.photo-panel) .stage { bottom: 50vh; }

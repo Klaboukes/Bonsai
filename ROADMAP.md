@@ -13,7 +13,6 @@ What is still open after the work on storms, mould, stores and trunks, and after
 ## Still simpler than real trees
 
 - **Young trees run low in spring.** They dip to about 0.4 of their stores in their fifth to ninth spring. A healthy young tree probably should not go that low.
-- **Which pests and moulds pass between which trees is partly guessed.** They pass between the trees of a garden now (`src/sim/drift.ts`). The hosts that scale insects and the fungi of one species share were not looked up; the notes say which.
 - **Old kept trees die.** Kept to 130 years, a larch was dead at 100, and a juniper, a pine, a maple and another larch by 130. A tree has no last year, so something else kills them. Not looked into.
 - **How far water moves sideways is set by trying.** Every root lifts its own water now, and a cut on one side shows in the crown above it. How far the water spreads on its way up is `weft` of the species: the order of the species comes from the literature, the sizes from trying, and old junipers are delicate to it.
 - **The year after roots are cut is too lean on an elm.** Its ring per leaf stands at about 0.4 of an uncut twin in the second summer and is back in the fourth; a real elm is near normal the next year. A pine is back sooner.
@@ -38,10 +37,9 @@ The thick wood of a new tree grows as a sheet of cells now (`src/sim/body.ts`), 
 
 ## What a player cannot do yet
 
-- **Choose where a tie holds and how large a screen is.** Moss, a tie, a graft and a screen have their tools now. The anchor of a tie and the size of a screen are set for the player.
-- **A graft in the shade dies.** A thin shoot bent against the trunk often loses its light and dies in its first winter. The game warns while aiming; a real grafter would keep the shoot in leaf.
-- **A life that comes from a file is regrown in full once.** The time-lapse starts from waymarks kept in the browser; a tree from a file or another device has none, and its first time-lapse takes minutes.
-- **Needles cannot be thinned.** There is no action for it.
+- **A line holds from any side.** The player chooses where a tie is made fast, and that is drawn, but a tie takes the same part of the pull from the wood wherever it goes. A real line only pulls: on the wrong side it would hold nothing.
+- **A first time-lapse that is played at once is still slow.** The waymarks of a tree from a file are laid behind the page in some minutes. Who presses play before that watches the life being grown again.
+- **The keeper does not pull needles.** The player can. On four kept pines it did not even out the top against the low branches, so the keeper was left as it was.
 
 ## Next: wood and bark that hold up close
 

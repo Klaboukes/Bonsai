@@ -83,14 +83,16 @@ export function handle(m: Req): Res {
     case 'scan': scanning = m.on; return m.on ? { scan: tree!.scan() } : {};
     case 'slice': return { slice: tree!.slice(m.n) };
     case 'lapseOpen': {
-      if (m.from instanceof Uint8Array) throw new Error('Still packed'); const t = begun(m.from), at = m.log.findIndex((e) => e.s >= t.d.step); lapse = { tree: t, log: m.log, at: at < 0 ? m.log.length : at, marks: !!m.marks }; drawn.set(t, remember(t, t.t)); return {};
+      if (m.from instanceof Uint8Array) throw new Error('Still packed'); const t = begun(m.from), at = m.log.findIndex((e) => e.s >= t.d.step); lapse = { tree: t, log: m.log, at: at < 0 ? m.log.length : at, marks: !!m.marks }; drawn.set(t, remember(t, t.t));
+      // A sapling takes some seconds to raise: the day it was handed over is a waymark too.
+      return m.marks && t.d.cutting === undefined && t.d.step && t.d.step === rooted(t) * STEPS_PER_YEAR ? { posts: [post(t, m.log)] } : {};
     }
     case 'lapse': {
       const l = lapse!, target = Math.floor(m.t * STEPS_PER_YEAR + 1e-6), posts: Post[] = [];
       if (m.leap) { if (m.leap instanceof Uint8Array) throw new Error('Still packed'); const was = drawn.get(l.tree), old = l.tree; l.tree = Tree.load(m.leap); if (was) { drawn.set(l.tree, was); handOn(old, l.tree); } return { snap: snap(l.tree, m.t, 0.7, !m.first) }; }
       const years = m.end - rooted(l.tree), on = (to: number) => { while (l.tree.d.step < to) { const mark = l.marks ? nextMark(l.tree.d.step, years) : Infinity, next = Math.min(to, mark); l.tree.advanceTo(next / STEPS_PER_YEAR); if (next === mark) posts.push(post(l.tree, l.log)); } };
       while (l.at < l.log.length && l.log[l.at].s <= target) { on(l.log[l.at].s); l.tree.apply(l.log[l.at++].a); }
-      on(target); return { posts, snap: snap(l.tree, m.t, 0.7, !m.first) };
+      on(target); return m.blind ? { posts } : { posts, snap: snap(l.tree, m.t, 0.7, !m.first) };
     }
   }
 }
