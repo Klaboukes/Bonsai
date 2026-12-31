@@ -4,7 +4,7 @@ What is still open after the work on storms, mould, stores and trunks, and after
 
 ## Left over from what was fixed
 
-- **Folds in the tubes of thin shoots.** The skin of the sheet no longer folds where branches meet the trunk. The tubes of thin shoots keep 1 to 186 folded triangles a tree, most in the splinters of dead twigs; `scripts/meshcheck.ts` counts them apart.
+- **Folds in the tubes of thin shoots.** The skin of the sheet no longer folds where branches meet the trunk. On 16 trees of 23 years three keep a fold or a crease there: cherry 42 one fold and two creases at the end of a stem, hidden in its tube, ficus 42 and ficus 3 one crease each. The tubes of thin shoots keep 1 to 186 folded triangles a tree, most in the splinters of dead twigs; `scripts/meshcheck.ts` counts them apart.
 - **Stores of old junipers.** Old cherries and larches now go into winter well filled. Junipers over 15 years old reach about 0.73 to 0.86, less than the other species. Whether that is right for a juniper has not been judged.
 - **Shoots killed by a late frost.** Their leaves hang on limp and black for four weeks, but young shoots that die are gone at once. They should wither on the tree first.
 - **What the Shari tool foretells is not sure.** It marks the branches that would lose the living bark at their foot before the bark comes off. Most of those die; some twigs of a millimetre die that it did not name, and the lowest branch of a pine is sometimes named and lives.
