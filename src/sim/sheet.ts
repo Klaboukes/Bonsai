@@ -103,34 +103,45 @@ export class Sheet {
     for (let v = 0; v < nv; v++) { if (vh[v] < 0 || !(W[v] > 0)) continue; const i = v * 3, o = v * 6; let x = Y[i] - X[i], y = Y[i + 1] - X[i + 1], z = Y[i + 2] - X[i + 2]; if (!x && !y && !z) continue; const l = N[i] * N[i] + N[i + 1] * N[i + 1] + N[i + 2] * N[i + 2] || 1, n = (x * N[i] + y * N[i + 1] + z * N[i + 2]) / l; x -= n * N[i]; y -= n * N[i + 1]; z -= n * N[i + 2]; if (this.trail.length) this.drag(v, x, y, z); ba[v] += (G[o] * x + G[o + 1] * y + G[o + 2] * z) / W[v]; bs[v] += (G[o + 3] * x + G[o + 4] * y + G[o + 5] * z) / W[v]; }
     this.x = Y;
   }
+  /** Along which edges the bark is of one piece (joined). */
+  pieces(X = this.x): Uint8Array { const { org, tw } = this, nf = this.nf * 3, one = new Uint8Array(nf); for (let h = 0; h < nf; h++) if (org[h] >= 0 && h < tw[h] && this.joined(org[h], org[tw[h]], X)) one[h] = one[tw[h]] = 1; return one; }
   /** How long a turn of the bark is at every point, as it lies now: the more, the further it has been drawn out since it formed. */
-  widths(X = this.x): Float32Array {
+  widths(X = this.x, one = this.pieces(X)): Float32Array {
     const { ba, bs, bw, org } = this, nv = this.nv, on = new Float32Array(nv), own = new Float32Array(nv);
-    for (let h = 0, e = this.nf * 3; h < e; h += 3) { const a = org[h]; if (a < 0) continue; const b = org[h + 1], c = org[h + 2]; if (!this.joined(a, b, X) || !this.joined(a, c, X) || !this.joined(b, c, X)) continue; const i = a * 3, j = b * 3, k = c * 3, ux = X[j] - X[i], uy = X[j + 1] - X[i + 1], uz = X[j + 2] - X[i + 2], wx = X[k] - X[i], wy = X[k + 1] - X[i + 1], wz = X[k + 2] - X[i + 2], A = Math.sqrt((uy * wz - uz * wy) ** 2 + (uz * wx - ux * wz) ** 2 + (ux * wy - uy * wx) ** 2), B = Math.abs(turn(ba[b] - ba[a]) * (bs[c] - bs[a]) - turn(ba[c] - ba[a]) * (bs[b] - bs[a])); on[a] += A; on[b] += A; on[c] += A; own[a] += B; own[b] += B; own[c] += B; }
+    for (let h = 0, e = this.nf * 3; h < e; h += 3) { const a = org[h]; if (a < 0) continue; if (!one[h] || !one[h + 1] || !one[h + 2]) continue; const b = org[h + 1], c = org[h + 2]; const i = a * 3, j = b * 3, k = c * 3, ux = X[j] - X[i], uy = X[j + 1] - X[i + 1], uz = X[j + 2] - X[i + 2], wx = X[k] - X[i], wy = X[k + 1] - X[i + 1], wz = X[k + 2] - X[i + 2], nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, A = Math.sqrt(nx * nx + ny * ny + nz * nz), B = Math.abs(turn(ba[b] - ba[a]) * (bs[c] - bs[a]) - turn(ba[c] - ba[a]) * (bs[b] - bs[a])); on[a] += A; on[b] += A; on[c] += A; own[a] += B; own[b] += B; own[c] += B; }
     for (let v = 0; v < nv; v++) { const x = on[v] / own[v], w = bw[v]; on[v] = x > 0 && x < 1e6 ? (x < w / 4 ? w / 4 : x > w * 40 ? w * 40 : x) : w; } return on;
   }
 
   /** Bark that has been wrung or drawn out crooked does not keep that for good: what forms under it forms straight. There, and only there, the places on it creep back to as far apart as they lie on the wood, by a share k. wide: how long a turn is at every point. */
-  straighten(wide: Float32Array, k: number, times: number) {
-    const X = this.x, { ba, bs, org, tw, vh, st } = this, nv = this.nv, nf = this.nf * 3, N = new Float32Array(nv * 3), G = new Float32Array(nv * 6), W = new Float32Array(nv), D = new Float32Array(nv * 2), C = new Uint16Array(nv), R = new Float32Array(nv), one = new Uint8Array(nf); let list: number[] = [], lie = wide, way = 0;
-    for (let h = 0; h < nf; h++) if (org[h] >= 0) one[h] = this.joined(org[h], org[tw[h]]) ? 1 : 0;
+  straighten(wide: Float32Array, one: Uint8Array, k: number, times: number) {
+    const X = this.x, { ba, bs, org, tw, vh, st } = this, nv = this.nv, nf = this.nf * 3, N = new Float32Array(nv * 3), G = new Float32Array(nv * 6), W = new Float32Array(nv), D = new Float32Array(nv * 2), C = new Uint16Array(nv), R = new Float32Array(nv), near = new Uint8Array(nv).fill(1); let list: number[] = [], lie = wide, way = 0;
     for (let it = 0; it < 3; it++) { const A = new Float32Array(nv), c = new Float32Array(nv); for (let h = 0; h < nf; h++) if (org[h] >= 0 && one[h]) { A[org[h]] += lie[org[tw[h]]]; c[org[h]]++; } for (let v = 0; v < nv; v++) A[v] = c[v] ? 0.4 * lie[v] + (0.6 * A[v]) / c[v] : lie[v]; lie = A; }
-    for (let h = 0; h < nf; h += 3) if (org[h] >= 0) { const i = org[h] * 3, j = org[h + 1] * 3, m = org[h + 2] * 3, ux = X[j] - X[i], uy = X[j + 1] - X[i + 1], uz = X[j + 2] - X[i + 2], wx = X[m] - X[i], wy = X[m + 1] - X[i + 1], wz = X[m + 2] - X[i + 2], nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx; for (const q of [i, j, m]) { N[q] += nx; N[q + 1] += ny; N[q + 2] += nz; } if (one[h] && one[h + 1] && one[h + 2] && nx * nx + ny * ny + nz * nz > 1e-24) list.push(h); }
+    // F: for every triangle, how a difference along its first side and along its last becomes a slope across it, times its size (L).
+    const F = new Float32Array(nf * 2), L = new Float32Array(nf / 3); for (let h = 0; h < nf; h += 3) if (org[h] >= 0) {
+      const i = org[h] * 3, j = org[h + 1] * 3, m = org[h + 2] * 3, ux = X[j] - X[i], uy = X[j + 1] - X[i + 1], uz = X[j + 2] - X[i + 2], wx = X[m] - X[i], wy = X[m + 1] - X[i + 1], wz = X[m + 2] - X[i + 2], nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, l = Math.sqrt(nx * nx + ny * ny + nz * nz), o = h * 2;
+      N[i] += nx; N[i + 1] += ny; N[i + 2] += nz; N[j] += nx; N[j + 1] += ny; N[j + 2] += nz; N[m] += nx; N[m + 1] += ny; N[m + 2] += nz; if (!one[h] || !one[h + 1] || !one[h + 2] || !(l > 1e-12)) continue;
+      list.push(h); L[h / 3] = l; F[o] = (wy * nz - wz * ny) / l; F[o + 1] = (wz * nx - wx * nz) / l; F[o + 2] = (wx * ny - wy * nx) / l; F[o + 3] = (ny * uz - nz * uy) / l; F[o + 4] = (nz * ux - nx * uz) / l; F[o + 5] = (nx * uy - ny * ux) / l;
+    }
     for (let v = 0; v < nv; v++) { const q = v * 3, l = Math.sqrt(N[q] * N[q] + N[q + 1] * N[q + 1] + N[q + 2] * N[q + 2]) || 1; N[q] /= l; N[q + 1] /= l; N[q + 2] /= l; }
     for (let it = 0; it < times; it++) {
       G.fill(0); W.fill(0); D.fill(0); C.fill(0); for (const h of list) {
-        const a = org[h], b = org[h + 1], c = org[h + 2], i = a * 3, j = b * 3, m = c * 3, ux = X[j] - X[i], uy = X[j + 1] - X[i + 1], uz = X[j + 2] - X[i + 2], wx = X[m] - X[i], wy = X[m + 1] - X[i + 1], wz = X[m + 2] - X[i + 2], nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, l = Math.sqrt(nx * nx + ny * ny + nz * nz), w = (lie[a] + lie[b] + lie[c]) / 3;
-        const px = (wy * nz - wz * ny) / l, py = (wz * nx - wx * nz) / l, pz = (wx * ny - wy * nx) / l, qx = (ny * uz - nz * uy) / l, qy = (nz * ux - nx * uz) / l, qz = (nx * uy - ny * ux) / l, a1 = turn(ba[b] - ba[a]) * w, a2 = turn(ba[c] - ba[a]) * w, s1 = bs[b] - bs[a], s2 = bs[c] - bs[a]; way += a1 * s2 - a2 * s1;
-        const g0 = px * a1 + qx * a2, g1 = py * a1 + qy * a2, g2 = pz * a1 + qz * a2, g3 = px * s1 + qx * s2, g4 = py * s1 + qy * s2, g5 = pz * s1 + qz * s2; for (const v of [a, b, c]) { const o = v * 6; G[o] += g0; G[o + 1] += g1; G[o + 2] += g2; G[o + 3] += g3; G[o + 4] += g4; G[o + 5] += g5; W[v] += l; }
+        const a = org[h], b = org[h + 1], c = org[h + 2], f = h * 2, l = L[h / 3], w = (lie[a] + lie[b] + lie[c]) / 3, a1 = turn(ba[b] - ba[a]) * w, a2 = turn(ba[c] - ba[a]) * w, s1 = bs[b] - bs[a], s2 = bs[c] - bs[a]; way += a1 * s2 - a2 * s1;
+        const g0 = F[f] * a1 + F[f + 3] * a2, g1 = F[f + 1] * a1 + F[f + 4] * a2, g2 = F[f + 2] * a1 + F[f + 5] * a2, g3 = F[f] * s1 + F[f + 3] * s2, g4 = F[f + 1] * s1 + F[f + 4] * s2, g5 = F[f + 2] * s1 + F[f + 5] * s2;
+        for (let q = 0; q < 3; q++) { const v = q === 0 ? a : q === 1 ? b : c, o = v * 6; G[o] += g0; G[o + 1] += g1; G[o + 2] += g2; G[o + 3] += g3; G[o + 4] += g4; G[o + 5] += g5; W[v] += l; }
       }
-      // What it would be if it only lay turned, and not drawn out: one way around, the other square to it. R: how far it is from that.
+      // What it would be if it only lay turned, and not drawn out: one way around (p), the other square to it (t). R: how far it is from that.
       const u = way < 0 ? -1 : 1; for (let v = 0; v < nv; v++) {
-        if (!(W[v] > 0)) continue; const o = v * 6, q = v * 3, x = N[q], y = N[q + 1], z = N[q + 2]; for (const e of [o, o + 3]) { const d = (G[e] * x + G[e + 1] * y + G[e + 2] * z) / W[v]; G[e] = G[e] / W[v] - d * x; G[e + 1] = G[e + 1] / W[v] - d * y; G[e + 2] = G[e + 2] / W[v] - d * z; }
-        const a = G[o] + u * (G[o + 4] * z - G[o + 5] * y), b = G[o + 1] + u * (G[o + 5] * x - G[o + 3] * z), c = G[o + 2] + u * (G[o + 3] * y - G[o + 4] * x), l = Math.sqrt(a * a + b * b + c * c); if (!(l > 1e-6)) { W[v] = 0; continue; }
-        const p = [a / l, b / l, c / l], t = [u * (y * p[2] - z * p[1]), u * (z * p[0] - x * p[2]), u * (x * p[1] - y * p[0])]; let far = 0; for (let e = 0; e < 3; e++) { far += (G[o + e] - p[e]) ** 2 + (G[o + 3 + e] - t[e]) ** 2; G[o + e] = p[e]; G[o + 3 + e] = t[e]; } far = Math.sqrt(far); R[v] = far < 0.25 ? 0 : far > 0.75 ? 1 : (far - 0.25) * 2;
+        if (!near[v] || !(W[v] > 0)) continue; const o = v * 6, q = v * 3, x = N[q], y = N[q + 1], z = N[q + 2], w = 1 / W[v]; let a = G[o] * w, b = G[o + 1] * w, c = G[o + 2] * w, d = G[o + 3] * w, e = G[o + 4] * w, f = G[o + 5] * w; const n = a * x + b * y + c * z, m = d * x + e * y + f * z; a -= n * x; b -= n * y; c -= n * z; d -= m * x; e -= m * y; f -= m * z;
+        let px = a + u * (e * z - f * y), py = b + u * (f * x - d * z), pz = c + u * (d * y - e * x); const l = Math.sqrt(px * px + py * py + pz * pz); if (!(l > 1e-6)) { W[v] = 0; R[v] = 0; continue; } px /= l; py /= l; pz /= l;
+        const tx = u * (y * pz - z * py), ty = u * (z * px - x * pz), tz = u * (x * py - y * px), far = Math.sqrt((a - px) * (a - px) + (b - py) * (b - py) + (c - pz) * (c - pz) + (d - tx) * (d - tx) + (e - ty) * (e - ty) + (f - tz) * (f - tz)); G[o] = px; G[o + 1] = py; G[o + 2] = pz; G[o + 3] = tx; G[o + 4] = ty; G[o + 5] = tz; R[v] = far < 0.25 ? 0 : far > 0.75 ? 1 : (far - 0.25) * 2;
       }
-      for (let h = 0; h < nf; h++) { if (org[h] < 0 || !one[h]) continue; const v = org[h], w = org[tw[h]]; if (!(W[v] > 0) || !(W[w] > 0)) continue; const o = v * 6, e = w * 6, x = (X[v * 3] - X[w * 3]) / 2, y = (X[v * 3 + 1] - X[w * 3 + 1]) / 2, z = (X[v * 3 + 2] - X[w * 3 + 2]) / 2; D[v * 2] += turn(ba[w] - ba[v]) + ((G[o] + G[e]) * x + (G[o + 1] + G[e + 1]) * y + (G[o + 2] + G[e + 2]) * z) / lie[v]; D[v * 2 + 1] += bs[w] - bs[v] + (G[o + 3] + G[e + 3]) * x + (G[o + 4] + G[e + 4]) * y + (G[o + 5] + G[e + 5]) * z; C[v]++; }
+      for (let h = 0; h < nf; h++) {
+        const v = org[h]; if (v < 0 || !one[h] || !(R[v] > 0)) continue; const w = org[tw[h]]; if (!(W[v] > 0) || !(W[w] > 0)) continue; const o = v * 6, e = w * 6, x = (X[v * 3] - X[w * 3]) / 2, y = (X[v * 3 + 1] - X[w * 3 + 1]) / 2, z = (X[v * 3 + 2] - X[w * 3 + 2]) / 2;
+        D[v * 2] += turn(ba[w] - ba[v]) + ((G[o] + G[e]) * x + (G[o + 1] + G[e + 1]) * y + (G[o + 2] + G[e + 2]) * z) / lie[v]; D[v * 2 + 1] += bs[w] - bs[v] + (G[o + 3] + G[e + 3]) * x + (G[o + 4] + G[e + 4]) * y + (G[o + 5] + G[e + 5]) * z; C[v]++;
+      }
       for (let v = 0; v < nv; v++) if (vh[v] >= 0 && st[v] && C[v] && R[v] > 0) { const f = (0.7 * k * R[v]) / C[v]; ba[v] += D[v * 2] * f; bs[v] += D[v * 2 + 1] * f; if (this.trail.length) { this.trail[v * TRAIL + 4] += D[v * 2] * f; this.trail[v * TRAIL + 5] += D[v * 2 + 1] * f; } }
+      // From then on only what is out of true is looked at, and what lies around it.
+      if (!it) { near.fill(0); for (let h = 0; h < nf; h++) if (org[h] >= 0 && R[org[h]] > 0) near[org[h]] = near[org[tw[h]]] = 1; list = list.filter((h) => near[org[h]] || near[org[h + 1]] || near[org[h + 2]]); if (!list.length) break; for (let v = 0; v < nv; v++) if (!near[v]) R[v] = 0; }
     }
   }
 

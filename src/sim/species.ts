@@ -171,7 +171,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     },
   },
   elm: {
-    ...D, id: 'elm', bark: { crust: 6, gives: 0.6, gapes: 1.4, hold: 25 }, name: 'Chinese Elm', latin: 'Ulmus parvifolia', native: '楡', difficulty: 1,
+    ...D, id: 'elm', bark: { crust: 6, gives: 0.6, gapes: 1.4, hold: 40 }, name: 'Chinese Elm', latin: 'Ulmus parvifolia', native: '楡', difficulty: 1,
     blurb: 'Tiny leaves, a fine web of twigs and flaking bark. Generous, quick and very forgiving.',
     phyll: 'ranks', buds: [0.25, 2.3], relay: [0.95, 0.35], side: [0.8, 0.6], close: 0.68, wild: 0.012, branchAngle: 0.82, internode: 0.085, maxMetamers: 7,
     flushes: [[0.22, 0.38], [0.42, 0.54], [0.58, 0.68]], hold: 1.3, photo: 0.3, shade: 0.22, creep: 0.5, plagio: 0.32, gravi: 0.06, wander: 0.32,
@@ -203,7 +203,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     },
   },
   azalea: {
-    ...D, id: 'azalea', bark: { crust: 6, gives: 0.6, gapes: 1.4, hold: 25 }, name: 'Satsuki Azalea', latin: 'Rhododendron indicum', native: '皐月', difficulty: 2,
+    ...D, id: 'azalea', bark: { crust: 6, gives: 0.6, gapes: 1.4, hold: 40 }, name: 'Satsuki Azalea', latin: 'Rhododendron indicum', native: '皐月', difficulty: 2,
     blurb: 'Covered in blossom at the start of summer. Strong at the base rather than at the top.',
     evergreen: true, phyll: 'whorl', buds: [0.75, 1.6], relay: [0.85, 0.7], side: [1, 0.6], close: 0.45, wild: 0.025, branchAngle: 0.92, internode: 0.11, maxMetamers: 5,
     flushes: [[0.24, 0.38], [0.5, 0.6]], hold: 1.05, photo: 0.34, shade: 0.2, creep: 0.45, plagio: 0.36, gravi: 0.08, wander: 0.26,

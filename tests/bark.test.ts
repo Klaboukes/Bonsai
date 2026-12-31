@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ALIVE, Tree } from '../src/sim/tree.ts';
 import { pack, unpack } from '../src/sim/codec.ts';
 import type { SpeciesId } from '../src/sim/species.ts';
+import { turn } from '../src/sim/sheet.ts';
+import { buildMesh, remember } from '../src/mesh/build.ts';
 
 const grow = (species: SpeciesId, t: number, seed = 42) => { const x = Tree.create({ species, style: 'informal', seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 } }); x.keeper = true; x.living = x.heeds = true; x.advanceTo(t); return x; };
 const all = (t: Tree) => { const s = t.save(); return Buffer.concat([Buffer.from(s.n.buffer), Buffer.from(s.r.buffer), Buffer.from(s.skin!.s.f.buffer), Buffer.from(s.skin!.s.i.buffer), Buffer.from(JSON.stringify([s.d, s.skin!.limbs, s.skin!.faces]))]); };
@@ -13,7 +15,7 @@ describe('a saved sheet of bark', () => {
   }, 150_000);
   it('is refused when it is not whole, or lies on joints that are not there', async () => {
     const t = grow('pine', 6.2), s = t.save(), n = s.skin!.s.nv; const hurt = async (f: (q: typeof s) => void) => { const q = structuredClone(s); f(q); await expect(unpack(await pack(q))).rejects.toThrow('bark'); }; await unpack(await pack(s));
-    await hurt((q) => { q.skin!.s.i[n * 3 + 4] = (q.skin!.s.i[n * 3 + 4] + 7) % n; }); await hurt((q) => { q.skin!.s.f[n * 3 + 5] = NaN; }); await hurt((q) => { q.skin!.s.f[5] = 30; }); /* places are packed as whole numbers, so there NaN cannot come in */ await hurt((q) => { q.skin!.s.i[3] = 60000; }); await hurt((q) => { q.skin!.limbs[0]!.id = 99999; }); await hurt((q) => { q.skin!.limbs[1]!.up = 1; }); await hurt((q) => { q.skin!.s.b[2] = 9; });
+    await hurt((q) => { q.skin!.s.i[n * 3 + 4] = (q.skin!.s.i[n * 3 + 4] + 7) % n; }); await hurt((q) => { q.skin!.s.f[n * 5 + 5] = NaN; }); await hurt((q) => { q.skin!.s.f[n * 4 + 5] = 2e4; }); await hurt((q) => { q.skin!.s.f[n * 6 + 5] = 0; }); await hurt((q) => { q.skin!.s.f[5] = 30; }); /* places are packed as whole numbers, so there NaN cannot come in */ await hurt((q) => { q.skin!.s.i[3] = 60000; }); await hurt((q) => { q.skin!.limbs[0]!.id = 99999; }); await hurt((q) => { q.skin!.limbs[1]!.up = 1; }); await hurt((q) => { q.skin!.s.b[2] = 9; });
   }, 150_000);
 });
 
@@ -26,5 +28,25 @@ describe('bark on a growing stem', () => {
   }, 150_000);
   it('leaves nothing of a limb behind when the wood it stood on is cut', () => {
     const t = grow('juniper', 9.3), ax = t.axis(0), done = [0.3, 0.4, 0.5, 0.6, 0.7].some((f) => t.apply({ k: 'prune', n: t.nodes[ax[(ax.length * f) | 0]].id }).ok); expect(done).toBe(true); const b = t.skin!; expect(b.s.faults()).toEqual([]); for (const l of b.limbs) if (l) { expect(t.byId(l.id)?.state).toBe(ALIVE); if (l.cap >= 0) expect(b.s.vh[l.cap]).toBeGreaterThanOrEqual(0); } t.advanceTo(10.3); expect(b.s.faults()).toEqual([]);
+  }, 150_000);
+});
+
+describe('the bark a cell carries', () => {
+  it('stays with the wood when the trunk grows and the sheet is counted anew in winter', () => {
+    const t = grow('elm', 8.6), b = t.skin!, line = () => new Set(t.line().map((i) => t.nodes[i].id)), spots = () => { const s = b.s, on = line(), X = b.pose(t), W = s.widths(), out: { a: number; l: number; w: number; x: number[]; r: number }[] = []; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v] && !s.pin[v] && on.has(b.limbs[s.jt[v]]!.id)) out.push({ a: s.ba[v], l: s.bs[v], w: W[v], x: [X[v * 3], X[v * 3 + 1], X[v * 3 + 2]], r: Math.sqrt(b.limbs[s.jt[v]]!.area / Math.PI) }); return out; };
+    const old = spots().filter((_, i) => i % 7 === 0), gone: number[] = []; t.advanceTo(9.6); const now = spots();
+    // The same place in the bark a year later, against where it was: it may go out with the wood, and hardly any further.
+    for (const o of old) { let best = 1e9, at = o.x, r = 0; for (const q of now) { const d = (turn(q.a - o.a) * q.w) ** 2 + (q.l - o.l) ** 2; if (d < best && Math.hypot(q.x[0] - o.x[0], q.x[1] - o.x[1], q.x[2] - o.x[2]) < 0.4) { best = d; at = q.x; r = q.r; } } if (best < 4e-4) gone.push(Math.hypot(at[0] - o.x[0], at[1] - o.x[1], at[2] - o.x[2]) - Math.max(0, r - o.r)); }
+    gone.sort((x, y) => x - y); expect(gone.length).toBeGreaterThan(old.length * 0.8); expect(gone[gone.length >> 1]).toBeLessThan(0.03); expect(gone[Math.floor(gone.length * 0.9)]).toBeLessThan(0.08);
+  }, 150_000);
+  it('is drawn out most on the oldest wood, and changes nothing about growth', () => {
+    const t = grow('pine', 9.4), u = Tree.load(t.save()); u.keeper = true; const s = t.skin!.s, W = s.widths(), x = (first: boolean) => { const q: number[] = []; for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0 || !s.st[v] || s.pin[v]) continue; const n = t.byId(t.skin!.limbs[s.jt[v]]!.id)!; if (first ? n.order === 0 && s.x[v * 3 + 1] < 0.4 : n.order > 0 && n.birth > 5) q.push(Math.log(W[v] / s.bw[v])); } q.sort((a, b) => a - b); return q[q.length >> 1]; };
+    expect(x(true)).toBeGreaterThan(x(false) + 0.5); const z = u.skin!.s; for (let v = 0; v < z.nv; v++) { z.ba[v] = (v % 97) / 97; z.bs[v] = v % 5; z.bb[v] = 1; z.bw[v] = 0.3; } t.advanceTo(10.3); u.advanceTo(10.3);
+    expect(Buffer.compare(Buffer.from(t.save().n.buffer), Buffer.from(u.save().n.buffer))).toBe(0); expect(Buffer.compare(Buffer.from(s.x.slice(0, s.nv * 3).buffer), Buffer.from(u.skin!.s.x.slice(0, u.skin!.s.nv * 3).buffer))).toBe(0);
+  }, 150_000);
+  it('grows from one drawing into the next', () => {
+    const t = grow('maple', 7.9), old = buildMesh(t, t.t).bark.pos, was = remember(t, t.t); t.advanceTo(8.15); const m = buildMesh(t, t.t, 1, was), P = m.bark.pos0!, R = m.bark.rep; let far = 0, n = 0;
+    for (let i = 0; i < R.length / 4; i += 17) { if (R[i * 4 + 1] >= 0) continue; let d = 1e9; for (let k = 0; k < old.length; k += 3) d = Math.min(d, (old[k] - P[i * 3]) ** 2 + (old[k + 1] - P[i * 3 + 1]) ** 2 + (old[k + 2] - P[i * 3 + 2]) ** 2); n++; far = Math.max(far, Math.sqrt(d)); }
+    expect(n).toBeGreaterThan(100); expect(far).toBeLessThan(0.05); expect(m.bark.was!.every(Number.isFinite) && P.every(Number.isFinite)).toBe(true);
   }, 150_000);
 });

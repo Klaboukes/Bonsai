@@ -741,7 +741,7 @@ export class Body {
   }
 
   /** Bark is dead and does not stretch. What it is made for (bw) stays what it was when it formed, but for what forms anew under it: that is made for the stem as it is by then, and takes the place of the old within so many years (hold). */
-  private ease(tree: Tree, dt: number) { const s = this.s, W = s.widths(), k = Math.exp(-dt / tree.sp.bark.hold); for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v]) s.bw[v] = W[v] * (s.bw[v] / W[v]) ** k; s.straighten(W, 1 - Math.exp(-dt / 0.5), 4); }
+  private ease(tree: Tree, dt: number) { const s = this.s, one = s.pieces(), W = s.widths(s.x, one), k = Math.exp(-dt / tree.sp.bark.hold); for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v]) s.bw[v] = W[v] * (s.bw[v] / W[v]) ** k; s.straighten(W, one, 1 - Math.exp(-dt / 0.4), 3); }
 
   /** The lip of a wound: living cells creep over bare wood beside them as fast as they lay wood themselves. So a wound closes from where sap passes, and one that no sap comes by stays open. Over stripped wood only bark with a living way down gains ground: above the break it swells and stays where it is. */
   private heal(tree: Tree, dh: Float32Array, parts: number) {
