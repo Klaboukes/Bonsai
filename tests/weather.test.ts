@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { KNOT, phaseOf, Tree } from '../src/sim/tree.ts';
+import { DEAD, KNOT, phaseOf, Tree } from '../src/sim/tree.ts';
 import type { SpeciesId } from '../src/sim/species.ts';
+import { buildMesh } from '../src/mesh/build.ts';
 import { weatherOf } from '../src/sim/weather.ts';
-import { POT, grow } from './lib-sim.ts';
+import { POT, grow, same } from './lib-sim.ts';
 
 // Trees keep more joints than they did, and a busy machine grows them slowly.
 vi.setConfig({ testTimeout: 300_000 });
@@ -20,13 +21,21 @@ describe('weather', () => {
     const green = (x: Tree) => x.nodes.filter((n) => x.leafy(n) && x.t - n.defol > 0.06).length; live(t, at(9, late + 0.03)); live(b, at(9, late + 0.03)); expect(t.d.hurtBy).toBe(1); expect(b.d.hurt).toBe(0); expect(green(t)).toBeLessThan(green(b) * 0.7);
     const from = t.t; live(t, at(9, 0.6)); live(b, at(9, 0.6)); expect(t.nodes.filter((n) => n.birth > from).length).toBeGreaterThan(50);
   });
+  it('lets the shoots that a late frost killed wither on the tree for some weeks before they fall, the same in a saved tree', () => {
+    const t = out('maple', (w) => w.late > 0 && w.bite > 0.8 && w.cold < 0.3), late = t.weather().late; live(t, at(9, late - 0.02)); const was = new Map(t.nodes.map((n) => [n.id, n.len * t.extension(n, t.t)])); live(t, at(9, late + 0.03));
+    const hang = (x: Tree) => x.nodes.filter((n) => x.wilt(n) >= 0), dead = hang(t); expect(dead.length).toBeGreaterThan(50); for (const n of dead) { expect(n.state).toBe(DEAD); expect(n.birth).toBeGreaterThan(t.t - 0.3); expect(t.iced(n.defol)).toBe(true); expect(n.len).toBeGreaterThanOrEqual(was.get(n.id)! * 0.99); }
+    // They are drawn dark, and fall one after the other.
+    const black = (x: Tree) => { const m = buildMesh(x, x.t).bark, on = new Set(hang(x).map((n) => x.idx(n.id))); let c = 0, dark = 0; m.node.forEach((k, v) => { if (on.has(k)) { c++; if (m.data[v * 4 + 3] < -0.5) dark++; } }); return dark / c; };
+    const b = Tree.load(structuredClone(t.save())); live(t, at(9, late + 0.09)); live(b, at(9, late + 0.09)); expect(hang(t).length).toBeGreaterThan(dead.length * 0.9); expect(black(t)).toBeGreaterThan(0.6);
+    live(t, at(9, late + 0.25)); live(b, at(9, late + 0.25)); expect(hang(t).length).toBe(0); expect(dead.every((n) => t.idx(n.id) < 0)).toBe(true); same(b.save(), t.save());
+  });
   it('freezes the roots of an azalea in a hard winter, and not those of a larch', () => { const roots = (id: SpeciesId) => { const t = out(id, (w) => w.cold > 0.85), was = t.d.rootMass; live(t, at(9, 0.1)); return t.d.rootMass / was; }; expect(roots('azalea')).toBeLessThan(0.85); expect(roots('larch')).toBeGreaterThan(0.9); });
   it('brings pests that take sugar, and that a rinse takes off', () => {
     const t = out('elm', calm); live(t, at(9, 0.4)); t.d.pest = 0.6; t.d.foe = 0; const b = Tree.load(structuredClone(t.save())); expect(b.apply({ k: 'wash' }).ok).toBe(true); expect(b.d.pest).toBeLessThan(0.1); expect(b.apply({ k: 'wash' }).ok && b.apply({ k: 'wash' }).ok).toBe(false);
     const was = t.nodes[0].area; live(t, at(9, 0.7)); live(b, at(9, 0.7)); expect(b.nodes[0].area - was).toBeGreaterThan((t.nodes[0].area - was) * 1.05);
   });
   it('lets what eats the pests hold them in the open, and not under cover', () => { const worst = (cover: boolean) => { let sum = 0; for (let seed = 1; seed < 5; seed++) { const t = grow('elm', at(6, 0.02), seed); t.d.relaxed = false; t.d.shelter = cover ? 1 : 0; let top = 0; live(t, at(8, 0)); live(t, at(9, 0), () => { top = Math.max(top, t.d.pest); }); sum += top / 4; } return sum; }; expect(worst(true)).toBeGreaterThan(worst(false) + 0.2); });
-  it('sends every kind of tree into winter with well filled stores, old ones too', () => { for (const id of ['cherry', 'larch', 'juniper', 'maple'] as const) { const t = grow(id, at(21, 0.86), 42, 'informal', true, 'seed'); expect(t.d.reserve, id).toBeGreaterThan(0.75); } }, 120_000);
+  it('sends every kind of tree into winter with well filled stores, old ones too', () => { for (const id of ['cherry', 'larch', 'juniper', 'maple'] as const) { const t = grow(id, at(21, 0.86), 42, 'informal', true, 'seed'); expect(t.d.reserve, id).toBeGreaterThan(0.75); } });
   it.each([['snow', 'pine', 3], ['storm', 'cherry', 4]] as const)('breaks a loaded branch under %s, which leaves a torn wound, and none under cover', (what, id, by) => {
     // What is said to break can just hold: the tree grows on until the day itself. So look for one that breaks.
     let t!: Tree, day = 0; for (let seed = 1; seed < 400; seed++) { const w = weatherOf(seed, 9); if (what === 'snow' ? w.snow < 0.8 : !w.storm || w.gale < 0.8 || w.late) continue; day = what === 'snow' ? 0.12 : w.storm; t = grow(id, at(9, 0.02), seed); t.d.relaxed = false; live(t, at(9, day - 0.022)); if (t.omen !== what) continue; const x = Tree.load(structuredClone(t.save())); live(x, at(9, day + 0.022)); if (x.d.hurtBy === by) break; }

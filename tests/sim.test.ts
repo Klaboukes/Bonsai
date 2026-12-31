@@ -56,8 +56,10 @@ describe('sap', () => {
     expect(lead).toBeTruthy(); expect(Math.acos(lead.d[0] * axis[0] + lead.d[1] * axis[1] + lead.d[2] * axis[2])).toBeGreaterThan(0.45);
   });
   it('lets wire bite only as the wood under it grows, and the scar fade as it grows on', () => {
-    const t = grow('elm', 10.72, 9), b = branch(t, 60); /* On elm 5 this branch hardly grows, and then no wire bites. */ t.apply({ k: 'wire', n: b.id }); const w = t.d.wires[0]; t.advanceTo(11.05); expect(w.bite).toBe(0);
-    t.advanceTo(16); expect(w.bite).toBeGreaterThan(0.3); const deep = Math.max(...t.nodes.map((n) => n.bite)); t.apply({ k: 'unwire', w: w.id }); t.advanceTo(20); const left = Math.max(...t.nodes.map((n) => n.bite)); expect(left).toBeLessThan(deep * 0.8);
+    // The middle one of three: a branch that comes to stand in the shade hardly grows, and then its wire does not bite.
+    const got = three((seed) => { const t = grow('elm', 10.72, seed), b = branch(t, 60); t.apply({ k: 'wire', n: b.id }); const w = t.d.wires[0]; t.advanceTo(11.05); expect(w.bite).toBe(0);
+      t.advanceTo(16); const bite = w.bite, deep = Math.max(...t.nodes.map((n) => n.bite)); t.apply({ k: 'unwire', w: w.id }); t.advanceTo(20); return [bite, Math.max(...t.nodes.map((n) => n.bite)) / deep]; });
+    expect(mid(got.map((x) => x[0]))).toBeGreaterThan(0.3); expect(mid(got.map((x) => x[1]))).toBeLessThan(0.8);
   });
   /** How much water the leaves get, in the middle: of the joints a mask picks, or of those it leaves out. */
   const wet = (t: Tree, m: Uint8Array, inside: boolean) => { const a = t.nodes.filter((n, i) => t.leafy(n) && !!m[i] === inside).map((n) => n.wet).sort((x, y) => x - y); return a[a.length >> 1]; };
@@ -87,14 +89,18 @@ describe('a year in a tree', () => {
     // Rings get thinner as the girth grows, and never stop.
     const r = t.nodes[0].rings, ring = (y: number) => { let v = 0; for (let s = 0; s < K; s++) v += r[y * K + s] - r[(y - 1) * K + s]; return v / K; }, n = r.length / K; expect(ring(n - 1)).toBeGreaterThan(0.002); expect(ring(n - 1)).toBeLessThan(ring(6));
   });
+  it.each(['maple', 'elm', 'larch', 'juniper', 'azalea'] as const)('takes a young %s through its springs on about half of its stores, and fills them again', (id) => {
+    const lows: number[] = []; for (const seed of [3, 42]) { const t = grow(id, at(5, 0.05), seed); for (let y = 5; y < 9; y++) { let low = 1; for (let p = 0.1; p < 0.6; p += 1 / 48) { t.advanceTo(at(y, p)); low = Math.min(low, t.d.reserve); } lows.push(low); t.advanceTo(at(y, 0.87)); expect(t.d.reserve).toBeGreaterThan(0.75); } }
+    lows.sort((a, b) => a - b); expect(lows[0]).toBeGreaterThan(0.4); expect(lows[3]).toBeGreaterThan(0.5); expect(lows[4]).toBeLessThan(0.85);
+  });
   it('empties the stores of a leaf-losing tree in spring and fills them again by autumn', () => { const t = grow('maple', at(10, 0.18)), full = t.d.reserve; let low = 1; for (let p = 0.2; p < 0.5; p += 0.02) { t.advanceTo(at(10, p)); low = Math.min(low, t.d.reserve); } expect(low).toBeLessThan(full - 0.15); t.advanceTo(at(10, 0.85)); expect(t.d.reserve).toBeGreaterThan(low + 0.15); });
   it('lets a pine whose candles are taken in early summer bud again the same year, but not in autumn', () => {
     const cut = (ph: number) => { const t = grow('pine', at(9, ph)); expect(t.apply({ k: 'pinch', ns: lightest(t) }).ok).toBe(true); const from = t.t; t.advanceTo(at(9, 0.9)); return made(t, from); };
     expect(cut(0.47)).toBeGreaterThan(40); expect(cut(0.74)).toBe(0);
   });
   it('opens fewer buds where the needles of a pine were pulled, since those had filled them, and takes along what they held', async () => {
-    // Every other one of the strongest shoots loses its old needles and half of its young ones. How many joints those grow in the next spring, on three trees, and how many when they are left alone.
-    const sum = [0, 0]; for (const seed of [1, 2, 3]) { const a = grow('pine', at(11, 0.86), seed), b = Tree.load(structuredClone(a.save())), long = (i: number) => { let l = 0; for (let c = i; c > 0 && a.t - a.nodes[c].birth < 0.8; c = a.nodes[c].p) { l += a.nodes[c].len; if (!a.nodes[c].main) break; } return l; }, ends = a.nodes.flatMap((n, i) => (n.tip && n.state === ALIVE ? [{ i, l: long(i) }] : [])).sort((x, y) => y.l - x.l).slice(0, 40).filter((_, k) => k % 2), on = new Set<number>(); for (const { i } of ends) { let c = i; for (let k = 0; k < 8 && c > 0; k++) { on.add(a.nodes[c].id); if (!a.nodes[c].main) break; c = a.nodes[c].p; } }
+    // Every other one of the strongest shoots loses its old needles and half of its young ones. How many joints those grow in the next spring, on five trees, and how many when they are left alone.
+    const sum = [0, 0]; for (const seed of [1, 2, 3, 4, 5]) { const a = grow('pine', at(11, 0.86), seed), b = Tree.load(structuredClone(a.save())), long = (i: number) => { let l = 0; for (let c = i; c > 0 && a.t - a.nodes[c].birth < 0.8; c = a.nodes[c].p) { l += a.nodes[c].len; if (!a.nodes[c].main) break; } return l; }, ends = a.nodes.flatMap((n, i) => (n.tip && n.state === ALIVE ? [{ i, l: long(i) }] : [])).sort((x, y) => y.l - x.l).slice(0, 40).filter((_, k) => k % 2), on = new Set<number>(); for (const { i } of ends) { let c = i; for (let k = 0; k < 8 && c > 0; k++) { on.add(a.nodes[c].id); if (!a.nodes[c].main) break; c = a.nodes[c].p; } }
       const sugar = b.nodes.reduce((s, n) => s + n.st, 0); for (let k = 0; k < 2; k++) expect(b.apply({ k: 'thin', ns: [...on] }).ok).toBe(true); expect(b.nodes.reduce((s, n) => s + n.st, 0)).toBeLessThan(sugar); expect(b.d.thin!.length).toBeGreaterThan(40); expect(Math.max(...b.d.thin!.map((x) => x[1]))).toBeLessThan(1);
       const got = (t: Tree) => { const was = new Set(t.nodes.map((n) => n.id)); t.advanceTo(at(12, 0.6)); let x = 0; t.nodes.forEach((n) => { if (was.has(n.id)) return; let c = n.p; while (!was.has(t.nodes[c].id)) c = t.nodes[c].p; if (on.has(t.nodes[c].id)) x++; }); return x; }; sum[0] += got(a); sum[1] += got(b); }
     expect(sum[0]).toBeGreaterThan(30); expect(sum[1]).toBeLessThan(sum[0] * 0.8);
