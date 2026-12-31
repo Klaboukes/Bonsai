@@ -45,7 +45,7 @@ The year has 48 steps. In each one (`step()` in `tree.ts`):
 
 1. The leaves work, by the season, their light and their water; the stores fill or empty.
 2. The weather of that week does what it does: heat, frost, snow, storm. Pests and mould grow or shrink.
-3. In its season a **flush** opens buds on the stores: new shoots, paid for with sugar.
+3. In its season a **flush** opens buds on the stores: new shoots, paid for with sugar. A bud on thick wood first grows a shoot that reaches out of the bark, however short, and its leaves stand on that.
 4. Every second step the cambium **lays wood** (`thicken()`), from spring until late August.
 5. Wires bite or bends set.
 6. Once a year, at the turn into **winter**: wood bows under its load, short joints are joined, roots lengthen, bare wet wood rots a little deeper, and twigs that lived on nothing are let go.

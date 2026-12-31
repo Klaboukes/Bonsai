@@ -1364,7 +1364,7 @@ export class Tree {
     const d = this.d, sp = this.sp, N = this.nodes.length, t = this.t;
     const P = this.computePos(t + 1);
     const S = shadeGrid(this, P), W = woodGrid(this, P);
-    this.E = this.frames(); const D = woodGrid(this, P, 1), skin = this.skin && bark(this), near = this.near = !skin ? D.deep : (x, y, z, less) => (D.deep(x, y, z) > -SWELL ? Math.max(D.deep(x, y, z, less), skin(x, y, z, less)) : -SWELL); this.clear = clearing(this, near);
+    this.E = this.frames(); const D = woodGrid(this, P, 1), skin = this.heeds && this.skin && bark(this), near = this.near = !skin ? D.deep : (x, y, z, less) => (D.deep(x, y, z) > -SWELL ? Math.max(D.deep(x, y, z, less), skin(x, y, z, less)) : -SWELL); this.clear = clearing(this, near);
     const able = this.stretch(P);
     const Qs = new Float32Array(N);
     /** How much auxin an end makes follows how strongly it grew last year: a long shoot is a strong source, and stays ahead of the many short ones beside it. */
@@ -1652,7 +1652,7 @@ export class Tree {
   /** An end bud that got too little for a shoot still opens its leaves in spring, on a stalk of wood that is as a rule too short to count. Not where the wood around it has grown stout: there the bud is carried outward with the bark, and what it stands on has to come along, or its leaves would hang on bare bark or lie under it.
    *  So it grows a short joint that ends in the open, the shortest way out and rather along its stem than away from it. Where the wood has long gone on through another shoot, that is a side shoot like any other. */
   private spur(i: number, S: Shade, P: Float32Array): boolean {
-    const sp = this.sp, from = this.nodes[i], r = Math.sqrt(from.area / Math.PI), x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; if (r < STOUT * sp.twig && !(this.near(x, y, z) > -PEEL) || this.nodes.length >= NODE_MAX) return false;
+    const sp = this.sp, from = this.nodes[i], r = Math.sqrt(from.area / Math.PI), x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; if (r < STOUT * sp.twig && !(this.near(x, y, z, (j) => (j === i ? 1 : j === from.p ? r + PEEL : 0)) > -CLEAR) || this.nodes.length >= NODE_MAX) return false;
     const g = S.grad(x, y, z), fore = norm([from.d[0] + g[0] * 0.3, from.d[1] + g[1] * 0.3 + 0.15, from.d[2] + g[2] * 0.3]), side = perp(fore), ways: V3[] = [fore], turn = TAU * hash(from.id, 21);
     for (const a of [0.6, 1.1, 1.5]) for (let k = 0; k < 8; k++) ways.push(norm(add(mul(fore, Math.cos(a)), mul(rot(side, fore, turn + (k * TAU) / 8 + a), Math.sin(a)))));
     const out = this.clear(x, y, z, ways, CLEAR); let best = -1, least = REACH; out.forEach((o, k) => { const c = o + (0.5 * r + 0.01) * (1 - dot(ways[k], fore)); if (c < least) { least = c; best = k; } }); if (best < 0) return false;
@@ -2212,7 +2212,7 @@ interface Wood {
 const CW = 0.2;
 /** Wood thinner than this, in area, dies when thicker wood grows over it. */
 const SMOTHER = 0.0011;
-/** How far the end of a new shoot stands clear of the bark around it: more than that wood lays in a year. A bud that lies deeper than REACH does not come out. PEEL: how near to other bark the end of a joint may come. SWELL: how far the sheet of cells is looked for beyond the girth of the joints. STOUT: from so many times the thickness of a twig a stem is wood that leaves do not stand on. */
+/** How far the end of a new shoot stands clear of the bark around it: more than that wood lays in a year. An end that stands closer than that in spring goes on growing. A bud that lies deeper than REACH does not come out. PEEL: how near to other bark the end of a joint may come. SWELL: how far the sheet of cells is looked for beyond the girth of the joints. STOUT: from so many times the thickness of a twig a stem is wood that leaves do not stand on. */
 const CLEAR = 0.02, PEEL = 0.01, REACH = 0.5, STOUT = 3, SWELL = 0.1;
 /** The girth up to which two joints of older wood become one. */
 const FUSE = 0.01;
@@ -2243,22 +2243,29 @@ function woodGrid(tree: Tree, P: Float32Array, now = 0): Wood {
 }
 /** The same question as deep(), asked of the sheet of cells: by the cell nearest to the point, and which way that faces. */
 function bark(tree: Tree): Wood['deep'] {
-  const s = tree.skin!.s, X = s.x, at = tree.skin!.limbs.map((l) => (l ? tree.idx(l.id) : -1)), cells = new Map<number, number[]>(), c = (v: number) => Math.floor(v / SWELL) + 512, key = (x: number, y: number, z: number) => (x * 1024 + y) * 1024 + z;
+  const s = tree.skin!.s, X = s.x, at = tree.skin!.limbs.map((l) => (l ? tree.idx(l.id) : -1)), cells = new Map<number, number[]>(), face = new Map<number, V3>(), c = (v: number) => Math.floor(v / SWELL) + 512, key = (x: number, y: number, z: number) => (x * 1024 + y) * 1024 + z;
   for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0) { const k = key(c(X[v * 3]), c(X[v * 3 + 1]), c(X[v * 3 + 2])), l = cells.get(k); if (l) l.push(v); else cells.set(k, [v]); }
   return (x, y, z, less) => {
     let best = SWELL * SWELL, v0 = -1; for (let i = c(x) - 1; i < c(x) + 2; i++) for (let j = c(y) - 1; j < c(y) + 2; j++) for (let k = c(z) - 1; k < c(z) + 2; k++) for (const v of cells.get(key(i, j, k)) ?? []) { const d = (X[v * 3] - x) ** 2 + (X[v * 3 + 1] - y) ** 2 + (X[v * 3 + 2] - z) ** 2; if (d < best) { best = d; v0 = v; } }
-    if (v0 < 0) return -SWELL; const to = (w: number): V3 => [X[w * 3] - X[v0 * 3], X[w * 3 + 1] - X[v0 * 3 + 1], X[w * 3 + 2] - X[v0 * 3 + 2]], R = s.ring(v0).map((h) => to(s.to(h))); let n: V3 = [0, 0, 0]; R.forEach((a, i) => { n = add(n, cross(a, R[(i + 1) % R.length])); }); n = norm(n);
+    if (v0 < 0) return -SWELL; let n = face.get(v0); if (!n) { const R = s.ring(v0).map((h): V3 => { const w = s.to(h); return [X[w * 3] - X[v0 * 3], X[w * 3 + 1] - X[v0 * 3 + 1], X[w * 3 + 2] - X[v0 * 3 + 2]]; }); n = [0, 0, 0]; for (let i = 0; i < R.length; i++) n = add(n, cross(R[i], R[(i + 1) % R.length])); face.set(v0, (n = norm(n))); }
     return n[0] * (X[v0 * 3] - x) + n[1] * (X[v0 * 3 + 1] - y) + n[2] * (X[v0 * 3 + 2] - z) - (less ? less(at[s.jt[v0]] ?? -1) : 0);
   };
 }
 /** Wood as it stands today is the joints at their girth, and the sheet of cells around the thick ones: that swells out where branches meet, beyond what the joints say. */
 function clearing(tree: Tree, deep: Wood['deep']): Clear {
-  const s = tree.skin?.s;
+  const s = tree.heeds ? tree.skin?.s : undefined;
   return (x, y, z, ways, room) => {
-    const near: number[] = [], X = s?.x; if (s && X) for (let f = 0; f < s.nf; f++) { const a = s.org[f * 3] * 3; if (a >= 0 && Math.abs(X[a] - x) < REACH && Math.abs(X[a + 1] - y) < REACH && Math.abs(X[a + 2] - z) < REACH) near.push(f * 3); }
+    // The faces around: a corner seen from the point, two sides and the way the face looks.
+    const near: number[] = [], X = s?.x, far = REACH + room; if (s && X) for (let f = 0; f < s.nf; f++) {
+      const a = s.org[f * 3] * 3; if (a < 0) continue; const wx = X[a] - x, wy = X[a + 1] - y, wz = X[a + 2] - z; if (wx > far || wx < -far || wy > far || wy < -far || wz > far || wz < -far) continue;
+      const b = s.org[f * 3 + 1] * 3, c = s.org[f * 3 + 2] * 3, ux = X[b] - X[a], uy = X[b + 1] - X[a + 1], uz = X[b + 2] - X[a + 2], vx = X[c] - X[a], vy = X[c + 1] - X[a + 1], vz = X[c + 2] - X[a + 2]; near.push(wx, wy, wz, ux, uy, uz, vx, vy, vz, uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+    }
     return ways.map((d) => {
       // Where the way passes through the sheet: from the inside out (2) or into it (1).
-      const hits: [number, number][] = []; for (const h of near) { const a = s!.org[h] * 3, b = s!.org[h + 1] * 3, c = s!.org[h + 2] * 3, u: V3 = [X![b] - X![a], X![b + 1] - X![a + 1], X![b + 2] - X![a + 2]], v: V3 = [X![c] - X![a], X![c + 1] - X![a + 1], X![c + 2] - X![a + 2]], n = cross(u, v), q = dot(n, d); if (Math.abs(q) < 1e-14) continue; const w: V3 = [x - X![a], y - X![a + 1], z - X![a + 2]], at = -dot(w, n) / q; if (at <= 0) continue; const e = cross(d, w), g = dot(e, v) / q, k = -dot(e, u) / q; if (g >= 0 && k >= 0 && g + k <= 1) hits.push([at, q > 0 ? 2 : 1]); }
+      const hits: [number, number][] = [], [dx, dy, dz] = d; for (let h = 0; h < near.length; h += 12) {
+        const nx = near[h + 9], ny = near[h + 10], nz = near[h + 11], q = nx * dx + ny * dy + nz * dz; if (q < 1e-14 && q > -1e-14) continue; const wx = near[h], wy = near[h + 1], wz = near[h + 2], at = (wx * nx + wy * ny + wz * nz) / q; if (at <= 0 || at > far) continue;
+        const ex = wy * dz - wz * dy, ey = wz * dx - wx * dz, ez = wx * dy - wy * dx, g = (ex * near[h + 6] + ey * near[h + 7] + ez * near[h + 8]) / q, k = -(ex * near[h + 3] + ey * near[h + 4] + ez * near[h + 5]) / q; if (g >= 0 && k >= 0 && g + k <= 1) hits.push([at, q > 0 ? 2 : 1]);
+      }
       hits.sort((a, b) => a[0] - b[0]);
       let at = 0; for (let it = 0; it < 80 && at <= REACH; it++) {
         const next = hits.find((h) => h[0] > at); let on = at; if (next && (next[1] === 2 || next[0] < at + room)) on = next[0] + 1e-4;

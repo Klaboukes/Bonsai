@@ -27,7 +27,7 @@ export function buried(t: Tree, m: TreeMesh): { leafy: number; in: Buried[]; mov
   // Where every leaf stands: on its own joint, on the short shoot that is drawn beside that (bark of the same joint, out from its wood), or on neither.
   const moved: { i: number; far: number }[] = [], stout = new Set<number>(), skin = new Map<number, number[]>(); for (let v = 0; v < nv; v++) { const n = m.bark.node[v]; let l = skin.get(n); if (!l) skin.set(n, (l = [])); l.push(v * 3); }
   const M = m.leaves.m; for (let l = 0; l < m.leaves.count; l++) {
-    const i = m.leaves.data[l * 4 + 2], x = M[l * 16 + 12], y = M[l * 16 + 13], z = M[l * 16 + 14]; if (!(i > 0)) continue; const d = far(x, y, z, i), r = S[i * 8 + 6]; if (d > r * 1.15 && (skin.get(i) ?? []).some((v) => Math.hypot(p[v] - x, p[v + 1] - y, p[v + 2] - z) < 0.004)) continue;
+    const i = m.leaves.data[l * 4 + 2], x = M[l * 16 + 12], y = M[l * 16 + 13], z = M[l * 16 + 14]; if (!(i > 0)) continue; const d = far(x, y, z, i), r = S[i * 8 + 6]; if (!N[i].tip && d > r * 1.15 && (skin.get(i) ?? []).some((v) => Math.hypot(p[v] - x, p[v + 1] - y, p[v + 2] - z) < 0.004)) continue;
     if (d > 0.003 && !(d < r * 1.15 && r >= 0.02)) moved.push({ i, far: d }); if (r >= 0.02) stout.add(i);
   }
   return { leafy, in: out, moved, bare, stout: [...stout] };
