@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Viewer } from './render/viewer.ts';
 import { Tree, phaseOf, type Action } from './sim/tree.ts';
-import { buildMesh, type Was } from './mesh/build.ts';
+import { buildMesh, remember, type Was } from './mesh/build.ts';
 import { gearOf } from './render/gear.ts';
 import { unpack, unpackWith } from './sim/codec.ts';
 import { closeTree, spots, type Deeds, type Place } from './close.ts';
@@ -24,7 +24,7 @@ if (g('body', '')) { tree.living = g('body', '') !== '0'; tree.heeds = g('body',
 const spec = q.get('spec');
 const T = spec ? 0.05 : ex || close ? tree.t : +g('t', '23.4'), span = +g('grow', '0');
 let was: Was | undefined;
-if (span > 0) { tree.advanceTo(T - span); was = { t: T - span, nodes: tree.nodes.map((n) => ({ ...n, d: [n.d[0], n.d[1], n.d[2]] })), d: structuredClone(tree.d) }; }
+if (span > 0) { tree.advanceTo(T - span); buildMesh(tree, T - span); was = remember(tree, T - span); }
 tree.advanceTo(T);
 tree.d.ground.stone = +g('stone', '0'); if (q.get('pest')) tree.d.pest = +g('pest', '0'); if (q.get('mould')) tree.d.mould = +g('mould', '0');
 for (const a of JSON.parse(g('acts', '[]')) as Action[]) console.log(JSON.stringify(tree.apply(a)));
@@ -40,8 +40,9 @@ if (q.get('later')) tree.advanceTo(T + +g('later', '0'));
 // then=[...] does these after that, and more=1 grows on once again: a wire that comes off after five years.
 for (const a of JSON.parse(g('then', '[]')) as Action[]) console.log(JSON.stringify(tree.apply(a)));
 if (q.get('more')) tree.advanceTo(tree.t + +g('more', '0'));
-let last: ReturnType<typeof buildMesh> | undefined, spin = 0, bare = !!q.get('bare') || !!spec;
-const show = () => { const r = Math.sqrt(tree.nodes[0].area / Math.PI); const m = last = buildMesh(tree, Math.max(T, tree.t), g('q', 'high') === 'low' ? 0.75 : 1, was); if (bare) m.leaves = m.flowers = { m: new Float32Array(0), data: new Float32Array(0), count: 0 };
+// only=4227 draws the leaves of that joint and no others, to see what they stand on. From the console: only(4227).
+let last: ReturnType<typeof buildMesh> | undefined, only = +g('only', '-1'), spin = 0, bare = !!q.get('bare') || !!spec;
+const show = () => { const r = Math.sqrt(tree.nodes[0].area / Math.PI); const m = last = buildMesh(tree, Math.max(T, tree.t), g('q', 'high') === 'low' ? 0.75 : 1, was); if (only >= 0) { const l = m.leaves, j = tree.idx(only); for (let i = 0; i < l.count; i++) if (l.data[i * 4 + 2] !== j) l.m.fill(0, i * 16, i * 16 + 12); } if (bare) m.leaves = m.flowers = { m: new Float32Array(0), data: new Float32Array(0), count: 0 };
   if (spec) {
     const st = g('stages', '0.05,0.3,0.6,1,1.4,1.8').split(',').map(Number), sc = (spec === 'flower' ? (tree.d.species === 'cherry' ? 0.15 : 0.19) : tree.sp.leafSize) * +g('mag', '1'), M: number[] = [], D: number[] = [], o = new THREE.Object3D();
     st.forEach((s, i) => {
@@ -78,4 +79,4 @@ if (q.get('freeze')) (v as unknown as { adapt: () => void }).adapt = () => {};
 if (q.get('freeze')) Object.defineProperty((v as unknown as { u: { uTime: { value: number } } }).u.uTime, 'value', { get: () => 0, set: () => {} });
 v.start();
 if (q.get('photo')) v.beginPhoto({ aperture: +g('ap', '0.02'), focus: null, samples: +g('photo', '120') });
-Object.assign(window, { v, tree, THREE, show, look, lab: true });
+Object.assign(window, { v, tree, THREE, show, look, only: (id: number) => { only = id; show(); }, lab: true });

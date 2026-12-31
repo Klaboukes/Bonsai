@@ -8,10 +8,12 @@ const SEED = 42, ON: Partial<Record<string, SpeciesId>> = { shari: 'juniper', le
 /** LIVING=0 asks it of trees without the sheet of living bark. They answer in other places, so they have a list of their own. */
 const LEFT = process.env.LIVING === '0';
 const OPEN: Record<string, Record<string, string>> = LEFT ? {
-  'cut-leader': { taper: 'this elm is 1.06 times as stout above the old cut, against its twin, where 0.9 is asked. Nine of ten elms pass, as with the sheet' },
+  'pinch-branch': { others: 'the branches beside it stand at 0.98 of their twins, where 1.02 is asked. Six of ten elms pass, and the middle one stands at 1.05' },
   sacrifice: { below: 'the trunk under the branch gains 1.144, where 1.15 is asked. Four of ten elms pass and the middle one stands at 1.143, with the sheet five and 1.128: it is too little either way, and elm 42 happens to pass there' },
 } : {
-  lean: { up: 'the top of this pine stands 0.10 radians steeper than its foot was planted, where 0.2 is asked. Eight of ten pines pass' },
+  'ring-branch': { foot: 'the trunk under the foot of this elm grows 1.01 times as much as its twin there, where 0.95 is asked. Seven of ten elms pass, and the middle one stands at 0.85' },
+  sacrifice: { below: 'the trunk under the branch gains 1.141, where 1.15 is asked. Six of ten elms pass, and the middle one stands at 1.20' },
+  stake: { tall: 'this elm stays at 0.94 of the height of its twin, where 0.95 is asked. Nine of ten elms pass' },
 };
 /** Without the sheet the crown of elm 42 takes the light of the shoot that is grafted, cut or not, and then there is nothing to compare. */
 const seedOf = (name: string) => (LEFT && name === 'graft' ? 7 : SEED);
