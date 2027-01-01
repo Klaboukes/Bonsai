@@ -27,8 +27,6 @@ const OPEN: [name: string, species: SpeciesId, seed: number, why: string][] = pr
   ['roots-side', 'pine', 3, '5 of 10 pass. The same, 0.88'],
   ['roots-side', 'maple', 3, '3 of 10 pass. The same, 0.92, and that is what a maple does: its water goes around the trunk'],
   ['pinch-branch', 'elm', 42, '5 of 10 pass. The branches beside it grow 1.03 times as much as on the twin, where 1.02 is asked, and on half the trees less than that'],
-  ['long-life', 'juniper', 77, '5 of 10 pass. All live, but on the other half the height between 40 and 60 years grows by more than a fifth'],
-  ['long-repotted', 'juniper', 3, '4 of 10 pass. The same'],
   ['drought', 'pine', 42, '7 of 20 pass. Two years later it lays 0.89 of a normal ring, where 0.9 is asked'],
 ];
 
