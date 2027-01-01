@@ -352,7 +352,38 @@ In cm2 of sapwood for a m2 of leaf (the Huber value), the middle of the branches
 - **Half the crown cut off in spring**, on 30 trees of 8 and 15 years (elm, pine, maple, larch, juniper): the part of the leaves that is short of water in the first summer went from 0.16 to 0.04 on elm, 0.15 to 0.05 on pine, 0.05 to nothing on juniper, and is the same within chance in the second and third. What is left of it was there before and has nothing to do with heartwood: five or six wounds at once in one stretch of trunk leave it too few strips, and then every leaf above stands at 0.4 to 0.6.
 - **The stores do not follow yet.** `hold()` still counts living wood by `sapwood` of the species, for what it stores and what it burns. Heartwood stores nothing, so it should, but that sets every store anew, and the numbers of a dozen species traits with it. The colour of a cut face goes by `sapwood` too; the cross-section for the player shows the heartwood that is there.
 - **How far off that really is.** Part of it is what a bonsai is: small leaves on a trunk made stout by cutting. A maple of 25 years that a dealer sells is 80 cm high on a trunk of 10 cm. With a crown as wide as it is high and five layers of leaf, both guesses, that is about 30 at the trunk. The model has 17 to 60 at the trunk of a maple. So the trunks of the broadleaves are believable, and the branches at eight years are high by perhaps 2 to 4.
-- **For water in real units:** set by published conductance, the broadleaves would have 5 to 20 times too much wood to lift their water through, and nothing would ever be thirsty. Mend the drift first, or set the units by the leaf and not by the wood.
+
+### Water in real units: written down, not built
+
+The question was whether a pressure in MPa at soil, root, stem and leaf, with a conductance for every strip from its sapwood and its length (L-PEACH; Hagen and Poiseuille), would give what now rests on numbers set by hand. It was worked out on trees the model had grown, before building anything, and **for the wood of a tree of this size it would give nothing**.
+
+- **The sum.** Flow through every joint is the leaf above it times what a leaf loses on a fine day, 2 mmol a second for a m2 of broadleaf and 1 for a juniper (round figures, not looked up for these species). The fall over a joint is that flow times its length, over its sapwood (`sapwood()`) times the conductivity that was measured for wood of its kind, plus the weight of the water. From the foot of the trunk to the leaves, in MPa:
+
+| | 8 years, middle leaf, worst | 23 | 60 | Water a day, over some ten hours |
+| --- | --- | --- | --- | --- |
+| Elm | 0.004, 0.009 | 0.004, 0.009 | 0.004, 0.011 | 0.4 to 0.8 kg |
+| Maple | 0.003, 0.008 | 0.005, 0.009 | | 0.3 to 0.7 kg |
+| Azalea | 0.002, 0.004 | 0.003, 0.004 | | 0.2 to 0.4 kg |
+| Juniper | 0.046, 0.069 | 0.043, 0.093 | 0.052, 0.126 | 0.3 to 0.6 kg |
+
+- **Against that, leaves shut their pores between 1 and 4.3 MPa** below zero, over many species (Martin-StPaul and others 2017). So the wood of a bonsai costs its leaves less than a hundredth of what they can pull, and a few hundredths in a juniper. In a real tree of this height nearly all the way is in the roots, the soil and the leaf itself: of the whole plant, leaves alone are 25 to 45% (Sack and others, reviews). The trees here also have four to ten times the sapwood for their leaf of an oak or an ash; set right, that would make it a few hundredths for the broadleaves too, and still nothing.
+
+What each behaviour rests on today, and what units would do with it:
+
+| Behaviour | Today | With units |
+| --- | --- | --- |
+| Height and the length of branches end | `draw` of the species against the sum of `pull` in `stretch()`; set by hand | **Would be lost.** Height costs 0.01 MPa a metre and the wood about as much again. Real trees end by it at tens of metres. A bonsai stays small by its pot and by being cut, so `draw` stands for something that is not pressure |
+| `DENSE`: wood shaken by the wind carries less | By hand | Still by hand, as a conductivity. Measured for some conifers as compression wood, for none of the eight |
+| `SWAY`: wood strained far beyond its ease makes short shoots | By hand | Not water. Nothing changes |
+| A wire that bites holds up the water | `1 - 0.7 * bite` and `NEED`, by hand | **Would be lost**: the sapwood under it would have to fall to a fiftieth. That is right for a real tree, where a wire stops the sap in the bark first. The branch above would live until the sugar below runs out, as it does already |
+| Bare or dried strips leave a branch short | `NEED`: a strip wants 2.8 cm2 of sapwood for a m2 of leaf on an elm, 0.6 on a juniper, 5 on an azalea | Only with cavitation as well: a strip that has lost nine tenths of its vessels is short |
+| Cut roots, one side of them | Shares: the fine roots of each root against what the leaves over it ask | Follows by itself, and looks the same. `LIFT` becomes the conductance of a unit of fine root |
+| A dry side of the pot | The share each place of soil offers a root | **Gains.** How fast soil stops giving water as it dries is measured for potting mixes, and salt is a pressure as well (`brine` by hand now) |
+| Pores shut at midday in heat | `1 + 0.16 * heat` in `turgor`, by hand | **Gains.** Follows from how dry the air is and from the conductance of roots and leaf |
+| Drought | `PARCH`: dry wood dies by its girth, in weeks | **Gains most.** Cavitation: wood loses half its conductance at a pressure that is measured for each species. Nothing in the model knows that now; what was lost would come back only with a new ring |
+
+- **Numbers it would need**, for each species, and where to look. Conductivity of sapwood in kg for a m, s and MPa, and the pressure at which half of it is lost: middles for winter-green and deciduous kinds are in Maherali and others 2004 (deciduous trees 1.58 and -2.3, deciduous shrubs 1.57 and -2.7, conifers 0.48 and -4.2, shrubs of conifers 0.24 and -9, evergreen trees 2.4 and -1.5); by species in the supplement of Choat and others 2012 (480 species) and in the TRY database. Found so far for relatives only: wild cherry about -3.7, sycamore maple about -3.2 (Guan and others 2022). The pressure at which pores shut: Martin-StPaul and others 2017, supplement. The conductance of a leaf and of a unit of root, and how much a leaf loses with open pores: TRY. None was found for a bonsai, for a Chinese elm, a Satsuki azalea or a shimpaku.
+- **So no switch was built.** One that keeps every unhurt tree at `wet` 1 and changes no expectation of a test would have to leave `draw`, `NEED` and the wire as they are, and then it only gives `turgor` another name. The part worth building is the roots, the soil and the leaf, with cavitation, and that changes what a drought does on purpose. `ROADMAP.md` has it as a plan.
 
 ### Rings and girth: right in a pot, half of what they should be in the ground
 
