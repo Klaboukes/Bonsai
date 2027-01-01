@@ -3,7 +3,8 @@ import { useSignal } from '@preact/signals';
 import * as G from '../game.ts';
 import { viewer } from '../game.ts';
 import { GLAZES, POT_SHAPES, SPECIES, STYLES, type StyleId } from '../sim/species.ts';
-import type { Ground, Pot } from '../sim/tree.ts';
+import { rootEnds, rootLoss, workRoots, type Ground, type Pot, type TreeData } from '../sim/tree.ts';
+import { MIXES, feels, potIn, type MixId } from '../sim/soil.ts';
 import { EPITAPH, type Review } from '../sim/evaluate.ts';
 import { rootOf } from '../lapse.ts';
 import { LIGHTS, SCENES, type LightId, type SceneId } from '../render/stage.ts';
@@ -63,7 +64,7 @@ export function TreePage({ id }: { id: string }) {
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input,textarea,dialog') || e.metaKey || e.ctrlKey) return;
       const n = Number(e.key); if (n >= 1 && n <= KEYS.length) { const a = G.active.value, t = KEYS[n - 1] === 'defoliate' && a && usable('thin', a.origin.species) ? 'thin' : KEYS[n - 1]; if (a && !G.lapse.value && !G.vitals.value?.dead && panel.value !== 'photo' && usable(t, a.origin.species)) { G.tool.value = t; shaping.value = t !== 'look'; } }
-      else if (e.key === 'Escape') { if (G.lapse.value) G.closeLapse(); else if (panel.value === 'photo') panel.value = null; else if (G.gearMenu.value) G.gearMenu.value = null; else if (G.shoot.value !== null) G.shoot.value = null; else if (G.knot.value !== null) { G.confirmCut.value = null; G.knot.value = null; } else if (G.tool.value !== 'look') G.tool.value = 'look'; else if (G.probe.value) void G.inspect(null); else if (G.lens.value) void G.look(null); else shaping.value = false; }
+      else if (e.key === 'Escape') { if (G.lapse.value) G.closeLapse(); else if (panel.value === 'photo') panel.value = null; else if (G.gearMenu.value) G.gearMenu.value = null; else if (G.soilMenu.value) G.soilMenu.value = null; else if (G.shoot.value !== null) G.shoot.value = null; else if (G.knot.value !== null) { G.confirmCut.value = null; G.knot.value = null; } else if (G.tool.value !== 'look') G.tool.value = 'look'; else if (G.probe.value) void G.inspect(null); else if (G.lens.value) void G.look(null); else shaping.value = false; }
       else if (e.key === 'i' && !G.lapse.value && panel.value !== 'photo') void G.look(G.lens.value ? null : 'sugar');
       else if (e.key === 'f') viewer?.frame(); else if (e.key === 'w') void G.act({ k: 'water' }); else if (e.key === 'e') void G.act({ k: 'feed' }); else if (e.key === 'u') void G.undo();
     };
@@ -87,7 +88,7 @@ export function TreePage({ id }: { id: string }) {
         : <div class="about"><button type="button" aria-expanded={open === 'about'} onClick={() => setOpen(open === 'about' ? null : 'about')}><h1>{r.name}</h1><span>{ill ? `Year ${v.year}` : when}{r.paused && !v.dead ? ', resting' : ''}{ill && `. ${ill}`}</span></button>
           {open === 'about' && <section class="sheet" aria-label="Condition"><p><b>{state}</b><br />{sp.name}, {died ? `died in year ${Math.floor(died.s / 48) + 1}` : v.progress >= 1 ? 'mature' : r.paused ? 'resting' : `${G.span(G.remaining(r))} to maturity`}{v.shelter ? ', under cover' : ''}{r.saved.d.cutting !== undefined ? `. A branch of another tree until year ${Math.floor(r.saved.d.cutting / 48) + 1}` : ''}</p>
             {v.dead ? <p class="why">{died ? `${EPITAPH[died.by]} ` : ''}It keeps its shape, as deadwood. It can stay in your garden as it is, and its whole life can be looked back on.</p> : <>{salty && <p class="why">Feed that the roots cannot use stays behind as salt. It keeps the water from them and burns them. Water runs it out, and so does fresh soil. Do not feed it now.</p>}
-            <Meter name="Water" value={v.water} low={dry} note={v.water > 0.8 ? 'Moist' : v.water > 0.35 ? 'Good' : v.water > 0.12 ? 'Drying' : 'Dry'} />
+            <Meter name="Water" value={v.water} low={dry} note={v.water > 0.8 ? 'Moist' : v.water > 0.35 ? 'Good' : v.water > 0.12 ? 'Drying' : 'Dry'} />{uneven(d) && <p class="why">{uneven(d)}</p>}
             <Meter name="Food" value={Math.min(1, v.food)} low={hungry || salty} note={salty ? 'Salt' : v.food > 0.5 ? 'Fed' : v.food > 0.2 ? 'Low' : 'Hungry'} />
             <Meter name="Reserves" value={v.reserve} low={weak} note={v.reserve > 0.7 ? 'Full' : v.reserve > 0.3 ? 'Part used' : 'Low'} />
             <Meter name="Roots" value={v.rootbound} low={crowded || rot} note={rot ? 'Rotting' : crowded ? 'Repot' : v.rootbound > 0.6 ? 'Filling' : 'Roomy'} /></>}
@@ -124,7 +125,7 @@ export function TreePage({ id }: { id: string }) {
           {TOOLS.filter((x) => x.id !== 'look' && usable(x.id, sp.id)).map((x) => <button type="button" aria-pressed={t === x.id} class={t === x.id ? 'on' : ''} onClick={() => { G.tool.value = t === x.id ? 'look' : x.id; }}><Icon n={x.id} s={24} /><span>{x.id === 'pinch' && sp.id === 'pine' ? DECANDLE.name : x.name}</span>{suits(x.id, sp.id, v.phase) === 'good' && <i class="dot" role="img" aria-label="Good season for this" title="Good season for this" />}</button>)}</div>
           {G.note.value ? <p aria-live="polite">{G.note.value.warn ? <strong>{G.note.value.text}</strong> : G.note.value.text}{other}</p> : <p aria-live="polite">{fit === 'good' && 'In season. '}{fit === 'poor' && <strong>Not the season for it. </strong>}{tip}{t === 'defoliate' && <button type="button" class="inline" onClick={() => void G.act({ k: 'defoliate', ns: Array.from(viewer!.mesh!.ids) })}>Take every leaf</button>}{t === 'graft' && G.shoot.value !== null && <button type="button" class="inline" onClick={() => { G.shoot.value = null; }}>Choose another shoot</button>}{other}{t === 'wall' && G.data.value?.wall && <button type="button" class="inline" onClick={() => void G.act({ k: 'wall', wall: null })}>Take the screen away</button>}</p>}{t === 'wall' && <ScreenSize />}</div>}
     </footer>
-    <Inside /><Probe /><WireMenu /><GearMenu /><CutMenu /><Brush />
+    <Inside /><Probe /><WireMenu /><GearMenu /><SoilMenu /><CutMenu /><Brush />
     {panel.value === 'review' && <ReviewDialog close={() => { panel.value = null; }} />}
     {panel.value === 'scene' && <SceneDialog close={() => { panel.value = null; }} />}
     {panel.value === 'settings' && <SettingsPanel close={() => { panel.value = null; }} />}
@@ -134,7 +135,7 @@ export function TreePage({ id }: { id: string }) {
 
 const COMING: Record<string, string> = { frost: 'Frost is on its way', cold: 'Hard frost is on its way', snow: 'Wet snow is on its way', storm: 'A storm is on its way' }, HARM = ['', 'Young leaves lost to frost', 'Roots harmed by frost', 'Wood broken by snow', 'Wood broken by the storm'];
 function FirstSteps() {
-  const steps = [TOUCH ? 'Drag to turn the tree, pinch with two fingers to move closer. Double-tap a branch to step up to it.' : 'Drag to turn the tree, scroll to move closer. Double-click a branch to step up to it.', 'Water when the soil looks pale. A red dot on a button means the tree needs it.', 'Seasons matter. Under Shape, a green dot means the time is right for that tool.', 'Free growth thickens the trunk. Pruning refines the twigs. Decide which this year needs.'];
+  const steps = [TOUCH ? 'Drag to turn the tree, pinch with two fingers to move closer. Double-tap a branch to step up to it.' : 'Drag to turn the tree, scroll to move closer. Double-click a branch to step up to it.', `Water when the soil looks pale. ${TOUCH ? 'Tap' : 'Click'} the soil to feel it there, or to water one side. A red dot on a button means the tree needs it.`, 'Seasons matter. Under Shape, a green dot means the time is right for that tool.', 'Free growth thickens the trunk. Pruning refines the twigs. Decide which this year needs.'];
   const [i, set] = useState(0);
   return <aside class="first"><p>{steps[i]}</p><Button kind="quiet" onClick={() => { if (i < steps.length - 1) set(i + 1); else G.setSettings({ hints: false }); }}>{i < steps.length - 1 ? 'Next' : 'Begin'}</Button></aside>;
 }
@@ -156,6 +157,14 @@ function WireMenu() {
   const m = G.wireMenu.value, w = m && G.vitals.value?.wires.find((x) => x.id === m.id); if (!m || !w) return null;
   return <div class="pop" style={popAt(m)}><p>{w.bite > 0 ? 'The wire is cutting in.' : w.set >= 1 ? 'The branch has set.' : `${Math.round(w.set * 100)}% set. It will spring back if freed now.`}</p><Button kind="main" onClick={() => { G.wireMenu.value = null; void G.act({ k: 'unwire', w: w.id }); }}>Remove wire</Button><Button kind="quiet" onClick={() => { G.wireMenu.value = null; }}>Leave it</Button></div>;
 }
+/** How wet the soil is where the player points, and a can for that side alone. */
+const wetness = (w: number) => (w > 0.8 ? 'wet' : w > 0.35 ? 'moist' : w > 0.12 ? 'drying out' : 'dry');
+function SoilMenu() {
+  const m = G.soilMenu.value, d = G.data.value; if (!m || !d) return null; const [top, deep] = feels(d.soil.w, d.pot, m.az - d.spin).map(wetness), shut = () => { G.soilMenu.value = null; };
+  return <div class="pop" style={popAt(m)}><p>On this side the soil is {top === deep ? `${top}, at the top and below` : `${top} at the top and ${deep} below`}.</p><Button kind="main" onClick={() => { shut(); void G.act({ k: 'water', az: m.az }); }}>Water this side</Button><Button kind="quiet" onClick={shut}>Leave it</Button></div>;
+}
+/** The driest and the wettest side of the pot, when they differ. */
+function uneven(d: TreeData): string | null { const s = [0, 1, 2, 3].map((k) => { const [a, b] = feels(d.soil.w, d.pot, (k * Math.PI) / 2); return (a + 2 * b) / 3; }), lo = Math.min(...s), hi = Math.max(...s); return hi - lo > 0.15 && wetness(lo) !== wetness(hi) ? `One side is ${wetness(lo)} and another ${wetness(hi)}. ${TOUCH ? 'Tap' : 'Click'} the soil to feel where, and to water it there.` : null; }
 /** What was put on the tree: how far it is, and how it comes off. */
 function GearMenu() {
   const m = G.gearMenu.value, d = G.data.value, [sure, setSure] = useState<'' | 'plant' | 'off'>(''); useEffect(() => setSure(''), [m]); if (!m || !d) return null; const shut = () => { G.gearMenu.value = null; }, run = (a: Parameters<typeof G.act>[0]) => { shut(); void G.act(a); };
@@ -224,25 +233,39 @@ export function PotPicker({ pot, set }: { pot: Pot; set: (p: Pot) => void }) {
     <fieldset class="glazes"><legend>Clay and glaze: {GLAZES.find((g) => g.id === pot.glaze)!.name}</legend><div>{GLAZES.map((g) => { const c = (x: number[]) => `rgb(${x.map((q) => Math.round(255 * q ** 0.4545)).join()})`; return <button type="button" class={g.id === pot.glaze ? 'on' : ''} aria-label={g.name} aria-pressed={g.id === pot.glaze} title={g.name} style={{ background: g.glazed ? `radial-gradient(circle at 34% 28%,#fff8 0 7%,transparent 16%),linear-gradient(170deg,${c(g.color)},${c(g.color2)})` : `linear-gradient(170deg,${c(g.color)},${c(g.color2)})` }} onClick={() => set({ ...pot, glaze: g.id })} />; })}</div></fieldset>
     <Range label="Size" value={pot.size} min={0.65} max={1.35} step={0.05} show={`${Math.round(POT_SHAPES.find((x) => x.id === pot.shape)!.w * pot.size * 10)} cm`} set={(size) => set({ ...pot, size })} /></>;
 }
+/** How much of the root runs round along the wall. */
+const circling = (d: TreeData) => { const P = rootEnds(d.roots); let on = 0, all = 0; d.roots.forEach((q, j) => { all += q.len; if (potIn(d.pot, d.spin, P[j * 3], P[j * 3 + 2])[0] > 0.8) on += q.len; }); return on > all * 0.2 ? 'Many roots circle along the wall of the pot.' : on > all * 0.04 ? 'Some roots circle along the wall of the pot.' : ''; };
+/** What this tree makes of a mix, where that differs from tree to tree. */
+const suited = (mix: MixId, air: number) => (air > 1.2 ? (mix === 'coarse' ? ' It suits this tree, if you water often.' : mix === 'plain' ? '' : ' This tree wants it drier.') : air < 0.6 ? (mix === 'coarse' ? ' This tree likes it wetter.' : mix === 'kanuma' ? ' It suits this tree.' : '') : '');
 function Repot({ close }: { close: () => void }) {
-  const d = G.data.value!, [pot, setPot] = useState<Pot>(d.pot), [roots, setRoots] = useState<'light' | 'normal' | 'radial'>('normal'), [g, setG] = useState<Ground>(d.ground), [tilt, setTilt] = useState(0), [spin, setSpin] = useState(0);
+  const d = G.data.value!, [pot, setPot] = useState<Pot>(d.pot), [roots, setRoots] = useState<'light' | 'normal' | 'radial' | 'chosen'>('normal'), [g, setG] = useState<Ground>(d.ground), [tilt, setTilt] = useState(0), [spin, setSpin] = useState(0), [mix, setMix] = useState<MixId>(d.mix ?? 'plain'), [out, setOut] = useState(false), [comb, setComb] = useState(false), picks = G.rooting.value;
+  // What the root work leaves of every root. It is shown in red before it is done, and so is the cut under the pointer.
+  const turn = d.spin + (spin * Math.PI) / 180, left = workRoots(d.roots, pot, turn, { roots, comb, cuts: [...(picks?.cuts ?? []), ...(picks?.over ? [picks.over] : [])] }), loss = Math.round(100 * rootLoss(d.roots, left));
+  useEffect(() => { viewer?.uproot(out ? { roots: d.roots, pot: d.pot, mass: d.rootMass, left } : null); }, [out, comb, roots, pot, spin, picks]);
+  useEffect(() => { G.rooting.value = out && roots === 'chosen' ? { cuts: G.rooting.value?.cuts ?? kept.current, over: null } : null; }, [out, roots]); const kept = useRef<[number, number][]>([]); if (picks) kept.current = picks.cuts;
+  useEffect(() => () => { G.rooting.value = null; viewer?.uproot(null); }, []);
   const p = G.vitals.value!.phase, sp = SPECIES[d.species], good = sp.tropical || (p > 0.12 && p < 0.34);
   // Show the new pot around the tree straight away.
   useEffect(() => { const l = viewer?.look; if (l && viewer?.mesh) { viewer.setTree(viewer.mesh, { ...l, pot, ground: g, spin: d.spin + (spin * Math.PI) / 180 }); viewer.tree.rotation.z = (-tilt * Math.PI) / 180; } return () => { if (viewer) viewer.tree.rotation.z = 0; }; }, [pot, g, tilt, spin]);
   useHalf();
   useEffect(() => { G.hold.value = true; return () => { G.hold.value = false; }; }, []);
   const cancel = () => { const l = viewer?.look; if (l && viewer?.mesh) { viewer.tree.rotation.z = 0; viewer.setTree(viewer.mesh, { ...l, pot: d.pot, ground: d.ground, spin: d.spin }); } close(); };
-  const same = JSON.stringify(pot) === JSON.stringify(d.pot) && !tilt && !spin && G.vitals.value!.rootAge < 0.8;
+  const same = JSON.stringify(pot) === JSON.stringify(d.pot) && !tilt && !spin && !out && mix === (d.mix ?? 'plain') && G.vitals.value!.rootAge < 0.8;
   const done = async () => {
     close(); if (viewer) viewer.tree.rotation.z = 0; const s = d.spin + (spin * Math.PI) / 180;
     if (JSON.stringify(g) !== JSON.stringify(d.ground)) await G.act({ k: 'ground', g });
-    if (!same) await G.act({ k: 'repot', pot, roots, tilt: tilt ? { axis: [Math.sin(-s) * -1, 0, Math.cos(s)], a: (-tilt * Math.PI) / 180 } : undefined, spin: spin ? (spin * Math.PI) / 180 : undefined }); viewer?.frame();
+    if (!same) await G.act({ k: 'repot', pot, roots, ...(roots === 'chosen' ? { cuts: kept.current, comb } : {}), ...(mix === 'plain' ? {} : { mix }), tilt: tilt ? { axis: [Math.sin(-s) * -1, 0, Math.cos(s)], a: (-tilt * Math.PI) / 180 } : undefined, spin: spin ? (spin * Math.PI) / 180 : undefined }); viewer?.frame();
   };
   return <aside class="drawer" aria-label="Repot"><header><h2>Repot</h2><IconButton icon="close" label="Close" onClick={cancel} /></header>
     <p class={good ? 'fine' : 'fine warn'}>{good ? 'The season is right. The tree will recover quickly.' : `Out of season. ${sp.tips.repot}`}</p>
     <PotPicker pot={pot} set={setPot} />
-    <Choice label="Root work" options={[{ id: 'light', name: 'Slip into place' }, { id: 'normal', name: 'Prune a third' }, { id: 'radial', name: 'Comb and spread' }]} value={roots} set={setRoots} />
-    <p class="fine">{{ light: 'Gentle, but the old roots stay crowded.', normal: 'Fresh soil and room for new feeders.', radial: 'Hardest on the tree. Builds the root flare.' }[roots]}</p>
+    <Choice label="Root work" options={[{ id: 'light', name: 'Slip into place' }, { id: 'normal', name: 'Prune a third' }, { id: 'radial', name: 'Comb and spread' }, { id: 'chosen', name: 'Choose roots' }]} value={roots} set={(x) => { setRoots(x); setOut(true); }} />
+    <p class={loss > 50 || (loss > 20 && !good) ? 'fine warn' : 'fine'} aria-live="polite">{loss < 1 ? 'This takes hardly any fine roots.' : `This takes ${loss}% of the fine roots. ${loss > 50 || (loss > 20 && !good) ? 'The leaves will go short of water until they have grown back.' : ''}`} {circling(d)}</p>
+    <p class="fine">{{ light: 'Gentle, but the old roots stay crowded.', normal: 'Fresh soil and room for new feeders.', radial: 'Hardest on the tree. What is left is laid straight out, and that builds the root flare.', chosen: `${TOUCH ? 'Tap' : 'Click'} a root to cut it there. ${TOUCH ? 'Tap' : 'Click'} what is red to leave it on.` }[roots]}</p>
+    {roots === 'chosen' && <Choice label="What stays" options={[{ id: 0, name: 'As it lies' }, { id: 1, name: 'Combed out' }]} value={+comb} set={(x) => { setComb(!!x); setOut(true); }} />}{roots === 'chosen' && comb && <p class="fine">Laid straight out from the trunk, and down along the wall. What is too long for the pot is cut.</p>}
+    <Button kind="plain" onClick={() => setOut(!out)}>{out ? 'Show it in the pot' : 'Show the roots'}</Button>
+    <Choice label="Soil" options={MIXES} value={mix} set={setMix} />
+    <p class="fine">{MIXES.find((m) => m.id === mix)!.about}{suited(mix, sp.air)}</p>
     <Range label="Planting angle" value={tilt} min={-30} max={30} step={1} show={`${tilt}°`} set={setTilt} /><Range label="Turn the front" value={spin} min={-180} max={180} step={5} show={`${spin}°`} set={setSpin} />
     <Range label="Moss" value={g.moss} min={0} max={1} step={0.05} show={g.moss < 0.1 ? 'Bare' : g.moss < 0.45 ? 'Patches' : g.moss < 0.8 ? 'Cushions' : 'Full cover'} set={(moss) => setG({ ...g, moss })} />
     <Choice label="Topsoil" options={[{ id: 'akadama', name: 'Akadama' }, { id: 'kiryu', name: 'Kiryu' }, { id: 'dark', name: 'Dark lava' }]} value={g.gravel} set={(gravel) => setG({ ...g, gravel })} /><Choice label="Stones" options={[0, 1, 2, 3].map((n) => ({ id: n, name: n ? String(n) : 'None' }))} value={g.stone} set={(stone) => setG({ ...g, stone })} />

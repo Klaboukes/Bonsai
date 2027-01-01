@@ -552,14 +552,14 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     const out = (m: { q: Ring; T: V3; E: V3 }) => clear(touch, m.q.c, wide(m.q.r), m.T, m.E, 0, probes) - MARGIN * m.q.r;
     let k1 = -1;
     for (let k = 1; k < n; k++) if (clear(touch, rings[k].c, wide(rings[k].r), fr.T, fr.E1, k * 3, probes) - MARGIN * rings[k].r >= 0) { k1 = k; break; }
-    let an: { q: Ring; T: V3; E: V3 }, rest: Ring[], restFrom: number, tip0 = 0;
+    let an: { q: Ring; T: V3; E: V3 }, rest: Ring[], restFrom: number, tip0 = 0, tipA: V3 = A0;
     if (k1 > 0) {
       let lo = 0, hi = 1;
       for (let it = 0; it < 5; it++) { const m = (lo + hi) / 2; if (out(mix(k1 - 1, m)) >= 0) hi = m; else lo = m; }
       an = mix(k1 - 1, hi); restFrom = hi > 0.8 && k1 < n - 1 ? k1 + 1 : k1; rest = rings.slice(restFrom);
     } else {
       // Not through the bark yet: a bud that swells out of it.
-      const tip = mix(n - 1, 0), step = Math.max(tip.q.r * 0.6, 0.002); let far = 0, ok = false; tip0 = tip.q.r0;
+      const tip = mix(n - 1, 0), step = Math.max(tip.q.r * 0.6, 0.002); let far = 0, ok = false; tip0 = tip.q.r0; tipA = tip.q.c0;
       const moved = (dl: number) => ({ ...tip, q: { ...tip.q, c: [tip.q.c[0] + tip.T[0] * dl, tip.q.c[1] + tip.T[1] * dl, tip.q.c[2] + tip.T[2] * dl] as V3 } });
       for (let it = 0; it < 60 && !ok; it++) { far += step; ok = out(moved(far)) >= 0; }
       if (!ok) return null;
@@ -592,10 +592,11 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       o[0] = lerp(a.c0[0], b.c0[0], f) + (x - lerp(a.c[0], b.c[0], f)) * g; o[1] = lerp(a.c0[1], b.c0[1], f) + (y - lerp(a.c[1], b.c[1], f)) * g; o[2] = lerp(a.c0[2], b.c0[2], f) + (z - lerp(a.c[2], b.c[2], f)) * g;
     };
     const EA: V3 = [0, 0, 0]; was(S.k, S.f, c[0], c[1], c[2], EA);
-    const sOut = Math.hypot(EA[0] - A0[0], EA[1] - A0[1], EA[2] - A0[2]), lenA = rings[n - 1].s0, eOut = clamp(lenA / (sOut + 1e-6)), em = lenA >= sOut ? 1 : Math.max(0.02, eOut * eOut * (3 - 2 * eOut));
+    // A bud that is not through now measures that as above: from its foot to its end, and on from there to the bark.
+    const baseA = Math.hypot(tipA[0] - A0[0], tipA[1] - A0[1], tipA[2] - A0[2]), sOut = restFrom < 0 ? baseA + Math.max(0, (EA[0] - tipA[0]) * tJ[0] + (EA[1] - tipA[1]) * tJ[1] + (EA[2] - tipA[2]) * tJ[2]) : Math.hypot(EA[0] - A0[0], EA[1] - A0[1], EA[2] - A0[2]), lenA = restFrom < 0 ? baseA : rings[n - 1].s0, eOut = clamp(lenA / (sOut + 1e-6)), em = lenA >= sOut ? 1 : Math.max(0.02, eOut * eOut * (3 - 2 * eOut));
     const rAn = q.r;
     for (const g of out2) if (g === q || g.s0 < sOut) { g.c0 = EA; if (g === q || lenA < sOut) g.r0 *= em; }
-    if (restFrom < 0) { q.r0 = Math.min(q.r0, tip0 * em); out2[1].r0 = q.r0 * 0.9; }
+    if (restFrom < 0) { const p = out2[1]; q.r0 = Math.max(Math.min(0.0008, tip0), tip0 * em); const l = q.r0 * 0.25; p.c0 = [EA[0] + tJ[0] * l, EA[1] + tJ[1] * l, EA[2] + tJ[2] * l]; p.r0 = q.r0 * 0.9; p.s0 = q.s0 + l; }
     const rho0 = q.r0 / Math.max(rAn, 1e-6);
     const dg = dot(tp, tJ), dn = norm([-(tp[0] - tJ[0] * dg), -(tp[1] - tJ[1] * dg), -(tp[2] - tJ[2] * dg)]);
     const sink = Rp * (1 - Math.cos(Math.PI / par.segs)) * 1.1 + 0.0002;
@@ -991,7 +992,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       // Points of the parent's skin that fit in the thickness of the branch: with enough of them the two can flow together, with fewer the branch brings a collar.
       big = rs[0] / Math.max((2 * Math.PI * par.rings[hint].r) / par.segs, 0.014 / quality);
       // A foot that would fold over itself gets another try, narrower.
-      let made: ReturnType<typeof collar> = null; if (big <= 2.2) for (const spread of [1, 0.55, 0.2]) { made = collar(par, hint, rings.map((q) => ({ ...q })), fr, segsFor(rs[0], quality), pts[0], n0.id, ptsA[0], from ? fullA[i] : 1, spread, collarOf(n0)); if (made) break; }
+      let made: ReturnType<typeof collar> = null; if (big <= 2.2) for (const spread of [1, 0.55, 0.2]) { made = collar(par, hint, rings.map((q) => ({ ...q })), fr, segsFor(rs[0], quality), pts[0], n0.id, ptsA[0], /* The last drawing had this shoot as it was then, or had it not. */ liveA[i], spread, collarOf(n0)); if (made) break; }
       if (made) {
         rings = made.rings; fr = made.fr; skirt = made.skirt;
         // Old bark of the parent runs a little way out along a branch that grows out of it.

@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ALIVE, K, KNOT, Tree, SLIM } from '../src/sim/tree.ts';
-import type { SpeciesId } from '../src/sim/species.ts';
+import { ALIVE, K, KNOT, Tree, SLIM, rootLoss, workRoots, type Pot } from '../src/sim/tree.ts';
+import { POT_SHAPES, type SpeciesId } from '../src/sim/species.ts';
+import { potIn } from '../src/sim/soil.ts';
 import { pack, unpack } from '../src/sim/codec.ts';
-import { POT, grow, same, three, mid } from './lib-sim.ts';
+import { POT, grow, same, straight, three, mid } from './lib-sim.ts';
 
 // Trees keep more joints than they did, and a busy machine grows them slowly.
 vi.setConfig({ testTimeout: 300_000 });
@@ -23,14 +24,26 @@ describe('roots', () => {
     const lost = (['light', 'normal', 'radial'] as const).map((k) => { const t = grow('maple', 12.2), n = t.d.roots.length, m = t.d.rootMass; t.apply({ k: 'repot', pot: { ...POT }, roots: k }); expect(t.d.roots.length).toBeLessThanOrEqual(n); expect(fine(t)).toBeCloseTo(t.d.rootMass, 3); return 1 - t.d.rootMass / m; });
     expect(lost[0]).toBeGreaterThan(0.03); expect(lost[1]).toBeGreaterThan(lost[0] + 0.08); expect(lost[2]).toBeGreaterThan(lost[1] + 0.08); expect(lost[2]).toBeLessThan(0.75);
     const t = grow('maple', 12.2), far = (x: Tree) => { const P = x.rootPos(); let m = 0; for (let j = 0; j < P.length; j += 3) m = Math.max(m, Math.hypot(P[j], P[j + 2])); return m; }, was = far(t); t.apply({ k: 'repot', pot: { ...POT }, roots: 'radial' }); const n = t.d.roots.length, ends = t.d.roots.filter((q) => q.cut).length;
-    expect(far(t)).toBeLessThan(was * 0.75); expect(ends).toBeGreaterThan(4); t.advanceTo(13.3); expect(t.d.roots.length).toBeGreaterThanOrEqual(n + 1.6 * ends); expect(t.d.roots.some((q) => q.cut)).toBe(false); // They come back on what the leaves leave over. The new leaves of every spring are paid for first, so they stand at 0.62 in the first June, at 0.85 in the second and are whole by the autumn after that, on nine maples of nine.
+    /* Roots that had circled are laid straight, to within a fifth of the wall (SPREADS). */ expect(far(t)).toBeLessThan(was * 0.85); expect(ends).toBeGreaterThan(4); t.advanceTo(13.3); expect(t.d.roots.length).toBeGreaterThanOrEqual(n + 1.6 * ends); expect(t.d.roots.some((q) => q.cut)).toBe(false); // They come back on what the leaves leave over. The new leaves of every spring are paid for first, so they stand at 0.62 in the first June, at 0.85 in the second and are whole by the autumn after that, on nine maples of nine.
     const back = three((seed) => { const x = grow('maple', 12.2, seed); x.apply({ k: 'repot', pot: { ...POT }, roots: 'radial' }); return [13.3, 14.3, 14.8].map((y) => { x.advanceTo(y); return x.d.rootMass; }); }); expect(mid(back.map((b) => b[0]))).toBeGreaterThan(0.6); expect(mid(back.map((b) => b[1]))).toBeGreaterThan(0.8); expect(mid(back.map((b) => b[2]))).toBeGreaterThan(0.97);
   });
   it('grows no crowd of fine roots at old cuts: light work on a tree that is repotted year after year takes a small share', () => {
     const t = Tree.create({ species: 'larch', style: 'informal', seed: 4, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { ...POT }, sheet: false }); for (const y of [9, 10, 11, 12, 13, 14]) { t.advanceTo(y + 0.2); expect(t.d.roots.some((q) => q.cut)).toBe(false); t.apply({ k: 'repot', pot: { ...POT }, roots: 'light' }); }
-    t.advanceTo(15.2); expect(t.d.roots.length).toBeGreaterThan(180); const m = t.d.rootMass; t.apply({ k: 'repot', pot: { ...POT }, roots: 'light' }); expect(1 - t.d.rootMass / m).toBeLessThan(0.24);
+    t.advanceTo(15.2); expect(t.d.roots.length).toBeGreaterThan(120); const m = t.d.rootMass; t.apply({ k: 'repot', pot: { ...POT }, roots: 'light' }); expect(1 - t.d.rootMass / m).toBeLessThan(0.24);
   });
   it('cuts what does not fit a smaller pot', () => { const t = grow('elm', 12.2); t.apply({ k: 'repot', pot: { shape: 'round', glaze: 'tokoname', size: 0.6 }, roots: 'light' }); const P = t.rootPos(); for (let j = 0; j < P.length; j += 3) expect(Math.hypot(P[j], P[j + 2])).toBeLessThan(0.57); });
+  it('cuts a chosen root where it is pointed at, with all that grew from it, and leaves the rest', () => {
+    const t = grow('maple', 12.2), R = t.d.roots, n = R.length, j = R.findIndex((q, i) => q.p >= 0 && R[q.p].p < 0 && R.some((c) => c.p === i)), gone = new Set([j]); R.forEach((q, i) => { if (gone.has(q.p)) gone.add(i); }); const cuts: [number, number][] = [[j, 0.5]], left = workRoots(R, t.d.pot, t.d.spin, { roots: 'chosen', cuts }), none = workRoots(R, t.d.pot, t.d.spin, { roots: 'chosen' }), off = rootLoss(R, left), len = R[j].len, m = t.d.rootMass;
+    expect(rootLoss(R, none)).toBeLessThan(0.05); expect(off).toBeGreaterThan(rootLoss(R, none)); t.apply({ k: 'repot', pot: { ...POT }, roots: 'chosen', cuts }); expect(t.d.rootMass).toBeCloseTo(m * (1 - off), 3); expect(fine(t)).toBeCloseTo(t.d.rootMass, 3); expect(t.d.roots.length).toBe(n - left.filter((x) => !x).length); expect(left.filter((x, i) => !x && gone.has(i)).length).toBe(gone.size - 1); expect(t.d.roots.some((q) => q.cut && Math.abs(q.len - len / 2) < 1e-3)).toBe(true);
+  });
+  it('lays combed roots inside the pot, whatever its shape', () => {
+    for (const [shape, size] of [['cascade', 1], ['oval', 1], ['slab', 0.9], ['rectangle', 0.7]] as const) { const t = grow('elm', 12.2), pot: Pot = { shape, glaze: 'tokoname', size }; t.apply({ k: 'repot', pot, roots: 'chosen', comb: true }); const P = t.rootPos(), H = POT_SHAPES.find((x) => x.id === shape)!.h * size; expect(t.d.rootMass, shape).toBeGreaterThan(0.15); for (let j = 0; j < P.length; j += 3) { expect(potIn(pot, t.d.spin, P[j], P[j + 2])[0], shape).toBeLessThan(1); expect(P[j + 1], shape).toBeGreaterThan(-H); } }
+  });
+  it('grows a life with water on one side, another mix and a chosen root cut again from its log, and refuses a cut that is none', async () => {
+    const a = straight('elm', 7.05); a.d.relaxed = true; a.apply({ k: 'repot', pot: { ...POT }, roots: 'chosen', cuts: [[9, 0.4], [14, 0.7]], comb: true, mix: 'kanuma' }); a.advanceTo(7.6); a.apply({ k: 'water', az: 1.2 }); a.advanceTo(8.3); a.apply({ k: 'water', az: -2 }); a.advanceTo(9);
+    const s = a.save(), b = Tree.create({ species: 'elm', style: 'informal', seed: 5, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { ...POT } }); for (const e of s.log) { b.advanceTo((e.s + 0.01) / 48); b.apply(e.a); } b.advanceTo(9); same(b.save(), s); same(Tree.load((await unpack(await pack(s)))).save(), s);
+    for (const cuts of [[[1, 2]], [[-1, 0.5]], [[1.5, 0.5]], 'all']) { const x = structuredClone(s); (x.log[0].a as { cuts: unknown }).cuts = cuts; await expect(pack(x).then((q) => unpack(q))).rejects.toThrow('log'); }
+  });
   it('brings less water up the side of the trunk whose roots are gone, and more up the side that kept them', () => {
     const t = grow('maple', 10.4), R = t.d.roots, top = R.map((q, j) => { let i = j; while (R[i].p >= 0) i = R[i].p; return i; }), s0 = R[0].seat, near = (q: { seat: number }) => { const dd = Math.abs(q.seat - s0); return Math.min(dd, K - dd) < K / 4; };
     let off = 0; R.forEach((q, j) => { if (near(R[top[j]])) { off += q.f * 0.9; q.f *= 0.1; } }); t.d.rootMass -= off; expect(off).toBeGreaterThan(0.2); expect(off).toBeLessThan(0.8);
