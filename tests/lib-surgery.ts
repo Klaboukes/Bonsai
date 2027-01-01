@@ -10,7 +10,7 @@ const SEEDS = [42, 3, 77, 2, 4, 6, 7, 13, 29, 11];
 const ON: Record<string, [species: SpeciesId, seed: number]> = {
   'ring-branch': ['elm', 3], 'ring-trunk': ['elm', 42], 'ring-half': ['elm', 42], 'wire-left': ['elm', 42], 'wound-vigour': ['pine', 2], 'wound-drawer': ['elm', 42],
   'wound-size': ['elm', 42], 'wound-seal': ['elm', 42], 'wound-sides': ['pine', 3], 'cut-leader': ['elm', 42], sacrifice: ['elm', 3], lean: ['pine', 42],
-  'strip-leaves': ['maple', 42], 'bare-branch': ['maple', 42], 'cut-roots': ['elm', 42], 'roots-side': ['elm', 3], 'strip-foot': ['elm', 42], 'bare-side': ['elm', 3],
+  'strip-leaves': ['maple', 42], 'bare-branch': ['maple', 42], 'cut-roots': ['elm', 42], 'roots-side': ['elm', 77], 'strip-foot': ['elm', 42], 'bare-side': ['elm', 3],
   'shade-side': ['elm', 42], 'pinch-branch': ['elm', 42], shari: ['juniper', 42], stub: ['pine', 42], hollow: ['elm', 42], graft: ['elm', 2],
   'air-layer': ['elm', 42], stake: ['elm', 2], 'long-life': ['elm', 42], 'long-repotted': ['elm', 42], drought: ['elm', 3], 'never-watered': ['elm', 42],
   'hard-cut': ['elm', 42], underfeed: ['elm', 42], overfeed: ['elm', 42], 'rich-feed': ['azalea', 42], 'pot-size': ['elm', 42],
