@@ -3,7 +3,7 @@ import * as G from '../game.ts';
 import { viewer } from '../game.ts';
 import { Sim } from '../worker/client.ts';
 import type { CreateOpts, Snapshot } from '../worker/protocol.ts';
-import { GROWN_YEARS, SAPLING_YEARS, type Pot } from '../sim/tree.ts';
+import { GROWN_YEARS, SAPLING_YEARS, phaseOf, type Pot } from '../sim/tree.ts';
 import { GLAZES, POT_SHAPES, SPECIES, SPECIES_LIST, STYLES, type SpeciesId, type StyleId } from '../sim/species.ts';
 import { MAX_TREES } from '../shared.ts';
 import { HEROES, brought, fileOf, seedOf, type Hero } from '../opening.ts';
@@ -18,16 +18,16 @@ const potFor = (s: SpeciesId, st: StyleId): Pot => st === 'cascade' ? { shape: '
 /* ---------- landing ---------- */
 
 /** The drawing of a tree that was grown beforehand. Throws when it does not come, is stale or cannot be drawn. */
-async function fetched(h: Hero, s: Sim): Promise<Snapshot> {
-  await s.ask({ k: 'load', s: await brought(h, url(fileOf(h))) }); const q = (await s.ask({ k: 'advance', t: h.t, mesh: true })).snap!; if (!q.mesh.box.every(Number.isFinite)) throw new Error('This tree has no shape'); return q;
+async function fetched(h: Hero, s: Sim, sent: () => void): Promise<Snapshot> {
+  const a = s.ask({ k: 'load', s: await brought(h, url(fileOf(h))) }), b = s.ask({ k: 'advance', t: h.t, mesh: true }); b.catch(() => {}); sent(); await a; const q = (await b).snap!; if (!q.mesh.box.every(Number.isFinite)) throw new Error('This tree has no shape'); return q;
 }
 /** The same tree grown here, while the visitor waits: without the sheet, which takes half the time. */
 async function regrown(h: Hero, s: Sim): Promise<Snapshot> { await s.ask({ k: 'create', o: { ...seedOf(h), sheet: false }, keep: true }); return (await s.ask({ k: 'advance', t: h.t, mesh: true })).snap!; }
 export function Landing() {
   const has = G.garden.value.length > 0, dock = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const h = HEROES[new Date().getDate() % HEROES.length], s = new Sim(); let on = true;
-    void (async () => { const q = await fetched(h, s).catch((e) => { console.info('The opening tree is grown here:', e); return on ? regrown(h, s) : null; }); if (!q || !on || !viewer) return; viewer.scenery = 'garden'; viewer.light = h.light; viewer.inset = { top: 64, bottom: (dock.current?.offsetHeight ?? 90) + 28 }; G.show(q, 'jump'); viewer.autoOrbit = 0.35; viewer.start(); s.close(); })();
+    const h = HEROES[new Date().getDate() % HEROES.length], s = new Sim(); let on = true, sent!: () => void; void viewer?.foresee({ ...h, phase: phaseOf(h.t) }, new Promise<void>((ok) => { sent = ok; }));
+    void (async () => { const q = await fetched(h, s, sent).catch((e) => { sent(); console.info('The opening tree is grown here:', e); return on ? regrown(h, s) : null; }); if (!q || !on || !viewer) return; viewer.scenery = 'garden'; viewer.light = h.light; viewer.inset = { top: 64, bottom: (dock.current?.offsetHeight ?? 90) + 28 }; G.show(q, 'jump'); viewer.autoOrbit = 0.35; viewer.start(); s.close(); })();
     void G.loadTrees(); return () => { on = false; s.close(); if (viewer) { viewer.autoOrbit = 0; viewer.inset = { top: 0, bottom: 0 }; } };
   }, []);
   return <div class="deck"><div class="dock hero" ref={dock}><div><h1>Plant a seed. Time does the rest.</h1><p>Shape your tree over an hour, or over a year.</p></div>

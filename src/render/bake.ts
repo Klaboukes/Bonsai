@@ -5,8 +5,8 @@ const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
 const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const VERT = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 
-/** Runs a fragment shader once into a texture. `body` defines `vec4 px(vec2 uv)`. */
-export function bake(renderer: THREE.WebGLRenderer, body: string, w: number, h: number, uniforms: Record<string, THREE.IUniform> = {}, opt: { hdr?: boolean; clamp?: boolean; mips?: boolean } = {}): THREE.Texture {
+type Recipe = [body: string, w: number, h: number, uniforms?: Record<string, THREE.IUniform>, opt?: { hdr?: boolean; clamp?: boolean; mips?: boolean }];
+function oven(renderer: THREE.WebGLRenderer, [body, w, h, uniforms = {}, opt = {}]: Recipe) {
   const rt = new THREE.WebGLRenderTarget(w, h, {
     type: opt.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType, depthBuffer: false,
     generateMipmaps: opt.mips !== false, minFilter: opt.mips === false ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
@@ -14,14 +14,13 @@ export function bake(renderer: THREE.WebGLRenderer, body: string, w: number, h: 
     anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
   });
   const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: `precision highp float; varying vec2 vUv; ${NOISE}\n${body}\nvoid main(){ gl_FragColor=px(vUv); }`, uniforms, depthTest: false, depthWrite: false });
-  quad.material = mat;
-  const old = renderer.getRenderTarget(), tm = renderer.toneMapping;
-  renderer.toneMapping = THREE.NoToneMapping;
-  renderer.setRenderTarget(rt); renderer.render(quad, cam); renderer.setRenderTarget(old);
-  renderer.toneMapping = tm;
-  mat.dispose();
-  return rt.texture;
+  const inIt = <T>(f: () => T): T => { quad.material = mat; const old = renderer.getRenderTarget(), tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(rt); const x = f(); renderer.setRenderTarget(old); renderer.toneMapping = tm; return x; };
+  return { ready: () => { inIt(() => renderer.compile(quad, cam)); }, draw: () => { inIt(() => renderer.render(quad, cam)); mat.dispose(); return rt.texture; } };
 }
+/** Runs a fragment shader once into a texture. `body` defines `vec4 px(vec2 uv)`. */
+export const bake = (renderer: THREE.WebGLRenderer, ...recipe: Recipe): THREE.Texture => oven(renderer, recipe).draw();
+/** The same in two steps: the graphics driver starts on the shader now, and the picture is drawn when what comes back is called. */
+export function bakeLater(renderer: THREE.WebGLRenderer, ...recipe: Recipe): () => THREE.Texture { const o = oven(renderer, recipe); o.ready(); return o.draw; }
 
 /** Normal (xy), cavity (z) and height (w) from the height stored in a texture's alpha. */
 export function bakeNormal(renderer: THREE.WebGLRenderer, src: THREE.Texture, size: number, strength: number): THREE.Texture {
