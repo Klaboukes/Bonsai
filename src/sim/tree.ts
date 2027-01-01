@@ -250,13 +250,13 @@ export interface LogEntry { s: number; a: Action }
 /** The inside of the tree at one moment, a number for every joint, or K for its strips. E: which way the first strip of each joint faces.
  *  aux: the auxin that comes down each strip. wood: how far each strip grew out in this step. up: the leaf above a joint, which is the water it lifts. leaf, src: its own leaf, and the auxin that makes.
  *  made, pass: the sugar its leaves make and the sugar that leaves it for the roots. fill: how full its store is. go: how far its buds are let go. bud: the length of shoot the next flush grows out of it. light: what its leaves get.
- *  wet: the water that reaches the leaves of a joint, against what the roots as a whole lift: 1 unless the wood or the roots below it differ from the rest. sat: the same for what goes up under each strip.
+ *  wet: the water that reaches the leaves of a joint, against what the roots as a whole lift: 1 unless the wood or the roots below it differ from the rest. sat: the same for what goes up under each strip. gas: the share of its sapwood that filled with air in a drought, and empty where there is hardly any.
  *  seat: the strip of its parent a side shoot stands on, -1 for wood that runs on. from: how far from the heart of its parent its wood begins.
  *  active: how far the season lets anything move, 0 in the rest. roots: how full the store of the roots is.
  *  ground: the roots, joint by joint: p their parents, seat the strip at the foot of the trunk each stands under, seg where each begins and ends and how thick it is (7 numbers), fine the fine roots on each, wet how full of water the soil around it is, 0 to 1. */
 export interface Scan {
-  n: number; E: Float32Array; cam: Float32Array; aux: Float32Array; wood: Float32Array; up: Float32Array; leaf: Float32Array; src: Float32Array; made: Float32Array; pass: Float32Array; fill: Float32Array; go: Float32Array; bud: Float32Array; light: Float32Array; seat: Float32Array; from: Float32Array; wet: Float32Array; sat: Float32Array;
-  active: number; turgor: number; cyt: number; roots: number; rootMass: number; water: number;
+  n: number; E: Float32Array; cam: Float32Array; aux: Float32Array; wood: Float32Array; up: Float32Array; leaf: Float32Array; src: Float32Array; made: Float32Array; pass: Float32Array; fill: Float32Array; go: Float32Array; bud: Float32Array; light: Float32Array; seat: Float32Array; from: Float32Array; wet: Float32Array; sat: Float32Array; gas: Float32Array;
+  active: number; turgor: number; /** how far the heat of these days holds the pores of its leaves shut, 0 to 1 */ parched: number; cyt: number; roots: number; rootMass: number; water: number;
   ground: { p: Int16Array; seat: Float32Array; seg: Float32Array; fine: Float32Array; wet: Float32Array };
   /** What was put on and beside the tree, where i, a and b are places in this reading. packs: moss on the foot of joint i, with its roots as in ground. joins: x is how much of what joint a passes goes into b. eased: the share of the pull on each joint that ties take off it. hid: the share of the light on each joint that a wall takes. Both are empty where there is none. */
   packs: { i: number; moss: number; near: number; mass: number; seat: number[]; seg: Float32Array }[]; joins: { a: number; b: number; seat: number; on: number; x: number }[]; eased: Float32Array; hid: Float32Array;
@@ -503,8 +503,11 @@ export class Tree {
     const prev = prev0;
     if (sp.flower) this.blossom(prev, ph);
     for (const w of sp.flushes) if (prev < w[0] && ph >= w[0]) { d.due = 0; this.flush(w); }
+    // Buds that are due do not open while the leaves get no water: they wait for it, or for spring.
+    if (d.due && d.step >= d.due && this.units && this.turgor < 0.5) d.due = ph < HARDEN || sp.tropical ? d.step + 1 : 0;
     if (d.due && d.step >= d.due) { d.due = 0; this.flush([ph, sp.tropical ? ph + 0.16 : Math.min(ph + 0.16, HARDEN + 0.06)], true); }
     if (d.step % 2 === 0) this.thicken(ph);
+    if (this.units && this.working(ph) > 0) this.tears();
     this.wires();
     if (prev > ph) this.winter();
     if (this.keeper) tend(this);
@@ -1090,8 +1093,7 @@ export class Tree {
           // Leaves that fall every year anyway are given up before the wood is.
           if (parched && lw && !sp.evergreen && n.dry > 0.3 * starve) n.defol = t;
           n.dry += DT * (parched ? Math.min(1, growing) : growing) * (parched ? starve / (PARCH * (0.75 + 0.5 * hash(n.id, 71)) * Math.sqrt(Math.min(40, Math.sqrt(n.area / Math.PI) / (sp.twig * (0.5 + lw * n.q))))) : 1); if (n.dry > starve) { if (parched) n.wet = 0; this.die(n); } }
-          // The pressure tears the water in the wood, more of it the lower it falls. It falls no faster than leaves and bark lose what is left in there. A broadleaf gives up its leaves before the wood that carries them.
-          if (sips && n.state === ALIVE) { const x = torn(sp, this.at(n.wet, sips.leaf, T)), most = sp.conifer ? LETHAL.conifer : LETHAL.leafy; if (x > n.gas) { n.gas += (x - n.gas) * (1 - Math.exp(-DT / ((sp.water.lasts * (open > 0.2 && n.defol < t - 0.1 ? 1 : LEAFLESS) + BARK * Math.sqrt(n.area / Math.PI)) * (0.75 + 0.5 * hash(n.id, 71))))); if (n.gas > 0.5 * most && lw && !sp.evergreen && n.defol < t - 0.1) n.defol = t; } if (n.gas > most) { n.wet = 0; this.die(n); } } }
+          if (sips && n.state === ALIVE) { const x = torn(sp, this.at(n.wet, sips.leaf, T)), most = sp.conifer ? LETHAL.conifer : LETHAL.leafy; if (x > n.gas) { n.gas += (x - n.gas) * (1 - Math.exp(-DT / ((sp.water.lasts * (open > 0.2 && n.defol < t - 0.1 ? 1 : LEAFLESS) + BARK * Math.sqrt(n.area / Math.PI)) * (0.75 + 0.5 * hash(n.id, 71))))); if (n.gas > 0.5 * most && lw && !sp.evergreen && n.defol < t - 0.1) { n.defol = t; this.rouse(); } } if (n.gas > most) { n.wet = 0; this.die(n); } } }
         if (!q) { down = S; if (pr) pr.pass[i] = S; continue; }
         // Where it has grown together with another stem, a part goes down that way.
         const jo = cross ? cross.get(i) : undefined; if (jo) { const x = jo.x, b = jo.b, u = 1 - x; if (sum > 0) this.onto(n, b, jo.j.seat, sum * x, flow); sug[b] += S * x; S *= u; sum *= u; for (let s = 0; s < K; s++) tmp[s] *= u; for (const y of [all, dam, loose, space]) { y[b] += y[i] * x; y[i] *= u; } }
@@ -1135,6 +1137,16 @@ export class Tree {
     this.lift(ask, wind, this.feed(web, ask, grown, DT * growing));
   }
 
+  /** The pressure tears the water in the wood, and more of it the lower it falls: air comes in, and that wood carries nothing any more. It falls no faster than leaves and bark lose what is left in there. A broadleaf gives up its leaves before the wood that carries them, and a twig without leaves holds out longer.
+   *  Every step, where wood is laid every other one: thin twigs die within weeks. */
+  private tears() {
+    const sp = this.sp, t = this.t, { all: T, leaf } = this.drinks(), most = sp.conifer ? LETHAL.conifer : LETHAL.leafy, well = torn(sp, leaf);
+    for (const n of this.nodes) {
+      if (n.state !== ALIVE || t <= n.birth + n.ext || (n.wet >= 1 && n.gas >= well)) continue; const x = torn(sp, this.at(n.wet, leaf, T)); if (x <= n.gas) continue;
+      const leafy = this.leaf(n, t) * this.out(n, t) > 0.2 && n.defol < t - 0.1; n.gas += (x - n.gas) * (1 - Math.exp(-DT / ((sp.water.lasts * (leafy ? 1 : LEAFLESS) + BARK * Math.sqrt(n.area / Math.PI)) * (0.5 + hash(n.id, 71)))));
+      if (n.gas > most) { n.wet = 0; this.die(n); } else if (n.gas > 0.5 * most && leafy && !sp.evergreen) { n.defol = t; this.rouse(); }
+    }
+  }
   /** Take the sugar for new leaves out of the stores (bill, joint by joint): out of the joint they stand on, then the wood below it, the roots last. */
   private charge(bill: Float32Array) {
     for (let i = this.nodes.length - 1; i >= 0; i--) { const n = this.nodes[i]; if (n.state === ALIVE) { const x = Math.min(n.st * MOST, bill[i]); n.st -= x; bill[i] -= x; } if (n.p >= 0) bill[n.p] += bill[i]; else this.d.store -= Math.min(this.d.store, bill[i]); }
@@ -2391,8 +2403,8 @@ export class Tree {
     // The next flush, as it would open today.
     const b = Tree.load(s); b.flush(sp.flushes.find((w) => w[0] > ph) ?? sp.flushes[0]);
     for (let j = N; j < b.nodes.length; j++) { let i = b.nodes[j].p; while (i >= N) i = b.nodes[i].p; bud[i] += b.nodes[j].len; }
-    return { n: N, E: this.frames(), cam, aux, wood, up, leaf, src, made: pr.made, pass: pr.pass, fill, go, bud, light: Float32Array.from(this.nodes, (n) => n.q), seat: Float32Array.from(this.nodes, (n) => n.seat), from: Float32Array.from(this.nodes, (_, i) => this.born(i)), wet: Float32Array.from(a.nodes, (n) => n.wet), sat: a.wat.slice(0, N * K),
-      ground: this.ground(), ...this.beside(), active, turgor: this.turgor, cyt: this.cytokinin(now), roots: clamp(d.store / ((d.body + SEED) * Math.max(d.rootMass, 0.05))), rootMass: d.rootMass, water: this.moist };
+    return { n: N, E: this.frames(), cam, aux, wood, up, leaf, src, made: pr.made, pass: pr.pass, fill, go, bud, light: Float32Array.from(this.nodes, (n) => n.q), seat: Float32Array.from(this.nodes, (n) => n.seat), from: Float32Array.from(this.nodes, (_, i) => this.born(i)), wet: Float32Array.from(a.nodes, (n) => n.wet), sat: a.wat.slice(0, N * K), gas: this.nodes.some((n) => n.gas > 0.2) ? Float32Array.from(this.nodes, (n) => (n.state === ALIVE ? n.gas : 0)) : new Float32Array(0),
+      ground: this.ground(), ...this.beside(), active, turgor: this.turgor, parched: this.units && active > 0 ? 1 - narrow(sp, aridity(Math.max(0, this.heat))) : 0, cyt: this.cytokinin(now), roots: clamp(d.store / ((d.body + SEED) * Math.max(d.rootMass, 0.05))), rootMass: d.rootMass, water: this.moist };
   }
 
   /** What the ties take off every joint, as a share of what pulls at it without them. rest: the ties that stay on in the second. */

@@ -18,11 +18,13 @@ const pct = (x: number) => (x > 0 && x < 0.01 ? 'under 1%' : `${Math.round(x * 1
 
 /** Whether part of the crown gets clearly less water than the rest. */
 const thirsty = (s: Scan) => { let dry = 0, all = 0; for (let i = 0; i < s.n; i++) if (s.leaf[i] > 0) { all++; if (s.wet[i] < 0.85) dry++; } return dry > 3 && dry > all * 0.03; };
+/** How much of the crown stands on wood that filled with air in a drought. */
+const airy = (s: Scan) => { let a = 0, all = 0; for (let i = 0; i < s.gas.length; i++) if (s.leaf[i] > 0 || s.gas[i] > 0.3) { all++; if (s.gas[i] > 0.3) a++; } return all ? a / all : 0; };
 /** What the lens says about this tree today, in a sentence. */
 function today(l: LensId, s: Scan): string {
   const rest = s.active < 0.05, v = G.vitals.value; if (v?.dead) return 'Nothing moves in here any more. No leaf pulls at the water, and no bark is alive to bring sugar down. The wood that is left stands as deadwood.';
   if (l === 'water' && v && v.food > 1.6) return 'There is water in the soil, but the salt of too much feed holds on to it. The roots get little of it and burn, and the pores of the leaves are half shut. Water the tree through, or give it fresh soil.';
-  if (l === 'water') return rest ? 'The tree rests. With no leaves at work, hardly any water rises.' : s.water < 0.25 ? 'The soil is dry. The leaves have shut their pores, and with them shut they make no sugar.' : s.turgor < 0.6 ? 'The roots cannot keep up with the leaves, so the pores are half shut and less sugar is made.' : `The roots keep up with the leaves. A bright stream feeds much leaf.${thirsty(s) ? ' Some shoots get less than the rest: the wood or the roots below them cannot bring it.' : ''}`;
+  if (l === 'water') return rest ? 'The tree rests. With no leaves at work, hardly any water rises.' : s.water < 0.25 ? 'The soil is dry. The leaves have shut their pores, and with them shut they make no sugar.' : `${s.turgor < 0.6 ? 'The roots cannot keep up with the leaves, so the pores are half shut and less sugar is made.' : s.parched > 0.1 ? 'It is hot, and the air is dry. The leaves keep their pores partly shut to hold on to their water, and make less sugar until it cools.' : 'The roots keep up with the leaves. A bright stream feeds much leaf.'}${airy(s) > 0.1 ? ' Air came into the wood when it was dry. That wood carries no water any more, until new wood has grown over it.' : thirsty(s) ? ' Some shoots get less than the rest: the wood or the roots below them cannot bring it.' : ''}`;
   if (l === 'sugar') return rest ? 'The tree rests. Its sugar lies in the wood and the roots until the buds open on it.' : s.roots < 0.25 ? 'The roots hold little. The tree is living on what its leaves make today, so go easy on it.' : 'Leaves in full light make the most. Wood that glows weakly has little in store and opens its buds weakly.';
   if (l === 'signal') { let n = 0; for (let i = 0; i < s.n; i++) if (s.go[i] > 0.2) n++; return n ? `Buds are let go in ${n} ${n === 1 ? 'place' : 'places'}: less signal comes down there than the wood is used to. ${s.cyt < 0.8 ? 'With few roots they will open slowly.' : 'Shoots will come there.'}` : 'Every bud is held asleep. Cut or pinch a tip and look again.'; }
   const cm = sum(s.bud) * 10; return `${rest ? 'The tree rests, and no wood is laid. ' : ''}${cm >= 1 ? `If the buds opened today, the tree would put on about ${Math.round(cm)} cm of new shoot.` : 'Hardly a bud would open today.'}`;
@@ -102,6 +104,7 @@ export function Probe() {
     rows.push([rest ? 'Crown above' : 'Leaves above', i === 0 ? 'All of it' : `${pct(share)} of the tree's`]);
     if (made > 0) rows.push(['Sugar passing', `${pct(s.pass[i] / made)} of what the tree makes`]);
     if (!rest && s.up[i] > 0 && (s.wet[i] < 0.9 || s.wet[i] > 1.1)) rows.push(['Water', s.wet[i] < 0.9 ? `Short. ${pct(s.wet[i])} of what the rest of the tree gets.${c.bite > 0.05 ? ' The wire is in the way.' : ''}` : 'More than the rest: the roots below it are whole.']);
+    if (s.gas.length && s.gas[i] > 0.2) rows.push(['Air in the wood', `${pct(s.gas[i])} of it, since it was dry. New wood makes up for that.`]);
     rows.push(['In store', s.fill[i] > 0.75 ? 'Full' : s.fill[i] > 0.35 ? `Part used, ${pct(s.fill[i])}` : `Low, ${pct(s.fill[i])}`]);
     rows.push(['Buds here', s.go[i] > 0.2 ? 'Let go. Shoots will come.' : 'Held asleep by the tips above']);
     rows.push(['Next flush', grow * 10 >= 0.5 ? `${Math.max(1, Math.round(grow * 10))} cm of new shoot from here up` : 'Nothing from here up']);
