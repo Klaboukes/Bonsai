@@ -81,12 +81,16 @@ export function seeps(soil: Soil, p: Pot, time: number, old: Float32Array) {
     w[i] -= x / vi; w[j] += x / vj; food[i] = clamp(food[i] - s / vi, 0, 3); food[j] = clamp(food[j] + s / vj, 0, 3);
   }
 }
-/** Water poured evenly over the top. Every cell fills up to `to` before the rest runs on to the one below, but soil that has dried out takes it slowly, and much runs past. cans: how much runs on through the holes after that, and takes salt along from cell to cell. */
-export function pours(soil: Soil, to: number, cans: number) {
-  const { w, food } = soil, row = RINGS * SECTORS;
-  for (let c = 0; c < CELLS; c++) if (w[c] < to) w[c] += (to - w[c]) * (c < row ? 1 : lerp(0.4, 1, smooth(0, 0.3, w[c])));
+/** What a can poured on one side wets: how much falls on each sector, against a can that is poured all around. az is the way it is held, from the middle of the pot. It is the same can, so that side gets the more of it. */
+export const falls = (p: Pot, az: number): number[] => { const [a, b] = inner(p), g = (Math.atan2(Math.sin(az) / b, Math.cos(az) / a) / (Math.PI * 2)) * SECTORS, x = Array.from({ length: SECTORS }, (_, s) => { const d = Math.abs(s - g) % SECTORS; return smooth(1.2, 0.3, Math.min(d, SECTORS - d)); }), m = x.reduce((u, v) => u + v, 0) / SECTORS; return x.map((v) => v / m); };
+/** How wet the soil is on the side a can held like that wets: at the surface, and below it. */
+export const feels = (w: number[], p: Pot, az: number): [number, number] => { const on = falls(p, az), s = [0, 0], n = [0, 0]; for (let c = 0; c < CELLS; c++) { const l = Math.min(1, layerOf(c)), v = partOf(c) * on[c % SECTORS]; s[l] += v * w[c]; n[l] += v; } return [s[0] / n[0], s[1] / n[1]]; };
+/** Water poured over the top, evenly or on one side (on, as falls() gives it). Every cell under it fills up to `to` before the rest runs on to the one below, but soil that has dried out takes it slowly, and much runs past. cans: how much runs on through the holes after that, and takes salt along from cell to cell. */
+export function pours(soil: Soil, to: number, cans: number, on?: number[]) {
+  const { w, food } = soil, row = RINGS * SECTORS, most = on ? Math.max(...on) : 1;
+  for (let c = 0; c < CELLS; c++) if (w[c] < to) w[c] += (to - w[c]) * (on ? on[c % SECTORS] / most : 1) * (c < row ? 1 : lerp(0.4, 1, smooth(0, 0.3, w[c])));
   const loose = (x: number) => Math.max(0, x - 1) + BOUND * Math.min(1, x), n = 5, m = (THROUGH * cans) / n;
-  if (m > 0) for (let q = 0; q < n; q++) for (let c = CELLS - 1; c >= 0; c--) food[c] = Math.min(3, food[c] - m * loose(food[c]) + (c >= row ? m * loose(food[c - row]) : 0));
+  if (m > 0) for (let q = 0; q < n; q++) for (let c = CELLS - 1; c >= 0; c--) { const k = on ? m * on[c % SECTORS] : m; food[c] = Math.min(3, food[c] - k * loose(food[c]) + (c >= row ? k * loose(food[c - row]) : 0)); }
 }
 /** Feed laid on the soil, as much as `add` for the whole pot. It fills the cells from the top down, and what the soil cannot hold lies in it as salt, most of it near the top. */
 export function feeds(soil: Soil, add: number) {

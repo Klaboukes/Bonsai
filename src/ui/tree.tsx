@@ -3,7 +3,8 @@ import { useSignal } from '@preact/signals';
 import * as G from '../game.ts';
 import { viewer } from '../game.ts';
 import { GLAZES, POT_SHAPES, SPECIES, STYLES, type StyleId } from '../sim/species.ts';
-import type { Ground, Pot } from '../sim/tree.ts';
+import type { Ground, Pot, TreeData } from '../sim/tree.ts';
+import { feels } from '../sim/soil.ts';
 import { EPITAPH, type Review } from '../sim/evaluate.ts';
 import { rootOf } from '../lapse.ts';
 import { LIGHTS, SCENES, type LightId, type SceneId } from '../render/stage.ts';
@@ -63,7 +64,7 @@ export function TreePage({ id }: { id: string }) {
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input,textarea,dialog') || e.metaKey || e.ctrlKey) return;
       const n = Number(e.key); if (n >= 1 && n <= KEYS.length) { const a = G.active.value, t = KEYS[n - 1] === 'defoliate' && a && usable('thin', a.origin.species) ? 'thin' : KEYS[n - 1]; if (a && !G.lapse.value && !G.vitals.value?.dead && panel.value !== 'photo' && usable(t, a.origin.species)) { G.tool.value = t; shaping.value = t !== 'look'; } }
-      else if (e.key === 'Escape') { if (G.lapse.value) G.closeLapse(); else if (panel.value === 'photo') panel.value = null; else if (G.gearMenu.value) G.gearMenu.value = null; else if (G.shoot.value !== null) G.shoot.value = null; else if (G.knot.value !== null) { G.confirmCut.value = null; G.knot.value = null; } else if (G.tool.value !== 'look') G.tool.value = 'look'; else if (G.probe.value) void G.inspect(null); else if (G.lens.value) void G.look(null); else shaping.value = false; }
+      else if (e.key === 'Escape') { if (G.lapse.value) G.closeLapse(); else if (panel.value === 'photo') panel.value = null; else if (G.gearMenu.value) G.gearMenu.value = null; else if (G.soilMenu.value) G.soilMenu.value = null; else if (G.shoot.value !== null) G.shoot.value = null; else if (G.knot.value !== null) { G.confirmCut.value = null; G.knot.value = null; } else if (G.tool.value !== 'look') G.tool.value = 'look'; else if (G.probe.value) void G.inspect(null); else if (G.lens.value) void G.look(null); else shaping.value = false; }
       else if (e.key === 'i' && !G.lapse.value && panel.value !== 'photo') void G.look(G.lens.value ? null : 'sugar');
       else if (e.key === 'f') viewer?.frame(); else if (e.key === 'w') void G.act({ k: 'water' }); else if (e.key === 'e') void G.act({ k: 'feed' }); else if (e.key === 'u') void G.undo();
     };
@@ -87,7 +88,7 @@ export function TreePage({ id }: { id: string }) {
         : <div class="about"><button type="button" aria-expanded={open === 'about'} onClick={() => setOpen(open === 'about' ? null : 'about')}><h1>{r.name}</h1><span>{ill ? `Year ${v.year}` : when}{r.paused && !v.dead ? ', resting' : ''}{ill && `. ${ill}`}</span></button>
           {open === 'about' && <section class="sheet" aria-label="Condition"><p><b>{state}</b><br />{sp.name}, {died ? `died in year ${Math.floor(died.s / 48) + 1}` : v.progress >= 1 ? 'mature' : r.paused ? 'resting' : `${G.span(G.remaining(r))} to maturity`}{v.shelter ? ', under cover' : ''}{r.saved.d.cutting !== undefined ? `. A branch of another tree until year ${Math.floor(r.saved.d.cutting / 48) + 1}` : ''}</p>
             {v.dead ? <p class="why">{died ? `${EPITAPH[died.by]} ` : ''}It keeps its shape, as deadwood. It can stay in your garden as it is, and its whole life can be looked back on.</p> : <>{salty && <p class="why">Feed that the roots cannot use stays behind as salt. It keeps the water from them and burns them. Water runs it out, and so does fresh soil. Do not feed it now.</p>}
-            <Meter name="Water" value={v.water} low={dry} note={v.water > 0.8 ? 'Moist' : v.water > 0.35 ? 'Good' : v.water > 0.12 ? 'Drying' : 'Dry'} />
+            <Meter name="Water" value={v.water} low={dry} note={v.water > 0.8 ? 'Moist' : v.water > 0.35 ? 'Good' : v.water > 0.12 ? 'Drying' : 'Dry'} />{uneven(d) && <p class="why">{uneven(d)}</p>}
             <Meter name="Food" value={Math.min(1, v.food)} low={hungry || salty} note={salty ? 'Salt' : v.food > 0.5 ? 'Fed' : v.food > 0.2 ? 'Low' : 'Hungry'} />
             <Meter name="Reserves" value={v.reserve} low={weak} note={v.reserve > 0.7 ? 'Full' : v.reserve > 0.3 ? 'Part used' : 'Low'} />
             <Meter name="Roots" value={v.rootbound} low={crowded || rot} note={rot ? 'Rotting' : crowded ? 'Repot' : v.rootbound > 0.6 ? 'Filling' : 'Roomy'} /></>}
@@ -124,7 +125,7 @@ export function TreePage({ id }: { id: string }) {
           {TOOLS.filter((x) => x.id !== 'look' && usable(x.id, sp.id)).map((x) => <button type="button" aria-pressed={t === x.id} class={t === x.id ? 'on' : ''} onClick={() => { G.tool.value = t === x.id ? 'look' : x.id; }}><Icon n={x.id} s={24} /><span>{x.id === 'pinch' && sp.id === 'pine' ? DECANDLE.name : x.name}</span>{suits(x.id, sp.id, v.phase) === 'good' && <i class="dot" role="img" aria-label="Good season for this" title="Good season for this" />}</button>)}</div>
           {G.note.value ? <p aria-live="polite">{G.note.value.warn ? <strong>{G.note.value.text}</strong> : G.note.value.text}{other}</p> : <p aria-live="polite">{fit === 'good' && 'In season. '}{fit === 'poor' && <strong>Not the season for it. </strong>}{tip}{t === 'defoliate' && <button type="button" class="inline" onClick={() => void G.act({ k: 'defoliate', ns: Array.from(viewer!.mesh!.ids) })}>Take every leaf</button>}{t === 'graft' && G.shoot.value !== null && <button type="button" class="inline" onClick={() => { G.shoot.value = null; }}>Choose another shoot</button>}{other}{t === 'wall' && G.data.value?.wall && <button type="button" class="inline" onClick={() => void G.act({ k: 'wall', wall: null })}>Take the screen away</button>}</p>}{t === 'wall' && <ScreenSize />}</div>}
     </footer>
-    <Inside /><Probe /><WireMenu /><GearMenu /><CutMenu /><Brush />
+    <Inside /><Probe /><WireMenu /><GearMenu /><SoilMenu /><CutMenu /><Brush />
     {panel.value === 'review' && <ReviewDialog close={() => { panel.value = null; }} />}
     {panel.value === 'scene' && <SceneDialog close={() => { panel.value = null; }} />}
     {panel.value === 'settings' && <SettingsPanel close={() => { panel.value = null; }} />}
@@ -134,7 +135,7 @@ export function TreePage({ id }: { id: string }) {
 
 const COMING: Record<string, string> = { frost: 'Frost is on its way', cold: 'Hard frost is on its way', snow: 'Wet snow is on its way', storm: 'A storm is on its way' }, HARM = ['', 'Young leaves lost to frost', 'Roots harmed by frost', 'Wood broken by snow', 'Wood broken by the storm'];
 function FirstSteps() {
-  const steps = [TOUCH ? 'Drag to turn the tree, pinch with two fingers to move closer. Double-tap a branch to step up to it.' : 'Drag to turn the tree, scroll to move closer. Double-click a branch to step up to it.', 'Water when the soil looks pale. A red dot on a button means the tree needs it.', 'Seasons matter. Under Shape, a green dot means the time is right for that tool.', 'Free growth thickens the trunk. Pruning refines the twigs. Decide which this year needs.'];
+  const steps = [TOUCH ? 'Drag to turn the tree, pinch with two fingers to move closer. Double-tap a branch to step up to it.' : 'Drag to turn the tree, scroll to move closer. Double-click a branch to step up to it.', `Water when the soil looks pale. ${TOUCH ? 'Tap' : 'Click'} the soil to feel it there, or to water one side. A red dot on a button means the tree needs it.`, 'Seasons matter. Under Shape, a green dot means the time is right for that tool.', 'Free growth thickens the trunk. Pruning refines the twigs. Decide which this year needs.'];
   const [i, set] = useState(0);
   return <aside class="first"><p>{steps[i]}</p><Button kind="quiet" onClick={() => { if (i < steps.length - 1) set(i + 1); else G.setSettings({ hints: false }); }}>{i < steps.length - 1 ? 'Next' : 'Begin'}</Button></aside>;
 }
@@ -156,6 +157,14 @@ function WireMenu() {
   const m = G.wireMenu.value, w = m && G.vitals.value?.wires.find((x) => x.id === m.id); if (!m || !w) return null;
   return <div class="pop" style={popAt(m)}><p>{w.bite > 0 ? 'The wire is cutting in.' : w.set >= 1 ? 'The branch has set.' : `${Math.round(w.set * 100)}% set. It will spring back if freed now.`}</p><Button kind="main" onClick={() => { G.wireMenu.value = null; void G.act({ k: 'unwire', w: w.id }); }}>Remove wire</Button><Button kind="quiet" onClick={() => { G.wireMenu.value = null; }}>Leave it</Button></div>;
 }
+/** How wet the soil is where the player points, and a can for that side alone. */
+const wetness = (w: number) => (w > 0.8 ? 'wet' : w > 0.35 ? 'moist' : w > 0.12 ? 'drying out' : 'dry');
+function SoilMenu() {
+  const m = G.soilMenu.value, d = G.data.value; if (!m || !d) return null; const [top, deep] = feels(d.soil.w, d.pot, m.az - d.spin).map(wetness), shut = () => { G.soilMenu.value = null; };
+  return <div class="pop" style={popAt(m)}><p>On this side the soil is {top === deep ? `${top}, at the top and below` : `${top} at the top and ${deep} below`}.</p><Button kind="main" onClick={() => { shut(); void G.act({ k: 'water', az: m.az }); }}>Water this side</Button><Button kind="quiet" onClick={shut}>Leave it</Button></div>;
+}
+/** The driest and the wettest side of the pot, when they differ. */
+function uneven(d: TreeData): string | null { const s = [0, 1, 2, 3].map((k) => { const [a, b] = feels(d.soil.w, d.pot, (k * Math.PI) / 2); return (a + 2 * b) / 3; }), lo = Math.min(...s), hi = Math.max(...s); return hi - lo > 0.15 && wetness(lo) !== wetness(hi) ? `One side is ${wetness(lo)} and another ${wetness(hi)}. ${TOUCH ? 'Tap' : 'Click'} the soil to feel where, and to water it there.` : null; }
 /** What was put on the tree: how far it is, and how it comes off. */
 function GearMenu() {
   const m = G.gearMenu.value, d = G.data.value, [sure, setSure] = useState<'' | 'plant' | 'off'>(''); useEffect(() => setSure(''), [m]); if (!m || !d) return null; const shut = () => { G.gearMenu.value = null; }, run = (a: Parameters<typeof G.act>[0]) => { shut(); void G.act(a); };

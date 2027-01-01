@@ -2,7 +2,7 @@ import { Rng, add, clamp, cross, dot, frac, hash, len, lerp, mul, norm, perp, ro
 import { heatAt, weatherOf, type Weather } from './weather.ts';
 import { Body, type SavedBody } from './body.ts';
 import { tend } from './keeper.ts';
-import { CELLS, LAYERS, partOf, around, dries, feeds, freshSoil, frosts, meanOf, potIn, pours, renews, seeps, stale, type Soil } from './soil.ts';
+import { CELLS, LAYERS, SECTORS, partOf, around, dries, falls, feeds, feels, freshSoil, frosts, meanOf, potIn, pours, renews, seeps, stale, type Soil } from './soil.ts';
 import { POT_SHAPES, SPECIES, STYLES, type PotShape, type Species, type SpeciesId, type StyleId } from './species.ts';
 
 /** The age at which a tree counts as grown. It sets the pace, whatever real duration the player picks for it, and nothing ends there: a tree grows on for as long as it lives. */
@@ -203,7 +203,7 @@ export const SLIM = 0.1;
 export interface Ground { moss: number; stone: number; gravel: 'akadama' | 'kiryu' | 'dark' }
 
 export type Action =
-  | { k: 'water' }
+  | { k: 'water'; /** the side it is poured on, as an angle around the tree; left out, it falls on all of the soil */ az?: number }
   | { k: 'feed' }
   | { k: 'prune'; n: number }
   | { k: 'clip'; ns: number[] }
@@ -2013,6 +2013,10 @@ export class Tree {
     switch (a.k) {
       case 'water': {
         // Water that runs through takes salt with it, also out of soil that is wet already.
+        if (a.az !== undefined) {
+          const az = a.az - d.spin, on = falls(d.pot, az), most = Math.max(...on), salt = this.food, here = () => feels(d.soil.w, d.pot, az); if (salt <= 1.1 && Math.min(...here()) > 0.9) return { ok: false, msg: 'The soil is still moist on this side.' };
+          pours(d.soil, 1, 1, on); if (salt > 1.1) d.soil.damp = d.soil.damp.map((x, c) => x + ((1 - x) * 0.2 * on[c % SECTORS]) / most); return { ok: true, msg: here()[1] < 0.8 ? 'Watered on this side. Soil this dry lets much of it run past: water here again soon.' : salt > 1.4 ? 'Watered through on this side. Part of the salt ran out with it.' : 'Watered on this side. Some of it finds its way to the rest.' };
+        }
         const was = this.food, wet = Math.min(this.water, this.moist); if (was > 1.1) { pours(d.soil, 1, 1); d.soil.damp = d.soil.damp.map((x) => x + (1 - x) * 0.2); return { ok: true, msg: was > 1.4 ? this.food > 1.4 ? 'Watered through. Part of the salt ran out with it. Water again to take out more.' : 'Watered through. Most of the salt has run out with it.' : 'Watered until it ran from the drainage holes.' }; }
         if (wet > 0.9) return { ok: false, msg: 'The soil is still moist. Wait until the surface begins to dry.' };
         const sour = !d.relaxed && this.sour > 0.3; pours(d.soil, 1, 1); if (Math.min(this.water, this.moist) < 0.9) return { ok: true, msg: 'Watered until it ran from the drainage holes. Soil this dry lets much of it run past. It is wet at the top, and the rest follows: water again soon.' }; return sour ? { ok: true, warn: true, msg: 'Watered, but this old soil has hardly dried since the last time. Roots need air as well: let it dry further.' } : { ok: true, msg: 'Watered until it ran from the drainage holes.' };

@@ -60,6 +60,8 @@ export function check(s: SavedTree) {
   // The soil is text too. Every cell of it has a number of each kind.
   const cells = (a: unknown, most: number) => Array.isArray(a) && a.length === CELLS && a.every((x) => typeof x === 'number' && x >= 0 && x <= most); if (!d.soil || ![d.soil.w, d.soil.damp, d.soil.rot].every((a) => cells(a, 1)) || !cells(d.soil.food, 3) || !cells(d.soil.age, 1e4)) bad('soil');
   if (d.bug !== undefined && !Object.hasOwn(SPECIES, d.bug)) bad('pests');
+  // What was done to it is done again for a time-lapse: a place has to be a place.
+  const spot = (x: unknown) => typeof x === 'number' && Math.abs(x) < 1e3; for (const e of s.log) if (e?.a?.k === 'water' && e.a.az !== undefined && !spot(e.a.az)) bad('log');
   if (d.died !== undefined && !(d.died && Number.isInteger(d.died.s) && d.died.s >= 0 && d.died.s <= d.step && ['dry', 'salt', 'rot', 'roots', 'spent'].includes(d.died.by))) bad('end');
   if (!(d.rootMass >= 0 && d.rootMass <= 1) || !(d.store >= 0 && d.store < 1e5) || !(d.body >= 0 && d.body < 1e5) || !(d.reserve >= 0 && d.reserve <= 1) || !(d.leafiness >= 0 && d.leafiness < 1e6)) bad('stores');
   if (!d.pot || !POT_SHAPES.some((x) => x.id === d.pot.shape) || !GLAZES.some((x) => x.id === d.pot.glaze) || !(d.pot.size >= 0.5 && d.pot.size <= 1.6)) bad('pot');
