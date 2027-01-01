@@ -2,6 +2,8 @@ name: Publish to GitHub Pages
 on:
   push:
     branches: [main]
+    # None of these is part of the page, so a push that changes nothing else publishes nothing.
+    paths-ignore: ['**.md', 'docs/**', 'tests/**', 'scripts/**', 'cells/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,7 +25,7 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
-      - run: npm test
+      # The tests are run before a change lands, where the grown trees are kept: here they took 26 minutes. The build checks the types.
       - id: pages
         uses: actions/configure-pages@v6
       # Empty for a custom domain, /Bonsai otherwise.
