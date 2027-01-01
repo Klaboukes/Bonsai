@@ -146,7 +146,8 @@ describe('a year in a tree', () => {
   });
   it('loses thin twigs and roots in a drought and keeps its frame, and grows on when it gets water in time', () => {
     const t = grow('elm', 10.3), dry = (to: number) => { t.d.relaxed = false; for (let x = t.t; x < to; x += 1 / 48) { t.water = 0; t.advanceTo(x); } t.d.relaxed = true; t.water = 0.9; }, thin = new Set(t.nodes.filter((n) => n.tip).map((n) => n.id)), stout = t.nodes.filter((n) => n.state === ALIVE && n.area > 0.01).map((n) => n.id), alive = (x: Iterable<number>) => [...x].filter((id) => t.byId(id)?.state === ALIVE).length;
-    dry(10.52); expect(alive(thin)).toBeLessThan(thin.size * 0.9); expect(alive(stout)).toBe(stout.length); expect(t.d.rootMass).toBeLessThan(0.9); t.advanceTo(10.75); const n = t.nodes.filter((x) => x.tip).length; t.advanceTo(12.5); expect(t.nodes.filter((x) => x.tip).length).toBeGreaterThan(n); expect(t.d.rootMass).toBeGreaterThan(0.95); expect(t.d.reserve).toBeGreaterThan(0.85);
+    // Three weeks with no water at all, from late June. A fourth takes nearly all twigs, and eleven, which this asked while water was reckoned in shares, take the frame as well.
+    dry(t.units ? 10.36 : 10.52); expect(alive(thin)).toBeLessThan(thin.size * 0.9); expect(alive(stout)).toBe(stout.length); expect(t.d.rootMass).toBeLessThan(0.9); t.advanceTo(10.75); const n = t.nodes.filter((x) => x.tip).length; t.advanceTo(12.5); expect(t.nodes.filter((x) => x.tip).length).toBeGreaterThan(n); expect(t.d.rootMass).toBeGreaterThan(0.95); expect(t.d.reserve).toBeGreaterThan(0.85);
   });
 });
 

@@ -122,7 +122,7 @@ export const GUST = 8e-5, EASE = 20, BRACE = 1, TAUT = 4.5, DULL = 0.2, SLACK = 
 /** Whether a new tree grows its thick wood as a sheet of living bark (body.ts), or as strips around each joint alone. */
 export const SHEET: boolean = true;
 /** Whether a new tree reckons its water as pressure, from the soil to the leaf (water.ts), or as shares of what it asks for. */
-export const UNITS: boolean = false;
+export const UNITS: boolean = true;
 /** With water as pressure. SATED: how soon a leaf has all the air it can use as its pores open, so that half shut it still makes more than half its sugar. */
 const SATED = 0.4;
 /** KNIT: how much new wood two stems that are pressed together have to lay between them, against the thickness of the thinner one, before their cambium has met and runs through. It takes more than one summer in any case. */
