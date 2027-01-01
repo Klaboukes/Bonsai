@@ -3,7 +3,7 @@ import { useSignal } from '@preact/signals';
 import * as G from '../game.ts';
 import { viewer } from '../game.ts';
 import { GLAZES, POT_SHAPES, SPECIES, STYLES, type StyleId } from '../sim/species.ts';
-import { rootEnds, rootLoss, workRoots, type Ground, type Pot, type TreeData } from '../sim/tree.ts';
+import { LOWEST, rootEnds, rootLoss, workRoots, type Ground, type Pot, type TreeData } from '../sim/tree.ts';
 import { MIXES, feels, potIn, type MixId } from '../sim/soil.ts';
 import { EPITAPH, type Review } from '../sim/evaluate.ts';
 import { rootOf } from '../lapse.ts';
@@ -240,7 +240,7 @@ const suited = (mix: MixId, air: number) => (air > 1.2 ? (mix === 'coarse' ? ' I
 function Repot({ close }: { close: () => void }) {
   const d = G.data.value!, [pot, setPot] = useState<Pot>(d.pot), [roots, setRoots] = useState<'light' | 'normal' | 'radial' | 'chosen'>('normal'), [g, setG] = useState<Ground>(d.ground), [tilt, setTilt] = useState(0), [spin, setSpin] = useState(0), [mix, setMix] = useState<MixId>(d.mix ?? 'plain'), [out, setOut] = useState(false), [comb, setComb] = useState(false), picks = G.rooting.value;
   // What the root work leaves of every root. It is shown in red before it is done, and so is the cut under the pointer.
-  const turn = d.spin + (spin * Math.PI) / 180, left = workRoots(d.roots, pot, turn, { roots, comb, cuts: [...(picks?.cuts ?? []), ...(picks?.over ? [picks.over] : [])] }), loss = Math.round(100 * rootLoss(d.roots, left));
+  const turn = d.spin + (spin * Math.PI) / 180, left = workRoots(d.roots, pot, turn, { roots, comb, cuts: [...(picks?.cuts ?? []), ...(picks?.over ? [picks.over] : [])] }, d.low), loss = Math.round(100 * rootLoss(d.roots, left));
   useEffect(() => { viewer?.uproot(out ? { roots: d.roots, pot: d.pot, mass: d.rootMass, left } : null); }, [out, comb, roots, pot, spin, picks]);
   useEffect(() => { G.rooting.value = out && roots === 'chosen' ? { cuts: G.rooting.value?.cuts ?? kept.current, over: null } : null; }, [out, roots]); const kept = useRef<[number, number][]>([]); if (picks) kept.current = picks.cuts;
   useEffect(() => () => { G.rooting.value = null; viewer?.uproot(null); }, []);
@@ -269,6 +269,7 @@ function Repot({ close }: { close: () => void }) {
     <Range label="Planting angle" value={tilt} min={-30} max={30} step={1} show={`${tilt}°`} set={setTilt} /><Range label="Turn the front" value={spin} min={-180} max={180} step={5} show={`${spin}°`} set={setSpin} />
     <Range label="Moss" value={g.moss} min={0} max={1} step={0.05} show={g.moss < 0.1 ? 'Bare' : g.moss < 0.45 ? 'Patches' : g.moss < 0.8 ? 'Cushions' : 'Full cover'} set={(moss) => setG({ ...g, moss })} />
     <Choice label="Topsoil" options={[{ id: 'akadama', name: 'Akadama' }, { id: 'kiryu', name: 'Kiryu' }, { id: 'dark', name: 'Dark lava' }]} value={g.gravel} set={(gravel) => setG({ ...g, gravel })} /><Choice label="Stones" options={[0, 1, 2, 3].map((n) => ({ id: n, name: n ? String(n) : 'None' }))} value={g.stone} set={(stone) => setG({ ...g, stone })} />
+    {(d.low ?? 0) < LOWEST - 0.01 && <><p class="fine">Some soil can come off around the foot, so that the top of the roots lies in the air and grows bark. Take a little every year or two. Thin roots dry out.</p><Button kind="quiet" onClick={() => { cancel(); void G.act({ k: 'bare' }); }}>Lay the roots bare</Button></>}
     <footer><Button kind="main" onClick={() => void done()}>{same ? 'Dress the soil' : 'Repot'}</Button><Button kind="quiet" onClick={cancel}>Cancel</Button></footer></aside>;
 }
 

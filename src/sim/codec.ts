@@ -1,7 +1,7 @@
 import { GLAZES, POT_SHAPES, SPECIES, STYLES } from './species.ts';
 import { bytes, comb, packSkin, unpackSkin } from './bodycodec.ts';
 import { CELLS, MIXES } from './soil.ts';
-import type { Root, SavedTree } from './tree.ts';
+import { LOWEST, rootId, type Root, type SavedTree } from './tree.ts';
 
 /** Saved trees travel as gzip( u32 header length | JSON header | float32 nodes | float32 rings | sheet of cambium | the tree on the day it was planted, packed the same way, if it was cut from another ). The header says how many numbers the nodes and the rings take. The nodes lie field by field, the rings are steps from year to year, and of both all first bytes come first: what is alike then lies together. */
 const FIELDS = 55, STRIPS = 8, MAX_NODES = 8192, MAX_YEARS = 512, MAX_BYTES = 6.4e7, RING = 65536;
@@ -40,7 +40,7 @@ export async function unpackWith(b: Uint8Array<ArrayBuffer>, inner = false): Pro
   const j = JSON.parse(new TextDecoder().decode(a.subarray(4, 4 + h)));
   const nn = j.nn, nr = j.nr, nf = j.first ?? 0; if (![nn, nr].every((x) => Number.isInteger(x) && x >= 0) || nn % FIELDS || nr % STRIPS || !(Number.isInteger(nf) && nf >= 0) || 4 + h + (nn + nr) * 4 + nf > n) throw new Error('Tree data is damaged');
   const part = (at: number, k: number) => comb(a.subarray(at, at + k * 4), 4, true).buffer, joints = evened(turned(new Float32Array(part(4 + h, nn)), FIELDS, true)), s: SavedTree = { d: j.d, log: Array.isArray(j.log) ? j.log : [], n: joints, r: ringsIn(new Int32Array(part(4 + h + nn * 4, nr)), yearsOf(joints)) };
-  if (j.units) s.units = true; check(s); if (j.living) { const ids = new Set<number>(); for (let i = 0; i < nn; i += FIELDS) ids.add(s.n[i]); s.heeds = !!j.heeds; s.skin = j.skin ? unpackSkin(j.skin, a.subarray(4 + h + (nn + nr) * 4, n - nf), ids) : null; }
+  if (j.units) s.units = true; check(s); if (j.living) { const ids = new Set<number>(); for (let i = 0; i < nn; i += FIELDS) ids.add(s.n[i]); for (const q of s.d.roots) ids.add(rootId(q)); s.heeds = !!j.heeds; s.skin = j.skin ? unpackSkin(j.skin, a.subarray(4 + h + (nn + nr) * 4, n - nf), ids) : null; }
   // A tree that was cut from another brings along how it stood on the day it was planted: the same tree, at that step, with nothing done to it yet.
   if (nf) { if (inner) throw new Error('Tree data is invalid: first day'); s.first = (await unpackWith(a.slice(n - nf), true)).saved; }
   if (!inner && (s.first !== undefined) !== (s.d.cutting !== undefined) || (s.first && !(s.first.d.cutting === s.d.cutting && s.first.d.step === s.d.cutting && s.first.d.species === s.d.species && s.first.d.seed === s.d.seed && s.first.d.start === s.d.start && !s.first.log.length))) throw new Error('Tree data is invalid: first day');
@@ -58,7 +58,7 @@ export function check(s: SavedTree) {
   if (d.durationMs < 6e4 || d.step < 0 || d.step > 1e5 || d.due < 0 || d.due > d.step + 48 || !(d.hurt >= 0 && d.hurt <= d.step) || ![0, 1, 2, 3, 4].includes(d.hurtBy)) bad('time');
   if (![0, 1].includes(d.shelter) || !(d.dark >= 0 && d.dark <= 2) || !(d.pest >= 0 && d.pest <= 1) || !(d.foe >= 0 && d.foe <= 2) || !(d.mould >= 0 && d.mould <= 1)) bad('season');
   // The soil is text too. Every cell of it has a number of each kind.
-  const cells = (a: unknown, most: number) => Array.isArray(a) && a.length === CELLS && a.every((x) => typeof x === 'number' && x >= 0 && x <= most); if (!d.soil || ![d.soil.w, d.soil.damp, d.soil.rot].every((a) => cells(a, 1)) || !cells(d.soil.food, 3) || !cells(d.soil.age, 1e4)) bad('soil'); const mixed = (x: unknown) => x === undefined || MIXES.some((m) => m.id === x); if (!mixed(d.mix)) bad('mix');
+  const cells = (a: unknown, most: number) => Array.isArray(a) && a.length === CELLS && a.every((x) => typeof x === 'number' && x >= 0 && x <= most); if (!d.soil || ![d.soil.w, d.soil.damp, d.soil.rot].every((a) => cells(a, 1)) || !cells(d.soil.food, 3) || !cells(d.soil.age, 1e4)) bad('soil'); const mixed = (x: unknown) => x === undefined || MIXES.some((m) => m.id === x); if (!mixed(d.mix)) bad('mix'); if (d.low !== undefined && !(typeof d.low === 'number' && d.low >= 0 && d.low <= LOWEST + 1e-3)) bad('soil');
   if (d.bug !== undefined && !Object.hasOwn(SPECIES, d.bug)) bad('pests');
   // What was done to it is done again for a time-lapse: a place has to be a place.
   const spot = (x: unknown) => typeof x === 'number' && Math.abs(x) < 1e3; for (const e of s.log) if (e?.a?.k === 'water' && e.a.az !== undefined && !spot(e.a.az) || e?.a?.k === 'repot' && (!mixed(e.a.mix) || e.a.cuts !== undefined && !(Array.isArray(e.a.cuts) && e.a.cuts.length <= 256 && e.a.cuts.every((c) => Array.isArray(c) && Number.isInteger(c[0]) && c[0] >= 0 && c[0] < 256 && c[1] >= 0 && c[1] <= 1)))) bad('log');

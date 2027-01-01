@@ -3,7 +3,7 @@ import { heatAt, weatherOf, type Weather } from './weather.ts';
 import { Body, type SavedBody } from './body.ts';
 import { tend } from './keeper.ts';
 import { CELLS, LAYERS, SECTORS, partOf, around, dries, falls, feeds, feels, freshSoil, frosts, meanOf, mixOf, potIn, pours, renews, seeps, stale, type MixId, type Soil } from './soil.ts';
-import { BARE as LEAFLESS, BARK, CROSS, DAY, LEAF as BLADE, LEAK, LETHAL, LOWEST, PLAIN, aridity, made, narrow, opens, saltPull, sinks, soilPull, torn } from './water.ts';
+import { BARE as LEAFLESS, BARK, CROSS, DAY, LEAF as BLADE, LEAK, LETHAL, LOWEST as DRIEST, PLAIN, aridity, made, narrow, opens, saltPull, sinks, soilPull, torn } from './water.ts';
 import { POT_SHAPES, SPECIES, STYLES, type PotShape, type Species, type SpeciesId, type StyleId } from './species.ts';
 
 /** The age at which a tree counts as grown. It sets the pace, whatever real duration the player picks for it, and nothing ends there: a tree grows on for as long as it lives. */
@@ -93,6 +93,8 @@ const ROOTWOOD = 0.8, ROOT0 = 3e-6, ROOTCAP = 200, ROOTSPARE = 1.3, BUSH = 2, BU
 /** GRIP: how much less of the water in a mix with that much more air in it roots get that ask for no air at all. */
 const GRIP = 2.5;
 /** LONGEST: no root has more joints than this. SPAN: how long a joint of root becomes where it runs on in one line. BOW: how far off that line it may have been. FOOT: the joints at the foot of a root that stay as they grew. CROWD: the length of root in a piece of soil, for its volume, at which half of what it offers is left for one more, and STARVED: how many of the thin ends are lost in a year where nothing is left. */
+/** LOWER: how much soil goes at a time where roots are laid bare, and LOWEST how much can go in all: below that the tree has no hold. HARD: the thickness (as a radius) from which bark keeps a root in the air from drying out, and AIRED how fast one without it dries, in parts of a growing season. SPENT: the length of root in the air for the fine roots that feed it (1 for all of the tree) at which it begins to lose more water than they bring, and at which it gets none to speak of. */
+const LOWER = 0.05, HARD = 0.018, AIRED = 2.5, SPENT = [10, 22]; export const LOWEST = 0.15;
 const LONGEST = 40, SPAN = 0.3, BOW = 0.012, FOOT = 4, CROWD = 14, STARVED = 0.8;
 /** SPREADS: how far combed roots are laid out, as a share of the way to the wall. */
 const SPREADS = 0.78;
@@ -209,6 +211,8 @@ export interface Pot { shape: PotShape; glaze: string; size: number }
  *  d, len: where it goes, from the end of its parent. a: its wood. f: the fine roots on it, as a share of what the crown needs. w: how strong it is beside the others. cut: its end was cut off, and will fork.
  *  r: how far its wood reaches from its heart under each of its strips of cambium, and cam: how much of each is alive, as in a stem. Thin root is round and has no r, and no cam means that all of it lives. st: the sugar in store in a root that stands at the foot of the trunk and in all that grows from it, its part of `store`. got: the share of the sap that comes down to such a root. */
 export interface Root { p: number; seat: number; d: V3; len: number; a: number; f: number; w: number; seed: number; cut: number; st: number; got: number; r: number[]; cam: number[] }
+/** The name of a root in the sheet of bark. Roots are numbered anew each time some go, so there a root goes by the number it was made from, below all names of joints. */
+export const rootId = (q: { seed: number }) => -2 - q.seed;
 /** A place where living bark is kept wet and can root: moss bound around the foot of joint n (moss 1), or the soil a low branch has come to lie on (moss 0). near: how far it is to its first roots, 0 to 1. mass: its fine roots, as a share of what the leaves above it need. roots: as those of the tree, from the foot of that joint. */
 export interface Pack { n: number; moss: number; near: number; mass: number; roots: Root[] }
 /** Something beside the tree that takes its light: a wall or a hedge. az: which way it stands. off: how far from the trunk. high: how far it reaches above the soil. wide: how wide it is, left out for one without an end. */
@@ -238,6 +242,8 @@ export type Action =
   | { k: 'seal'; n: number }
   | { k: 'repot'; pot: Pot; roots: 'light' | 'normal' | 'radial' | 'chosen'; /** for chosen: the roots that are cut, each a joint of `roots` as they lie now and how far along it, 0 to 1 */ cuts?: [number, number][]; /** for chosen: whether what is left is combed out straight */ comb?: boolean; /** what the pot is filled with; left out, the plain mix */ mix?: MixId; tilt?: { axis: V3; a: number }; spin?: number }
   | { k: 'ground'; g: Ground }
+  /** some soil is taken from around the foot, so that the top of the roots lies in the air */
+  | { k: 'bare' }
   | { k: 'shelter'; on: boolean }
   | { k: 'wash' }
   /** something came over from a tree beside this one: pests, whose they are if not its own, what eats them, a fungus. The garden writes it, not the player, so a life can be grown again without its neighbours */
@@ -275,6 +281,7 @@ export interface TreeData {
   step: number; rng: number; nextId: number; nextWire: number;
   soil: Soil;       // the water, food, air and age of the soil, place by place. Tree.water, food, damp, rot and rootAge read it as one pot
   mix?: MixId;      // what the pot is filled with. Left out for the plain mix
+  low?: number;     // how far below the foot of the trunk the soil begins, where its keeper laid the roots bare. Left out for 0
   rootWork: number; leafiness: number;
   rootMass: number; // fine roots, as a share of what the crown needs: 1 until they are cut
   store: number;    // sugar stored in the roots
@@ -327,6 +334,10 @@ export const potRim = (p: Pot, v: V3) => { const s = POT_SHAPES.find((q) => q.id
 
 /** Where every joint of root ends. A root begins at the foot of the trunk, in the middle. */
 export const rootEnds = (R: Root[]): Float32Array => { const P = new Float32Array(R.length * 3); for (let j = 0; j < R.length; j++) { const q = R[j], o = q.p * 3; for (let c = 0; c < 3; c++) P[j * 3 + c] = (q.p < 0 ? 0 : P[o + c]) + q.d[c] * q.len; } return P; };
+/** How far a root has come up out of the line in which it grew, at x from the middle of a trunk of radius R, as a part of its own radius. Under the trunk and close to it, where the tree pulls and presses on it, it lays wood on its back only and comes up by all of it. Further out the soil has taken the pull over: there it thickens all around, and lies half in the soil as it always did. rises: how much of the wood it lays now goes that way. That is more than what shows, because a trunk that thickens brings the pull further out. */
+const STAND = 1.6;
+export const lifted = (x: number, R: number) => Math.exp(-STAND * Math.max(0, x / R - 1));
+export const rises = (x: number, R: number) => Math.min(1, lifted(x, R) * (1 + (STAND * x) / R));
 /** What root work leaves of every joint of root: 1 for all of it, 0 for nothing, and in between it is cut there. What grew from a cut root goes with it, also where it turned back in.
  *  ballCut takes the ball off from the outside in, until `take` of the length of root in it is gone. pickCut takes off what was chosen. What does not fit the pot goes with both. */
 const ballCut = (R: Root[], pot: Pot, spin: number, take: number, edge = 0.9): number[] => {
@@ -337,16 +348,16 @@ const ballCut = (R: Root[], pot: Pot, spin: number, take: number, edge = 0.9): n
 };
 const pickCut = (R: Root[], pot: Pot, spin: number, cuts: [number, number][]): number[] => { const left = ballCut(R, pot, spin, 0, 0.97); for (const [j, u] of cuts) if (left[j]) left[j] = Math.min(left[j], clamp(u, 0.1, 0.98)); for (let j = 0; j < R.length; j++) { const p = R[j].p; if (p >= 0 && left[p] < 1) left[j] = 0; } return left; };
 /** The same for each kind of root work. What is combed is laid out first, and what then still comes near the wall is cut off, to leave room there for new root. */
-export const workRoots = (R: Root[], pot: Pot, spin: number, a: { roots: 'light' | 'normal' | 'radial' | 'chosen'; cuts?: [number, number][]; comb?: boolean }): number[] => {
+export const workRoots = (R: Root[], pot: Pot, spin: number, a: { roots: 'light' | 'normal' | 'radial' | 'chosen'; cuts?: [number, number][]; comb?: boolean }, low = 0): number[] => {
   const left = a.roots === 'chosen' ? pickCut(R, pot, spin, a.cuts ?? []) : ballCut(R, pot, spin, TAKE[a.roots]); if (a.roots !== 'radial' && !(a.roots === 'chosen' && a.comb)) return left;
-  const S = R.map((q, j) => ({ ...q, len: q.len * (left[j] || 1) })), D = laid(S, pot, spin, true), P = rootEnds(S.map((q, j) => ({ ...q, d: D[j] }))), E = R.map((_, j) => potIn(pot, spin, P[j * 3], P[j * 3 + 2])[0]);
+  const S = R.map((q, j) => ({ ...q, len: q.len * (left[j] || 1) })), D = laid(S, pot, spin, true, low), P = rootEnds(S.map((q, j) => ({ ...q, d: D[j] }))), E = R.map((_, j) => potIn(pot, spin, P[j * 3], P[j * 3 + 2])[0]);
   for (let j = 0; j < R.length; j++) { const p = R[j].p, e0 = p < 0 ? 0 : E[p]; if (p >= 0 && (left[p] < 1)) left[j] = 0; else if (left[j] && E[j] > SPREADS) left[j] *= clamp((SPREADS - e0) / (E[j] - e0), 0.1, 0.999); } return left;
 };
 /** The share of the fine roots that goes with that. */
 export const rootLoss = (R: Root[], left: number[]): number => { let had = 0, has = 0; R.forEach((q, j) => { had += q.f; has += q.f * left[j]; }); return had > 0 ? 1 - has / had : 0; };
 /** How the roots that stay lie: where they are combed straight out from the trunk and level, and down along the wall from there on, and never deeper than the floor of the pot. */
-const laid = (R: Root[], pot: Pot, spin: number, comb: boolean): V3[] => {
-  const Q = new Float32Array(R.length * 3), floor = POT_SHAPES.find((x) => x.id === pot.shape)!.h * pot.size - 0.06; return R.map((q, j) => {
+const laid = (R: Root[], pot: Pot, spin: number, comb: boolean, low = 0): V3[] => {
+  const Q = new Float32Array(R.length * 3), floor = POT_SHAPES.find((x) => x.id === pot.shape)!.h * pot.size - 0.06 + low; return R.map((q, j) => {
     let d = q.d; const o = q.p * 3; if (comb) { const v = q.p < 0 ? q.d : norm([Q[o] + q.d[0] * q.len, 0, Q[o + 2] + q.d[2] * q.len + 1e-9]); d = norm([v[0], -0.04, v[2]]); const l = q.len + 1.5 * Math.sqrt(q.a / Math.PI); if (q.p >= 0 && potIn(pot, spin, Q[o] + d[0] * l, Q[o + 2] + d[2] * l)[0] > SPREADS) d = norm([d[0] * -0.12, -1, d[2] * -0.12]); d = fix3(d); }
     // In a shallower pot what stood deeper is laid level on its floor.
     const y = q.p < 0 ? 0 : Q[o + 1]; if (y + d[1] * q.len < -floor) { const s = comb && q.p >= 0 ? Math.sign(d[0] * Q[o] + d[2] * Q[o + 2]) || 1 : 1, v = clamp((-floor - y) / q.len, -1, 0), h = (s * Math.sqrt(1 - v * v)) / (Math.hypot(d[0], d[2]) || 1); d = fix3([d[0] * h, v, d[2] * h]).map((x) => x || 0) as V3; }
@@ -712,6 +723,10 @@ export class Tree {
   /* ---------- soil ---------- */
 
   get mix() { return mixOf(this.d.mix); }
+  /** How far below the foot of the trunk the soil begins. */
+  get low() { return this.d.low ?? 0; }
+  /** Which way is out of the pot, for a point seen from the foot of the trunk. */
+  private solid(p: Pot, x: number, y: number, z: number) { return potOut(p, x, y + this.low, z); }
   /** The soil as one pot: the mean of its cells. Set, it is the same all through: that is for a nursery, a test and a trial, and no hand can do it. */
   get water() { return meanOf(this.d.soil.w); }
   set water(x: number) { this.d.soil.w.fill(x); }
@@ -729,7 +744,7 @@ export class Tree {
   get rot() { return this.felt(this.d.soil.rot); }
   set rot(x: number) { this.d.soil.rot.fill(x); }
   /** Which cells the fine roots on every joint of root drink from, and how much of them stands in each: around its end, out beyond it as far as they reach, and a layer below it: in a deep pot they hang deeper. None for a root that lies out in the air. */
-  lies(P = this.rootPos()): Lies {
+  lies(P = this.rootPos(this.low)): Lies {
     // Roots move once a year. As long as they lie where they lay, so does this.
     const d = this.d, was = this.bedded; if (was && was.pot === d.pot && was.size === d.pot.size && was.spin === d.spin && was.P.length === P.length && was.P.every((x, i) => x === P[i])) return was;
     const M = d.roots.length, floor = (POT_SHAPES.find((x) => x.id === d.pot.shape)!.h * d.pot.size) / LAYERS, at = new Uint8Array(M * SPOTS), by = new Float32Array(M * SPOTS);
@@ -780,7 +795,7 @@ export class Tree {
     for (let j = 0; j < M; j++) for (let e = j * SPOTS; e < (j + 1) * SPOTS; e++) k[lies.at[e]] += u * R[j].f * pass[j] * lies.by[e];
     for (let c = 0; c < CELLS; c++) { P[c] = soilPull(w[c], mix); S[c] = saltPull(food[c], w[c]); X[c] = (CROSS / -P[c]) ** (2 + 3 / mix.clings); k[c] *= tired[c] * touch; }
     const part = this.noon / Math.max(this.felt(w, lies), 0.02), n = mix.clings, at = (leaf: number, flow: number) => { const foot = leaf + flow * BLADE * sp.water.pull, f = Math.max(0.05, 1 - (part * flow) / ask), a = f ** -n, b = f ** (2 * n + 3); let s = 0; for (let c = 0; c < CELLS; c++) { const x = X[c] * b; go[c] = (x / (1 + x)) * Math.max(0, P[c] * a + S[c] / f - foot); s += k[c] * go[c]; } return s; };
-    let lo = LOWEST, hi = 0; for (let q = 0; q < 24; q++) { const m = (lo + hi) / 2, flow = ask * (opens(sp, m) + LEAK); if (at(m, flow) > flow) lo = m; else hi = m; }
+    let lo = DRIEST, hi = 0; for (let q = 0; q < 24; q++) { const m = (lo + hi) / 2, flow = ask * (opens(sp, m) + LEAK); if (at(m, flow) > flow) lo = m; else hi = m; }
     const leaf = (lo + hi) / 2, open = opens(sp, leaf), flow = ask * (open + LEAK); at(leaf, flow); let all = 0;
     for (let j = 0; j < M; j++) { let s = 0; for (let e = j * SPOTS; e < (j + 1) * SPOTS; e++) { const c = lies.at[e], x = u * R[j].f * lies.by[e] * tired[c] * touch * go[c]; s += x; from[c] += x; } by[j] = s; all += s * pass[j]; }
     if (all > 0) for (let j = 0; j < M; j++) by[j] *= open / all; return { by, pass, all: open, best: 1, leaf, from };
@@ -1202,7 +1217,10 @@ export class Tree {
   private ask: Float32Array = new Float32Array(0);
 
   /** Where every joint of root ends. A root begins at the foot of the trunk, in the middle. */
-  rootPos(): Float32Array { return rootEnds(this.d.roots); }
+  /** With low the heights are counted from the soil, and not from the foot of the trunk. */
+  rootPos(low = 0): Float32Array { const P = rootEnds(this.d.roots); if (low) for (let j = 1; j < P.length; j += 3) P[j] += low; return P; }
+  /** The share of every joint of root that lies in the air. */
+  private aired(P = this.rootPos(this.low)): Float32Array { const R = this.d.roots; return Float32Array.from(R, (q, j) => { const a = q.p < 0 ? this.low : P[q.p * 3 + 1], b = P[j * 3 + 1]; return a <= 0 && b <= 0 ? 0 : a > 0 && b > 0 ? 1 : Math.max(a, b) / Math.abs(a - b); }); }
 
   /** How much of the hold of the tree lies under each strip at the foot of the trunk, against an even share: where the stout roots are. */
   private anchor(): Float32Array {
@@ -1215,7 +1233,7 @@ export class Tree {
    *  to: for every root of the mains and every strip of the trunk, how much of what comes down that strip goes to it: K numbers each. got: what comes down to each of them now, as a share of all.
    *  pat: how the sap of a joint is shared out over its own strips. come: the same before it strays sideways: bark where none comes from above has nothing to live on. */
   private web(flow: Float32Array) {
-    const R = this.d.roots, M = R.length, P = this.rootPos(), top = new Int16Array(M), deep = new Uint8Array(M), kids = new Uint8Array(M), way = new Float32Array(M), cap = new Float32Array(M), sub = new Float32Array(M), to = new Float32Array(M * K), got = new Float32Array(M), pat = new Float32Array(M * K), come = new Float32Array(M * K), mains: number[] = [], live = new Float32Array(K), side = new Float32Array(M), lies = this.lies(P), kind = this.welcome();
+    const R = this.d.roots, M = R.length, P = this.rootPos(this.low), air = this.aired(P), top = new Int16Array(M), deep = new Uint8Array(M), kids = new Uint8Array(M), way = new Float32Array(M), cap = new Float32Array(M), sub = new Float32Array(M), to = new Float32Array(M * K), got = new Float32Array(M), pat = new Float32Array(M * K), come = new Float32Array(M * K), mains: number[] = [], live = new Float32Array(K), side = new Float32Array(M), lies = this.lies(P), kind = this.welcome();
     for (let j = 0; j < M; j++) { const q = R[j]; if (q.p < 0) { top[j] = j; mains.push(j); } else { top[j] = top[q.p]; deep[j] = deep[q.p] + 1; kids[q.p]++; } }
     // Where more than one grow from one end, each takes the bark on the side it turns to.
     for (let j = 0; j < M; j++) { const q = R[j]; if (q.p >= 0 && kids[q.p] > 1) { const a = R[q.p].d; side[j] = clamp((a[2] * q.d[0] - a[0] * q.d[2]) * 1.6, -1, 1); } }
@@ -1223,7 +1241,7 @@ export class Tree {
     for (let j = 0; j < M; j++) {
       const q = R[j]; way[j] = lives(q) > 0 ? 1 : 0; if (q.p >= 0) { const c = R[q.p].cam; let on = 1; if (c.length) { let a = 0, b = 0; for (let k = 0; k < K; k++) { const x = lean(j, k); a += x * c[k]; b += x; } on = smooth(0.06, 0.25, a / b); } way[j] *= way[q.p] * on; }
       // Fine roots stand all along the younger root, somewhat more of them on the ends. Only the stout old root by the trunk has few, and what lies out in the air has none. They stand the denser, the better the soil is there.
-      cap[j] = way[j] && P[j * 3 + 1] <= 0 ? way[j] * this.there(kind, lies, j) * (q.len * (kids[j] ? 1 : 1.3) * (0.3 + 0.7 * Math.max(smooth(0, 3, deep[j]), smooth(0.045, 0.012, Math.sqrt(q.a / Math.PI)))) + (q.cut ? BURST * Math.sqrt(q.a / Math.PI) : 0)) : 0;
+      cap[j] = way[j] && P[j * 3 + 1] <= 0 ? way[j] * (1 - air[j]) * this.there(kind, lies, j) * (q.len * (kids[j] ? 1 : 1.3) * (0.3 + 0.7 * Math.max(smooth(0, 3, deep[j]), smooth(0.045, 0.012, Math.sqrt(q.a / Math.PI)))) + (q.cut ? BURST * Math.sqrt(q.a / Math.PI) : 0)) : 0;
     }
     for (let j = M - 1; j >= 0; j--) { sub[j] += cap[j]; if (R[j].p >= 0) sub[R[j].p] += sub[j]; }
     // What comes down a strip goes to the living roots under it, or where there is none to the nearest one.
@@ -1239,7 +1257,7 @@ export class Tree {
       for (let k = 0; k < K; k++) sum += pat[o + k]; if (!(sum > 0)) continue; for (let k = 0; k < K; k++) come[o + k] = pat[o + k] /= sum;
       if (q.cam.length) { live.set(q.cam); this.aside(pat, o, live); } else live.fill(1); if (q.p >= 0) { this.mingle(pat, o, live, { len: q.len, area: q.a }); for (let k = 0; k < K; k++) come[o + k] = pat[o + k]; }
     }
-    return { top, mains, way, cap, sub, to, got, pat, come, gain: new Float32Array(M), fed: new Float32Array(M), rich: new Float32Array(M) };
+    return { top, mains, way, air, cap, sub, to, got, pat, come, gain: new Float32Array(M), fed: new Float32Array(M), rich: new Float32Array(M) };
   }
 
   /** The roots live on what comes down the bark above them, each on what comes down its own side of the trunk (down in all). It burns its share, and its fine tips, which live a season, are grown anew for the leaves there are (leaves): that takes a good part of what the leaves make. What is left it stores, no more than it has room for. hold: what the roots of a whole tree can store.
@@ -1266,7 +1284,7 @@ export class Tree {
    *  Fine roots live a season, so within the year they stand where the sugar comes down (gt: the growing time that passed), and what has grown back after a cut stands where roots were missing. But a stub has no room for the fine roots of a whole root: that side has to wait for new root to grow out.
    *  Returns, for each strip at the foot of the trunk, the water the roots under it bring against that of the tree as a whole: 1 where they are as the rest, less where they are short, and more where they are whole while others were cut. */
   private feed(web: ReturnType<Tree['web']>, ask: Float32Array, grown: Float32Array, gt: number): Float32Array {
-    const d = this.d, R = d.roots, M = R.length, n0 = this.nodes[0], up = new Float32Array(K).fill(1), { top, mains, cap, sub, way, to, got, pat, come, gain, fed, rich } = web, turn = Math.min(1, 2.5 * gt); if (!M) return up;
+    const d = this.d, R = d.roots, M = R.length, n0 = this.nodes[0], up = new Float32Array(K).fill(1), { top, mains, cap, sub, way, air, to, got, pat, come, gain, fed, rich } = web, turn = Math.min(1, 2.5 * gt); if (!M) return up;
     // How the fine roots would stand: by the sugar that comes down to each root and what it has in store, as far as there is root to stand on.
     const aim = new Float32Array(M), W = new Float32Array(M); let tot = 0, long = 0, sum = 0; for (const i of mains) { tot += aim[i] = sub[i] > 0 ? gain[i] : 0; long += sub[i]; } for (const q of R) sum += q.f;
     if (!(tot > 0)) for (let j = 0; j < M; j++) if (sub[top[j]] > 0) { aim[top[j]] += R[j].f; tot += R[j].f; }
@@ -1277,12 +1295,15 @@ export class Tree {
     if (mass > now && lack > 1e-9) { const x = Math.min(1, (mass - now) / lack); now = 0; for (let j = 0; j < M; j++) now += R[j].f += Math.max(0, want[j] - R[j].f) * x; } else if (now > 0) { const x = Math.min(1, mass / now); for (let j = 0; j < M; j++) R[j].f *= x; now *= x; } d.rootMass = clamp(now);
     // Wood, and what becomes of the bark. Bark that no sap comes down to lives on what the root has in store, for a while, and then it dies.
     const wood = new Float32Array(M), even = clamp(this.sp.weave * 0.6, 0.4, 0.7); for (const i of mains) for (let s = 0; s < K; s++) wood[i] += (to[i * K + s] * TAU * n0.w[s] * grown[s]) / K;
+    const bares = new Float32Array(M), drink = new Float32Array(M); for (let j = 0; j < M; j++) { bares[top[j]] += air[j] * R[j].len; drink[top[j]] += R[j].f; } for (const i of mains) bares[i] /= Math.max(1e-4, drink[i]);
     for (let j = 0; j < M; j++) {
       const q = R[j], i = top[j], o = j * K, add = ROOTWOOD * wood[i] * (sub[i] > 0 ? sub[j] / sub[i] : q.p < 0 ? 1 : 0);
       if (add > 0) {
         if (!q.r.length) { q.a += add; if (q.a >= ROUND) q.r = Array(K).fill(Math.sqrt(q.a / Math.PI)); }
         else { const ev = lerp(0.92, even, smooth(ROUND, 0.025, q.a)), c = q.cam, live = lives(q) * K; let t = 0, a = 0; const wt = q.r.map((_, k) => { const x = (pat[o + k] * (1 - ev) + ev / live) * (c.length ? c[k] : 1); t += x; return x; }); if (t > 0) { for (let k = 0; k < K; k++) { const w = q.r[k] = Math.sqrt(q.r[k] ** 2 + (add * wt[k] * K) / (t * Math.PI)); a += w * w; } q.a = (a * Math.PI) / K; } }
       }
+      // A root in the air loses water through its bark, and what it loses its own fine roots have to bring. A thin one has hardly any bark to keep it in. Where that runs short it dries out all around, and what hangs on it with it.
+      const thin = air[j] > 0 ? gt * AIRED * air[j] * Math.max(smooth(HARD, HARD / 2, Math.sqrt(q.a / Math.PI)), smooth(SPENT[0], SPENT[1], bares[i])) : 0; if (thin > 0) { if (!q.cam.length) q.cam = Array(K).fill(1); q.cam = q.cam.map((c) => (c - thin < 0.02 ? 0 : c - thin)); }
       const dies = (gt * (way[j] ? 1 - Math.min(1, rich[i]) : 1)) / this.starve; if (!(dies > 0)) continue; const none = !way[j] || !(got[i] > 0);
       for (let k = 0; k < K; k++) if ((none || come[o + k] * K < Math.max(0.02, this.sp.sector)) && (q.cam.length ? q.cam[k] > 0 : true)) { if (!q.cam.length) q.cam = Array(K).fill(1); q.cam[k] = q.cam[k] - dies < 0.02 ? 0 : q.cam[k] - dies; }
     }
@@ -1316,7 +1337,7 @@ export class Tree {
       const head = new Int16Array(all.length), thin = new Float32Array(all.length); { let long = 0; all.forEach((q, j) => { head[j] = q.p < 0 ? j : head[q.p]; thin[head[j]] += q.len; long += q.len; }); all.forEach((q, j) => { if (q.p < 0) thin[j] = clamp(thin[j] / Math.max(1e-6, q.got * long), 0.2, 2); }); }
       all.forEach((q, j) => { if (!ends[j] || hash(q.seed, year + 78) >= STARVED * thin[head[j]] * (1 - this.there(free, lies, j))) return; let i = j; while (all[i].p >= 0 && all[i].a < ROUND && kin[all[i].p] < 2) i = all[i].p; if (all[i].p < 0 || all[i].a >= ROUND) return; kin[all[i].p]--; for (let k = j; ; k = all[k].p) { lost[k] = 1; if (k === i) break; } });
       all.forEach((q, j) => { if (q.p >= 0 && (map[q.p] < 0 || lost[j] || !lives(q) || (ends[j] && q.a < ROUND && 2.5 * this.there(kind, lies, j) < hash(q.seed, year + 77)))) return; map[j] = out.length; if (q.p >= 0) q.p = map[q.p]; out.push(q); }); this.d.roots = this.splice(out); } const lies = this.lies(), free = this.room(lies);
-    const R = this.d.roots, M = R.length, P = this.rootPos(), kids = new Uint8Array(M), deep = new Uint8Array(M), top = new Int16Array(M), d = this.d, yr = Math.floor(this.t + 0.5), sh = POT_SHAPES.find((x) => x.id === d.pot.shape)!, floor = sh.h * d.pot.size - 0.06;
+    const R = this.d.roots, M = R.length, P = this.rootPos(this.low), kids = new Uint8Array(M), deep = new Uint8Array(M), top = new Int16Array(M), d = this.d, yr = Math.floor(this.t + 0.5), sh = POT_SHAPES.find((x) => x.id === d.pot.shape)!, floor = sh.h * d.pot.size - 0.06;
     const L = new Float32Array(M); let mains = 0, long = 0;
     for (let j = 0; j < M; j++) { const q = R[j]; deep[j] = q.p < 0 ? 1 : deep[q.p] + 1; top[j] = q.p < 0 ? j : top[q.p]; L[top[j]] += q.len; long += q.len; if (q.p >= 0) kids[q.p]++; else mains++; }
     const soil = this.d.soil.w, short = this.airless(), salt = this.brines(), draw = Float32Array.from(soil, (w, c) => w * (1 - 0.85 * short[c]) * (1 - 0.8 * salt[c]) * free[c]), cells = new Uint8Array(8), part = new Float32Array(8), lure = (x: number, y: number, z: number) => { around(d.pot, d.spin, x, y, z, cells, part, 0, 1); let s = 0; for (let i = 0; i < 8; i++) s += draw[cells[i]] * part[i]; return s; };
@@ -1326,7 +1347,7 @@ export class Tree {
     const lack = (j: number) => (R[top[j]].got * long) / L[top[j]], forks = (j: number) => 0.16 * this.there(free, lies, j) * smooth(ROOTCAP, 0.7 * ROOTCAP, M) * clamp(lack(j) ** 2, 0.4, 4);
     for (let j = 0; j < M; j++) {
       // Also where there is no room for more root: the tuft at a cut end is for one season.
-      const q = R[j], cut = q.cut > 0; q.cut = 0; if (kids[j] || deep[j] >= LONGEST || !lives(q) || R.length >= ROOTCAP - 1) continue;
+      const q = R[j], cut = q.cut > 0; q.cut = 0; if (kids[j] || (this.low && P[j * 3 + 1] > 0) || deep[j] >= LONGEST || !lives(q) || R.length >= ROOTCAP - 1) continue;
       const h = hash(q.seed, yr), more = forks(j), n = cut && q.a > Math.PI * STUB * STUB ? 4 : cut || h < more ? 2 : 1;
       for (let c = 0; c < n; c++) {
         const side = c === 1 && !cut, ang = (cut ? (n > 2 ? 1.05 - 0.7 * c : c ? -0.4 : 0.4) : side ? (h < more / 2 ? -0.8 : 0.8) : 0) + (hash(q.seed + c, yr + 31) - 0.5) * 0.5, X = P[j * 3], Y = P[j * 3 + 1], Z = P[j * 3 + 2], here = lure(X, Y, Z);
@@ -1350,7 +1371,7 @@ export class Tree {
       if (u < 1) { q.len = fix(q.len * u); q.f *= u; q.cut = 1; } map[j] = out.length; out.push(q); is[top[j]] += q.f;
     }
     for (let j = 0; j < M; j++) if (R[j].p < 0 && was[j] > 0) R[j].st *= is[j] / was[j];
-    for (const q of out) if (q.p >= 0) q.p = map[q.p]; laid(out, d.pot, d.spin, comb).forEach((v, j) => { out[j].d = v; });
+    for (const q of out) if (q.p >= 0) q.p = map[q.p]; laid(out, d.pot, d.spin, comb, this.low).forEach((v, j) => { out[j].d = v; });
     d.roots = out; return off;
   }
 
@@ -1551,7 +1572,7 @@ export class Tree {
 
   /** A low branch that has come to lie on the soil keeps its bark wet there. */
   private touch() {
-    const N = this.nodes, P = this.computePos(this.t), B = this.base, d = this.d, lies = (i: number) => { const n = N[i], o = i * 3; return n.state === ALIVE && n.order > 0 && this.t - n.birth > 1.5 && Math.min(B[o + 1], P[o + 1]) < Math.sqrt(n.area / Math.PI) + 0.02 && !!potOut(d.pot, B[o], -1e-3, B[o + 2]); };
+    const N = this.nodes, P = this.computePos(this.t), B = this.base, d = this.d, lies = (i: number) => { const n = N[i], o = i * 3; return n.state === ALIVE && n.order > 0 && this.t - n.birth > 1.5 && Math.min(B[o + 1], P[o + 1]) + this.low < Math.sqrt(n.area / Math.PI) + 0.02 && !!potOut(d.pot, B[o], -1e-3, B[o + 2]); };
     d.packs = d.packs.filter((p) => p.moss || p.roots.length || lies(this.idx(p.n)));
     // One such place on a branch is enough.
     const on = new Set(d.packs.map((p) => p.n)), has = new Uint8Array(N.length); for (let i = 1; i < N.length; i++) { const n = N[i]; has[i] = n.order > 0 && (has[n.p] || on.has(n.id)) ? 1 : 0; if (!has[i] && d.packs.length < PACKS && lies(i)) { d.packs.push({ n: n.id, moss: 0, near: 0, mass: 0, roots: [] }); has[i] = 1; } }
@@ -1602,7 +1623,7 @@ export class Tree {
     for (let i = 0; i < n; i++) {
       const k = N[i], p = k.p, o = i * 3; if (k.birth > t) continue;
       if (p >= 0) { w[o] = w[p * 3]; w[o + 1] = w[p * 3 + 1]; w[o + 2] = w[p * 3 + 2]; }
-      if (k.state === ALIVE && k.wire < 0 && fast[i] < 3 && m[i] > 0 && t > k.birth + k.ext && !potOut(this.d.pot, P[o], P[o + 1] - 0.03, P[o + 2])) {
+      if (k.state === ALIVE && k.wire < 0 && fast[i] < 3 && m[i] > 0 && t > k.birth + k.ext && !this.solid(this.d.pot, P[o], P[o + 1] - 0.03, P[o + 2])) {
         // How far out its load hangs from where the joint begins, and how it turns the joint: down on that side.
         const hx = X[i], hz = Z[i], h = Math.hypot(hx, hz), r2 = k.area / Math.PI;
         // A trunk that leans turns itself up again with the wood of another kind it lays where its weight pulls: as far as the year's ring is much against what it has, and as that pull is against the wind.
@@ -1956,8 +1977,8 @@ export class Tree {
       const aim = dir, lean = slant * (k === 0 ? 0.55 : k === 1 ? 0.2 : 0);
       if (lean > 0) { dir = norm([lerp(dir[0], from.d[0], lean), lerp(dir[1], from.d[1], lean), lerp(dir[2], from.d[2], lean)]); if (W.hit(x, y, z, x + dir[0] * l, y + dir[1] * l, z + dir[2] * l)) dir = aim; }
       // Soil, pot and table are in the way like wood is: a shoot runs along them until it is past.
-      const pm = potOut(d.pot, x + dir[0] * l, y + dir[1] * l, z + dir[2] * l);
-      if (pm) { dir = norm(add(dir, mul(pm, 0.4 - dot(dir, pm)))); if (potOut(d.pot, x + dir[0] * l, y + dir[1] * l, z + dir[2] * l)) break; }
+      const pm = this.solid(d.pot, x + dir[0] * l, y + dir[1] * l, z + dir[2] * l);
+      if (pm) { dir = norm(add(dir, mul(pm, 0.4 - dot(dir, pm)))); if (this.solid(d.pot, x + dir[0] * l, y + dir[1] * l, z + dir[2] * l)) break; }
       // The first joint comes out into the open. Where a branch or a collar has grown out around the bud, that is further than the bark of its own stem.
       if (!k && this.near(x, y, z) > -PEEL) { const out = this.clear(x, y, z, [dir], CLEAR)[0]; if (out > REACH) break; l = Math.max(l, out + CLEAR); }
       if (this.near(x + dir[0] * l, y + dir[1] * l, z + dir[2] * l) > -PEEL) break;
@@ -1989,7 +2010,7 @@ export class Tree {
     const out = this.clear(x, y, z, ways, CLEAR); let best = -1, least = REACH; out.forEach((o, k) => { const c = o + (0.5 * r + 0.01) * (1 - dot(ways[k], fore)); if (c < least) { least = c; best = k; } }); if (best < 0) return false;
     let arm = 0; for (let j = i + 1; j < this.nodes.length; j++) if (this.nodes[j].p === i && this.nodes[j].state === ALIVE) arm = Math.max(arm, this.nodes[j].area);
     const on = arm < 0.25 * from.area, d = ways[best], len = out[best] + CLEAR * (1 + 0.5 * hash(from.id, 22)), k = sp.phyll;
-    if (potOut(this.d.pot, x + d[0] * len, y + d[1] * len, z + d[2] * len)) return false;
+    if (this.solid(this.d.pot, x + d[0] * len, y + d[1] * len, z + d[2] * len)) return false;
     this.nodes.push(this.make({ p: i, d, len, birth: this.t, ext: 0.12, order: on ? from.order : from.order + 1, main: on, tip: true, lb: k === 'pairs' || k === 'ranks' ? 3 : k === 'whorl' ? 0b10101 : 1, az: TAU * hash(from.id, 23), rank: 1, fine: from.fine * 0.8, area: Math.PI * (SLIGHT * sp.twig) ** 2, seat: on ? -1 : this.strip(this.E, i, d), aux: 1.5 }));
     from.tip = false; this.made++; return true;
   }
@@ -2103,7 +2124,7 @@ export class Tree {
     const share = ids.map((id) => 1 / Math.sqrt(this.byId(id)!.area + 1e-5));
     const tot = share.reduce((p, c) => p + c, 0);
     // Wood does not pass through the pot, the soil or the table: a bend goes as far as they let it. Twigs give way.
-    const mask = this.subtree(this.idx(ids[0])), P = this.computePos(this.t), inside = (j: number) => !!potOut(pot, P[j * 3], P[j * 3 + 1], P[j * 3 + 2]), was = new Uint8Array(N.length), old: V3[] = [];
+    const mask = this.subtree(this.idx(ids[0])), P = this.computePos(this.t), inside = (j: number) => !!this.solid(pot, P[j * 3], P[j * 3 + 1], P[j * 3 + 2]), was = new Uint8Array(N.length), old: V3[] = [];
     for (let j = 0; j < N.length; j++) if (mask[j]) { was[j] = N[j].birth > this.t || inside(j) ? 1 : 0; old[j] = N[j].d; }
     for (let x = clamp(ang, -lim, lim), tries = 0; tries < 5; tries++, x *= 0.5) {
       ids.forEach((id, j) => this.rotateSubtree(this.idx(id), axis, (x * share[j]) / tot));
@@ -2314,7 +2335,7 @@ export class Tree {
         // The roots that are cut off take their store with them, and until new ones have grown the tree lifts less water. Before the buds open that costs little. In full leaf the pores close and the tree makes no sugar for weeks.
         if (a.tilt && Math.abs(a.tilt.a) > 1e-3) this.rotateSubtree(0, norm(a.tilt.axis), clamp(a.tilt.a, -0.6, 0.6));
         if (a.spin) { d.spin += a.spin; const on = (az: number) => (((az + a.spin!) % TAU) + TAU) % TAU; if (d.wall) d.wall = { ...d.wall, az: on(d.wall.az) }; if (d.holds) d.holds = d.holds.map((h) => ({ ...h, az: on(h.az) })); } // the wall stays where it stands, and so does a stake
-        const comb = a.roots === 'chosen' ? !!a.comb : a.roots === 'radial', off = this.rootCut(workRoots(d.roots, d.pot, d.spin, a), comb); d.rootMass *= 1 - off; d.store *= 1 - off;
+        const comb = a.roots === 'chosen' ? !!a.comb : a.roots === 'radial', off = this.rootCut(workRoots(d.roots, d.pot, d.spin, a, this.low), comb); d.rootMass *= 1 - off; d.store *= 1 - off;
         // Dead roots come away with the old soil, and in the new soil there is air. Light work leaves the old ball around the trunk as it was.
         d.soil = renews(d.soil, from, spin, d.pot, d.spin, a.roots !== 'chosen' ? KEEP[a.roots] : comb ? 0 : KEEP.normal); if (a.mix && a.mix !== 'plain') d.mix = a.mix; else delete d.mix;
         d.rootWork = clamp(d.rootWork + { light: 0.02, normal: 0.08, radial: 0.2, chosen: comb ? 0.15 : 0.05 }[a.roots]);
@@ -2322,6 +2343,14 @@ export class Tree {
         return good ? { ok: true, msg: 'Repotted into fresh soil at the right moment.' } : { ok: true, warn: true, msg: 'Repotted out of season. Expect a slow recovery.' };
       }
       case 'ground': d.ground = a.g; return { ok: true };
+      case 'bare': {
+        if (this.low > LOWEST - LOWER / 2) return { ok: false, msg: 'The soil is as low as it can go. Any lower and the tree would lose its hold.' };
+        // The fine roots on what comes to lie in the air dry up within a day. The rest of it has to live on its bark.
+        const R = d.roots, was = this.aired(); d.low = fix(this.low + LOWER); const now = this.aired(), top: number[] = [], had = new Float32Array(R.length), has = new Float32Array(R.length); let sum = 0, left = 0, thin = 0;
+        R.forEach((q, j) => { const i = top[j] = q.p < 0 ? j : top[q.p], k = was[j] < 1 ? (1 - now[j]) / (1 - was[j]) : 1; had[i] += q.f; sum += q.f; q.f *= k; has[i] += q.f; left += q.f; if (k < 1 && lives(q) && (q.p < 0 || R[q.p].p < 0) && Math.sqrt(q.a / Math.PI) < HARD) thin++; });
+        R.forEach((q, j) => { if (q.p < 0 && had[j] > 0) q.st *= has[j] / had[j]; }); const k = sum > 0 ? left / sum : 1; d.rootMass *= k; d.store *= k;
+        return k < 0.75 ? { ok: true, warn: true, msg: 'The soil is lower. Many fine roots lay near the surface and are gone. Give it two years to root deeper.' } : thin ? { ok: true, warn: true, msg: 'The soil is lower. Some of these roots are thin and may dry out.' } : { ok: true, msg: 'The soil is lower, and the roots lie bare. They will grow bark where the air reaches them.' };
+      }
       case 'shelter': if (!!d.shelter === !!a.on) return { ok: false, msg: a.on ? 'It stands under cover already.' : 'It stands in the open already.' }; d.shelter = a.on ? 1 : 0;
         return { ok: true, msg: a.on ? 'Under cover. Frost and burning sun stay outside, and so does some of the light.' : 'Back in the open, with all the light there is.' };
       case 'wash': if (d.pest < 0.03) return { ok: false, msg: 'There is nothing on the leaves to rinse off.' }; d.pest *= 0.12; d.foe *= 0.6; return { ok: true, msg: `Rinsed off with a hard jet of water. Look again in a few weeks: some ${this.bug.name.toLowerCase()} are always missed.` };
@@ -2602,14 +2631,14 @@ function woodGrid(tree: Tree, P: Float32Array, now = 0): Wood {
     return out;
   } };
 }
-/** The same question as deep(), asked of the sheet of cells: by the cell nearest to the point, and which way that faces. */
+/** The same question as deep(), asked of the sheet of cells: by the cell nearest to the point, and which way that faces. A root in the sheet counts as the foot it stands at. */
 function bark(tree: Tree): Wood['deep'] {
-  const s = tree.skin!.s, X = s.x, at = tree.skin!.limbs.map((l) => (l ? tree.idx(l.id) : -1)), cells = new Map<number, number[]>(), face = new Map<number, V3>(), c = (v: number) => Math.floor(v / SWELL) + 512, key = (x: number, y: number, z: number) => (x * 1024 + y) * 1024 + z;
+  const s = tree.skin!.s, X = s.x, at = tree.skin!.limbs.map((l) => (l ? (l.id < -1 ? 0 : tree.idx(l.id)) : -1)), cells = new Map<number, number[]>(), face = new Map<number, V3>(), c = (v: number) => Math.floor(v / SWELL) + 512, key = (x: number, y: number, z: number) => (x * 1024 + y) * 1024 + z;
   for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0) { const k = key(c(X[v * 3]), c(X[v * 3 + 1]), c(X[v * 3 + 2])), l = cells.get(k); if (l) l.push(v); else cells.set(k, [v]); }
   return (x, y, z, less) => {
     let best = SWELL * SWELL, v0 = -1; for (let i = c(x) - 1; i < c(x) + 2; i++) for (let j = c(y) - 1; j < c(y) + 2; j++) for (let k = c(z) - 1; k < c(z) + 2; k++) for (const v of cells.get(key(i, j, k)) ?? []) { const d = (X[v * 3] - x) ** 2 + (X[v * 3 + 1] - y) ** 2 + (X[v * 3 + 2] - z) ** 2; if (d < best) { best = d; v0 = v; } }
     if (v0 < 0) return -SWELL; let n = face.get(v0); if (!n) { const R = s.ring(v0).map((h): V3 => { const w = s.to(h); return [X[w * 3] - X[v0 * 3], X[w * 3 + 1] - X[v0 * 3 + 1], X[w * 3 + 2] - X[v0 * 3 + 2]]; }); n = [0, 0, 0]; for (let i = 0; i < R.length; i++) n = add(n, cross(R[i], R[(i + 1) % R.length])); face.set(v0, (n = norm(n))); }
-    return n[0] * (X[v0 * 3] - x) + n[1] * (X[v0 * 3 + 1] - y) + n[2] * (X[v0 * 3 + 2] - z) - (less ? less(at[s.jt[v0]] ?? -1) : 0);
+    return n[0] * (X[v0 * 3] - x) + n[1] * (X[v0 * 3 + 1] - y) + n[2] * (X[v0 * 3 + 2] - z) - (less && (at[s.jt[v0]] ?? -1) >= 0 ? less(at[s.jt[v0]]) : 0);
   };
 }
 /** Wood as it stands today is the joints at their girth, and the sheet of cells around the thick ones: that swells out where branches meet, beyond what the joints say. */

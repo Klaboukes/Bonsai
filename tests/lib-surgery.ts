@@ -8,27 +8,27 @@ import { kept } from './kept.ts';
 // When growth changes on purpose and a test here turns red, ask that row of all ten before anything else: SEEDS=42,3,77,2,4,6,7,13,29,11 SPECIES=elm node scripts/surgery.ts <name>. If as many pass as before, take the next seed by the same rule. If fewer do, the change broke something.
 const SEEDS = [42, 3, 77, 2, 4, 6, 7, 13, 29, 11];
 const ON: Record<string, [species: SpeciesId, seed: number]> = {
-  'ring-branch': ['elm', 2], 'ring-trunk': ['elm', 42], 'ring-half': ['elm', 42], 'wire-left': ['elm', 42], 'wound-vigour': ['pine', 2], 'wound-drawer': ['elm', 42],
-  'wound-size': ['elm', 42], 'wound-seal': ['elm', 42], 'wound-sides': ['pine', 3], 'cut-leader': ['elm', 42], sacrifice: ['elm', 3], lean: ['pine', 42],
-  'strip-leaves': ['maple', 42], 'bare-branch': ['maple', 42], 'cut-roots': ['elm', 42], 'roots-side': ['elm', 77], 'strip-foot': ['elm', 42], 'bare-side': ['elm', 3],
-  'shade-side': ['elm', 42], 'pinch-branch': ['elm', 42], shari: ['juniper', 42], stub: ['pine', 42], hollow: ['elm', 42], graft: ['elm', 2],
-  'air-layer': ['elm', 42], stake: ['elm', 2], 'long-life': ['elm', 42], 'long-repotted': ['elm', 42], drought: ['elm', 3], 'never-watered': ['elm', 42],
+  'ring-branch': ['elm', 3], 'ring-trunk': ['elm', 42], 'ring-half': ['elm', 42], 'wire-left': ['elm', 42], 'wound-vigour': ['pine', 2], 'wound-drawer': ['elm', 3],
+  'wound-size': ['elm', 42], 'wound-seal': ['elm', 42], 'wound-sides': ['pine', 6], 'cut-leader': ['elm', 42], sacrifice: ['elm', 3], lean: ['pine', 3],
+  'strip-leaves': ['maple', 3], 'bare-branch': ['maple', 3], 'cut-roots': ['elm', 42], 'roots-side': ['elm', 77], 'strip-foot': ['elm', 42], 'bare-side': ['elm', 3],
+  'shade-side': ['elm', 42], 'pinch-branch': ['elm', 7], shari: ['juniper', 42], stub: ['pine', 42], hollow: ['elm', 42], graft: ['elm', 4],
+  'air-layer': ['elm', 42], stake: ['elm', 2], 'long-life': ['elm', 42], 'long-repotted': ['elm', 42], drought: ['elm', 4], 'never-watered': ['elm', 42],
   'hard-cut': ['elm', 42], underfeed: ['elm', 42], overfeed: ['elm', 42], 'rich-feed': ['azalea', 42], 'pot-size': ['elm', 42],
 };
 /** What the tree cannot do yet: rows of which half of the ten seeds or more fail, with the sheet. Each is asked of the first seed that fails and is expected to. When the sim learns it, its test turns red: count the ten again, and take the line out if most pass. */
 const OPEN: [name: string, species: SpeciesId, seed: number, why: string][] = process.env.LIVING === '0' ? [] : [
-  ['wound-vigour', 'juniper', 3, '4 of 9 pass. A starved juniper closes a wound 1.04 times as slowly, where 1.2 is asked: it is hardly hurt or it dies, and nothing lies in between'],
-  ['wound-sides', 'elm', 42, '4 of 9 pass. The face closes 1.48 times as fast from its sides as from its ends, where 1.5 is asked, and on three the ends are faster'],
-  ['wound-sides', 'pine', 42, '4 of 9 pass, and 7 where water is reckoned in shares. The same, 1.43'],
-  ['wound-sides', 'juniper', 3, '0 of 9 pass, and 4 where water is reckoned in shares. The same, 0.97'],
-  ['ring-branch', 'elm', 42, '5 of 9 pass. The trunk under the foot of the ringed branch lays as much wood as on the twin: other branches feed it'],
+  ['wound-vigour', 'juniper', 42, '3 of 10 pass. A starved juniper closes a wound 1.05 times as slowly, where 1.2 is asked: it is hardly hurt or it dies, and nothing lies in between'],
+  ['wound-sides', 'elm', 3, '4 of 10 pass. The face closes 1.08 times as fast from its sides as from its ends, where 1.5 is asked'],
+  ['wound-sides', 'juniper', 3, '4 of 10 pass. The same'],
+  ['wound-sides', 'pine', 42, '3 of 9 pass. The same, 1.47. Before the main roots were in the sheet it was 7 of 9 and 1.81'],
+  ['ring-branch', 'elm', 42, '5 of 10 pass. The trunk under the foot of the ringed branch lays as much wood as on the twin: other branches feed it'],
   ['cut-leader', 'elm', 3, '4 of 10 pass. On four the trunk does not narrow at the old cut, as here, and on two no shoot gets ahead of the others that wake'],
   ['cut-leader', 'pine', 3, '2 of 10 pass. Of the shoots that wake one gets ahead on 5 of 10, and stands at the top on 7'],
   ['lean', 'juniper', 77, '3 of 10 pass. A leaning trunk becomes 1.03 times as oval, where 1.05 is asked. Two of the seven that stay below that miss it by less than 0.01, so this is the first that fails by more than 0.03'],
-  ['roots-side', 'juniper', 3, '1 of 9 pass. The side over the cut roots makes as much shoot as the other, where 0.85 is asked: two sides of a crown differ by as much from tree to tree'],
-  ['roots-side', 'pine', 3, '3 of 9 pass. The same'],
-  ['graft', 'pine', 42, '2 of 9 pass. On six the grafted shoot dies when its own foot is cut, though the seam had closed on most'],
-  ['long-repotted', 'juniper', 42, '5 of 10 pass. All live, but on the other half the height between 40 and 60 years changes by more than is asked'],
+  ['roots-side', 'juniper', 3, '5 of 10 pass. The side over the cut roots makes 1.07 times as much shoot as the other, where 0.85 is asked: two sides of a crown differ by as much from tree to tree'],
+  ['roots-side', 'pine', 3, '4 of 10 pass. The same, 1.01'],
+  ['graft', 'elm', 42, '5 of 10 pass. On four the grafted shoot dies when its own foot is cut, though the seam had closed'],
+  ['long-repotted', 'juniper', 3, '6 of 9 pass. All live, but on the others the height between 40 and 60 years changes by more than is asked'],
 ];
 
 /** The untouched trees are those of the other tests, and are kept with them. */

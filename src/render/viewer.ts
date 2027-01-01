@@ -30,7 +30,7 @@ class GradeEffect extends Effect {
 }
 
 export type Quality = 'low' | 'medium' | 'high';
-export interface TreeLook { species: SpeciesId; pot: Pot; ground: Ground; seed: number; flower: number; /** the water in the soil, cell by cell, those at the surface first */ soil: number[]; phase: number; spin: number; trunkR: number; /** what the keeper put on it and beside it */ gear?: Gear }
+export interface TreeLook { species: SpeciesId; pot: Pot; ground: Ground; seed: number; flower: number; /** the water in the soil, cell by cell, those at the surface first */ soil: number[]; phase: number; spin: number; trunkR: number; /** how far below the foot of the trunk the soil begins */ low?: number; /** what the keeper put on it and beside it */ gear?: Gear }
 export interface Hit { index: number; id: number; point: THREE.Vector3; t: number; dist: number }
 
 /** The bark of one tree: the painted one, and the plain one that stands in for it until the graphics driver has it ready. lift: how far its plates move the mesh. up: since when it is coming up, or 0. seen: since when the tree stands on the screen in it, or 0. */
@@ -267,7 +267,7 @@ export class Viewer {
     this.pot!.group.visible = !this.ball; this.table.group.position.y = -potHeight(look.pot) - standHeight(look.pot);
     const reach = standHeight(look.pot) > 0.5 ? 5.8 : 4, sc = this.sun.shadow.camera; if (sc.right !== reach) { sc.left = sc.bottom = -reach; sc.right = sc.top = reach; sc.updateProjectionMatrix(); }
     this.pot!.wet(look.soil, grows);
-    this.tree.rotation.y = look.spin; this.fence();
+    this.tree.rotation.y = look.spin; this.tree.position.y = look.low ?? 0; this.fence();
     this.surround(); this.fallen(look, kit.kind === 'blade' || sp.id === 'larch');
     if (this.marks.length) this.mark(null);
     this.glass();
@@ -278,7 +278,7 @@ export class Viewer {
   /** Put on what the keeper has tied to the tree. */
   private dress(was: TreeMesh | null) {
     const g = this.look!.gear; if (!this.gear) { this.gear = new THREE.Mesh(new THREE.BufferGeometry(), this.gearMat = gearMaterial(this.u)); this.gear.castShadow = this.gear.receiveShadow = true; this.gear.frustumCulled = false; this.gear.customDepthMaterial = this.growDepth!; this.tree.add(this.gear); void this.settled().then(() => setTimeout(() => this.warm(), 2000)); }
-    const on = !!g && g.stays.length + g.packs.length + g.joins.length > 0, m = on ? gearOn(this.mesh!, g!, this.look!.pot, this.look!.spin, was) : { geo: new THREE.BufferGeometry(), grips: [] }; this.gear.geometry.dispose(); this.gear.geometry = m.geo; this.gear.visible = on; this.grips = m.grips;
+    const on = !!g && g.stays.length + g.packs.length + g.joins.length > 0, m = on ? gearOn(this.mesh!, g!, this.look!.pot, this.look!.spin, was, this.look!.low) : { geo: new THREE.BufferGeometry(), grips: [] }; this.gear.geometry.dispose(); this.gear.geometry = m.geo; this.gear.visible = on; this.grips = m.grips;
   }
   /** Have the materials of the gear ready before the first of it is put on, in the time that nothing else needs: the driver works on them beside the page. */
   private warm() {
@@ -298,7 +298,7 @@ export class Viewer {
   }
   /** Lift the tree out of its pot and draw the soil away from its roots, or with null set it back. mass: its fine roots. left: what would stay of every joint of root. The rest is red. */
   uproot(b: { roots: Root[]; pot: Pot; mass: number; left: number[] | null } | null) {
-    const key = b ? JSON.stringify([b.pot.shape, b.pot.size, b.mass, b.roots.length, b.roots.at(-1)]) : '', had = !!this.ball; if (key !== this.ballKey) { this.ballKey = key; if (this.ball) { this.ball.group.removeFromParent(); this.ball.dispose(); this.ball = null; } if (b) this.tree.add((this.ball = buildBall(b.roots, b.mass, this.quality === 'low' ? 1 : 0)).group); }
+    const key = b ? JSON.stringify([b.pot.shape, b.pot.size, b.mass, b.roots.length, b.roots.at(-1), this.mesh?.held?.length, this.mesh?.held?.reduce((x, y) => x + y, 0)]) : '', had = !!this.ball; if (key !== this.ballKey) { this.ballKey = key; if (this.ball) { this.ball.group.removeFromParent(); this.ball.dispose(); this.ball = null; } if (b) this.tree.add((this.ball = buildBall(b.roots, b.mass, this.quality === 'low' ? 1 : 0, this.mesh?.held)).group); }
     if (b) this.ball!.mark(b.left); if (had === !!b || !this.look) return; if (this.pot) this.pot.group.visible = !b; this.litterKey = ''; this.fallen(this.look, foliageKit(this.look.species, this.quality === 'low' ? 1 : 0).kind === 'blade' || this.look.species === 'larch'); if (!b) { this.frame(); return; }
     const s = POT_SHAPES.find((x) => x.id === b.pot.shape)!, h = s.h * b.pot.size + 0.5, w = s.w * b.pot.size + 0.3, H = this.canvas.clientHeight || 1, free = Math.max(0.4, (H - this.inset.top - this.inset.bottom) / H), f = Math.tan((this.camera.fov * Math.PI) / 360), d = Math.max(h / 2 / f / free, w / 2 / f / this.camera.aspect) + 0.4, t = new THREE.Vector3(0, 0.2 - h / 2 - ((this.inset.bottom - this.inset.top) / H) * f * d, 0); this.flyTo(t.clone().add(new THREE.Vector3(0.04, 0.3, 1).normalize().multiplyScalar(d)), t, 0.9);
   }
@@ -307,7 +307,7 @@ export class Viewer {
   /** Show something on the tree before it is there, or nothing. */
   tryOn(g: Partial<Gear> | null) {
     const key = g ? JSON.stringify(g) : ''; if (key === this.trialKey && (!g || this.trialOf === this.mesh)) return; this.trialKey = key; this.trialOf = this.mesh; if (this.trial) { this.trial.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); this.trial.removeFromParent(); this.trial = null; } if (!g || !this.mesh || !this.look) return;
-    const m = this.ghostly ??= gearMaterial(this.u, 0.42); this.trial = new THREE.Group(); if (g.wall) { this.trial.add(new THREE.Mesh(screenAt(g.wall, this.floor()), m)); this.scene.add(this.trial); } else { const x = new THREE.Mesh(gearOn(this.mesh, { stays: [], holds: [], packs: [], joins: [], ...g }, this.look.pot, this.look.spin).geo, m); x.frustumCulled = false; this.trial.add(x); this.tree.add(this.trial); }
+    const m = this.ghostly ??= gearMaterial(this.u, 0.42); this.trial = new THREE.Group(); if (g.wall) { this.trial.add(new THREE.Mesh(screenAt(g.wall, this.floor()), m)); this.scene.add(this.trial); } else { const x = new THREE.Mesh(gearOn(this.mesh, { stays: [], holds: [], packs: [], joins: [], ...g }, this.look.pot, this.look.spin, null, this.look.low).geo, m); x.frustumCulled = false; this.trial.add(x); this.tree.add(this.trial); }
   }
   /** What the keeper put on the tree near a screen point. */
   grip(x: number, y: number, k: Grip['k'], slack = 9): Grip | null {
@@ -453,7 +453,7 @@ export class Viewer {
   /** Fit the tree between the controls. With `keep` the camera stays on the side it is on. */
   frame(animate = true, close = 1, keep = false) {
     if (!this.mesh || !this.look) return;
-    const b = this.mesh.box, ph = potHeight(this.look.pot), low = Math.min(b[1], -ph - (standHeight(this.look.pot) > 0.5 ? 0.5 : 0)), high = Math.max(b[4] + 0.2, 0.7), h = high - low, wide = Math.max(b[3] - b[0], 2.6 * this.look.pot.size, 1.6) + 0.5;
+    const b = this.mesh.box, ph = potHeight(this.look.pot), low = Math.min(b[1], -ph - (standHeight(this.look.pot) > 0.5 ? 0.5 : 0)), high = Math.max(b[4] + (this.look.low ?? 0) + 0.2, 0.7), h = high - low, wide = Math.max(b[3] - b[0], 2.6 * this.look.pot.size, 1.6) + 0.5;
     const f = Math.tan((this.camera.fov * Math.PI) / 360), H = this.canvas.clientHeight || 1, free = Math.max(0.4, (H - this.inset.top - this.inset.bottom) / H), dist = Math.max(h / 2 / f / free, wide / 2 / f / this.camera.aspect) * (free < 1 ? 1.08 : 1.2) * close + 0.7;
     const t = new THREE.Vector3(((b[0] + b[3]) / 2) * (standHeight(this.look.pot) > 0.5 ? 0.9 : 0.5), (low + high) / 2 - ((this.inset.bottom - this.inset.top) / H) * f * dist, 0), side = keep ? this.camera.position.clone().sub(this.controls.target).setY(0).normalize().setY(0.13) : new THREE.Vector3(0.04, 0.13, 1), p = t.clone().add(side.normalize().multiplyScalar(dist));
     this.controls.maxDistance = Math.max(13, dist + 0.5); this.whole = dist;
