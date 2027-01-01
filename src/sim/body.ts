@@ -142,8 +142,11 @@ export class Body {
     const n = tree.nodes[i], B = tree.base; this.limbs.push({ id: n.id, up, u1, area: n.area, B: [B[i * 3], B[i * 3 + 1], B[i * 3 + 2]], d: [...n.d], len: n.len, cam: new Float32Array(K).fill(1), state: n.state, cap: -1, laid: new Float32Array(K), belt: null });
     this.slot.set(n.id, this.limbs.length - 1); return this.limbs.length - 1;
   }
-  /** The joint that carries the line on from every joint, or -1. */
-  private mains(tree: Tree): Int32Array { const m = new Int32Array(tree.nodes.length).fill(-1); tree.nodes.forEach((n, i) => { if (n.p >= 0 && n.main && n.state === ALIVE && tree.t > n.birth + n.ext) m[n.p] = i; }); return m; }
+  /** The joint that carries the line on from every joint, or -1. side: where its own leader is gone, the stoutest shoot that stands at its end. */
+  private mains(tree: Tree, side = false): Int32Array {
+    const N = tree.nodes, m = new Int32Array(N.length).fill(-1), up = (n: Node) => n.p >= 0 && n.state === ALIVE && tree.t > n.birth + n.ext; N.forEach((n, i) => { if (n.main && up(n)) m[n.p] = i; }); if (!side) return m;
+    const own = m.slice(); N.forEach((n, i) => { if (!n.main && up(n) && own[n.p] < 0 && n.at < 0.5 * Math.sqrt(N[n.p].area / Math.PI) && (m[n.p] < 0 || n.area > N[m[n.p]].area)) m[n.p] = i; }); return m;
+  }
   /** Take in joint i and what runs on from it, as far as that is thick, and a little of the joint after. Fills the path from the foot of joint i. */
   private run(tree: Tree, i: number, up: number, next: Int32Array, path: Path): void {
     const P = tree.pos, B = tree.base, N = tree.nodes, at = (o: Float32Array, k: number): V3 => [o[k * 3], o[k * 3 + 1], o[k * 3 + 2]], rad = (k: number) => Math.sqrt(N[k].area / Math.PI);
@@ -203,11 +206,12 @@ export class Body {
       this.run(tree, i, l.up, next, path); l.cap = -1; s.pin[v] = 0; const last = this.limbs[path.l[path.l.length - 1]]!; this.pipe(tree, v, path, Math.min(pace(path.r[0]), path.s[path.s.length - 1] * 0.5), last.u1 < 1); some = true;
     }
     // Side branches, and a leader that starts again from an old end.
-    let lists: number[][] | null = null;
+    let lists: number[][] | null = null, wide: Int32Array | null = null;
     for (let i = 1; i < N.length; i++) {
       const n = N[i]; if (n.state !== ALIVE || !(n.area > this.least * 1.1) || this.slot.has(n.id) || t <= n.birth + n.ext) continue; const up = this.slot.get(N[n.p].id); if (up === undefined || (this.limbs[up]!.u1 < 1 && this.limbs[up]!.cap >= 0)) continue;
       if (!lists) { lists = this.limbs.map(() => []); for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0) lists[s.jt[v]].push(v); }
-      if (this.open(tree, i, up, next, lists)) { some = true; lists = null; }
+      // A limb whose leader was lost goes on through a side shoot. Followed only as far as its own leader went, it can lie inside the bark for good, and then half a crown sends its sap in at one cell.
+      if (this.open(tree, i, up, next, lists) || (next[i] < 0 && this.open(tree, i, up, (wide ??= this.mains(tree, true)), lists))) { some = true; lists = null; }
     }
     // The skin comes in whole. Where the joints were bare already, it is laid bare here.
     if (some) { this.remesh(2); this.wither(tree); } return some;
