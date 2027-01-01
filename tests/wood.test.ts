@@ -117,7 +117,8 @@ describe('line', () => {
     const form = (t: Tree) => review(t).marks.find((x) => x.id === 'form')!.score; for (const c of kept) c.advanceTo(15.3); expect(mid(kept.map(form))).toBeGreaterThan(0.7); expect(mid(three((seed) => form(mk(false, seed))))).toBeLessThan(0.3);
   }, 240_000);
   it('lays no wood under an open wound, so the trunk swells around it', () => {
-    const t = strips('maple', 10.1), b = t.nodes.filter((n) => n.order === 1 && !n.main && n.state === ALIVE && t.nodes[n.p].order === 0).sort((x, y) => y.area - x.area)[0], p = t.nodes[b.p]; expect(t.apply({ k: 'prune', n: b.id }).ok).toBe(true);
+    // A branch, and not the shoot that has become the trunk.
+    const t = strips('maple', 10.1), b = t.nodes.filter((n) => n.order === 1 && !n.main && n.state === ALIVE && t.nodes[n.p].order === 0 && n.area < 0.6 * t.nodes[n.p].area).sort((x, y) => y.area - x.area)[0], p = t.nodes[b.p]; expect(t.apply({ k: 'prune', n: b.id }).ok).toBe(true);
     const s = Math.round(t.byId(b.id)!.seat) % K, far = (s + K / 2) % K, w0 = p.w[s], f0 = p.w[far]; t.advanceTo(11); expect(t.byId(b.id)!.lip).toBeLessThan(1); expect(p.w[s] - w0).toBeLessThan((p.w[far] - f0) * 0.5);
   });
 });

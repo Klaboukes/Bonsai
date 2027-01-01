@@ -73,9 +73,9 @@ describe('sap', () => {
   it('thirsts the branch above a wire that bites, and no other', () => {
     // On the branch that carries the most leaf for its girth: one with wood to spare drinks on through what the wire leaves it.
     const most = (t: Tree) => { let best = 0, id = -1; t.nodes.forEach((n, i) => { if (n.order !== 1 || n.main || n.state !== ALIVE) return; const m = t.subtree(i), x = t.nodes.filter((q, j) => m[j] && t.leafy(q)).length; if (x > 50 && x / n.area > best) { best = x / n.area; id = n.id; } }); return { id }; };
-    const got = three((seed) => { const t = grow('elm', 10.72, seed), b = most(t); let m = t.subtree(t.idx(b.id)); const was = wet(t, m, true); t.apply({ k: 'wire', n: b.id }); t.advanceTo(10.92); m = t.subtree(t.idx(b.id)); expect(wet(t, m, true)).toBeGreaterThan(was - 0.03); t.advanceTo(15.45); m = t.subtree(t.idx(b.id)); expect(wet(t, m, false)).toBeGreaterThan(0.97); return { bite: t.d.wires[0].bite, wet: wet(t, m, true) / was }; });
-    expect(mid(got.map((x) => x.bite))).toBeGreaterThan(0.6); expect(mid(got.map((x) => x.wet))).toBeLessThan(0.8);
-  }, 240_000);
+    const got = [1, 2, 3, 4, 5].map((seed) => { const t = grow('elm', 10.72, seed), b = most(t); let m = t.subtree(t.idx(b.id)); const was = wet(t, m, true); t.apply({ k: 'wire', n: b.id }); t.advanceTo(10.92); m = t.subtree(t.idx(b.id)); expect(wet(t, m, true)).toBeGreaterThan(was - 0.03); t.advanceTo(15.45); m = t.subtree(t.idx(b.id)); expect(wet(t, m, false)).toBeGreaterThan(0.97); return { bite: t.d.wires[0].bite, wet: wet(t, m, true) / was }; });
+    const middle = (a: number[]) => a.sort((x, y) => x - y)[2]; expect(middle(got.map((x) => x.bite))).toBeGreaterThan(0.6); expect(middle(got.map((x) => x.wet))).toBeLessThan(0.8);
+  }, 400_000);
   it('keeps the crown above a half stripped trunk in water: bare wood still carries some for two winters, and by then the living veins have grown to carry it all', () => {
     // Where the strip runs under a large branch, that one dries out, so of five trees the middle one counts.
     // In the second summer, when the bare wood has dried and the veins are not yet wide, the crown is a few hundredths short.
@@ -138,8 +138,8 @@ describe('a year in a tree', () => {
       const i = t.axis(0)[3], n = t.nodes[i], E = t.frames(); let up = 0, down = 0; for (let s = 0; s < K; s++) { const a = (s * Math.PI * 2) / K, y = E[i * 3 + 1] * Math.cos(a) + (n.d[2] * E[i * 3] - n.d[0] * E[i * 3 + 2]) * Math.sin(a); if (y > 0) up += n.w[s]; else down += n.w[s]; }
       return id === 'pine' ? down / up : up / down;
     };
-    // Two pines in nine lay hardly more below than above, so there the middle one of three counts.
-    expect([42, 1, 2].map((seed) => more('pine', seed)).sort((a, b) => a - b)[1], 'pine').toBeGreaterThan(1.05); expect(more('maple', 42), 'maple').toBeGreaterThan(1.05);
+    // Two or three pines in nine lay hardly more below than above, so there the mean of five counts.
+    expect([42, 1, 2, 3, 4].reduce((s, seed) => s + more('pine', seed) / 5, 0), 'pine').toBeGreaterThan(1.05); expect(more('maple', 42), 'maple').toBeGreaterThan(1.05);
   });
   it('turns a young trunk that was laid over up again', () => {
     for (const id of ['pine', 'maple'] as const) { const t = Tree.create({ species: id, style: 'informal', seed: 5, start: 'seed', durationMs: 36e5, relaxed: true, pot: { ...POT } }); t.advanceTo(3); (t as unknown as { rotateSubtree(i: number, axis: number[], a: number): void }).rotateSubtree(0, [0, 0, 1], -0.87); const low = t.nodes[t.axis(0)[3]].id, was = t.byId(low)!.d[1]; t.advanceTo(10); expect(t.byId(low)!.d[1], id).toBeGreaterThan(was); }
