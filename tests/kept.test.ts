@@ -21,7 +21,9 @@ const differ = (a: unknown, b: unknown, at = '', out: string[] = [], use?: { nv:
 const files = () => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && /^\d+$/.test(e.name)).map((e) => join(e.parentPath, e.name)).sort();
 
 describe('a kept tree', () => {
-  it('is looked for in a folder of its own here', () => { expect(KEPT).toBe(dir); expect(process.env.KEPT_CODE).toBeTruthy(); });
+  // A run started with KEPT=0 has no hash of the code, and then nothing is kept: the tests of keeping itself are left out.
+  const on = it.skipIf(!process.env.KEPT_CODE);
+  on('is looked for in a folder of its own here', () => { expect(KEPT).toBe(dir); expect(process.env.KEPT_CODE).toBeTruthy(); });
   it.each([['elm', true, {}], ['juniper', true, { start: 'seed', keeper: true, seed: 3 }], ['maple', false, {}], ['juniper', false, { start: 'seed', keeper: true, seed: 3 }]] as const)('is the same %s by way of kept ages as straight from its seed, sheet %s', (id, sheet, more) => {
     // These junipers said in the autumn that some bark was not whole when all of it was, at 5.85 years and at 9.9, and lost that on the way through save().
     const o = kind(id, sheet, more), ages = [5.85, 6.3, 8.05, 8.3, 9.9]; for (const t of ages) kept(o, t);
@@ -30,8 +32,8 @@ describe('a kept tree', () => {
     const deed = (t: TreeT) => { t.apply({ k: 'prune', n: t.nodes[t.axis(0)[6]].id }); t.advanceTo(10.8); return t; }; expect(differ(deed(fresh(o, 9.9)).save(), deed(kept(o, 9.9)).save())).toEqual([]);
   });
   it('is a copy, so that nothing a test does to it comes back', () => { const o = kind('elm', true), a = kept(o, 6.3), was = a.save(); a.apply({ k: 'prune', n: a.nodes[a.axis(0)[3]].id }); a.water = 0; a.d.soil.age.fill(9); a.nodes[0].w.fill(0); a.skin!.s.x.fill(0); a.advanceTo(6.5); expect(differ(was, kept(o, 6.3).save())).toEqual([]); });
-  it('goes by everything it was made with', () => { const n = files().length, o = kind('elm', false); kept(o, 5.5); const one = files().length; expect(one).toBe(n + 2); for (const more of [{ seed: 6 }, { relaxed: false }, { keeper: true }, { pot: { ...o.pot, size: 1.1 } }, { style: 'upright' }, { sheet: true }] as Partial<Kind>[]) { const m = files().length; kept({ ...o, ...more }, 5.5); expect(files().length, JSON.stringify(more)).toBeGreaterThan(m); } });
-  it('is grown again when its file is spoiled, or is not what its name says', () => {
+  on('goes by everything it was made with', () => { const n = files().length, o = kind('elm', false); kept(o, 5.5); const one = files().length; expect(one).toBe(n + 2); for (const more of [{ seed: 6 }, { relaxed: false }, { keeper: true }, { pot: { ...o.pot, size: 1.1 } }, { style: 'upright' }, { sheet: true }] as Partial<Kind>[]) { const m = files().length; kept({ ...o, ...more }, 5.5); expect(files().length, JSON.stringify(more)).toBeGreaterThan(m); } });
+  on('is grown again when its file is spoiled, or is not what its name says', () => {
     const o = kind('maple', false), straight = fresh(o, 6.3).save(), mine = files().filter((f) => f.includes('maple') && f.endsWith(String(straight.d.step))); expect(mine.length).toBe(1);
     const b = readFileSync(mine[0]); writeFileSync(mine[0], b.subarray(0, b.length >> 1)); expect(differ(straight, kept(o, 6.3).save())).toEqual([]); expect(readFileSync(mine[0]).length).toBeGreaterThan(b.length * 0.9);
     const other = files().find((f) => f.includes('juniper'))!; writeFileSync(mine[0], readFileSync(other)); expect(differ(straight, kept(o, 6.3).save())).toEqual([]);
