@@ -64,7 +64,7 @@ describe('the bark a cell carries', () => {
     gone.sort((x, y) => x - y); expect(gone.length).toBeGreaterThan(old.length * 0.8); expect(gone[gone.length >> 1]).toBeLessThan(0.03); expect(gone[Math.floor(gone.length * 0.9)]).toBeLessThan(0.08);
   }, 150_000);
   it('is drawn out most on the oldest wood, and changes nothing about growth', () => {
-    const t = grow('pine', 9.4), u = Tree.load(t.save()); u.keeper = true; const s = t.skin!.s, W = s.widths(), x = (first: boolean) => { const q: number[] = []; for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0 || !s.st[v] || s.pin[v]) continue; const n = t.byId(t.skin!.limbs[s.jt[v]]!.id); if (!n) continue; if (first ? n.order === 0 && s.x[v * 3 + 1] < 0.4 : n.order > 0 && n.birth > 5) q.push(Math.log(W[v] / s.bw[v])); } q.sort((a, b) => a - b); return q[q.length >> 1]; };
+    const t = grow('pine', 9.4), u = Tree.load(t.save()); u.keeper = true; const s = t.skin!.s, W = s.widths(), x = (first: boolean) => { const q: number[] = []; for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0 || !s.st[v] || s.pin[v]) continue; const n = t.byId(t.skin!.limbs[s.jt[v]]!.id); if (!n) continue; if (first ? n.order === 0 && s.x[v * 3 + 1] < 0.4 : n.order > 0 && n.birth > 4) q.push(Math.log(W[v] / s.bw[v])); } q.sort((a, b) => a - b); return q[q.length >> 1]; };
     expect(x(true)).toBeGreaterThan(x(false) + 0.5); const z = u.skin!.s; for (let v = 0; v < z.nv; v++) { z.ba[v] = (v % 97) / 97; z.bs[v] = v % 5; z.bb[v] = 1; z.bw[v] = 0.3; } t.advanceTo(10.3); u.advanceTo(10.3);
     expect(Buffer.compare(Buffer.from(t.save().n.buffer), Buffer.from(u.save().n.buffer))).toBe(0); expect(Buffer.compare(Buffer.from(s.x.slice(0, s.nv * 3).buffer), Buffer.from(u.skin!.s.x.slice(0, u.skin!.s.nv * 3).buffer))).toBe(0);
   }, 150_000);
