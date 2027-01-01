@@ -85,6 +85,8 @@ const NEED = 5e-6, SPARE = 2;
 const ROOTWOOD = 0.8, ROOT0 = 3e-6, ROOTCAP = 200, ROOTSPARE = 1.3, BUSH = 2, BURST = 5, STUB = 0.03, TAKE = { light: 0.12, normal: 0.33, radial: 0.65 };
 /** GRIP: how much less of the water in a mix with that much more air in it roots get that ask for no air at all. */
 const GRIP = 2.5;
+/** LONGEST: no root has more joints than this. SPAN: how long a joint of root becomes where it runs on in one line. BOW: how far off that line it may have been. FOOT: the joints at the foot of a root that stay as they grew. CROWD: the length of root in a piece of soil, for its volume, at which half of what it offers is left for one more, and STARVED: how many of the thin ends are lost in a year where nothing is left. */
+const LONGEST = 40, SPAN = 0.3, BOW = 0.012, FOOT = 4, CROWD = 14, STARVED = 0.8;
 /** Roots out of bark. STRIKE: how fast wet bark that all its sap piles up in gets to its first roots, in growing years. IDLE: the share of that where the sap runs on past it. BALL: the leaf that a handful of moss full of roots can keep supplied. PACKS: no more such places than this. */
 const STRIKE = 5, IDLE = 0.06, BALL = 700, PACKS = 12;
 /** How far strip s at the foot of the trunk lies over root q, 0 to 1. */
@@ -1184,31 +1186,49 @@ export class Tree {
     return up;
   }
 
-  /** Roots lengthen once a year, each end by a joint: out from the trunk and a little down, along the wall where they meet it, and no further than the pot has room for. They turn to where the soil is damp and has air, run further towards it, and stay short where it is dry, salt or sour. Now and then one forks, more often where it is short for the sap it gets, and a cut end always does, a stout one into a fan. */
+  /** What is left for one more root in every cell of the soil, 1 where there is none yet: roots that lie close together take it from each other. */
+  private room(lies: Lies): Float32Array { const x = new Float32Array(CELLS), V = potVolume(this.d.pot); this.d.roots.forEach((q, j) => { for (let e = j * SPOTS; e < (j + 1) * SPOTS; e++) x[lies.at[e]] += q.len * lies.by[e]; }); return x.map((l, c) => 1 / (1 + (l / (V * partOf(c) * CROWD)) ** 2)); }
+  /** Root that runs on in one line, away from the foot of the trunk and from its own end, needs no joint at every year: two become one where the bend between them lies inside the wood, or nearly. So a long root costs no more than a short one. */
+  private splice(R: Root[]): Root[] {
+    const kids = new Uint8Array(R.length), deep = new Uint8Array(R.length), map = new Int16Array(R.length), out: Root[] = []; R.forEach((q, j) => { deep[j] = q.p < 0 ? 1 : deep[q.p] + 1; if (q.p >= 0) kids[q.p]++; });
+    R.forEach((q, j) => {
+      const p = q.p, a = p < 0 ? null : out[map[p]]; if (a && deep[p] > FOOT && kids[p] === 1 && kids[j] && !a.cam.length && !q.cam.length && !a.r.length === !q.r.length) {
+        const v: V3 = [0, 1, 2].map((c) => a.d[c] * a.len + q.d[c] * q.len) as V3, l = Math.hypot(...v), off = Math.hypot(...cross(a.d, norm(v))) * a.len;
+        if (l < SPAN && off < BOW + Math.sqrt(a.a / Math.PI)) { const k = a.len / (a.len + q.len); if (a.r.length) a.r = a.r.map((x, s) => Math.sqrt(k * x * x + (1 - k) * q.r[s] ** 2)); Object.assign(a, { d: fix3(norm(v)), len: fix(l), a: a.r.length ? (a.r.reduce((x, y) => x + y * y, 0) * Math.PI) / K : k * a.a + (1 - k) * q.a, f: a.f + q.f, w: q.w, seed: q.seed, cut: q.cut }); map[j] = map[p]; return; }
+      }
+      map[j] = out.length; if (p >= 0) q.p = map[p]; out.push(q);
+    });
+    return out;
+  }
+
+  /** Roots lengthen once a year, each end by a joint: out from the trunk and a little down, along the wall where they meet it, and on for as long as there is soil ahead that has water and air to give: down the wall to the floor, and round and round there. They turn to where the soil is damp and has air, run further towards it, and stay short where it is dry, salt or sour. Now and then one forks, more often where it is short for the sap it gets, and a cut end always does, a stout one into a fan. */
   private delve() {
     // Dead root rots away in the soil. Only the stout foot of one stays, as dead wood. A thin end in soil that has gone sour, salt or dry dies back, and leaves its room to roots elsewhere.
-    { const all = this.d.roots, map = new Int16Array(all.length).fill(-1), out: Root[] = [], ends = new Uint8Array(all.length).fill(1), kind = this.welcome(), lies = this.lies(), year = Math.floor(this.t + 0.5); for (const q of all) if (q.p >= 0) ends[q.p] = 0;
-      all.forEach((q, j) => { if (q.p >= 0 && (map[q.p] < 0 || !lives(q) || (ends[j] && q.a < ROUND && 2.5 * this.there(kind, lies, j) < hash(q.seed, year + 77)))) return; map[j] = out.length; if (q.p >= 0) q.p = map[q.p]; out.push(q); }); this.d.roots = out; }
+    { const all = this.d.roots, map = new Int16Array(all.length).fill(-1), out: Root[] = [], ends = new Uint8Array(all.length).fill(1), lies = this.lies(), free = this.room(lies), kind = this.welcome(), kin = new Uint8Array(all.length), lost = new Uint8Array(all.length), year = Math.floor(this.t + 0.5); for (const q of all) if (q.p >= 0) { ends[q.p] = 0; kin[q.p]++; }
+      // Where roots lie close, the thin side roots starve each other out, each back to where it left the root it came from. A root that stands alone goes on, and one with much sap for its length holds its own. thin: the length of root on each main root against its share of the sap.
+      const head = new Int16Array(all.length), thin = new Float32Array(all.length); { let long = 0; all.forEach((q, j) => { head[j] = q.p < 0 ? j : head[q.p]; thin[head[j]] += q.len; long += q.len; }); all.forEach((q, j) => { if (q.p < 0) thin[j] = clamp(thin[j] / Math.max(1e-6, q.got * long), 0.2, 2); }); }
+      all.forEach((q, j) => { if (!ends[j] || hash(q.seed, year + 78) >= STARVED * thin[head[j]] * (1 - this.there(free, lies, j))) return; let i = j; while (all[i].p >= 0 && all[i].a < ROUND && kin[all[i].p] < 2) i = all[i].p; if (all[i].p < 0 || all[i].a >= ROUND) return; kin[all[i].p]--; for (let k = j; ; k = all[k].p) { lost[k] = 1; if (k === i) break; } });
+      all.forEach((q, j) => { if (q.p >= 0 && (map[q.p] < 0 || lost[j] || !lives(q) || (ends[j] && q.a < ROUND && 2.5 * this.there(kind, lies, j) < hash(q.seed, year + 77)))) return; map[j] = out.length; if (q.p >= 0) q.p = map[q.p]; out.push(q); }); this.d.roots = this.splice(out); } const lies = this.lies(), free = this.room(lies);
     const R = this.d.roots, M = R.length, P = this.rootPos(), kids = new Uint8Array(M), deep = new Uint8Array(M), top = new Int16Array(M), d = this.d, yr = Math.floor(this.t + 0.5), sh = POT_SHAPES.find((x) => x.id === d.pot.shape)!, floor = sh.h * d.pot.size - 0.06;
     const L = new Float32Array(M); let mains = 0, long = 0;
     for (let j = 0; j < M; j++) { const q = R[j]; deep[j] = q.p < 0 ? 1 : deep[q.p] + 1; top[j] = q.p < 0 ? j : top[q.p]; L[top[j]] += q.len; long += q.len; if (q.p >= 0) kids[q.p]++; else mains++; }
-    const soil = this.d.soil.w, short = this.airless(), salt = this.brines(), draw = Float32Array.from(soil, (w, c) => w * (1 - 0.85 * short[c]) * (1 - 0.8 * salt[c])), cells = new Uint8Array(8), part = new Float32Array(8), lure = (x: number, y: number, z: number) => { around(d.pot, d.spin, x, y, z, cells, part, 0, 1); let s = 0; for (let i = 0; i < 8; i++) s += draw[cells[i]] * part[i]; return s; };
+    const soil = this.d.soil.w, short = this.airless(), salt = this.brines(), draw = Float32Array.from(soil, (w, c) => w * (1 - 0.85 * short[c]) * (1 - 0.8 * salt[c]) * free[c]), cells = new Uint8Array(8), part = new Float32Array(8), lure = (x: number, y: number, z: number) => { around(d.pot, d.spin, x, y, z, cells, part, 0, 1); let s = 0; for (let i = 0; i < 8; i++) s += draw[cells[i]] * part[i]; return s; };
     // A root runs as far as it is fed: by what the tree has in store, and by the sap that comes down its own side of the trunk.
     const fed = (j: number) => (0.55 + 0.45 * d.reserve) * Math.sqrt(clamp(R[top[j]].got * mains, 0.3, 1.8));
     // And it forks the more, the more sap comes down to it for the length of root there is on it.
-    const forks = (j: number) => 0.16 * clamp(((R[top[j]].got * long) / L[top[j]]) ** 2, 0.4, 4);
+    const lack = (j: number) => (R[top[j]].got * long) / L[top[j]], forks = (j: number) => 0.16 * this.there(free, lies, j) * smooth(ROOTCAP, 0.7 * ROOTCAP, M) * clamp(lack(j) ** 2, 0.4, 4);
     for (let j = 0; j < M; j++) {
       // Also where there is no room for more root: the tuft at a cut end is for one season.
-      const q = R[j], cut = q.cut > 0; q.cut = 0; if (kids[j] || deep[j] >= 10 || !lives(q) || R.length >= ROOTCAP - 1) continue;
+      const q = R[j], cut = q.cut > 0; q.cut = 0; if (kids[j] || deep[j] >= LONGEST || !lives(q) || R.length >= ROOTCAP - 1) continue;
       const h = hash(q.seed, yr), more = forks(j), n = cut && q.a > Math.PI * STUB * STUB ? 4 : cut || h < more ? 2 : 1;
       for (let c = 0; c < n; c++) {
         const side = c === 1 && !cut, ang = (cut ? (n > 2 ? 1.05 - 0.7 * c : c ? -0.4 : 0.4) : side ? (h < more / 2 ? -0.8 : 0.8) : 0) + (hash(q.seed + c, yr + 31) - 0.5) * 0.5, X = P[j * 3], Y = P[j * 3 + 1], Z = P[j * 3 + 2], here = lure(X, Y, Z);
         let v = rot(norm([q.d[0], 0, q.d[2] + 1e-9]), [0, 1, 0], ang); const beside = (a: number) => { const u = rot(v, [0, 1, 0], a); return lure(X + u[0] * PROBE, Y, Z + u[2] * PROBE); };
-        v = rot(v, [0, 1, 0], clamp(SEEK * (beside(0.8) - beside(-0.8)), -0.6, 0.6)); const dip = clamp(SEEK * (lure(X, Y - (floor + 0.06) / LAYERS, Z) - here), -0.3, 1);
-        const l = (0.05 + 0.045 * hash(q.seed + c, yr + 7)) * (0.6 + 0.5 * q.w) * (side ? 0.7 : 1) * fed(j) * lerp(0.4, 1, smooth(0, 0.4, here)) * clamp(1.9 + 5 * (beside(0) - here), 0.6, 3); let x = P[j * 3] + v[0] * l, z = P[j * 3 + 2] + v[2] * l, w = potIn(d.pot, d.spin, x, z);
+        v = rot(v, [0, 1, 0], clamp(SEEK * (beside(0.8) - beside(-0.8)), -0.6, 0.6)); const below = Y - (floor + 0.06) / LAYERS > -floor ? lure(X, Y - (floor + 0.06) / LAYERS, Z) - here : 0, dip = clamp(SEEK * below, -0.3, 1);
+        const l = (0.05 + 0.045 * hash(q.seed + c, yr + 7)) * (0.6 + 0.5 * q.w) * (side ? 0.7 : 1) * fed(j) * lerp(0.4, 1, smooth(0, 0.4, here)) * clamp(1.9 + 5 * Math.max(beside(0) - here, below), 0.6, 4) * (deep[j] > FOOT ? clamp(Math.sqrt(lack(j)), 0.6, 1.5) : 1); let x = P[j * 3] + v[0] * l, z = P[j * 3 + 2] + v[2] * l, w = potIn(d.pot, d.spin, x, z);
         // At the wall a root turns and runs along it.
         if (w[0] > 0.9) { const o = v[0] * w[1] + v[2] * w[2]; v = norm([v[0] - w[1] * (o + 0.15), 0, v[2] - w[2] * (o + 0.15) + 1e-9]); x = P[j * 3] + v[0] * l; z = P[j * 3 + 2] + v[2] * l; w = potIn(d.pot, d.spin, x, z); if (w[0] > 0.97) continue; }
-        const down = Math.max((w[0] > 0.8 ? 1.2 : side ? 0.5 : deep[j] < 3 ? 0.04 : 0.25) + dip, (Y + 0.02) / l), dir = norm([v[0], Y - l * down < -floor ? 0 : -down, v[2]]);
+        const down = Math.max((w[0] > 0.8 ? 1.2 : side ? 0.5 : deep[j] < 3 ? 0.04 : 0.25) + dip, (Y + 0.02) / l), dir = norm([v[0], Y - l * down < -floor ? 0 : -down, v[2]]); if (deep[j] >= 10 && lure(X + dir[0] * l, Y + dir[1] * l, Z + dir[2] * l) < 0.1) continue;
         R.push({ p: j, seat: q.seat, d: fix3(dir), len: fix(l), a: ROOT0, f: 0, w: fix(q.w * (side ? 0.6 : cut ? 0.8 : 1)), seed: Math.floor(hash(q.seed, yr * 2 + c + 1) * 1e6), cut: 0, st: 0, got: 0, r: [], cam: [] });
       }
     }

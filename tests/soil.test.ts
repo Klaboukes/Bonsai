@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Tree } from '../src/sim/tree.ts';
-import { CELLS, LAYERS, RINGS, feels, layerOf, meanOf, partOf, ringOf } from '../src/sim/soil.ts';
-import type { PotShape, SpeciesId } from '../src/sim/species.ts';
+import { CELLS, LAYERS, RINGS, feels, layerOf, meanOf, partOf, potIn, ringOf } from '../src/sim/soil.ts';
+import { POT_SHAPES, type PotShape, type SpeciesId } from '../src/sim/species.ts';
 import { pack, unpack } from '../src/sim/codec.ts';
 import { weatherOf } from '../src/sim/weather.ts';
 import { kept } from './kept.ts';
@@ -93,6 +93,10 @@ describe('soil with places in it', () => {
   it('keeps the old ball around the trunk after light root work, less after more, and none after radial', () => {
     const age = (roots: 'light' | 'normal' | 'radial') => { const t = grow('elm', 9.3, 1), was = t.rootAge; t.apply({ k: 'repot', pot: pot('oval'), roots }); return [...[core, rim].map((on) => over(t.d.soil.age, on)), t.rootAge].map((x) => x / was); };
     const [light, normal, radial] = (['light', 'normal', 'radial'] as const).map(age); expect(light[0]).toBeGreaterThan(0.9); expect(light[1]).toBeLessThan(0.05); expect(normal[0]).toBeGreaterThan(0.2); expect(normal[0]).toBeLessThan(0.6); expect(light[2]).toBeCloseTo(0.2, 1); expect(normal[2]).toBeCloseTo(0.05, 1); expect(radial).toEqual([0, 0, 0]);
+  });
+  it('lets the roots of a tall pot go down to its lower soil and drink there, and turns them at the wall and the floor', () => {
+    const got = three((seed) => { const t = grow('elm', 16.2, seed, 'cascade'), P = t.rootPos(), R = t.d.roots, H = POT_SHAPES.find((x) => x.id === 'cascade')!.h; let low = 0; for (let j = 0; j < R.length; j++) { expect(P[j * 3 + 1]).toBeGreaterThan(-H); expect(potIn(t.d.pot, t.d.spin, P[j * 3], P[j * 3 + 2])[0]).toBeLessThan(1); low = Math.max(low, -P[j * 3 + 1] / H); } return { low, deep: stand(t, (c) => layerOf(c) > 0) / t.d.rootMass }; });
+    expect(mid(got.map((x) => x.low))).toBeGreaterThan(0.45); expect(mid(got.map((x) => x.deep))).toBeGreaterThan(0.35);
   });
   it('has no root below the floor of a shallower pot, and comes back from a file as it was', async () => {
     const t = grow('elm', 9.3, 1); t.apply({ k: 'repot', pot: pot('slab'), roots: 'light' }); const P = t.rootPos(); for (let j = 1; j < P.length; j += 3) expect(P[j]).toBeGreaterThan(-0.3);
