@@ -370,7 +370,16 @@ In cm2 of sapwood for a m2 of leaf (the Huber value), the middle of the branches
 - **Real, in a pot.** One grower who measures every year finds pines in pots 3 to 6 mm thicker a year (a forum, the size of the pot not told). A rule of thumb among growers is that a bonsai pot takes three to ten times as long as the ground, which makes it 0.5 to 3 mm. **Model:** 2.4 mm a year for a kept pine and 2.9 for a kept maple over the first ten years, and about 1.5 after that. Inside the range, as far as such sources give one.
 - **Real, the course of it.** Rings of Japanese black pine in six stands ran from 0.05 to 9 mm, most of them 1 to 1.5. They were small in the first year, widest between the fourth and the twelfth, and shrank after about the tenth (a Japanese technical report, abstract). **Model:** the same course in all species, widest between the third and the thirteenth, most often the fifth to the ninth.
 - **Real, in the ground.** Black pine reaches 5 cm in 6 to 8 years, a hybrid maple 4 cm at six and 10.5 at fifteen (a plant patent), larch in plantations lays rings of 7 mm at first and 4.9 on average while young. **Model:** a pine has 3.1 cm after ten years, a maple about 2.3 at six and 6 at fifteen, a larch rings of 1.3 mm. Too thin by about 2 for pine and maple, and by 4 for larch.
-- **Why.** Twice the pot gives 43% more plant (Poorter and others 2012, 65 studies), so eight times the pot should give 2.9 times. The model gives 1.6 to 2.0, by girth squared times height. `fare` and `potCap` in `tree.ts` stop counting at 1.8 times the common pot, and height hardly follows the pot at all: `draw` ends it at 35 to 55 cm. For the pots of the game this is small. A trunk grown on in open ground, which is how real ones are made, would need that `1.8` to go, and a `draw` that knows the tree is free.
+- **Why: two clamps.** Twice the pot gives 43% more plant (Poorter and others 2012, 65 studies), so eight times the pot should give 2.9 times. Measured on the soil with places, trees left alone from seed with new soil every year, seeds 3, 42, 77 and 7, wood of the whole tree in the largest pot (eight times the common one) against the common pot:
+
+| | Elm, 5 years | 10 | 20 | Pine, 5 | 10 | 20 |
+| --- | --- | --- | --- | --- | --- | --- |
+| As it is | 1.2 | 1.3 | 1.3 | 1.05 | 1.2 | 1.2 |
+| Both pots always wet and fed | 1.8 | 1.7 | 1.4 | 1.3 | 1.4 | 1.4 |
+| Without the two clamps | 4.9 | 5.2 | 2.7 | 2.7 | 3.6 | 3.4 |
+| And with three times `draw` | 11.7 | 8.4 | 3.8 | 3.3 | 7.6 | 5.7 |
+
+  It is not the water, the food or the reach of the roots: `turgor` is 1.00 in both pots, the roots fill what they are asked to, and the caretaker lets both dry to the same 0.35. `fare` (sugar and wood) and `potCap` (the number of shoots and what the roots lift) stop counting at 1.8 times the common pot. Height follows the pot by 3 to 9% and by 30 to 60% without the clamps, so `draw` is not what holds it. Without them an elm of ten years overshoots, so a clamp should bend and not just go: twice the pot for 1.43 times the plant is a power of 0.52 of the volume. Left alone, since 1.8 was set on purpose and any other number changes every tree in a pot larger than common.
 
 ### Wounds: the pace is right, the steps are coarse
 
