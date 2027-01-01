@@ -61,9 +61,10 @@ describe('roots', () => {
     expect(t.rootPos()[i * 3 + 1]).toBeGreaterThan(0); const a = q.a, id = q.seed; t.advanceTo(11.5); const e = main(t).find((x) => x.seed === id)!; expect(e.f).toBeLessThan(1e-3); expect(e.a).toBeGreaterThan(a * 1.03); expect(e.cam.every((c) => c > 0.9)).toBe(true);
   });
   it('takes soil from the foot: what comes to lie in the air drinks nothing and grows on in the sheet, and the tree lives', async () => {
-    const t = grow('maple', 10.2, 3), had = t.d.rootMass, b = () => t.skin!, held = () => t.d.roots.filter((q) => b().has(rootId(q))).length, n = held(), dry = () => { const P = t.rootPos(t.low); t.d.roots.forEach((q, j) => { if (P[j * 3 + 1] > 0) expect(q.f).toBeLessThan(1e-6); }); };
+    const t = grow('maple', 10.2, 3), had = t.d.rootMass, held = () => t.d.roots.filter((q) => t.skin?.has(rootId(q))).length, n = held(), dry = () => { const P = t.rootPos(t.low); t.d.roots.forEach((q, j) => { if (P[j * 3 + 1] > 0) expect(q.f).toBeLessThan(1e-6); }); };
     expect(t.apply({ k: 'bare' }).ok).toBe(true); expect(t.low).toBeCloseTo(0.05); expect(t.d.rootMass).toBeLessThan(0.95 * had); expect(t.d.rootMass).toBeGreaterThan(0.6 * had); dry(); const thick = t.d.roots[0].a; t.advanceTo(11.6); dry();
-    expect(held()).toBeGreaterThan(n); expect(b().s.faults()).toEqual([]); expect(t.d.roots[0].a).toBeGreaterThan(1.05 * thick); expect(t.turgor).toBeGreaterThan(0.9 * grow('maple', 11.6, 3).turgor); expect(main(t).filter((q) => !q.cam.length || q.cam.some((c) => c > 0)).length).toBeGreaterThan(5);
+    // Without the sheet (LIVING=0) the roots are tubes, and only what the joints do can be asked.
+    if (t.skin) { expect(held()).toBeGreaterThan(n); expect(t.skin.s.faults()).toEqual([]); } expect(t.d.roots[0].a).toBeGreaterThan(1.05 * thick); expect(t.turgor).toBeGreaterThan(0.9 * grow('maple', 11.6, 3).turgor); expect(main(t).filter((q) => !q.cam.length || q.cam.some((c) => c > 0)).length).toBeGreaterThan(5);
     const u = Tree.load((await unpack(await pack(t.save()))) as Parameters<typeof Tree.load>[0]); expect(u.low).toBe(t.low); u.keeper = t.keeper; for (const x of [t, u]) x.advanceTo(11.9); same(u.save(), t.save());
     for (let k = 0; k < 2; k++) expect(t.apply({ k: 'bare' }).ok).toBe(true); expect(t.apply({ k: 'bare' }).ok).toBe(false); expect(t.low).toBeLessThan(LOWEST + 1e-3); const bad = t.save(); bad.d.low = 3; await expect(pack(bad).then(unpack)).rejects.toThrow();
   });
