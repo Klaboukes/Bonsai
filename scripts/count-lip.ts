@@ -1,0 +1,10 @@
+// node scripts/count-lip.ts <seed> [start]   An elm without a gardener, its stoutest limb cut at 9.4 years, and the lip of that wound a year, two and three years later.
+import { R, f3, plant, sim } from './count-lib.ts';
+const [seed, start = 'seed'] = process.argv.slice(2), { ALIVE } = sim, t: any = plant('elm', +seed, { start: start as 'seed' }); t.advanceTo(9.4);
+const ax = new Set<number>(t.axis(0)); let best = -1; t.nodes.forEach((n: any, i: number) => { if (i && !ax.has(i) && ax.has(n.p) && n.state === ALIVE && (best < 0 || n.area > t.nodes[best].area)) best = i; });
+const n = t.nodes[best], id = n.id, stem = t.nodes[n.p], sid = stem.id, mm = (x: number) => Math.round(x * 2000) / 10, line: number[] = [...t.axis(0)], on = line.filter((i) => i > n.p && t.nodes[i].state === ALIVE);
+// What is left above it: leaves on all that stands on the trunk further out than the cut, the cut limb not counted.
+const sub = t.subtree(best), leaf = (i: number) => { const m = t.subtree(i); let c = 0; t.nodes.forEach((q: any, j: number) => { if (m[j] && !sub[j] && t.leafy(q)) c++; }); return c; }, all = (() => { let c = 0; t.nodes.forEach((q: any, j: number) => { if (!sub[j] && t.leafy(q)) c++; }); return c; })(), P = t.computePos(t.t), high = P[n.p * 3 + 1];
+let top = 0; t.nodes.forEach((q: any, i: number) => { if (q.state === ALIVE) top = Math.max(top, P[i * 3 + 1]); }); const r = R(n), rs = R(stem), leafUp = leaf(n.p), spot = line.indexOf(n.p), ok = t.apply({ k: 'prune', n: id }).ok, lips: (number | null)[] = [], bare: (number | null)[] = [];
+for (const y of [10.4, 11.4, 12.4]) { t.advanceTo(y); const k = t.byId(id); lips.push(k ? f3(k.lip) : null); bare.push(k && t.skin?.bareness ? f3(t.skin.bareness(id)) : null); } const s = t.byId(sid);
+console.log(JSON.stringify({ seed: +seed, ok, limb: mm(r), stem: mm(rs), stemThen: s ? mm(R(s)) : null, stemAlive: s ? s.state === ALIVE : false, joint: spot, trunkAbove: on.length, leafUp, leafAll: all, cutAt: f3(high), top: f3(top), lips, bare }));

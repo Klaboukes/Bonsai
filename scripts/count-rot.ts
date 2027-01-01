@@ -1,0 +1,6 @@
+// node scripts/count-rot.ts <seed>   The case of "rots the roots in old soil that never dries ..." of tests/weather.test.ts on one elm: from its ninth year in old soil that never dries, a new pot at 12.5, looked at at 13.5 and 14.5.
+import { at, f3, plant, sim } from './count-lib.ts';
+const seed = +process.argv[2], t: any = plant('elm', seed); t.advanceTo(at(9, 0.02)); t.d.relaxed = false; t.rootAge = 5; const POT = { shape: 'oval', glaze: 'tokoname', size: 1 };
+for (let x = t.t; x < at(12, 0.5); x += 1 / 48) { t.water = 1; t.food = 0.8; t.d.pest = 0; t.d.hurt = 0; t.advanceTo(x + 1 / 48); }
+const live = (to: number) => { for (let x = t.t; x < to; x += 1 / 48) { t.advanceTo(Math.min(to, x + 1 / 48)); if (t.water < 0.5) t.water = 0.95; if (t.food < 0.5) t.food = 0.8; } }, see = () => ({ n: t.nodes.length, alive: t.nodes.filter((n: any) => n.state === sim.ALIVE).length, leafy: t.nodes.filter((n: any) => t.leafy(n)).length, roots: f3(t.d.rootMass), stores: f3(t.d.reserve), rot: f3(t.rot), dead: !!t.dead });
+const a = see(), ok = t.apply({ k: 'repot', pot: POT, roots: 'normal' }).ok; live(at(13, 0.5)); const b = see(); live(at(14, 0.5)); console.log(JSON.stringify({ seed, ok, a, b, c: see() }));

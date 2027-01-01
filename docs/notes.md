@@ -578,6 +578,8 @@ In January 2027 nineteen points that stood on the roadmap as "a count on nine tr
 - **An elm that starves after its roots rotted.** It dies back on none of 40, and on 10 of 40 with water in shares.
 - **Kept pines that lose a branch before their sixtieth year.** None of 40 loses the living bark at a foot, where 15 of 40 did on the code of 30 December.
 
+The surgeries were counted with `scripts/surgery.ts`, the rest with a script each that asks one tree and prints a line: `scripts/count-graft.ts` (grafts that go short of light), `count-stump.ts`, `count-lip.ts` (the elm wound), `count-rot.ts` with its seeds from `count-cold.ts`, `count-needles.ts`, `count-long.ts` (the height of an old juniper year by year) and `count-foot.ts` (a second look at the feet of a kept pine, beside `scripts/feet.ts`). Run them over the seeds with `scripts/batch.ts`; they read `SIM=`, `LIVING=0` and `UNITS=0`.
+
 `UNITS=0` in front of `scripts/surgery.ts` does nothing and says nothing: only the tests read it. For a count with water in shares, point `SIM=` at a copy of `src/sim` with `UNITS = false`.
 
 ## Loose ends
