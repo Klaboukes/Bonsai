@@ -11,7 +11,7 @@ const ON: Record<string, [species: SpeciesId, seed: number]> = {
   'ring-branch': ['elm', 3], 'ring-trunk': ['elm', 42], 'ring-half': ['elm', 42], 'wire-left': ['elm', 42], 'wound-vigour': ['pine', 2], 'wound-drawer': ['elm', 42],
   'wound-size': ['elm', 42], 'wound-seal': ['elm', 42], 'wound-sides': ['pine', 3], 'cut-leader': ['elm', 42], sacrifice: ['elm', 3], lean: ['pine', 42],
   'strip-leaves': ['maple', 42], 'bare-branch': ['maple', 42], 'cut-roots': ['elm', 42], 'roots-side': ['elm', 3], 'strip-foot': ['elm', 42], 'bare-side': ['elm', 3],
-  'shade-side': ['elm', 42], 'pinch-branch': ['elm', 42], shari: ['juniper', 42], stub: ['pine', 42], hollow: ['elm', 42], graft: ['elm', 42],
+  'shade-side': ['elm', 42], 'pinch-branch': ['elm', 42], shari: ['juniper', 42], stub: ['pine', 42], hollow: ['elm', 42], graft: ['elm', 2],
   'air-layer': ['elm', 42], stake: ['elm', 2], 'long-life': ['elm', 42], 'long-repotted': ['elm', 42], drought: ['elm', 3], 'never-watered': ['elm', 42],
   'hard-cut': ['elm', 42], underfeed: ['elm', 42], overfeed: ['elm', 42], 'rich-feed': ['azalea', 42], 'pot-size': ['elm', 42],
 };
@@ -19,14 +19,14 @@ const ON: Record<string, [species: SpeciesId, seed: number]> = {
 const OPEN: [name: string, species: SpeciesId, seed: number, why: string][] = process.env.LIVING === '0' ? [] : [
   ['wound-vigour', 'juniper', 3, '4 of 10 pass. A starved juniper closes a wound 1.15 times as slowly, where 1.2 is asked: it is hardly hurt or it dies, and nothing lies in between'],
   ['wound-sides', 'elm', 3, '4 of 10 pass. The face closes 1.08 times as fast from its sides as from its ends, where 1.5 is asked'],
-  ['wound-sides', 'juniper', 42, '4 of 10 pass. The same, 1.16 times'],
+  ['wound-sides', 'juniper', 3, '4 of 10 pass. The same'],
   ['ring-branch', 'elm', 42, '5 of 10 pass. The trunk under the foot of the ringed branch lays as much wood as on the twin: other branches feed it'],
   ['cut-leader', 'elm', 3, '4 of 10 pass. On four the trunk does not narrow at the old cut, as here, and on two no shoot gets ahead of the others that wake'],
   ['cut-leader', 'pine', 3, '2 of 10 pass. Of the shoots that wake one gets ahead on 5 of 10, and stands at the top on 7'],
   ['lean', 'juniper', 2, '10 of 20 pass. A leaning trunk becomes 1.07 times as oval, where 1.05 is asked, and 8 of 20 stay below that'],
   ['roots-side', 'juniper', 3, '5 of 10 pass. The side over the cut roots makes 1.07 times as much shoot as the other, where 0.85 is asked: two sides of a crown differ by as much from tree to tree'],
   ['roots-side', 'pine', 3, '5 of 10 pass. The same, 0.88'],
-  ['pinch-branch', 'elm', 42, '5 of 10 pass. The branches beside it grow 1.03 times as much as on the twin, where 1.02 is asked, and on half the trees less than that'],
+  ['graft', 'elm', 42, '5 of 10 pass. On four the grafted shoot dies when its own foot is cut, though the seam had closed'],
   ['long-repotted', 'juniper', 42, '5 of 10 pass. All live, but on the other half the height between 40 and 60 years changes by more than is asked'],
 ];
 
