@@ -729,8 +729,10 @@ export class Tree {
   }
   /** How well what comes down in the bark of joint n gets past it, into that of the wood q below, 0 to 1. A narrow vein of living bark still takes nearly all of it. Where the bark is gone all round nothing passes, and a wire that bites squeezes it. */
   private open(n: Node, q: Node): number {
-    if (q.state !== ALIVE) return 0; if (q.whole && !n.bite) return 1; let live = K; if (!q.whole) { live = 0; for (let s = 0; s < K; s++) live += q.cam[s]; }
-    return smooth(0, 0.2, live / K) * (1 - CHOKE * smooth(0.25, 1, n.bite)) * (n.main || n.seat < 0 ? 1 : this.holds(n, q));
+    if (q.state !== ALIVE) return 0; if (q.whole && !n.bite) return 1; let live = 1; if (!q.whole) { live = 0; for (let s = 0; s < K; s++) live += q.cam[s]; live /= K; }
+    // On a short joint among wounds the strips read bare that the living bark only crosses aslant. The sheet knows how wide that bark is where it comes into the joint and where it goes on, and as much gets through.
+    if (live > 0 && live < 0.2 && this.heeds) live = Math.max(live, Math.min(this.skin?.foot.get(n.id) ?? 0, this.skin?.foot.get(q.id) ?? 0));
+    return smooth(0, 0.2, live) * (1 - CHOKE * smooth(0.25, 1, n.bite)) * (n.main || n.seat < 0 ? 1 : this.holds(n, q));
   }
   /** Which joints have living bark all the way down to the roots. */
   private way(): Uint8Array { const w = new Uint8Array(this.nodes.length); this.nodes.forEach((n, i) => { w[i] = n.state === ALIVE && (n.p < 0 ? n.whole || n.cam.some((c) => c > 0) : w[n.p] && this.open(n, this.nodes[n.p]) > 0.05) ? 1 : 0; }); return w; }

@@ -860,7 +860,9 @@ export class Body {
       const sx = nx + mx, sy = ny + my, sz = nz + mz, sl = Math.sqrt(sx * sx + sy * sy + sz * sz); // the triangles a, d, c and d, b, c as they would be
       const dx = X[D] - X[C], dy = X[D + 1] - X[C + 1], dz = X[D + 2] - X[C + 2];
       const ux = ay * dz - az * dy, uy = az * dx - ax * dz, uz = ax * dy - ay * dx, vx = dy * bz - dz * by, vy = dz * bx - dx * bz, vz = dx * by - dy * bx, l1 = Math.sqrt(ux * ux + uy * uy + uz * uz), l2 = Math.sqrt(vx * vx + vy * vy + vz * vz);
-      if (l1 < 1e-12 || l2 < 1e-12 || ux * sx + uy * sy + uz * sz < 0.5 * l1 * sl || vx * sx + vy * sy + vz * sz < 0.5 * l2 * sl) continue; if (s.deg(a) < 4 || s.deg(b) < 4 || s.near(c, d)) continue; s.flip(h);
+      if (l1 < 1e-12 || l2 < 1e-12 || ux * sx + uy * sy + uz * sz < 0.5 * l1 * sl || vx * sx + vy * sy + vz * sz < 0.5 * l2 * sl) continue; if (s.deg(a) < 4 || s.deg(b) < 4 || s.near(c, d)) continue;
+      // Living bark a cell wide between bare wood holds together by this edge: turned, it would be torn.
+      if (s.st[a] && s.st[b] && !s.st[c] && !s.st[d]) continue; s.flip(h);
     }
   }
 

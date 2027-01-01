@@ -9,7 +9,6 @@ What is still open after the work on storms, mould, stores and trunks, and after
 
 ## Still simpler than real trees
 
-- **Old kept trees die.** Kept to 130 years, a larch was dead at 100, and a juniper, a pine, a maple and another larch by 130. A tree has no last year, so something else kills them. Not looked into.
 - **How far water moves sideways is set by trying.** Every root lifts its own water now, and a cut on one side shows in the crown above it. How far the water spreads on its way up is `weft` of the species: the order of the species comes from the literature, the sizes from trying, and old junipers are delicate to it.
 - **The year after roots are cut is too lean on an elm.** Its ring per leaf stands at about 0.4 of an uncut twin in the second summer and is back in the fourth; a real elm is near normal the next year. A pine is back sooner.
 - **A leaning juniper comes out a little rounder** since new leaves are paid for in full: 1.07 to 1 across its foot where it was 1.10, and 12 of 20 trees reach the 1.05 that `lean` asks where 18 did. Small, and not explained. `SPECIES=juniper SEEDS=42,3,77,2,4,6,7,13,29 node scripts/surgery.ts lean` is the case.
