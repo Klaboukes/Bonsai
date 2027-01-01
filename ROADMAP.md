@@ -39,6 +39,7 @@ The thick wood of a new tree grows as a sheet of cells now (`src/sim/body.ts`), 
 ## What a player cannot do yet
 
 - **The plainest tie on a branch is drawn as a line and holds like a stake.** A line whose place was chosen only pulls, but a tie without a place holds from every side, also where it is drawn as a line to the nearest rim. The keeper trains with such ties, so mending it changes every kept cascade and windswept tree.
+- **Some grafts still die of shade, a few more than before.** Nine of 213 on nine seeds of elm and maple, where it was four of 227 before the leaves were paid for in full. It was not looked into whether that is the growth or chance. An elm of seed 3 with the sheet shows it: the stout shoot of joint 43 knits, and then loses nearly all that grows on it in two winters.
 - **A first time-lapse that is played at once is still slow.** The waymarks of a tree from a file are laid behind the page in some minutes. Who presses play before that watches the life being grown again.
 - **The keeper does not pull needles.** The player can. On four kept pines it did not even out the top against the low branches, so the keeper was left as it was.
 
