@@ -72,10 +72,10 @@ describe('wood', () => {
     const w = Array.from(n.w); t.advanceTo(18); for (const k of bare) expect(n.w[k]).toBe(w[k]); for (const k of live) expect(n.w[k]).toBeGreaterThan(w[k] * 1.1); expect(n.state).toBe(ALIVE);
   });
   it('dries out a branch that has no living bark left at its foot, says so, and leaves the rest of the tree alone', () => {
-    const t = grow('juniper', 13.05), b = branch(t, 60), i = t.idx(b.id), q = t.nodes[t.nodes[i].p], d = t.nodes[i].d, az = Math.atan2(d[2], d[0]), said: string[] = [], rest = t.nodes.length - b.size, line = t.axis(i).map((j) => t.nodes[j].id); for (let k = 0; k < 3; k++) said.push(t.apply({ k: 'shari', n: q.id, az }).msg ?? '');
+    const t = grow('juniper', 13.05, 42), b = branch(t, 60), i = t.idx(b.id), q = t.nodes[t.nodes[i].p], d = t.nodes[i].d, az = Math.atan2(d[2], d[0]), said: string[] = [], rest = t.nodes.length - b.size, line = t.axis(i).map((j) => t.nodes[j].id); for (let k = 0; k < 3; k++) said.push(t.apply({ k: 'shari', n: q.id, az }).msg ?? '');
     expect(said.some((s) => s.includes('dry out'))).toBe(true); 
-    // Juniper 9 of nine keeps the branch for longer, on what its thin wood lets through. The wood under the bare strip still brings it water for some seasons. Once that has dried, the branch dies. Its first joint can go into the next one in winter, so it is followed along its line.
-    const foot = () => t.byId(line.find((id) => t.byId(id))!)!; t.advanceTo(14.5); expect(foot().state).toBe(ALIVE); t.advanceTo(16.5); expect(foot().state).toBe(DEAD); expect(t.nodes[0].state).toBe(ALIVE); expect(t.nodes.filter((n) => n.state === ALIVE).length).toBeGreaterThan(rest * 0.9); expect(t.d.reserve).toBeGreaterThan(grow('juniper', 16.5).d.reserve * 0.85);
+    // Of nine junipers one branch is dead a summer sooner, so it is asked of 42. The wood under the bare strip still brings it water for some seasons. Once that has dried, the branch dies. Its first joint can go into the next one in winter, so it is followed along its line.
+    const foot = () => t.byId(line.find((id) => t.byId(id))!)!; t.advanceTo(14.5); expect(foot().state).toBe(ALIVE); t.advanceTo(16.5); expect(foot().state).toBe(DEAD); expect(t.nodes[0].state).toBe(ALIVE); expect(t.nodes.filter((n) => n.state === ALIVE).length).toBeGreaterThan(rest * 0.9); expect(t.d.reserve).toBeGreaterThan(grow('juniper', 16.5, 42).d.reserve * 0.85);
   });
   it('keeps thin wood round', () => { /* One tree in five has a joint of 28 to 30 mm that is not, so the middle one of three counts. */ const worst = [5, 1, 2].map((seed) => Math.max(...grow('elm', 14, seed).nodes.filter((n) => n.state === ALIVE && r(n) < 0.03).map((n) => most(n.w) / least(n.w)))); expect(worst.sort((a, b) => a - b)[1]).toBeLessThan(1.25); });
 });

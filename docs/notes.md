@@ -423,17 +423,18 @@ On for new trees (`UNITS`, `tree.units`, `src/sim/water.ts`). `UNITS=0 npm test`
 - **`gas` is one number for a joint and not one for each strip.** A drought takes all sides of a twig alike; a side whose roots were cut is short through `wet`. Strip by strip would cost eight numbers a joint in every saved tree.
 - **Every week.** Worked out every fifteen days, as wood is, all twigs of a tree went on the same day.
 
-**A tree of ten years in an empty pot from July on**, the share of its joints that live:
+**A tree of ten years in an empty pot from early June on** (seed 42), the share of its joints that live when the water comes back, and in brackets a year later:
 
-| Weeks | Elm | Pine | Juniper | Elm, in shares |
+| Days | Elm | Pine | Juniper | Elm, in shares |
 | --- | --- | --- | --- | --- |
-| 2 | 0.92 | 0.76 | 1.00 | |
-| 3 | 0.55 | 0.32 | 0.65 | |
-| 4 to 5 | 0.37 | | 0.51 | |
-| 6 | 0.06 | 0.13 | 0.34 | 0.91 |
-| 13 | | | | 0.42 |
+| 7 | 0.98 (0.94) | 1.00 (1.00) | 1.00 (0.98) | 1.00 (1.00) |
+| 15 | 0.88 (0.76) | 0.93 (0.89) | 1.00 (0.99) | 1.00 (1.01) |
+| 22 | 0.53 (0.32) | 0.48 (0.29) | 0.82 (0.65) | 1.00 (1.02) |
+| 30 | 0.38 (0.11) | 0.33 (0.04) | 0.74 (0.48) | 1.00 (1.01) |
+| 45 | 0.10 (0.02) | 0.22 (0) | 0.41 (0.06) | 0.91 (0.76) |
+| 90 | 0.01 (0) | 0 (0) | 0.18 (0) | 0.41 (0.11) |
 
-These were taken before `lasts` of the conifers went up: pine and juniper hold out some days longer now. Growers say days to two weeks in summer, counted from the last can. The game counts from the empty pot, since a can lasts far longer in its clock (`waterYears`): by what leaves drink, a full pot of 2.4 litres lasts one and a half to six real summer days. An elm that gets no water for a fifth of a year is dead now, where it lost four twigs in five.
+An elm drops nearly all its leaves in the first week, and a conifer keeps them and looks well until it is too late. Growers say days to two weeks in summer, counted from the last can. The game counts from the empty pot, since a can lasts far longer in its clock (`waterYears`): by what leaves drink, a full pot of 2.4 litres lasts one and a half to six real summer days. An elm that gets no water for a fifth of a year is dead now, where it lost four twigs in five.
 
 **Unhurt trees**, six of each (seeds 42, 3, 77, 2, 4, 6). Lowest `turgor` in a summer:
 
@@ -448,21 +449,20 @@ These were taken before `lasts` of the conifers went up: pine and juniper hold o
 - **Lowest `wet`.** In a plain summer 14 of 66 readings have a leaf under 0.999, where it was 9 of 66: elm 6 (2), maple 4 (4), juniper 3 (3), pine 1 (0), the lowest 0.82. It is not the switch: an elm of eight years taken over from one into the other dips as far either way (six trees: 0.967 and 0.962, 0.900 and 0.917, 0.953 and 0.951, 0.986 and 0.976, two not at all), in a few weeks around May. Air in the wood costs 0.015 at most. So it is the shape of these trees.
 - **A juniper in a cascade pot** dips on 2 of 18 readings with the switch and 2 of 18 without (six seeds at 8, 14 and 23 years, lowest 0.88 and 0.89). A conductance for every root where it lies does not mend that by itself.
 
-**The surgeries**, nine seeds (42, 3, 77, 2, 4, 6, 7, 13, 29), pressure against shares:
+**The surgeries**, nine seeds (42, 3, 77, 2, 4, 6, 7, 13, 29), pressure against shares, with the main roots in the sheet:
 
 | Row | Elm | Pine | Juniper |
 | --- | --- | --- | --- |
-| `drought` | 8, was 5 | 6, was 4 | 5, was 7 |
-| `cut-roots` | 9, 9 | 9, 9 | 7, was 8 |
-| `roots-side` | 8, was 6 | 3, 3 | 1, was 0 |
-| `never-watered`, `overfeed`, `underfeed`, `pot-size` | 9, 9 | 9, 9 | 9, 9 |
-| `ring-branch` | 5, 5 | 9, 9 | 8, 8 |
-| `graft` | 7, was 4 | 2, was 3 | 7, was 9 |
-| `wound-vigour` | | | 4, was 3 |
-| `wound-sides` | 4, was 3 | 4, was 7 | 0, was 4 |
+| `drought` | 8, was 6 | 7, was 1 | 6, was 8 |
+| `cut-roots` | 9, 9 | 8, 8 | 8, was 7 |
+| `roots-side` | 6, was 5 | 3, 3 | 2, was 0 |
+| `wound-sides` | 3, was 1 | 7, was 3 | 3, 3 |
+| `wound-vigour` | 5, was 6 | 7, 7 | 3, was 2 |
+| `graft` | 7, was 4 | 4, was 3 | 5, was 8 |
+| `never-watered`, `overfeed`, `underfeed`, `pot-size` (before those roots) | 9, 9 | 9, 9 | 9, 9 |
 
-- The drought is two weeks for elm and pine and three for a juniper now, and eight for all in shares. Four of nine junipers lose no twig in three weeks.
-- **`wound-sides` is worse on conifers** and nobody knows why: the roadmap has the case.
+- The drought is two weeks for elm and pine and three for a juniper now, and eight for all in shares. Three of nine junipers lose no twig in three weeks.
+- **How far a row jumps by itself.** Before the main roots were in the sheet the same two versions gave `wound-sides` 4 and 7 on a pine and 0 and 4 on a juniper, the other way round. Nothing in a wound reads the water. So three or four of nine is what one version differs from the next by chance in that row.
 - **What `noon` is for.** The crown of a grown elm drinks a fifth to a quarter of its pot in a morning. The caretaker waters by that, and so does the warning to the player (`dries`): the leaves of an elm go short at a reading of 0.32 to 0.40, where the old warning stood at 0.25. It was once taken off the wetness that rots roots as well. Then a strong tree in a pot that was never dry did not sour at all in three years.
 
 

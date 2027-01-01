@@ -58,8 +58,8 @@ describe('sap', () => {
       if (!lead && seed !== 3) continue; expect(lead).toBeTruthy(); expect(Math.acos(lead!.d[0] * axis[0] + lead!.d[1] * axis[1] + lead!.d[2] * axis[2])).toBeGreaterThan(0.45); break; }
   });
   it('lets wire bite only as the wood under it grows, and the scar fade as it grows on', () => {
-    // The middle one of three: a branch that comes to stand in the shade hardly grows, and then its wire does not bite.
-    const got = three((seed) => { const t = grow('elm', 10.72, seed), b = branch(t, 60); t.apply({ k: 'wire', n: b.id }); const w = t.d.wires[0]; t.advanceTo(11.05); expect(w.bite).toBe(0);
+    // A branch of a hundred joints, as one of sixty can be too short to wire. The middle one of three: a branch that comes to stand in the shade hardly grows, and then its wire does not bite.
+    const got = three((seed) => { const t = grow('elm', 10.72, seed), b = branch(t, 100); t.apply({ k: 'wire', n: b.id }); const w = t.d.wires[0]; t.advanceTo(11.05); expect(w.bite).toBe(0);
       t.advanceTo(16); const bite = w.bite, deep = Math.max(...t.nodes.map((n) => n.bite)); t.apply({ k: 'unwire', w: w.id }); t.advanceTo(20); return [bite, Math.max(...t.nodes.map((n) => n.bite)) / deep]; });
     expect(mid(got.map((x) => x[0]))).toBeGreaterThan(0.3); expect(mid(got.map((x) => x[1]))).toBeLessThan(0.8);
   });
