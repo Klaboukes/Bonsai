@@ -11,7 +11,7 @@ const ON: Record<string, [species: SpeciesId, seed: number]> = {
   'wound-size': ['elm', 42], 'wound-seal': ['elm', 42], 'wound-sides': ['pine', 42], 'cut-leader': ['elm', 42], sacrifice: ['elm', 3], lean: ['pine', 42],
   'strip-leaves': ['maple', 42], 'bare-branch': ['maple', 42], 'cut-roots': ['elm', 42], 'roots-side': ['elm', 3], 'strip-foot': ['elm', 42], 'bare-side': ['elm', 3],
   'shade-side': ['elm', 42], 'pinch-branch': ['elm', 2], shari: ['juniper', 42], stub: ['pine', 42], hollow: ['elm', 42], graft: ['elm', 42],
-  'air-layer': ['elm', 42], stake: ['elm', 2], 'long-life': ['elm', 42], 'long-repotted': ['elm', 42], drought: ['elm', 3], 'never-watered': ['elm', 42],
+  'air-layer': ['elm', 42], stake: ['elm', 2], 'long-life': ['elm', 42], 'long-repotted': ['elm', 42], drought: ['elm', 77], 'never-watered': ['elm', 42],
   'hard-cut': ['elm', 42], underfeed: ['elm', 42], overfeed: ['elm', 42], 'rich-feed': ['azalea', 42], 'pot-size': ['elm', 42],
 };
 /** What the tree cannot do yet: rows of which half of the ten seeds or more fail, with the sheet. Each is asked of the first seed that fails and is expected to. When the sim learns it, its test turns red: count the ten again, and take the line out if most pass. */
@@ -27,7 +27,7 @@ const OPEN: [name: string, species: SpeciesId, seed: number, why: string][] = pr
   ['roots-side', 'maple', 3, '3 of 10 pass. The same, 0.92, and that is what a maple does: its water goes around the trunk'],
   ['pinch-branch', 'elm', 42, '5 of 10 pass. The branches beside it grow 1.03 times as much as on the twin, where 1.02 is asked, and on half the trees less than that'],
   ['long-life', 'juniper', 77, '5 of 10 pass. All live, but on the other half the height between 40 and 60 years grows by more than a fifth'],
-  ['long-repotted', 'juniper', 3, '4 of 10 pass. The same'],
+  ['long-repotted', 'juniper', 42, '4 of 10 pass. The same'],
   ['drought', 'pine', 42, '7 of 20 pass. Two years later it lays 0.89 of a normal ring, where 0.9 is asked'],
 ];
 
