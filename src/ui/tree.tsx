@@ -4,7 +4,7 @@ import * as G from '../game.ts';
 import { viewer } from '../game.ts';
 import { GLAZES, POT_SHAPES, SPECIES, STYLES, type StyleId } from '../sim/species.ts';
 import type { Ground, Pot, TreeData } from '../sim/tree.ts';
-import { feels } from '../sim/soil.ts';
+import { MIXES, feels, type MixId } from '../sim/soil.ts';
 import { EPITAPH, type Review } from '../sim/evaluate.ts';
 import { rootOf } from '../lapse.ts';
 import { LIGHTS, SCENES, type LightId, type SceneId } from '../render/stage.ts';
@@ -233,25 +233,29 @@ export function PotPicker({ pot, set }: { pot: Pot; set: (p: Pot) => void }) {
     <fieldset class="glazes"><legend>Clay and glaze: {GLAZES.find((g) => g.id === pot.glaze)!.name}</legend><div>{GLAZES.map((g) => { const c = (x: number[]) => `rgb(${x.map((q) => Math.round(255 * q ** 0.4545)).join()})`; return <button type="button" class={g.id === pot.glaze ? 'on' : ''} aria-label={g.name} aria-pressed={g.id === pot.glaze} title={g.name} style={{ background: g.glazed ? `radial-gradient(circle at 34% 28%,#fff8 0 7%,transparent 16%),linear-gradient(170deg,${c(g.color)},${c(g.color2)})` : `linear-gradient(170deg,${c(g.color)},${c(g.color2)})` }} onClick={() => set({ ...pot, glaze: g.id })} />; })}</div></fieldset>
     <Range label="Size" value={pot.size} min={0.65} max={1.35} step={0.05} show={`${Math.round(POT_SHAPES.find((x) => x.id === pot.shape)!.w * pot.size * 10)} cm`} set={(size) => set({ ...pot, size })} /></>;
 }
+/** What this tree makes of a mix, where that differs from tree to tree. */
+const suited = (mix: MixId, air: number) => (air > 1.2 ? (mix === 'coarse' ? ' It suits this tree, if you water often.' : mix === 'plain' ? '' : ' This tree wants it drier.') : air < 0.6 ? (mix === 'coarse' ? ' This tree likes it wetter.' : mix === 'kanuma' ? ' It suits this tree.' : '') : '');
 function Repot({ close }: { close: () => void }) {
-  const d = G.data.value!, [pot, setPot] = useState<Pot>(d.pot), [roots, setRoots] = useState<'light' | 'normal' | 'radial'>('normal'), [g, setG] = useState<Ground>(d.ground), [tilt, setTilt] = useState(0), [spin, setSpin] = useState(0);
+  const d = G.data.value!, [pot, setPot] = useState<Pot>(d.pot), [roots, setRoots] = useState<'light' | 'normal' | 'radial'>('normal'), [g, setG] = useState<Ground>(d.ground), [tilt, setTilt] = useState(0), [spin, setSpin] = useState(0), [mix, setMix] = useState<MixId>(d.mix ?? 'plain');
   const p = G.vitals.value!.phase, sp = SPECIES[d.species], good = sp.tropical || (p > 0.12 && p < 0.34);
   // Show the new pot around the tree straight away.
   useEffect(() => { const l = viewer?.look; if (l && viewer?.mesh) { viewer.setTree(viewer.mesh, { ...l, pot, ground: g, spin: d.spin + (spin * Math.PI) / 180 }); viewer.tree.rotation.z = (-tilt * Math.PI) / 180; } return () => { if (viewer) viewer.tree.rotation.z = 0; }; }, [pot, g, tilt, spin]);
   useHalf();
   useEffect(() => { G.hold.value = true; return () => { G.hold.value = false; }; }, []);
   const cancel = () => { const l = viewer?.look; if (l && viewer?.mesh) { viewer.tree.rotation.z = 0; viewer.setTree(viewer.mesh, { ...l, pot: d.pot, ground: d.ground, spin: d.spin }); } close(); };
-  const same = JSON.stringify(pot) === JSON.stringify(d.pot) && !tilt && !spin && G.vitals.value!.rootAge < 0.8;
+  const same = JSON.stringify(pot) === JSON.stringify(d.pot) && !tilt && !spin && mix === (d.mix ?? 'plain') && G.vitals.value!.rootAge < 0.8;
   const done = async () => {
     close(); if (viewer) viewer.tree.rotation.z = 0; const s = d.spin + (spin * Math.PI) / 180;
     if (JSON.stringify(g) !== JSON.stringify(d.ground)) await G.act({ k: 'ground', g });
-    if (!same) await G.act({ k: 'repot', pot, roots, tilt: tilt ? { axis: [Math.sin(-s) * -1, 0, Math.cos(s)], a: (-tilt * Math.PI) / 180 } : undefined, spin: spin ? (spin * Math.PI) / 180 : undefined }); viewer?.frame();
+    if (!same) await G.act({ k: 'repot', pot, roots, ...(mix === 'plain' ? {} : { mix }), tilt: tilt ? { axis: [Math.sin(-s) * -1, 0, Math.cos(s)], a: (-tilt * Math.PI) / 180 } : undefined, spin: spin ? (spin * Math.PI) / 180 : undefined }); viewer?.frame();
   };
   return <aside class="drawer" aria-label="Repot"><header><h2>Repot</h2><IconButton icon="close" label="Close" onClick={cancel} /></header>
     <p class={good ? 'fine' : 'fine warn'}>{good ? 'The season is right. The tree will recover quickly.' : `Out of season. ${sp.tips.repot}`}</p>
     <PotPicker pot={pot} set={setPot} />
     <Choice label="Root work" options={[{ id: 'light', name: 'Slip into place' }, { id: 'normal', name: 'Prune a third' }, { id: 'radial', name: 'Comb and spread' }]} value={roots} set={setRoots} />
     <p class="fine">{{ light: 'Gentle, but the old roots stay crowded.', normal: 'Fresh soil and room for new feeders.', radial: 'Hardest on the tree. Builds the root flare.' }[roots]}</p>
+    <Choice label="Soil" options={MIXES} value={mix} set={setMix} />
+    <p class="fine">{MIXES.find((m) => m.id === mix)!.about}{suited(mix, sp.air)}</p>
     <Range label="Planting angle" value={tilt} min={-30} max={30} step={1} show={`${tilt}°`} set={setTilt} /><Range label="Turn the front" value={spin} min={-180} max={180} step={5} show={`${spin}°`} set={setSpin} />
     <Range label="Moss" value={g.moss} min={0} max={1} step={0.05} show={g.moss < 0.1 ? 'Bare' : g.moss < 0.45 ? 'Patches' : g.moss < 0.8 ? 'Cushions' : 'Full cover'} set={(moss) => setG({ ...g, moss })} />
     <Choice label="Topsoil" options={[{ id: 'akadama', name: 'Akadama' }, { id: 'kiryu', name: 'Kiryu' }, { id: 'dark', name: 'Dark lava' }]} value={g.gravel} set={(gravel) => setG({ ...g, gravel })} /><Choice label="Stones" options={[0, 1, 2, 3].map((n) => ({ id: n, name: n ? String(n) : 'None' }))} value={g.stone} set={(stone) => setG({ ...g, stone })} />

@@ -17,6 +17,18 @@ const CHILL = 1;
 /** A can. THROUGH: the water that runs on through every cell once the soil is full, against what a cell holds: it leaves about 0.6 of the salt. BOUND: how much of the feed that the soil can hold goes with it, against salt. */
 const THROUGH = 1.25, BOUND = 0.04;
 
+/** What the pot is filled with, against the plain mix (akadama with some pumice and lava). holds: the water a cell takes up before the rest runs through. flow: how fast that moves on. full: the room that water takes of the air when the soil is wet and new. lasts: how long the grains keep their shape before they are mud.
+ *  Pumice and lava hold two thirds to three quarters of what the clay grains hold, have a third of their volume left for air when they are wet and do not fall apart. Kanuma is as soft as akadama and holds more. Potting soil of peat or bark holds most, has little air in it from the start and is down in two years. */
+export type MixId = 'plain' | 'coarse' | 'kanuma' | 'potting';
+export interface Mix { id: MixId; name: string; about: string; holds: number; flow: number; full: number; lasts: number }
+export const MIXES: Mix[] = [
+  { id: 'plain', name: 'Akadama mix', about: 'Clay grains with some pumice and lava. Holds water and air, and lasts some years.', holds: 1, flow: 1, full: 0.45, lasts: 1 },
+  { id: 'coarse', name: 'Pumice and lava', about: 'Runs through at once and dries soon. Hardly ever sour, and lasts for many years.', holds: 0.7, flow: 1.5, full: 0.3, lasts: 3 },
+  { id: 'kanuma', name: 'Kanuma', about: 'Soft, light grains that hold much water. They fall apart sooner than akadama.', holds: 1.25, flow: 0.9, full: 0.45, lasts: 0.75 },
+  { id: 'potting', name: 'Potting soil', about: 'Stays wet for long, with little air in it. Within a few years it turns to mud.', holds: 1.45, flow: 0.6, full: 0.58, lasts: 0.45 },
+];
+export const mixOf = (id?: MixId): Mix => MIXES.find((m) => m.id === id) ?? MIXES[0];
+
 /** A number for every cell: layer by layer from the top, in each ring by ring from the middle, in each the sectors.
  *  w: water, against all that the cell can hold; the rest is air. food: feed, where 1 is all that the soil can hold ready for the roots and what is beyond that lies in it as salt. damp: how wet it has stood of late. rot: how much of the roots in it is rotting. age: the years since the soil was new. */
 export interface Soil { w: number[]; food: number[]; damp: number[]; rot: number[]; age: number[] }
@@ -68,7 +80,7 @@ export function dries(soil: Soil, p: Pot, air: number, drunk: number, lift: Floa
   if (left > 0) { const has = meanOf(w), k = has > 0 ? Math.max(0, 1 - left / has) : 0; for (let c = 0; c < CELLS; c++) w[c] *= k; }
 }
 /** How far each cell is short of air, 0 to 1. The water in it takes the room of air, the more so the further it has turned to mud (old), and the further from the open it lies. */
-export const stale = (soil: Soil, p: Pot, old: Float32Array): Float32Array => { const { deep } = bedOf(p); return old.map((m, c) => smooth(0.35, 0.12, 1 - soil.damp[c] * (0.45 + 0.7 * m * (1 - OPEN * (1 - deep[c]))))); };
+export const stale = (soil: Soil, p: Pot, old: Float32Array, full = MIXES[0].full): Float32Array => { const { deep } = bedOf(p); return old.map((m, c) => smooth(0.35, 0.12, 1 - soil.damp[c] * (full + 0.7 * m * (1 - OPEN * (1 - deep[c]))))); };
 /** How much of the cold of a night gets to each cell, against what gets to the roots of a normal pot as a whole. It comes in by the surface and the wall, so the outside of a ball freezes first and the middle last, and in a small pot nothing lies deep. */
 export const frosts = (p: Pot): Float64Array => bedOf(p).way.map((x) => 1 + CHILL * (0.14 - x));
 /** Water goes from where it is wet to where it is dry, slower as the soil dries out and as it turns to mud, and it sinks. What is dissolved in it goes along, and evens out. time: in cans. old: how far each cell has turned to mud, 0 to 1. */

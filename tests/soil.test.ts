@@ -43,6 +43,17 @@ describe('soil with places in it', () => {
     });
     expect(mid(got.map((x) => x.near))).toBeGreaterThan(0.85); expect(mid(got.map((x) => x.far))).toBeLessThan(0.3); expect(mid(got.map((x) => x.all))).toBeLessThan(0.75); expect(mid(got.map((x) => x.rest))).toBeGreaterThan(0.01);
   });
+  it('dries sooner in a coarse mix and stays wet for longest in potting soil, and there the roots run short of air first', () => {
+    const got = three((seed) => (['coarse', 'plain', 'kanuma', 'potting'] as const).map((mix) => {
+      const t = grow('elm', 9.3, seed); t.apply({ k: 'repot', pot: t.d.pot, roots: 'normal', mix }); t.d.relaxed = false; const t0 = t.t; while (t.water > 0.4) t.advanceTo(t.t + 1.01 / 48); const dry = t.t - t0; if (mix === 'plain' || mix === 'kanuma') return { dry, sour: 0, root: 0 };
+      let last = -9; live(t, t0 + 4, () => { if (t.t - last > 0.4 * t.waterYears) { last = t.t; t.apply({ k: 'water' }); } if (t.food < 0.3) t.apply({ k: 'feed' }); t.d.pest = t.d.mould = 0; }); return { dry, sour: t.sour, root: t.d.rootMass };
+    }));
+    for (const i of [1, 2, 3]) { expect(mid(got.map((x) => x[i].dry - x[i - 1].dry))).toBeGreaterThan(0.05); } expect(mid(got.map((x) => x[0].sour))).toBeLessThan(0.05); expect(mid(got.map((x) => x[3].sour))).toBeGreaterThan(0.1); expect(mid(got.map((x) => x[0].root - x[3].root))).toBeGreaterThan(0.05);
+  });
+  it('is the plain mix when none is chosen, and another only when it is', async () => {
+    const t = grow('pine', 9.3, 1), to = (mix?: 'plain' | 'coarse') => { const c = Tree.load(t.save()); c.apply({ k: 'repot', pot: c.d.pot, roots: 'normal', ...(mix ? { mix } : {}) }); c.d.relaxed = false; c.advanceTo(10); const s = c.save(); s.log = []; return s; };
+    expect(to('plain')).toEqual(to()); const s = to('coarse'); expect(s.d.mix).toBe('coarse'); expect((await unpack(await pack(s))).d.mix).toBe('coarse'); s.d.mix = 'mud' as 'coarse'; await expect(pack(s).then((b) => unpack(b))).rejects.toThrow('mix');
+  });
   it('refuses a life in which water was poured at no place', async () => {
     const s = grow('elm', 9.3, 1).save(); s.log.push({ s: 1, a: { k: 'water', az: 'left' as unknown as number } }); await expect(pack(s).then((b) => unpack(b))).rejects.toThrow('log');
   });
