@@ -134,7 +134,7 @@ export function tend(t: Tree) {
     const fat = ns.filter((id) => rad(t.idx(id)) >= 0.02); if (ns.length) { t.act({ k: 'clip', ns: ns.filter((id) => !fat.includes(id)) }); for (const id of fat) crop(id); }
   }
   // Laying the trunk over the rim can press a low side branch into the pot. It is taken off.
-  if (st === 'cascade' && yr >= 3 && at(0.14)) { const N = t.nodes, P = t.computePos(t.t), into = N.map((q, i) => q.order > 0 && q.state === ALIVE && !!potOut(d.pot, P[i * 3], P[i * 3 + 1] - 0.03, P[i * 3 + 2])), ns = N.filter((q, i) => into[i] && !into[q.p]).map((q) => q.id); if (ns.length) t.act({ k: 'clip', ns }); }
+  if (st === 'cascade' && yr >= 3 && at(0.14)) { const N = t.nodes, P = t.computePos(t.t), into = N.map((q, i) => q.order > 0 && q.state === ALIVE && !!potOut(d.pot, P[i * 3], P[i * 3 + 1] + t.low - 0.03, P[i * 3 + 2])), ns = N.filter((q, i) => into[i] && !into[q.p]).map((q) => q.id); if (ns.length) t.act({ k: 'clip', ns }); }
   // A cascade's tip turns up within the season, and is laid down again.
   if (st === 'cascade' && yr >= 2 && (at(0.77) || (yr < 9 && at(0.45)))) { const ch = trunk(); if (ch.length > 5) fall(ch); }
 

@@ -1,7 +1,7 @@
 import { GLAZES, POT_SHAPES, SPECIES, STYLES } from './species.ts';
 import { bytes, comb, packSkin, unpackSkin } from './bodycodec.ts';
 import { CELLS, MIXES } from './soil.ts';
-import { rootId, type Root, type SavedTree } from './tree.ts';
+import { LOWEST, rootId, type Root, type SavedTree } from './tree.ts';
 
 /** Saved trees travel as gzip( u32 header length | JSON header | float32 nodes | float32 rings | sheet of cambium | the tree on the day it was planted, packed the same way, if it was cut from another ). The header says how many numbers the nodes and the rings take. The nodes lie field by field, the rings are steps from year to year, and of both all first bytes come first: what is alike then lies together. */
 const FIELDS = 53, STRIPS = 8, MAX_NODES = 8192, MAX_YEARS = 512, MAX_BYTES = 6.4e7, RING = 65536;
@@ -58,7 +58,7 @@ export function check(s: SavedTree) {
   if (d.durationMs < 6e4 || d.step < 0 || d.step > 1e5 || d.due < 0 || d.due > d.step + 48 || !(d.hurt >= 0 && d.hurt <= d.step) || ![0, 1, 2, 3, 4].includes(d.hurtBy)) bad('time');
   if (![0, 1].includes(d.shelter) || !(d.dark >= 0 && d.dark <= 2) || !(d.pest >= 0 && d.pest <= 1) || !(d.foe >= 0 && d.foe <= 2) || !(d.mould >= 0 && d.mould <= 1)) bad('season');
   // The soil is text too. Every cell of it has a number of each kind.
-  const cells = (a: unknown, most: number) => Array.isArray(a) && a.length === CELLS && a.every((x) => typeof x === 'number' && x >= 0 && x <= most); if (!d.soil || ![d.soil.w, d.soil.damp, d.soil.rot].every((a) => cells(a, 1)) || !cells(d.soil.food, 3) || !cells(d.soil.age, 1e4)) bad('soil'); const mixed = (x: unknown) => x === undefined || MIXES.some((m) => m.id === x); if (!mixed(d.mix)) bad('mix');
+  const cells = (a: unknown, most: number) => Array.isArray(a) && a.length === CELLS && a.every((x) => typeof x === 'number' && x >= 0 && x <= most); if (!d.soil || ![d.soil.w, d.soil.damp, d.soil.rot].every((a) => cells(a, 1)) || !cells(d.soil.food, 3) || !cells(d.soil.age, 1e4)) bad('soil'); const mixed = (x: unknown) => x === undefined || MIXES.some((m) => m.id === x); if (!mixed(d.mix)) bad('mix'); if (d.low !== undefined && !(typeof d.low === 'number' && d.low >= 0 && d.low <= LOWEST + 1e-3)) bad('soil');
   if (d.bug !== undefined && !Object.hasOwn(SPECIES, d.bug)) bad('pests');
   // What was done to it is done again for a time-lapse: a place has to be a place.
   const spot = (x: unknown) => typeof x === 'number' && Math.abs(x) < 1e3; for (const e of s.log) if (e?.a?.k === 'water' && e.a.az !== undefined && !spot(e.a.az) || e?.a?.k === 'repot' && (!mixed(e.a.mix) || e.a.cuts !== undefined && !(Array.isArray(e.a.cuts) && e.a.cuts.length <= 256 && e.a.cuts.every((c) => Array.isArray(c) && Number.isInteger(c[0]) && c[0] >= 0 && c[0] < 256 && c[1] >= 0 && c[1] <= 1)))) bad('log');

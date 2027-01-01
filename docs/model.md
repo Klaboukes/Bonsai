@@ -77,6 +77,7 @@ None of these is written as a rule. Each follows from what the action takes away
 | A limb starves and dies | Its bark dies, but for a strip where the sap of other wood comes down through it | It stands as bare wood. What lives above it keeps a way down to the roots, so an old juniper can live on along a narrow vein |
 | Cut roots | Fewer fine roots, so less water and less cytokinin | Shorter shoots until the roots are back. Cut on one side, it is that side of the crown that goes short, for two or three years. An elm shows it more than a maple |
 | Take the bark off down to the soil on one side | No sugar for the roots under it | Their fine roots die, then their bark. The other roots and the crown live on |
+| Take soil from the foot | The top of the roots lies in the air: no fine roots there, and water lost through the bark | They go on thickening like the trunk. A thin one dries out, or one bared so far at once that what is left below cannot keep it wet |
 | Feed too much | Salt in the soil, most of it near the top | Long soft shoots at first, then the roots burn. Water poured through takes the salt down and out |
 | Forget to water | The pores shut, fine roots and twigs die, first where the soil is driest | A tree left dry is dead within a few years |
 | Keep old soil wet | The middle of the ball has no air and goes sour | The roots there die first, those near the wall within the next year. New soil ends it; light root work leaves the old middle in |

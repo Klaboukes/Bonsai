@@ -34,7 +34,7 @@ const STRAY = 0.8, SPILL = 0.03;
 export const pace = (r: number) => 0.0082 + 0.17 * r;
 
 /** Every joint the sheet looks at: those of the tree and, behind them, the first stretch of its main roots. A root is seen as a shoot at the side of the foot that runs out and down, with its first strip on top. So what holds for a joint here holds for a root. roots: which root each of those behind is, and next: the one that carries it on. */
-interface Sight { nodes: Node[]; pos: Float32Array; base: Float32Array; E: Float32Array; idx(id: number): number; roots: Root[]; next: Map<number, number>; many: number }
+interface Sight { nodes: Node[]; pos: Float32Array; base: Float32Array; E: Float32Array; idx(id: number): number; roots: Root[]; next: Map<number, number>; many: number; /** how far below the foot the soil begins */ low: number }
 /** Root whose back begins this far below the soil is not taken into the sheet, and no root further than so many joints out. */
 const SUNK = 0.02, RUN = 8;
 /** One joint of the tree as far as it is in the sheet. up: the one it grows from. u1: how far along it the sheet goes. area: its wood when the sheet last grew. B, d, len: where it lay then. cam: its living bark then. cap: the point in the middle of the sheet's end, where a thin shoot goes on, or -1. laid: how far its cells moved out under each strip this year. belt: how far out the bark lay under each strip when a wire was wound around it. On a root, which never has one: where its strips stood when the sheet last told it where its wood lies. */
@@ -85,15 +85,15 @@ export class Body {
   see(tree: Tree): Sight {
     tree.computePos(tree.t); const M = tree.nodes.length, R = tree.d.roots, on: number[] = [], up: number[] = [], next = new Map<number, number>(), P = R.length && ROOTED ? tree.rootPos() : null;
     if (P) for (let m = 0; m < R.length; m++) { if (R[m].p >= 0) continue; for (let j = m, k = 0, q = -1; j >= 0 && k < RUN; k++) {
-      const y = R[j].p < 0 ? 0 : P[R[j].p * 3 + 1], had = this.slot.has(rootId(R[j])); if (!had && y < -2 * Math.sqrt(R[j].a / Math.PI) - SUNK) break; up.push(q); q = M + on.length; if (k) next.set(q - 1, q); on.push(j);
+      const y = R[j].p < 0 ? 0 : P[R[j].p * 3 + 1], had = this.slot.has(rootId(R[j])); if (!had && y + tree.low < -2 * Math.sqrt(R[j].a / Math.PI) - SUNK) break; up.push(q); q = M + on.length; if (k) next.set(q - 1, q); on.push(j);
       // It runs on in the root that carried it on before, or else in the stoutest.
       let b = -1, held = false; for (let c = j + 1; c < R.length; c++) if (R[c].p === j) { const h = this.slot.has(rootId(R[c])); if (b < 0 || (h && !held) || (h === held && R[c].a > R[b].a)) { b = c; held = h; } } j = b; } }
-    if (!on.length) return { nodes: tree.nodes, pos: tree.pos, base: tree.base, E: tree.frames(), idx: (id) => tree.idx(id), roots: [], next, many: M };
+    if (!on.length) return { nodes: tree.nodes, pos: tree.pos, base: tree.base, E: tree.frames(), idx: (id) => tree.idx(id), roots: [], next, many: M, low: tree.low };
     const long = (A: Float32Array) => { const B = new Float32Array((M + on.length) * 3); B.set(A.subarray(0, M * 3)); return B; }, pos = long(tree.pos), base = long(tree.base), E = long(tree.frames()), at = new Map<number, number>(), n0 = tree.nodes[0], nodes = tree.nodes.slice(), full = new Float32Array(K).fill(1);
     const high = (q: Root) => Math.sqrt(q.a / Math.PI);
     on.forEach((j, i) => { const q = R[j], o = (M + i) * 3, id = rootId(q); for (let k = 0; k < 3; k++) { pos[o + k] = P![j * 3 + k]; base[o + k] = q.p < 0 ? 0 : P![q.p * 3 + k]; } pos[o + 1] += high(q); base[o + 1] += high(q.p < 0 ? q : R[q.p]); const v: V3 = [pos[o] - base[o], pos[o + 1] - base[o + 1], pos[o + 2] - base[o + 2]], len = Math.hypot(...v), d = len > 1e-6 ? norm(v) : q.d, c = d[1]; E.set(norm([-d[0] * c, 1 - d[1] * c, -d[2] * c]), o); at.set(id, M + i);
       const turned = (x: number[]) => Float32Array.from(x, (_, k) => x[(K - k) % K]), cam = q.cam.length ? turned(q.cam) : full; nodes.push({ id, p: up[i] < 0 ? 0 : up[i], d, len, birth: n0.birth, ext: 0, area: q.a, w: q.r.length ? turned(q.r) : full, cam, whole: !q.cam.length, rings: new Float32Array(0), seat: up[i] < 0 ? q.seat : -1, order: 1, main: up[i] >= 0, tip: false, state: cam.some((x) => x > 0) ? ALIVE : DEAD, aux: 0, bite: 0, dry: 0, lip: 0 } as unknown as Node); });
-    return { nodes, pos, base, E, idx: (id) => (id < 0 ? (at.get(id) ?? -1) : tree.idx(id)), roots: on.map((j) => R[j]), next, many: M };
+    return { nodes, pos, base, E, idx: (id) => (id < 0 ? (at.get(id) ?? -1) : tree.idx(id)), roots: on.map((j) => R[j]), next, many: M, low: tree.low };
   }
   /** How thick a joint or a root is now that is in the sheet, or -1 when it is gone. */
   size(tree: Tree, id: number): number { if (id >= 0) return tree.byId(id)?.area ?? -1; return tree.d.roots.find((q) => rootId(q) === id)?.a ?? -1; }
@@ -626,8 +626,8 @@ export class Body {
     for (let v = 0; v < nv; v++) {
       if (vh[v] < 0 || !st[v]) continue; const j = jt[v], n = node[j]!, q = j * 9, x = rho[v] * cs[v] - J[q], y = rho[v] * sn[v] - J[q + 1], xx = J[q + 2], yy = J[q + 3], xy = J[q + 4], te = J[q + 5], tf = J[q + 6], tt = te * te + tf * tf, ll = x * x + y * y + 1e-12;
       const g = tt > 0 ? ((x * te + y * tf) * tt) / Math.max(J[q + 8] * tt, xx * te * te + yy * tf * tf + 2 * xy * te * tf) : 0, far = (Math.sqrt(ll) * ll) / Math.max(J[q + 8] * ll, xx * x * x + yy * y * y + 2 * xy * x * y); let rim = 0; const h = hole[j]; if (h) { const a = ((Math.atan2(sn[v], cs[v]) / TAU) * K + K) % K, k = a | 0; rim = lerp(h[k % K], h[(k + 1) % K], a - k); }
-      // A root bends up and down only. Where it lies on the soil it has no room to grow, and that carries it as well.
-      if (n.id < 0) { const way = al[v] - 0.5 * G[j * 14 + 6]; out[v] = (1 + cs[v]) * (0.4 + braced(((Math.abs(te) + J[q + 7]) * Math.max(0, x)) / Math.max(J[q + 8], xx) * Math.exp(-way / (SPAN * r0)) * (1 + NOTCH * edge[v]))); continue; }
+      // A root bends up and down only. Where it lies on the soil it has no room to grow, and that carries it as well. Laid bare, it grows all around.
+      if (n.id < 0) { const way = al[v] - 0.5 * G[j * 14 + 6]; out[v] = (1 + cs[v] * (tree.low ? smooth(0.02, -0.01, this.s.x[v * 3 + 1] + tree.low) : 1)) * (0.4 + braced(((Math.abs(te) + J[q + 7]) * Math.max(0, x)) / Math.max(J[q + 8], xx) * Math.exp(-way / (SPAN * r0)) * (1 + NOTCH * edge[v]))); continue; }
       const up = cs[v] * G[j * 14 + 9] + sn[v] * G[j * 14 + 12]; out[v] = (n.order ? 1 : 1 + PLUMB * Math.max(0, react * up)) * braced((J[q + 7] * far + Math.abs(g) * (g * react > 0 ? 1 + Math.abs(react) : 1 - Math.abs(react))) * (1 + NOTCH * edge[v] + RIM * rim) * (1 + F[v]));
     }
     this.stress = out.slice(0, nv); return out;

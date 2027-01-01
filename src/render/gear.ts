@@ -36,7 +36,7 @@ class Shape {
 }
 
 /** before: the tree as it was drawn last, when this one grows out of it. */
-export function gearOn(mesh: TreeMesh, g: Pick<Gear, 'stays' | 'holds' | 'packs' | 'joins'>, pot: Pot, spin: number, before: TreeMesh | null = null): { geo: THREE.BufferGeometry; grips: Grip[] } {
+export function gearOn(mesh: TreeMesh, g: Pick<Gear, 'stays' | 'holds' | 'packs' | 'joins'>, pot: Pot, spin: number, before: TreeMesh | null = null, low = 0): { geo: THREE.BufferGeometry; grips: Grip[] } {
   const S = new Shape(), s = mesh.seg, grips: Grip[] = [], at = new Map<number, number>(), old = new Map<number, number>(); mesh.ids.forEach((id, i) => at.set(id, i)); before?.ids.forEach((id, i) => old.set(id, i));
   const foot = (i: number): V => [s[i * 8], s[i * 8 + 1], s[i * 8 + 2]], end = (i: number): V => [s[i * 8 + 3], s[i * 8 + 4], s[i * 8 + 5]], rad = (i: number) => s[i * 8 + 6], find = (id: number) => { const i = at.get(id); return i !== undefined && rad(i) > 0 ? i : -1; };
   const moved = (i: number, tip: boolean): V => { const j = old.get(mesh.ids[i]), o = tip ? 3 : 0; return j === undefined || !before ? [0, 0, 0] : [0, 1, 2].map((k) => before.seg[j * 8 + o + k] - s[i * 8 + o + k]) as V; }, times = (v: V, k: number): V => [v[0] * k, v[1] * k, v[2] * k];
@@ -58,13 +58,13 @@ export function gearOn(mesh: TreeMesh, g: Pick<Gear, 'stays' | 'holds' | 'packs'
       const q = add([T[0] - v[0] * dot(T, v), 0, T[2] - v[2] * dot(T, v)], v, low), w = out(q); if (Math.hypot(w[0], w[2]) > 0.86 * potRim(pot, w)) continue; const score = Math.abs(top - low) + 0.02 * k; if (!best || score < best.score) best = { v, q, score };
     }
     if (best) {
-      const v = best.v, h = T[1], up = add(T, v, r + R), q: V = [...best.q], w = out(q); q[1] = soilY(pot, w[0], w[2]) - 0.12; const top = add(up, sub(up, q), 0.13 / Math.max(0.2, h)), L = len(sub(top, q)), P: V[] = [], rr: number[] = [], uu: number[] = [];
+      const v = best.v, h = T[1], up = add(T, v, r + R), q: V = [...best.q], w = out(q); q[1] = soilY(pot, w[0], w[2]) - 0.12 - low; const top = add(up, sub(up, q), 0.13 / Math.max(0.2, h)), L = len(sub(top, q)), P: V[] = [], rr: number[] = [], uu: number[] = [];
       for (let k = 0, m = Math.max(3, Math.round(L / 0.03)); k <= m; k++) { const x = (k / m) * L, y = x / 0.27 + hash(id, 3), z = Math.abs(y - Math.round(y)) * 0.27; P.push(mix(q, top, k / m)); uu.push(y); rr.push(R * (1 - 0.12 * (k / m)) * (1 + 0.16 * Math.exp(-((z / 0.012) ** 2)))); }
       S.tube(P, (k) => rr[k], CANE, i, (k) => times(from, k / (P.length - 1)), { sides: 10, cap: true, u: (k) => uu[k] });
       // Around both, crossed between them.
       const e: V = v, f = norm(cross(d, e)), C = mix(T, up, 0.5), W: V[] = []; for (let k = 0; k <= 96; k++) { const a = (k / 16) * TAU, x = Math.cos(a), y = Math.sin(a), wide = (r + R) + 0.008; W.push(add(add(add(C, e, x * wide * 1.08), f, y * (Math.max(R, r) * (x > 0 ? R / Math.max(R, r) : 1) + 0.007)), d, (k / 96 - 0.5) * 0.05)); } S.tube(W, () => 0.0045, TWINE, i, () => from, { sides: 5 });
     } else {
-      let v = out(way ?? (Math.hypot(T[0], T[2]) > 0.08 ? [T[0], 0, T[2]] : [d[0], 0, d[2]])); if (Math.hypot(v[0], v[2]) < 1e-3) v = [1, 0, 0]; v = norm(v); const rim = potRim(pot, v), A = back([v[0] * (rim - 0.01), RIM + 0.012, v[2] * (rim - 0.01)]), O = back([v[0] * (rim + 0.022), RIM - 0.012, v[2] * (rim + 0.022)]), U = back([v[0] * (rim + 0.008), RIM - 0.075, v[2] * (rim + 0.008)]);
+      let v = out(way ?? (Math.hypot(T[0], T[2]) > 0.08 ? [T[0], 0, T[2]] : [d[0], 0, d[2]])); if (Math.hypot(v[0], v[2]) < 1e-3) v = [1, 0, 0]; v = norm(v); const rim = potRim(pot, v), A = back([v[0] * (rim - 0.01), RIM + 0.012 - low, v[2] * (rim - 0.01)]), O = back([v[0] * (rim + 0.022), RIM - 0.012 - low, v[2] * (rim + 0.022)]), U = back([v[0] * (rim + 0.008), RIM - 0.075 - low, v[2] * (rim + 0.008)]);
       wind(T, d, r, 4, 0.0055, i, from); const down = norm(sub(A, T)), B = add(T, norm(add(down, d, -dot(down, d))), r + 0.004), P: V[] = [B]; for (let k = 1; k <= 12; k++) P.push(mix(B, A, k / 12)); P.push(O, U); S.tube(P, () => 0.0042, WIRE, i, (k) => times(from, Math.max(0, 1 - k / 12)), { sides: 5 });
       // A twist where the line meets itself, and the hook over the rim.
       const K: V[] = []; for (let k = 0; k <= 30; k++) { const p = mix(B, A, 0.02 + (0.05 * k) / 30), a = (k / 6) * TAU, e = side(down), f = cross(down, e); K.push(add(add(p, e, Math.cos(a) * 0.006), f, Math.sin(a) * 0.006)); } S.tube(K, () => 0.003, WIRE, i, () => from, { sides: 4 });

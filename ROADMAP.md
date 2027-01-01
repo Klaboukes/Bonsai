@@ -74,7 +74,8 @@ Above the soil the tree is tissue, and since December 2026 the main roots are to
 - **Main roots that share the load.** In a shallow tray some junipers of ten years lift too little for a season, though all their fine roots are there. The notes have the seeds ("dip below `wet` 1"). Fine roots follow the sugar of their own side, and the leaves over that side may ask for more.
 - **A ball of two soils.** Light root work keeps the middle of the old ball, but the whole pot takes the new mix. A mix for each cell would mend that, and with it the trouble growers know of a dense old ball in coarse new soil.
 - **The bark of the stout roots in the ball.** At repotting the stout roots by the trunk are drawn twice, by the tree and by the ball, and only the first stretch has the bark of the tree. When the main roots are in the sheet, let the ball begin where the sheet ends.
-- **Roots in the air.** With strips and bark a root can be laid bare over years, for a tree on a rock or on exposed roots.
+- **What shows on roots laid bare.** They stand free and grow bark, but they are thick and thin by turns, a bead for every joint. Between them the blunt end of the trunk can be seen once 15 mm is off. And a root that died in the air breaks off where its dead end rotted in the soil, so it stops short above it. Maple 42, laid bare at 10, 11 and 12 years, seen at 16.8.
+- **Roots over a rock.** Soil can be taken from the foot since January 2027, down to 15 mm. Roots over a stone need a stone in the pot that they run along, and more depth than the foot of the sheet has (`DEEP`). Soil that was taken away cannot be put back either, but by undoing it.
 
 ## Next: measured against real trees
 

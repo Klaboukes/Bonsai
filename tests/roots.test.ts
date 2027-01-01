@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ALIVE, K, KNOT, Tree, SLIM, rootLoss, workRoots, type Pot } from '../src/sim/tree.ts';
+import { ALIVE, K, KNOT, LOWEST, Tree, SLIM, rootId, rootLoss, workRoots, type Pot } from '../src/sim/tree.ts';
 import { POT_SHAPES, type SpeciesId } from '../src/sim/species.ts';
 import { potIn } from '../src/sim/soil.ts';
 import { pack, unpack } from '../src/sim/codec.ts';
@@ -59,6 +59,18 @@ describe('roots', () => {
   it('keeps the bark of a root that lies bare in the air, which lays wood and drinks nothing', () => {
     const t = grow('maple', 10.4), q = main(t).reduce((a, b) => (b.a > a.a ? b : a)), i = t.d.roots.indexOf(q); expect(q.r).toHaveLength(K); q.d = [Math.hypot(q.d[0], q.d[2]) ? q.d[0] : 1, 1.5, q.d[2]]; const l = Math.hypot(...q.d); q.d = [q.d[0] / l, q.d[1] / l, q.d[2] / l]; q.len = 0.2;
     expect(t.rootPos()[i * 3 + 1]).toBeGreaterThan(0); const a = q.a, id = q.seed; t.advanceTo(11.5); const e = main(t).find((x) => x.seed === id)!; expect(e.f).toBeLessThan(1e-3); expect(e.a).toBeGreaterThan(a * 1.03); expect(e.cam.every((c) => c > 0.9)).toBe(true);
+  });
+  it('takes soil from the foot: what comes to lie in the air drinks nothing and grows on in the sheet, and the tree lives', async () => {
+    const t = grow('maple', 10.2, 3), had = t.d.rootMass, b = () => t.skin!, held = () => t.d.roots.filter((q) => b().has(rootId(q))).length, n = held(), dry = () => { const P = t.rootPos(t.low); t.d.roots.forEach((q, j) => { if (P[j * 3 + 1] > 0) expect(q.f).toBeLessThan(1e-6); }); };
+    expect(t.apply({ k: 'bare' }).ok).toBe(true); expect(t.low).toBeCloseTo(0.05); expect(t.d.rootMass).toBeLessThan(0.95 * had); expect(t.d.rootMass).toBeGreaterThan(0.6 * had); dry(); const thick = t.d.roots[0].a; t.advanceTo(11.6); dry();
+    expect(held()).toBeGreaterThan(n); expect(b().s.faults()).toEqual([]); expect(t.d.roots[0].a).toBeGreaterThan(1.05 * thick); expect(t.turgor).toBeGreaterThan(0.9 * grow('maple', 11.6, 3).turgor); expect(main(t).filter((q) => !q.cam.length || q.cam.some((c) => c > 0)).length).toBeGreaterThan(5);
+    const u = Tree.load((await unpack(await pack(t.save()))) as Parameters<typeof Tree.load>[0]); expect(u.low).toBe(t.low); u.keeper = t.keeper; for (const x of [t, u]) x.advanceTo(11.9); same(u.save(), t.save());
+    for (let k = 0; k < 2; k++) expect(t.apply({ k: 'bare' }).ok).toBe(true); expect(t.apply({ k: 'bare' }).ok).toBe(false); expect(t.low).toBeLessThan(LOWEST + 1e-3); const bad = t.save(); bad.d.low = 3; await expect(pack(bad).then(unpack)).rejects.toThrow();
+  });
+  it('dries out a root in the air that is thin, or that has few fine roots left below', () => {
+    const t = grow('maple', 10.2, 3); t.apply({ k: 'bare' }); const R = t.d.roots, [a, c, e] = main(t), of = (q: typeof a) => { const on = new Set([R.indexOf(q)]); R.forEach((x, j) => { if (on.has(x.p)) on.add(j); }); return [...on].map((j) => R[j]); }, bark = (q: typeof a) => (q.cam.length ? q.cam.reduce((x, y) => x + y, 0) / K : 1);
+    // A main root soon grows stout on the sap of its side, and its fine roots are back within weeks. So both are kept so by hand.
+    for (let y = 10.22; y < 10.62; y += 0.03) { a.a = Math.PI * 0.008 ** 2; a.r = Array(K).fill(0.008); for (const q of of(c)) q.f = 0; t.advanceTo(y); } expect(bark(a)).toBeLessThan(0.7); expect(bark(c)).toBeLessThan(0.9); expect(bark(e)).toBeGreaterThan(0.95);
   });
   it('has water from one root reach fewer branches in an elm than in a maple, and most in a ficus', () => {
     // As dye let into one root shows it. Two lifts, the second with more water from that root, and the branches that get any of it.
