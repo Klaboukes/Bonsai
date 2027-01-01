@@ -52,7 +52,7 @@ const REST = 0.5, SPARED = 0.4;
 /** The share of the sugar passing a joint that goes into its store. MOST: how much of what it holds a joint can give to the buds that open above it. HUNGRY: a branch that goes into winter with less than this in store cannot carry its own spring. */
 const FILL = 0.08, MOST = 0.6, HUNGRY = 0.55;
 /** Share of the water it asks for below which living wood dries out, and dies when that lasts. PARCH: how long a joint holds out then, in growing seasons, by the root of its thickness, against that of a new shoot and the leaf it carries: leaves empty the wood they stand on, thin twigs within weeks, and thick wood has more to give. */
-const DRY = 0.08, PARCH = 0.147;
+const DRY = 0.08, PARCH = 0.17;
 /** Bark. CHOKE: how much of what comes down in it a wire that has bitten to the full holds up. GLUT: how full wood gets above a place that sap cannot pass, against a full store. PILE: how much more auxin the bark right above such a place holds. */
 export const CHOKE = 0.8, GLUT = 1.8, PILE = 0.4;
 /** Sapwood outlives the bark over it for a while. BARE: what it still carries under a bare strip, by the winters since the bark went. DRAIN: the growing seasons in which a joint that is bare all round, or dead, stops carrying. */
