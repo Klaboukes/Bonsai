@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { NOISE } from './glsl.ts';
-import { bake, woodSet, type WoodSet } from './bake.ts';
+import { bake, bakeLater, woodSet, type WoodSet } from './bake.ts';
 import { hash, noise3, smooth, clamp } from '../sim/math.ts';
 import { GLAZES, POT_SHAPES, type PotShape } from '../sim/species.ts';
 import type { Ground, Pot } from '../sim/tree.ts';
+import { RINGS, SECTORS } from '../sim/soil.ts';
 
-const RIM = -0.035;
+export const RIM = -0.035;
 export const FOOT = 0.09;
 
 /** Evenly spaced outline of a pot, inset from its largest edge. */
@@ -103,9 +104,10 @@ export function soilY(p: Pot, x: number, z: number): number {
   return -0.075 * smooth(0.1, 1, rho) + 0.014 * noise3(x * 3, 2, z * 3) + 0.006 * noise3(x * 9, 5, z * 9);
 }
 
-export interface PotGroup { group: THREE.Group; wet: THREE.IUniform<number>; snow: THREE.IUniform<number>; dispose(): void }
-export function buildPot(p: Pot, g: Ground, seed: number, trunkR: number, lod: number): PotGroup {
-  const group = new THREE.Group(), wet = { value: 0.5 }, snow = { value: 0 };
+/** wet: how full of water the cells at the surface of the soil are, a number each, as it is now or as it grows into (over the time the tree takes for that). Dry soil is pale. */
+export interface PotGroup { group: THREE.Group; wet(w: number[], from: boolean): void; snow: THREE.IUniform<number>; dispose(): void }
+export function buildPot(p: Pot, g: Ground, seed: number, trunkR: number, lod: number, grow: THREE.IUniform<number> = { value: 1 }): PotGroup {
+  const group = new THREE.Group(), now = { value: new Float32Array(RINGS * SECTORS).fill(0.5) }, was = { value: now.value.slice() }, snow = { value: 0 }, box = p.shape === 'rectangle' || p.shape === 'slab';
   const s = POT_SHAPES.find((x) => x.id === p.shape)!, a = (s.w / 2) * p.size, b = (s.d / 2) * p.size;
   const pot = new THREE.Mesh(potGeometry(p), potMaterial(p)); pot.castShadow = pot.receiveShadow = true; group.add(pot);
   // Soil
@@ -117,16 +119,18 @@ export function buildPot(p: Pot, g: Ground, seed: number, trunkR: number, lod: n
   const tone = { akadama: [0.33, 0.18, 0.085], kiryu: [0.36, 0.31, 0.22], dark: [0.1, 0.085, 0.075] }[g.gravel];
   const wetMat = (m: THREE.MeshStandardMaterial, bump: number) => {
     m.onBeforeCompile = (q) => {
-      q.uniforms.uWet = wet; q.uniforms.uSnow = snow;
+      q.uniforms.uWet = now; q.uniforms.uWas = was; q.uniforms.uGrow = grow; q.uniforms.uSnow = snow; q.uniforms.uHalf = { value: new THREE.Vector3(a - 0.08, b - 0.08, box ? 1 : 0) };
       q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW2;').replace('#include <begin_vertex>', `#include <begin_vertex>
         vec4 wp0=vec4(position,1.);
         #ifdef USE_INSTANCING
         wp0=instanceMatrix*wp0;
         #endif
         vW2=wp0.xyz;`);
-      q.fragmentShader = q.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW2; uniform float uWet,uSnow; ${NOISE}`)
-        .replace('#include <color_fragment>', `#include <color_fragment>\n diffuseColor.rgb*=.72+.55*fbm3(vW2*${bump.toFixed(1)}); diffuseColor.rgb*=mix(1.12,.52,uWet); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.9,.96),uSnow*smoothstep(.36,.6,fbm3(vW2*5.)+.12));`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,roughnessFactor*.62,uWet);');
+      q.fragmentShader = q.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW2; uniform float uWet[${RINGS * SECTORS}],uWas[${RINGS * SECTORS}],uGrow,uSnow; uniform vec3 uHalf; ${NOISE}
+        float wetOf(int r,int s){ int c=r*${SECTORS}+s%${SECTORS}; return mix(uWas[c],uWet[c],clamp(uGrow,0.,1.)); } float wetIn(int r,float g){ int s=int(floor(g)); return mix(wetOf(r,s),wetOf(r,s+1),smoothstep(0.,1.,fract(g))); }
+        float wetAt(vec3 p){ vec2 q=p.xz/uHalf.xy; float e=uHalf.z>.5?max(abs(q.x),abs(q.y)):length(q), g=fract(atan(q.y,q.x)/6.2831853+1.)*${SECTORS}.; e+=(fbm3(p*6.)-.5)*.22; g=mod(g+(fbm3(p*5.+7.)-.5)*.5*min(1.,e*2.)+${SECTORS}.,${SECTORS}.); float w=e<.55?mix(wetIn(0,g),wetIn(1,g),clamp((e-.2)/.35,0.,1.)):mix(wetIn(1,g),wetIn(2,g),clamp((e-.55)/.3,0.,1.)); return smoothstep(.04,.72,w+(fbm3(p*19.)-.5)*.16); } float wet;`)
+        .replace('#include <color_fragment>', `#include <color_fragment>\n diffuseColor.rgb*=.72+.55*fbm3(vW2*${bump.toFixed(1)}); wet=wetAt(vW2); diffuseColor.rgb=mix(mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.5,.2))),.3)*1.55,diffuseColor.rgb*.52,wet); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.9,.96),uSnow*smoothstep(.36,.6,fbm3(vW2*5.)+.12));`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,roughnessFactor*.62,wet);');
     };
     m.customProgramCacheKey = () => 'wet' + bump;
     return m;
@@ -176,7 +180,7 @@ export function buildPot(p: Pot, g: Ground, seed: number, trunkR: number, lod: n
     const t = 0.5 + seed * 0.7 + k * 2.3, sz = [0.26, 0.16, 0.12][k] * p.size; const x = Math.cos(t) * a * 0.62, z = Math.sin(t) * b * 0.55;
     st.position.set(x, soilY(p, x, z) + sz * 0.3, z); st.rotation.y = t * 3; st.scale.setScalar(sz); st.castShadow = st.receiveShadow = true; group.add(st);
   }
-  return { group, wet, snow, dispose: () => group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }) };
+  return { group, wet: (w, from) => { const t = Float32Array.from(w.slice(0, RINGS * SECTORS)); was.value = from ? now.value : t; now.value = t; }, snow, dispose: () => group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }) };
 }
 function weld(g: THREE.BufferGeometry): THREE.BufferGeometry {
   const p = g.attributes.position, map = new Map<string, number>(), pos: number[] = [], idx: number[] = [];
@@ -206,9 +210,9 @@ export function mood(s: SceneId, l: LightId): Mood {
 }
 
 /** The world out of focus: painted once per scene, light and season into an HDR panorama. */
-export function bakeBackdrop(r: THREE.WebGLRenderer, s: SceneId, l: LightId, foliage: THREE.Color, bare: number): THREE.Texture {
+function backdrop(s: SceneId, l: LightId, foliage: THREE.Color, bare: number): Parameters<typeof bake> extends [unknown, ...infer R] ? R : never {
   const m = mood(s, l);
-  const t = bake(r, `uniform vec3 uSun,uSunC,uSky,uGround,uFol; uniform float uBare; const float PI=3.14159265;
+  return [`uniform vec3 uSun,uSunC,uSky,uGround,uFol; uniform float uBare; const float PI=3.14159265;
   vec3 disc(vec3 d,float n,float seed,vec3 base,float thr,float gain){ // bokeh
     vec2 u=vec2(atan(d.z,d.x)/PI*n,asin(d.y)/PI*n*1.15); vec3 o=vec3(0.); for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 c=floor(u)+vec2(x,y); vec2 w=vec2(mod(c.x+n,2.*n),c.y); vec2 h=h22(w+seed); float on=step(thr,h21(w*1.7+seed+4.)); vec2 q=u-c-h; q.x*=cos(asin(d.y)); float R=.32+.42*h.x; float e=length(q)/R; float k=smoothstep(1.,.86,e)*(.62+.5*smoothstep(.5,.95,e)); o+=on*k*base*gain*(.3+h.y); } return o; }
   vec3 garden(vec3 d){ float e=d.y; float f1=fbm3(d*3.1+2.), f2=fbm3(d*6.7+9.), f3=fbm3(d*1.7+5.);
@@ -233,10 +237,12 @@ export function bakeBackdrop(r: THREE.WebGLRenderer, s: SceneId, l: LightId, fol
   vec3 gallery(vec3 d){ float b=smoothstep(-1.,.9,dot(d,normalize(vec3(-.2,.15,-1.)))); float hz=length(vec2(atan(d.x,-d.z),d.y*1.3-.06)); vec3 c=mix(vec3(.012,.013,.015),vec3(.05,.053,.058),b*b)+vec3(.15,.148,.145)*exp(-hz*hz*5.5); c*=.92+.16*fbm3(d*2.5);
     float k=smoothstep(.72,.96,dot(d,uSun)); c+=vec3(5.,4.7,4.2)*k; vec3 f=normalize(vec3(.95,.35,.25)); c+=vec3(1.1,1.3,1.6)*smoothstep(.86,.98,dot(d,f)); c+=vec3(.5,.48,.45)*smoothstep(.5,1.,d.y); return mix(c,vec3(.02),smoothstep(-.2,-.7,d.y)); }
   vec4 px(vec2 uv){ float a=(uv.x-.5)*2.*PI, e=(uv.y-.5)*PI; vec3 d=vec3(cos(a)*cos(e),sin(e),sin(a)*cos(e)); return vec4(${s === 'garden' ? 'garden(d)' : s === 'tokonoma' ? 'alcove(d)' : 'gallery(d)'},1.); }`,
-  2048, 1024, { uSun: { value: m.sun }, uSunC: { value: m.sunColor }, uSky: { value: m.sky }, uGround: { value: m.ground }, uFol: { value: foliage }, uBare: { value: bare } }, { hdr: true });
-  t.mapping = THREE.EquirectangularReflectionMapping; t.wrapT = THREE.ClampToEdgeWrapping;
-  return t;
+  2048, 1024, { uSun: { value: m.sun }, uSunC: { value: m.sunColor }, uSky: { value: m.sky }, uGround: { value: m.ground }, uFol: { value: foliage }, uBare: { value: bare } }, { hdr: true }];
 }
+const around = (t: THREE.Texture) => { t.mapping = THREE.EquirectangularReflectionMapping; t.wrapT = THREE.ClampToEdgeWrapping; return t; };
+type Sky = [s: SceneId, l: LightId, foliage: THREE.Color, bare: number];
+export const bakeBackdrop = (r: THREE.WebGLRenderer, ...a: Sky): THREE.Texture => around(bake(r, ...backdrop(...a)));
+export const backdropLater = (r: THREE.WebGLRenderer, ...a: Sky): (() => THREE.Texture) => { const f = bakeLater(r, ...backdrop(...a)); return () => around(f()); };
 
 let wood: WoodSet | null = null;
 export class Table {

@@ -1,4 +1,4 @@
-// node scripts/body.ts <species> [years, as 8,15,23.4] [seeds, as 3,42]   Looks the sheet of living bark (src/sim/body.ts) over: whether it is whole, how it lies, and what it costs. One process per species saves time.
+// node scripts/body.ts <species> [years, as 8,15,23.4] [seeds, as 3,42]   Looks the sheet of living bark (src/sim/body.ts) over: whether it is whole, how it lies, and what it costs. One process per species saves time. WHERE=1 names the joints that run through each other.
 // proof=cut, proof=shari, proof=bend and proof=save instead of a species do one thing to a tree and follow what becomes of it: node scripts/body.ts proof=cut [seed] [species].
 import { KNOT, Tree, type Action } from '../src/sim/tree.ts';
 import type { Body } from '../src/sim/body.ts';
@@ -11,18 +11,18 @@ export const plant = (species: SpeciesId, seed: number, living = true) => { cons
 /** Everything that can be wrong with the lie of it. */
 export function look(tree: Tree, b: Body, cross = true) {
   const s = b.s, X = s.x, F: number[] = [], n = s.nf * 3; for (let h = 0; h < n; h += 3) if (s.org[h] >= 0) F.push(h);
-  const N = new Float64Array(n), P = tree.computePos(tree.t), B = tree.base; let vol = 0, lo = 1e9, hi = 0, folded = 0, creased = 0, sum = 0, edges = 0, thin = 0;
+  const N = new Float64Array(n), V = b.see(tree), P = V.pos, B = V.base; let vol = 0, lo = 1e9, hi = 0, folded = 0, creased = 0, sum = 0, edges = 0, thin = 0;
   for (const h of F) {
     const a = s.org[h] * 3, c = s.org[h + 1] * 3, d = s.org[h + 2] * 3, ux = X[c] - X[a], uy = X[c + 1] - X[a + 1], uz = X[c + 2] - X[a + 2], wx = X[d] - X[a], wy = X[d + 1] - X[a + 1], wz = X[d + 2] - X[a + 2], x = uy * wz - uz * wy, y = uz * wx - ux * wz, z = ux * wy - uy * wx, l = Math.hypot(x, y, z) || 1;
     N[h] = x / l; N[h + 1] = y / l; N[h + 2] = z / l; vol += (X[a] * x + X[a + 1] * y + X[a + 2] * z) / 6; let far = 0;
     for (let e = h; e < h + 3; e++) { const i = s.org[e] * 3, j = s.to(e) * 3, q = Math.hypot(X[i] - X[j], X[i + 1] - X[j + 1], X[i + 2] - X[j + 2]); far = Math.max(far, q); if (e < s.tw[e]) { lo = Math.min(lo, q); hi = Math.max(hi, q); sum += q; edges++; } } if (l / far < 0.1 * far) thin++;
     // Which way is out: away from the nearest joint.
     const mx = (X[a] + X[c] + X[d]) / 3, my = (X[a + 1] + X[c + 1] + X[d + 1]) / 3, mz = (X[a + 2] + X[c + 2] + X[d + 2]) / 3; let best = 1e9, od = 0;
-    for (const v of [s.org[h], s.org[h + 1], s.org[h + 2]]) { const k = b.limbs[s.jt[v]]!; for (const j of [s.jt[v], k.up]) { if (j < 0) continue; const i = tree.idx(b.limbs[j]!.id); if (i < 0) continue; const o = i * 3, dx = P[o] - B[o], dy = P[o + 1] - B[o + 1], dz = P[o + 2] - B[o + 2], L2 = dx * dx + dy * dy + dz * dz || 1, u = Math.max(b.limbs[j]!.up < 0 ? -5 : 0, Math.min(1, ((mx - B[o]) * dx + (my - B[o + 1]) * dy + (mz - B[o + 2]) * dz) / L2)), rx = mx - B[o] - dx * u, ry = my - B[o + 1] - dy * u, rz = mz - B[o + 2] - dz * u, r = Math.hypot(rx, ry, rz), g = r - Math.sqrt(tree.nodes[i].area / Math.PI); if (g < best) { best = g; od = (rx * N[h] + ry * N[h + 1] + rz * N[h + 2]) / r; } } }
+    for (const v of [s.org[h], s.org[h + 1], s.org[h + 2]]) { const k = b.limbs[s.jt[v]]!; for (const j of [s.jt[v], k.up]) { if (j < 0) continue; const i = V.idx(b.limbs[j]!.id); if (i < 0) continue; const o = i * 3, dx = P[o] - B[o], dy = P[o + 1] - B[o + 1], dz = P[o + 2] - B[o + 2], L2 = dx * dx + dy * dy + dz * dz || 1, u = Math.max(b.limbs[j]!.up < 0 ? -5 : 0, Math.min(1, ((mx - B[o]) * dx + (my - B[o + 1]) * dy + (mz - B[o + 2]) * dz) / L2)), rx = mx - B[o] - dx * u, ry = my - B[o + 1] - dy * u, rz = mz - B[o + 2] - dz * u, r = Math.hypot(rx, ry, rz), g = r - Math.sqrt(V.nodes[i].area / Math.PI); if (g < best) { best = g; od = (rx * N[h] + ry * N[h + 1] + rz * N[h + 2]) / r; } } }
     if (od < -0.3) folded++;
   }
   for (const h of F) for (let e = h; e < h + 3; e++) if (e < s.tw[e]) { const t = s.tw[e] - (s.tw[e] % 3); if (N[h] * N[t] + N[h + 1] * N[t + 1] + N[h + 2] * N[t + 2] < -0.3) creased++; }
-  let want = 0; for (const l of b.limbs) if (l) { const i = tree.idx(l.id), q = tree.nodes[i]; if (q) want += q.area * q.len * l.u1; } want += tree.nodes[0].area * 0.24;
+  let want = 0; for (const l of b.limbs) if (l) { const q = V.nodes[V.idx(l.id)]; if (q) want += q.area * q.len * l.u1; } want += tree.nodes[0].area * 0.24;
   return { vol, want, lo, hi, mean: sum / edges, folded, creased, thin, faces: F.length, hits: cross ? hits(b, F) : -1 };
 }
 /** Pairs of triangles that run through each other without touching. */
@@ -75,7 +75,9 @@ if (process.argv[1]?.replace(/\\/g, '/').endsWith('scripts/body.ts')) {
     const t = plant(sp as 'maple', +seed), p = plant(sp as 'maple', +seed, false); let ms = 0, bare = 0, last = 0;
     for (const y of years.split(',').map(Number)) {
       let t0 = performance.now(); t.advanceTo(y); ms = performance.now() - t0; t0 = performance.now(); p.advanceTo(y); bare = performance.now() - t0; const b = t.skin; if (!b) { console.log(`${sp} ${seed} ${y}: no thick wood`); continue; } const f = b.s.faults(), q = look(t, b), thick = t.nodes.filter((n) => n.area > 0.0014 && n.state !== KNOT).length;
-      console.log(`${sp.padEnd(8)} ${seed.padStart(3)} ${String(y).padStart(5)}: ${f.length ? 'BROKEN ' + f.slice(0, 3).join('; ') : 'whole'} | points ${b.s.verts} faces ${q.faces} joints ${b.limbs.filter((l) => l).length} of ${thick} | folded ${q.folded} creased ${q.creased} thin ${q.thin} through ${q.hits} | edge ${q.lo.toFixed(4)} ${q.mean.toFixed(4)} ${q.hi.toFixed(4)} | volume ${(q.vol / q.want).toFixed(3)} | auxin ${(b.down / b.made).toFixed(3)} | ms a year ${(ms / (y - last)).toFixed(0)}, without ${(bare / (y - last)).toFixed(0)}`); last = y;
+      console.log(`${sp.padEnd(8)} ${seed.padStart(3)} ${String(y).padStart(5)}: ${f.length ? 'BROKEN ' + f.slice(0, 3).join('; ') : 'whole'} | points ${b.s.verts} faces ${q.faces} joints ${b.limbs.filter((l) => l && l.id >= 0).length} of ${thick}, roots ${b.limbs.filter((l) => l && l.id < 0).length} with ${Array.from(b.s.jt.subarray(0, b.s.nv)).filter((j, v) => b.s.vh[v] >= 0 && b.limbs[j]!.id < 0).length} points | folded ${q.folded} creased ${q.creased} thin ${q.thin} through ${q.hits} | edge ${q.lo.toFixed(4)} ${q.mean.toFixed(4)} ${q.hi.toFixed(4)} | volume ${(q.vol / q.want).toFixed(3)} | auxin ${(b.down / b.made).toFixed(3)} | ms a year ${(ms / (y - last)).toFixed(0)}, without ${(bare / (y - last)).toFixed(0)}`); last = y;
+      // WHERE=1 names the wood that runs through other wood, joint by joint, with its height and how much of the skin that meets there is bare.
+      if (process.env.WHERE) { const ax = new Set(t.axis(0)), at = new Map<string, number[]>(), say = (h: number) => { const l = b.limbs[b.s.jt[b.s.org[h]]]!, i = t.idx(l.id), n = t.nodes[i]; if (l.id < 0) return `root ${-2 - l.id}`; return n ? `joint ${n.id} (${n.state === 0 ? 'alive' : n.state === KNOT ? 'a cut' : 'dead'}, ${ax.has(i) ? 'on the trunk' : 'on a branch'}, ${Math.sqrt(n.area / Math.PI).toFixed(3)} thick)` : `joint ${l.id} (gone)`; }; for (const [f, g] of crossed) { const k = [say(f), say(g)].sort().join(' and '), a = at.get(k) ?? [0, 0, 0]; a[0]++; for (const h of [f, g]) for (let e = h; e < h + 3; e++) { a[1] += b.s.x[b.s.org[e] * 3 + 1] / 6; if (!b.s.st[b.s.org[e]]) a[2]++; } at.set(k, a); } for (const [k, [c, y0, d]] of [...at].sort((x, y) => y[1][0] - x[1][0])) console.log(`    ${c} pairs at height ${(y0 / c).toFixed(2)}, ${((d / c / 6) * 100).toFixed(0)}% bare: ${k}`); }
     }
   }
 }

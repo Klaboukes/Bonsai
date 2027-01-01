@@ -6,7 +6,7 @@
 import { spawn } from 'node:child_process';
 const [spp = '', ages = '10,23.4,40', seeds = '3,42,77', style = 'informal'] = process.argv.slice(2), ALL = ['juniper', 'pine', 'maple', 'elm', 'ficus', 'azalea', 'cherry', 'larch'], list = spp && spp !== 'all' ? spp.split(',') : ALL;
 if (list.length > 1) {
-  const out = await Promise.all(list.map((sp) => new Promise<string>((ok) => { let s = ''; const c = spawn(process.execPath, [import.meta.filename, sp, ages, seeds, style], { env: process.env }); c.stdout.on('data', (x) => { s += x; }); c.stderr.on('data', (x) => { s += x; }); c.on('close', () => ok(s)); })));
+  const out = await Promise.all(list.map((sp) => new Promise<string>((ok) => { let s = ''; const c = spawn(process.execPath, [import.meta.filename, sp, ages, seeds, style], { env: process.env }); c.stdout.on('data', (x) => { s += x; }); c.stderr.on('data', (x) => { s += x; }); c.on('close', (code) => { if (code !== 0) process.exitCode = 1; ok(s); }); })));
   console.log(out.join('').trimEnd());
 } else {
   const DIR = process.env.SIM ?? new URL('../src/sim', import.meta.url).href, { Tree } = await import(DIR + '/tree.ts') as typeof import('../src/sim/tree.ts'), { clash } = await import('./lib-clash.ts'), sp = list[0];

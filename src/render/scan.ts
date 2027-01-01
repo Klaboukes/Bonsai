@@ -19,7 +19,7 @@ const W = 128, ROWS = 64, PULSES = 5, FIBERS = 1500;
  *  OUT: how far out a strand lies where it has just come into a parent, against the radius. ROOM: how much of its way in must lie behind it there. AHEAD: how far before dead bark it starts to turn aside, in radii.
  *  FILL: how far the wood fills the hollow between a shoot and its parent, against the thinner of the two. IN: the skin of the wood in which a bend is turned back, against its radius. SMOOTH: how often a bend that was turned back is evened out. */
 const T1 = 1, T2 = 0.15, J1 = 2.5, J2 = 0.4, WIDE = 2.2, SIN = 0.45, OWN = 0.8, HMIN = 0.1, HA = 0.45, HB = 0.4, DIP = 0.7, MERGE = 0.35, BEND = 12, SUB = 12, THICK = 0.05, THIN = 0.02, CROOK = 0.985, SHARP = 0.9, BACK = 0.3, OUT = 0.97, ROOM = 0.25, AHEAD = 3, FILL = 0.5, IN = 0.02, SMOOTH = 2, EACH = 0.14;
-/** A row of numbers for every joint: what it has in store, what is singled out there, what its leaves do, and whether it lives. */
+/** A row of numbers for every joint: what it has in store, or under the growth lens what a tie takes off it, what is singled out there, what its leaves do, and whether it lives. */
 export function scanTexture(): THREE.DataTexture {
   const t = new THREE.DataTexture(new Float32Array(W * ROWS * 4), W, ROWS, THREE.RGBAFormat, THREE.FloatType);
   t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t;
@@ -28,6 +28,8 @@ const top = (a: Float32Array) => { let m = 0; for (let i = 0; i < a.length; i++)
 const alive = (mesh: TreeMesh, i: number) => mesh.seg[i * 8 + 6] > 0 && ((mesh.seg[i * 8 + 7] >> 1) & 3) === 0;
 /** How short of water a joint is against the rest of the tree, 0 to 1, for drawing. The sim keeps it within a fifth or so, so that much is drawn as all of it. */
 const thirst = (wet: number) => Math.min(1, Math.max(0, (0.98 - wet) / 0.2));
+/** The same for wood that has air in it, which carries nothing until new wood grows over it. What a healthy tree has of it does not show. */
+const airy = (s: Scan, i: number) => (s.gas.length ? Math.min(1, Math.max(0, (s.gas[i] - 0.2) / 0.6)) : 0);
 /** What is singled out at a joint: buds that are let go, or buds that the next flush opens. */
 const marked = (s: Scan, lens: LensId, i: number, mBud: number) => (lens === 'signal' ? (s.go[i] > 0.2 ? s.go[i] : 0) : lens === 'growth' && s.bud[i] > 0 ? 0.35 + 0.65 * (s.bud[i] / mBud) ** 0.6 : 0);
 
@@ -38,8 +40,8 @@ export function fillScan(tex: THREE.DataTexture, mesh: TreeMesh, s: Scan | null,
   const mMade = s ? top(s.made) : 0, mBud = s ? top(s.bud) : 0;
   for (let i = 0; i < n; i++) {
     const o = i * 4; a[o + 3] = alive(mesh, i) ? 1 : 0; if (!s) continue;
-    a[o] = lens === 'sugar' ? s.fill[i] : 0; a[o + 1] = marked(s, lens, i, mBud);
-    a[o + 2] = lens === 'water' ? (s.leaf[i] > 0 ? (0.3 + 0.7 * s.turgor) * (1 - 0.6 * thirst(s.wet[i])) : 0) : lens === 'sugar' ? (s.made[i] > 0 ? (s.made[i] / mMade) ** 0.6 : 0) : lens === 'signal' ? 0.6 * Math.min(1, s.src[i] / 1.5) : a[o + 1];
+    a[o] = lens === 'sugar' ? s.fill[i] : lens === 'growth' && s.eased.length ? Math.min(1, 2.5 * s.eased[i]) : 0; a[o + 1] = marked(s, lens, i, mBud);
+    a[o + 2] = lens === 'water' ? (s.leaf[i] > 0 ? (0.3 + 0.7 * s.turgor) * (1 - 0.6 * Math.max(thirst(s.wet[i]), airy(s, i))) : 0) : lens === 'sugar' ? (s.made[i] > 0 ? (s.made[i] / mMade) ** 0.6 : 0) : lens === 'signal' ? 0.6 * Math.min(1, s.src[i] / 1.5) : a[o + 1];
   }
   tex.needsUpdate = true;
 }
@@ -47,8 +49,9 @@ export function fillScan(tex: THREE.DataTexture, mesh: TreeMesh, s: Scan | null,
 /** The strands of the tree, as its pipes lie: one from every living tip, down through all the wood below it and out into the roots. A branch brings its strands into the side of its parent that it stands on, and they keep to that side all the way down. Before bark that has died they turn aside as sap does, over the wood above it, and run on along the edge of the living bark.
  *  Where a side shoot stands on its parent a strand turns from one grain into the other, as a branch trace does: it leaves the shoot along the shoot, bends down through the collar, and lies in the bundle of the parent some way below. The ends of the joints inside that bend are left out, and one curve is laid over them, as far as the first end of a joint below. From there the strand sinks to its place in the bundle over the joints that follow, through their ends, so it goes with the trunk where the trunk bends. A bend that would leave the wood on the way is turned back into it.
  *  Water rises in the sapwood, so those strands lie deep and leave the heartwood dark, but never deeper than the ring a shoot began in (from): it has no wood there. Sugar and the signal of the tips come down just under the bark. The wood that is laid lies on the outside.
- *  A strand is as bright as the leaves at its end make it. Under the foot it goes on into the roots, which are joints of their own without strips, tied to the strips of the foot by their seat: it takes a root under its strip and ends in a fine root there.
- *  Under the water lens a strand whose leaves get less water than the rest (wet) is dimmer and slower: above a wire that bites, bark that was stripped, or roots that were cut.
+ *  A strand is as bright as the leaves at its end make it. Under the foot it goes on into the roots, which are joints of their own, tied to the strips of the foot by their seat: it takes a root under its strip and ends in a fine root there.
+ *  Under the water lens a strand whose leaves get less water than the rest (wet) is dimmer and slower: above a wire that bites, bark that was stripped, or roots that were cut. So is one that ends in wood with air in it after a drought (gas).
+ *  Where the bark is gone all round nothing comes down any further, and the strand ends there. Above moss that has rooted it goes out into the roots there: all of them where nothing gets past, and water comes from there as far as those roots reach. Where two stems have grown together, some strands run through the seam into the other one and on down in it.
  *  buds: the joints that are singled out, as points. */
 export function strands(mesh: TreeMesh, s: Scan, lens: LensId, pot: { h: number }): { veins: THREE.BufferGeometry; buds: THREE.BufferGeometry } {
   const N = s.n, seg = mesh.seg, par = mesh.parent, live = new Uint8Array(N), kid = new Uint8Array(N), along = new Float32Array(N), TAU = Math.PI * 2;
@@ -75,7 +78,8 @@ export function strands(mesh: TreeMesh, s: Scan, lens: LensId, pot: { h: number 
   tips.forEach((t, f) => { for (let i = t; i >= 0; i = par[i] < i ? par[i] : -1) { cnt[i]++; if (own[i] < 0) own[i] = f; cap++; } });
   for (let i = 0; i < N; i++) if (own[i] >= 0) wt[own[i]] += from[i];
   // The points are counted as they are laid, since a strand takes more of them where it bends. cap: the room there is for them, which grows when it runs out.
-  cap *= 2; let pos = new Float32Array(cap * 6), info = new Float32Array(cap * 8), q = 0; const mW = top(wt), mWood = top(s.wood), first = new Uint32Array(F + 1);
+  cap *= 2; let pos = new Float32Array(cap * 6), info = new Float32Array(cap * 8), q = 0; const mW = top(wt), mWood = top(s.wood), over = s.joins.map((j) => (j.x > 0 && live[j.a] && live[j.b] ? Math.max(4, Math.min(40, Math.round(cnt[j.a] * j.x))) : 0)), FJ = F + over.reduce((a, b) => a + b, 0), first = new Uint32Array(FJ + 1);
+  const ringed = new Uint8Array(N), packed = new Map(s.packs.filter((p) => p.seg.length).map((p) => [p.i, p])); for (let i = 0; i < N; i++) { ringed[i] = 1; for (let e = 0; e < K; e++) if (s.cam[i * K + e] > 0.05) ringed[i] = 0; }
   const hash = (a: number, b: number) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
   // The frame of a joint: its direction, the way its first strip faces, and the third.
   const A = [0, 0, 0], E = [0, 0, 0], G = [0, 0, 0], B = [0, 0, 0];
@@ -158,8 +162,10 @@ export function strands(mesh: TreeMesh, s: Scan, lens: LensId, pot: { h: number 
     far = far + Math.hypot(x - lx, y - ly, z - lz) || 1;
     for (let j = q1 * 8; j < q * 8; j += 4) { const w = info[j] / far; info[j] = al0 + (al - al0) * w; info[j + 1] = v0 + (v - v0) * w; info[j + 3] = den0 + (den - den0) * w; }
   };
-  // The roots are joints of their own, without strips: each stands under a strip of the foot of the trunk (seat). sub: the fine roots on a joint and on all that grow from it. head, next: the joints that grow from a joint.
+  // The roots are joints of their own: each main one stands under a strip of the foot of the trunk (seat). sub: the fine roots on a joint and on all that grow from it. head, next: the joints that grow from a joint.
   const gr = s.ground, R = gr.p.length, rs = gr.seg, sub = Float32Array.from(gr.fine), head = new Int16Array(R).fill(-1), next = new Int16Array(R).fill(-1), mains: number[] = [], share = new Float32Array(R), path: number[] = [], pts: number[] = []; let fine = 0;
+  // Where the soil around a root is dry it brings little, and there the water in it is dim.
+  const soak = (j: number) => (lens === 'water' ? 0.08 + 0.92 * Math.min(1, gr.wet[j] / 0.5) ** 1.5 : 1);
   for (let j = R - 1; j >= 0; j--) { const p = gr.p[j]; if (p >= 0) { sub[p] += sub[j]; next[j] = head[p]; head[p] = j; } else { mains.push(j); fine += sub[j]; } }
   // The roots of a strand that came down under this strip of the foot (st): into a root that stands under it or beside it, along that and out by one of its forks, to end in a fine root on one of its joints. The strands are dealt out as the fine roots lie, so a root shows what it holds.
   const root = (id: number, st: number, r: number, v: number, rnd: number) => {
@@ -172,10 +178,10 @@ export function strands(mesh: TreeMesh, s: Scan, lens: LensId, pot: { h: number 
     while (n < last && Math.hypot(rs[path[n] * 7 + 3] - seg[0], rs[path[n] * 7 + 5] - seg[2]) < r * 1.15) n++;
     for (let m = n; m <= last; m++) {
       const o = path[m] * 7, rr = rs[o + 6], d = lie(rr), u = m < last ? 1 : w; dx = rs[o + 3] - rs[o]; dy = rs[o + 4] - rs[o + 1]; dz = rs[o + 5] - rs[o + 2]; l = Math.hypot(dx, dy, dz) || 1; const hl = Math.hypot(dx, dz) || 1; dx /= l; dy /= l; dz /= l; sx = (-dz * l) / hl; sz = (dx * l) / hl;
-      pts.push(rs[o] + dx * l * u + (sx * cp - ((dy * dx * l) / hl) * sp) * d, rs[o + 1] + dy * l * u + (hl / l) * sp * d, rs[o + 2] + dz * l * u + (sz * cp - ((dy * dz * l) / hl) * sp) * d, (F * sub[path[m]]) / (fine || 1) / Math.max(rr, 1e-4), 1);
+      pts.push(rs[o] + dx * l * u + (sx * cp - ((dy * dx * l) / hl) * sp) * d, rs[o + 1] + dy * l * u + (hl / l) * sp * d, rs[o + 2] + dz * l * u + (sz * cp - ((dy * dz * l) / hl) * sp) * d, (F * sub[path[m]]) / (fine || 1) / Math.max(rr, 1e-4), soak(path[m]));
     }
     const e = pts.length - 5, ex = pts[e], ey = pts[e + 1], ez = pts[e + 2], ps = hash(id, 9) * TAU, tl = 0.015 + 0.035 * hash(id, 8), on = Math.min(0.5 * tl, (1 - w) * l), rl = Math.hypot(ex - seg[0], ez - seg[2]) || 1, ox = (ex - seg[0]) / rl, oz = (ez - seg[2]) / rl; let tx = sx * Math.cos(ps), tz = sz * Math.cos(ps); const out = Math.max(0, tx * ox + tz * oz), ty = -(0.35 + 0.65 * Math.abs(Math.sin(ps))); tx -= ox * out; tz -= oz * out;
-    for (let m = 1; m <= 3; m++) { const u = m / 3; pts.push(ex + dx * on * u + tx * tl * u * u, Math.max(-pot.h * 0.72, ey + dy * on * u + ty * tl * u * u), ez + dz * on * u + tz * tl * u * u, 0, 1 - 0.4 * u); }
+    for (let m = 1; m <= 3; m++) { const u = m / 3; pts.push(ex + dx * on * u + tx * tl * u * u, Math.max(-pot.h * 0.72, ey + dy * on * u + ty * tl * u * u), ez + dz * on * u + tz * tl * u * u, 0, soak(path[last]) * (1 - 0.4 * u)); }
     // It comes out of the trunk in a bend, as it would out of a branch, straight down where the root lies under the trunk itself, and goes round the corners of the root.
     const bl = Math.hypot(pts[5] - pts[0], pts[6] - pts[1], pts[7] - pts[2]) || 1, under = Math.max(0, 1 - Math.hypot(pts[0] - seg[0], pts[2] - seg[2]) / (r * 1.15));
     hmax = Infinity; ej = -1; bend(r, pts[0], pts[1], pts[2], 0, v, rnd, pts[3], -(pts[5] - pts[0]) / bl, under - (pts[6] - pts[1]) / bl, -(pts[7] - pts[2]) / bl, true);
@@ -187,10 +193,18 @@ export function strands(mesh: TreeMesh, s: Scan, lens: LensId, pot: { h: number 
       }
     }
   };
+  // Out into a root that stands in moss, from the last point that was laid.
+  const strike = (id: number, g: Float32Array, v: number, rnd: number) => {
+    const a = (q - 1) * 6, x0 = pos[a], y0 = pos[a + 1], z0 = pos[a + 2], o = Math.floor(hash(id, 31) * (g.length / 7)) * 7, dx = g[o + 3] - g[o], dy = g[o + 4] - g[o + 1], dz = g[o + 5] - g[o + 2], l = Math.hypot(dx, dy, dz) || 1, w = 0.4 + 0.6 * hash(id, 32), h = 0.03 + 0.05 * hash(id, 33), jx = (hash(id, 34) - 0.5) * h, jy = (hash(id, 35) - 0.8) * h, jz = (hash(id, 36) - 0.5) * h; let al = info[(q - 1) * 8], lx = x0, ly = y0, lz = z0;
+    for (let e = 1; e <= 9; e++) {
+      const t = e / 9, m = 1 - t, c0 = m * m, c1 = 2 * m * t, c2 = t * t, x = c0 * x0 + c1 * g[o] + c2 * (g[o] + dx * w + (dx / l) * h * 0.4 + jx), y = c0 * y0 + c1 * g[o + 1] + c2 * (g[o + 1] + dy * w + jy), z = c0 * z0 + c1 * g[o + 2] + c2 * (g[o + 2] + dz * w + (dz / l) * h * 0.4 + jz);
+      al -= Math.hypot(x - lx, y - ly, z - lz); lx = x; ly = y; lz = z; put(x, y, z, al, v * (1 - 0.3 * t), rnd, 30);
+    }
+  };
   for (let f = 0; f < F; f++) {
-    const t = tips[f], id = mesh.ids[t], mine = mW > 0 ? Math.sqrt(wt[f] / mW) : 0.5, a0 = hash(id, 1) * TAU, dry = lens === 'water' ? thirst(s.wet[t]) : 0; rn = hash(id, 3); hr = hash(id, 2); lo = sa = sb = 0; first[f] = q; const rnd = rn + Math.round(dry * 12);
+    const t = tips[f], id = mesh.ids[t], mine = mW > 0 ? Math.sqrt(wt[f] / mW) : 0.5, a0 = hash(id, 1) * TAU, dry = lens === 'water' ? Math.max(thirst(s.wet[t]), airy(s, t)) : 0; rn = hash(id, 3); hr = hash(id, 2); lo = sa = sb = 0; first[f] = q; const rnd = rn + Math.round(dry * 12);
     // gap: it is in a bend, and the ends of the joints it passes are left out. wait: the bend still has to end in this shoot, rem below the end of the joint, no higher along the strand than top, unless that is where the shoot itself turns into its parent (merge). la: how far along the strand the last point lies. fresh: no bend has begun since that point. hrad, hinw: how far from the heart of the parent the bend begins, and how steeply it heads in.
-    frame(t); ox = Math.cos(a0) * E[0] + Math.sin(a0) * G[0]; oy = Math.cos(a0) * E[1] + Math.sin(a0) * G[1]; oz = Math.cos(a0) * E[2] + Math.sin(a0) * G[2]; let r = 0, v = 0, rem = 0, la = 0, top = 0, hrad = 0, hinw = 0, gap = false, wait = false, merge = false, fresh = false;
+    frame(t); ox = Math.cos(a0) * E[0] + Math.sin(a0) * G[0]; oy = Math.cos(a0) * E[1] + Math.sin(a0) * G[1]; oz = Math.cos(a0) * E[2] + Math.sin(a0) * G[2]; let r = 0, v = 0, rem = 0, la = 0, top = 0, hrad = 0, hinw = 0, gap = false, wait = false, merge = false, fresh = false, ends = false;
     for (let i = t, c = -1; ;) {
       const k = i * 8, p = par[i] < i ? par[i] : -1; r = seg[k + 6]; ej = i;
       // The strip it runs under. Where the bark is dead it goes to the nearest strip that lives, and stays there. It sees dead bark coming, further down the same wood, and turns aside over the joints before it (sw: by how much over this one), as sap does: no faster than it must to clear the widest of it, so that it runs along the edge of the bark that lives.
@@ -248,6 +262,7 @@ export function strands(mesh: TreeMesh, s: Scan, lens: LensId, pot: { h: number 
           lj = i; fresh = true; hmax = Infinity;
         }
       } else if (rem <= 0) gap = true;
+      { const k = packed.get(i), shut = p >= 0 && ringed[p] === 1; if (k && q > first[f] && hash(id, 30) < (lens === 'water' ? k.mass : lens === 'growth' ? 0 : shut ? 1 : 0.5 * k.mass)) { strike(id, k.seg, v, rnd); ends = true; break; } if (shut && lens !== 'water' && q > first[f] + 1) { ends = true; break; } }
       if (p < 0) break;
       B[0] = A[0]; B[1] = A[1]; B[2] = A[2]; frame(p);
       // Wood that runs on keeps its strands where they were. A side shoot brings them into the side it stands on, over the width of its foot and a little more, as its sap goes in thicken(): those from its underside in the middle, those from its upper side around the collar to the edges, so that no two cross.
@@ -263,15 +278,26 @@ export function strands(mesh: TreeMesh, s: Scan, lens: LensId, pot: { h: number 
       if (l > 1e-5) { ox = x / l; oy = y / l; oz = z / l; } else { ox = E[0]; oy = E[1]; oz = E[2]; }
       c = i; i = p;
     }
+    if (ends) continue;
     // Out of the foot and into the soil: into its roots, or to the foot where the tree has none.
     if (R) { lo = 0; root(id, (Math.atan2(ox * G[0] + oy * G[1] + oz * G[2], ox * E[0] + oy * E[1] + oz * E[2]) / TAU) * K, r, v, rnd); continue; }
     const fx = seg[0] + ox * r * 0.9, fz = seg[2] + oz * r * 0.9, den = cnt[0] / Math.max(r, 1e-4);
     if (gap) bend(r, fx, seg[1], fz, 0, v, rnd, den, A[0], A[1], A[2]);
     put(fx, seg[1], fz, 0, v, rnd, den);
   }
+  // Through a seam that has closed: up the last joint of the shoot, over into the other stem, and down in that on the side it came in.
+  let f1 = F; s.joins.forEach((j, n) => {
+    for (let e = 0; e < over[n]; e++) {
+      first[f1++] = q; const id = mesh.ids[j.a] * 7 + e, a = j.a * 8, b = j.b * 8, rnd = hash(id, 3), r = seg[b + 6]; hr = hash(id, 2); lo = sa = sb = 0; frame(j.b); const th = ((j.seat + (hash(id, 4) - 0.5) * 1.6) / K) * TAU; ox = Math.cos(th) * E[0] + Math.sin(th) * G[0]; oy = Math.cos(th) * E[1] + Math.sin(th) * G[1]; oz = Math.cos(th) * E[2] + Math.sin(th) * G[2];
+      const ra = seg[a + 6] * 0.8, wx = (hash(id, 5) - 0.5) * ra, wy = (hash(id, 6) - 0.5) * ra, wz = (hash(id, 7) - 0.5) * ra, v = 0.75, h = Math.max(0, Math.min(1, ((seg[a + 3] - seg[b]) * A[0] + (seg[a + 4] - seg[b + 1]) * A[1] + (seg[a + 5] - seg[b + 2]) * A[2]) / (len[j.b] || 1))) * len[j.b], d = lie(r), x3 = seg[b] + A[0] * h * 0.5 + ox * d, y3 = seg[b + 1] + A[1] * h * 0.5 + oy * d, z3 = seg[b + 2] + A[2] * h * 0.5 + oz * d, x2 = seg[a + 3] + wx * 0.5, y2 = seg[a + 4] + wy * 0.5, z2 = seg[a + 5] + wz * 0.5; let al = along[j.a], lx = 0, ly = 0, lz = 0;
+      const go = (x: number, y: number, z: number, v: number) => { if (q > first[f1 - 1]) al -= Math.hypot(x - lx, y - ly, z - lz); lx = x; ly = y; lz = z; put(x, y, z, al, v, rnd, over[n] / Math.max(r, 1e-4)); };
+      go(seg[a] + wx, seg[a + 1] + wy, seg[a + 2] + wz, v); const mx = 2 * x2 - (seg[a] + wx + x3) / 2, my = 2 * y2 - (seg[a + 1] + wy + y3) / 2, mz = 2 * z2 - (seg[a + 2] + wz + z3) / 2; for (let k = 1; k <= 8; k++) { const t = k / 8, m = 1 - t; go(m * m * (seg[a] + wx) + 2 * m * t * mx + t * t * x3, m * m * (seg[a + 1] + wy) + 2 * m * t * my + t * t * y3, m * m * (seg[a + 2] + wz) + 2 * m * t * mz + t * t * z3, v); }
+      for (let i = j.b, c = 0; i >= 0; c++) { const p = par[i] < i ? par[i] : -1, k = i * 8; if (p >= 0 && s.seat[i] >= 0) { const w = B; w[0] = A[0]; w[1] = A[1]; w[2] = A[2]; frame(p); ox = w[0] + 0.4 * ox; oy = w[1] + 0.4 * oy; oz = w[2] + 0.4 * oz; } else if (p >= 0) frame(p); const u = ox * A[0] + oy * A[1] + oz * A[2]; ox -= A[0] * u; oy -= A[1] * u; oz -= A[2] * u; const l = Math.hypot(ox, oy, oz) || 1; ox /= l; oy /= l; oz /= l; const dd = lie(p >= 0 ? seg[p * 8 + 6] : seg[k + 6]); go(seg[k] + ox * dd, seg[k + 1] + oy * dd, seg[k + 2] + oz * dd, v * Math.max(0.35, 1 - 0.08 * c)); i = p; }
+    }
+  });
   // The way a strand runs at each point, and the ribbon between the points.
-  const tan = new Float32Array(q * 6), side = new Float32Array(q * 2), index = new Uint32Array((q - F) * 6); first[F] = q;
-  for (let f = 0, ix = 0; f < F; f++) for (let q0 = first[f], q1 = first[f + 1], j = q0; j < q1; j++) {
+  const tan = new Float32Array(q * 6), side = new Float32Array(q * 2), index = new Uint32Array((q - FJ) * 6); first[FJ] = q;
+  for (let f = 0, ix = 0; f < FJ; f++) for (let q0 = first[f], q1 = first[f + 1], j = q0; j < q1; j++) {
     const a = Math.max(q0, j - 1) * 6, b = Math.min(q1 - 1, j + 1) * 6; let x = pos[b] - pos[a], y = pos[b + 1] - pos[a + 1], z = pos[b + 2] - pos[a + 2]; const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l;
     for (let e = 0; e < 2; e++) { const o = (j * 2 + e) * 3; tan[o] = x; tan[o + 1] = y; tan[o + 2] = z; side[j * 2 + e] = e ? 1 : -1; }
     if (j > q0) { const o = (j - 1) * 2; index[ix++] = o; index[ix++] = o + 1; index[ix++] = o + 2; index[ix++] = o + 1; index[ix++] = o + 3; index[ix++] = o + 2; }
@@ -309,9 +335,9 @@ export function scanWood(u: TreeUniforms, wire: boolean): THREE.ShaderMaterial {
         ${wire ? '' : 'vec4 s=scanAt(aNode); vStore=s.x; vLive=s.w;'}
         int m=int(aNode+.5); vMark=texelFetch(uState,ivec2(m%128,m/128),0).r*255.;
         vec4 mv=modelViewMatrix*vec4(p,1.); vN=normalMatrix*normal; vV=-mv.xyz; gl_Position=projectionMatrix*mv; }`,
-    fragmentShader: `uniform vec3 uScanC[5]; uniform float uPulse; varying float vStore,vLive,vMark; varying vec3 vN,vV;
+    fragmentShader: `uniform vec3 uScanC[5]; uniform vec4 uScanK; uniform float uPulse; varying float vStore,vLive,vMark; varying vec3 vN,vV;
       void main(){ float nv=min(abs(dot(normalize(vN),normalize(vV))),1.),rim=pow(1.-nv,2.2);
-        ${wire ? 'vec3 c=vec3(.3,.13,.05)*(.2+1.2*rim);' : 'vec3 c=mix(vec3(.05,.055,.065)*(.5+1.6*rim),uScanC[0]*(.14+2.2*rim),vLive)+uScanC[1]*vStore*.05*(.3+.7*nv);'}
+        ${wire ? 'vec3 c=vec3(.3,.13,.05)*(.2+1.2*rim);' : 'vec3 c=mix(vec3(.05,.055,.065)*(.5+1.6*rim),uScanC[0]*(.14+2.2*rim),vLive)+(uScanK.y==0.?uScanC[3]*4.:uScanC[1])*vStore*.05*(.3+.7*nv);'}
         if(vMark>.5){ vec3 mk=vMark<1.5?vec3(1.,.72,.34):vMark<2.5?vec3(1.,.13,.06):vec3(.55,.95,.6); c=mix(c,mk*(.16+.9*rim)*(.8+.2*uPulse),.8); }
         gl_FragColor=vec4(c,1.); }`,
   });
