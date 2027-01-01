@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ALIVE, DEAD, K, KNOT, phaseOf, Tree } from '../src/sim/tree.ts';
+import { ALIVE, DEAD, K, KNOT, phaseOf, Tree, type Node } from '../src/sim/tree.ts';
 import type { SpeciesId, StyleId } from '../src/sim/species.ts';
 import { buildMesh } from '../src/mesh/build.ts';
 import { review } from '../src/sim/evaluate.ts';
@@ -37,10 +37,16 @@ describe('wood', () => {
     for (let k = 0; k < K; k++) { for (let j = 1; j < y; j++) expect(n.rings[j * K + k]).toBeGreaterThanOrEqual(n.rings[(j - 1) * K + k]); expect(n.w[k]).toBeGreaterThanOrEqual(n.rings[(y - 1) * K + k]); }
     for (const m of t.nodes) { expect(m.rings.length % K).toBe(0); let a = 0; for (let k = 0; k < K; k++) a += m.w[k] * m.w[k]; expect((a * Math.PI) / K).toBeCloseTo(m.area, 5); }
   });
+  it('turns old wood to heartwood where the leaves do not ask for it, from the heart out, and never the young rings', () => {
+    const t = grow('elm', 14.45), years = (n: Node) => n.rings.length / K, old = t.nodes.map((n) => n.old), wood = t.nodes.filter((n) => n.old > 0); expect(wood.length).toBeGreaterThan(100); for (const n of wood) { expect(years(n) - n.old).toBeGreaterThanOrEqual(5); expect(t.sapwood(n)).toBeLessThan(n.area); expect(t.sapwood(n)).toBeGreaterThan(0.15 * n.area); }
+    // It goes by a ring a winter and does not come back.
+    const id = new Map(t.nodes.map((n, i) => [n.id, old[i]])); t.advanceTo(15.45); let more = 0; for (const n of t.nodes) { const was = id.get(n.id); if (was === undefined) continue; expect(n.old - was).toBeGreaterThanOrEqual(0); expect(n.old - was).toBeLessThanOrEqual(1); more += n.old - was; } expect(more).toBeGreaterThan(50);
+  });
   it('adds up at a fork, as real trees do: the wood of the arms is that of the stem below', () => {
-    // Nothing in growth knows this rule of Leonardo's. On real trees the power at which the diameters add up lies between 1.8 and 2.3. Thinner stems are left out: every new shoot begins at the girth of a twig.
-    const t = grow('juniper', 9.6), arms = new Map<number, number[]>(); t.nodes.forEach((n, i) => { if (i && n.state === ALIVE && t.nodes[n.p].state === ALIVE && r(t.nodes[n.p]) > 0.015) arms.set(n.p, [...(arms.get(n.p) ?? []), n.area / t.nodes[n.p].area]); });
+    // Nothing in growth knows this rule of Leonardo's. On real trees the power at which the diameters add up lies between 1.8 and 2.3. Stems under 3 mm are asked only for their middle fork: a shoot begins as thick as it is strong, and has laid little wood of its own yet.
+    const t = grow('juniper', 9.6), arms = new Map<number, number[]>(), thin = new Map<number, number[]>(); t.nodes.forEach((n, i) => { if (!i || n.state !== ALIVE || t.nodes[n.p].state !== ALIVE) return; const arm = r(t.nodes[n.p]) > 0.015 ? arms : thin; arm.set(n.p, [...(arm.get(n.p) ?? []), n.area / t.nodes[n.p].area]); });
     const at = (a: number[], e: number) => a.reduce((s, x) => s + x ** (e / 2), 0), forks = [...arms.values()].filter((a) => a.length > 1 && a.every((x) => x > 0.1)), low = forks.filter((a) => at(a, 1.8) < 1).length, high = forks.filter((a) => at(a, 2.3) > 1).length;
+    const fine = [...thin.values()].filter((a) => a.length > 1 && a.every((x) => x > 0.1)).map((a) => at(a, 2)).sort((x, y) => x - y); expect(fine.length).toBeGreaterThan(40); expect(fine[fine.length >> 1]).toBeGreaterThan(0.9); expect(fine[fine.length >> 1]).toBeLessThan(1.12);
     expect(forks.length).toBeGreaterThan(20); expect(low).toBeLessThan(forks.length / 4); expect(high).toBeLessThan(forks.length / 4);
   });
   it('closes a wound from the wood around it, sooner under paste, and buries the knot', () => {
@@ -111,7 +117,8 @@ describe('line', () => {
     const form = (t: Tree) => review(t).marks.find((x) => x.id === 'form')!.score; for (const c of kept) c.advanceTo(15.3); expect(mid(kept.map(form))).toBeGreaterThan(0.7); expect(mid(three((seed) => form(mk(false, seed))))).toBeLessThan(0.3);
   }, 240_000);
   it('lays no wood under an open wound, so the trunk swells around it', () => {
-    const t = strips('maple', 10.1), b = t.nodes.filter((n) => n.order === 1 && !n.main && n.state === ALIVE && t.nodes[n.p].order === 0).sort((x, y) => y.area - x.area)[0], p = t.nodes[b.p]; expect(t.apply({ k: 'prune', n: b.id }).ok).toBe(true);
+    // A branch, and not the shoot that has become the trunk.
+    const t = strips('maple', 10.1), b = t.nodes.filter((n) => n.order === 1 && !n.main && n.state === ALIVE && t.nodes[n.p].order === 0 && n.area < 0.6 * t.nodes[n.p].area).sort((x, y) => y.area - x.area)[0], p = t.nodes[b.p]; expect(t.apply({ k: 'prune', n: b.id }).ok).toBe(true);
     const s = Math.round(t.byId(b.id)!.seat) % K, far = (s + K / 2) % K, w0 = p.w[s], f0 = p.w[far]; t.advanceTo(11); expect(t.byId(b.id)!.lip).toBeLessThan(1); expect(p.w[s] - w0).toBeLessThan((p.w[far] - f0) * 0.5);
   });
 });
