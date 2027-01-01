@@ -453,16 +453,20 @@ An elm drops nearly all its leaves in the first week, and a conifer keeps them a
 
 | Row | Elm | Pine | Juniper |
 | --- | --- | --- | --- |
-| `drought` | 8, was 6 | 7, was 1 | 6, was 8 |
-| `cut-roots` | 9, 9 | 8, 8 | 8, was 7 |
-| `roots-side` | 6, was 5 | 3, 3 | 2, was 0 |
-| `wound-sides` | 3, was 1 | 7, was 3 | 3, 3 |
-| `wound-vigour` | 5, was 6 | 7, 7 | 3, was 2 |
-| `graft` | 7, was 4 | 4, was 3 | 5, was 8 |
+| `drought` | 9, was 6 | 7, was 1 | 6, was 8 |
+| `cut-roots` | 9, 9 | 8, 8 | 7, 7 |
+| `roots-side` | 4, was 5 | 3, 3 | 0, 0 |
+| `wound-sides` | 2, was 1 | 7, was 3 | 3, 3 |
+| `wound-vigour` | 4, was 6 | 7, 7 | 2, 2 |
+| `graft` | 8, was 4 | 4, was 3 | 8, 8 |
+| `ring-branch` | 3, was 5 | 9 | 9 |
 | `never-watered`, `overfeed`, `underfeed`, `pot-size` (before those roots) | 9, 9 | 9, 9 | 9, 9 |
 
+- Six of these rows together: 98 of 162, where it was 84; `ring-branch` was counted with shares on the elm only. There the trunk under the ringed branch lays as much wood as on the twin on 6 of 9, where it was 4. Without the sheet it is 6 right of 9 both ways, so chance is likely.
+- **Ends in the wood.** In `tests/buried.test.ts` the end of some other twig lies in stout wood at 6.6 years on 3 of 9 kept maples, and on 2 of 9 in shares. At 12.5 years none does, both ways. So the test asks maple 77 and not 42.
 - The drought is two weeks for elm and pine and three for a juniper now, and eight for all in shares. Three of nine junipers lose no twig in three weeks.
 - **How far a row jumps by itself.** Before the main roots were in the sheet the same two versions gave `wound-sides` 4 and 7 on a pine and 0 and 4 on a juniper, the other way round. Nothing in a wound reads the water. So three or four of nine is what one version differs from the next by chance in that row.
+- **Wood swells at night.** How much wood is laid follows the pressure of the leaf, and the noon of a branch that is short of water is far lower than that of the rest. Taken in full, a branch above a wire left on laid hardly any wood, though all its sugar stayed there: 1.16 times what was laid below, against 1.50 in shares (nine elms, `wire-left`, lower on every one). Such a branch fills up again by night, and that is when wood swells, so its own shortfall counts for half: 1.53.
 - **What `noon` is for.** The crown of a grown elm drinks a fifth to a quarter of its pot in a morning. The caretaker waters by that, and so does the warning to the player (`dries`): the leaves of an elm go short at a reading of 0.32 to 0.40, where the old warning stood at 0.25. It was once taken off the wetness that rots roots as well. Then a strong tree in a pot that was never dry did not sour at all in three years.
 
 
