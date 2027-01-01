@@ -35,16 +35,27 @@ const OPEN: [name: string, species: SpeciesId, seed: number, why: string][] = pr
 /** The untouched trees are those of the other tests, and are kept with them. */
 class Kept extends Lab { override tree(t: number) { return process.env.SIM || process.env.HEED ? super.tree(t) : kept({ species: this.species, style: 'informal', seed: this.seed, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 }, ...(this.on ? { sheet: this.on !== '0' } : {}) }, t); } }
 const labs = new Map<string, Lab>(), lab = (id: SpeciesId, seed: number) => { const k = id + seed, l = labs.get(k) ?? new Kept(id, seed); labs.set(k, l); return l; }, wrong = (a: (typeof SURGERIES)[0]['asks'][0], v: number) => `${a.k} is ${v}, asked for ${a.min ?? ''}..${a.max ?? ''}: ${a.bad}`;
-it('asks every surgery of one tree', () => { expect(Object.keys(ON).sort()).toEqual(SURGERIES.map((s) => s.name).sort()); expect([...Object.values(ON).map((x) => x[1]), ...OPEN.map((x) => x[2])].every((x) => SEEDS.includes(x))).toBe(true); });
-for (const s of SURGERIES) {
-  const [id, seed] = ON[s.name];
-  describe(`${s.name}: ${s.does}, on ${id} ${seed}`, () => {
-    let x: number[] | string = 'it did not run'; beforeAll(() => { x = s.run(lab(id, seed)); }, 900_000);
-    it('can be done', () => { expect(x).toHaveLength(s.asks.length); expect(typeof x).toBe('object'); });
-    s.asks.forEach((a, i) => { it(a.says, () => { const v = (x as number[])[i]; expect(passes(a, v), wrong(a, v)).toBe(true); }); });
+/** They take long, so they are divided over some files of about as long each, tests/surgery-*.test.ts. What stands in none of these goes to `rest`, with all that the tree cannot do yet. */
+const PARTS = {
+  bark: ['ring-branch', 'ring-trunk', 'ring-half', 'wire-left', 'wound-vigour', 'wound-drawer', 'wound-size', 'wound-seal', 'wound-sides', 'strip-foot', 'bare-side', 'shari', 'hollow'],
+  cuts: ['cut-leader', 'sacrifice', 'lean', 'cut-roots', 'roots-side', 'pinch-branch', 'stub', 'graft', 'air-layer', 'stake', 'hard-cut'],
+  old: ['long-life'], repotted: ['long-repotted'],
+};
+type Part = keyof typeof PARTS | 'rest';
+const partOf = (name: string) => (Object.keys(PARTS) as (keyof typeof PARTS)[]).find((k) => PARTS[k].includes(name)) ?? 'rest';
+export function operate(part: Part) {
+  for (const s of SURGERIES.filter((s) => partOf(s.name) === part)) {
+    const [id, seed] = ON[s.name];
+    describe(`${s.name}: ${s.does}, on ${id} ${seed}`, () => {
+      let x: number[] | string = 'it did not run'; beforeAll(() => { x = s.run(lab(id, seed)); }, 900_000);
+      it('can be done', () => { expect(x).toHaveLength(s.asks.length); expect(typeof x).toBe('object'); });
+      s.asks.forEach((a, i) => { it(a.says, () => { const v = (x as number[])[i]; expect(passes(a, v), wrong(a, v)).toBe(true); }); });
+    });
+  }
+  if (part !== 'rest') return;
+  it('asks every surgery of one tree', () => { expect(Object.keys(ON).sort()).toEqual(SURGERIES.map((s) => s.name).sort()); expect([...Object.values(ON).map((x) => x[1]), ...OPEN.map((x) => x[2])].every((x) => SEEDS.includes(x))).toBe(true); });
+  describe('what the tree cannot do yet', () => {
+    for (const [name, id, seed, why] of OPEN) { const s = SURGERIES.find((q) => q.name === name)!; let x: number[] | string = 'it did not run';
+      describe(`${name} on ${id} ${seed}`, () => { beforeAll(() => { x = s.run(lab(id, seed)); }, 900_000); it('can be done', () => { expect(typeof x, String(x)).toBe('object'); }); it.fails(`answers as a real tree does (not yet: ${why})`, () => { s.asks.forEach((a, i) => { const v = (x as number[])[i]; expect(passes(a, v), wrong(a, v)).toBe(true); }); }); }); }
   });
 }
-describe('what the tree cannot do yet', () => {
-  for (const [name, id, seed, why] of OPEN) { const s = SURGERIES.find((q) => q.name === name)!; let x: number[] | string = 'it did not run';
-    describe(`${name} on ${id} ${seed}`, () => { beforeAll(() => { x = s.run(lab(id, seed)); }, 900_000); it('can be done', () => { expect(typeof x, String(x)).toBe('object'); }); it.fails(`answers as a real tree does (not yet: ${why})`, () => { s.asks.forEach((a, i) => { const v = (x as number[])[i]; expect(passes(a, v), wrong(a, v)).toBe(true); }); }); }); }
-});
