@@ -14,7 +14,7 @@ Needs Node 26 (`server/` and `scripts/*.ts` run as TypeScript directly, without 
 | `npm run build`, `npm start` | Server version, built to `dist`, served on 8787 |
 | `npm run build:pages` | GitHub Pages version, built to `dist-pages` |
 | `npm test` | All tests |
-| `npx vitest run tests/wood.test.ts` | One file. The slow ones are the tests of the simulation (`growth`, `shoots`, `wood`, `sim`, `roots`, `weather`, with what they share in `tests/lib-sim.ts`), `body` and `surgery` |
+| `npx vitest run tests/wood.test.ts` | One file. The slow ones are the tests of the simulation (`growth`, `shoots`, `wood`, `sim`, `roots`, `weather`, with what they share in `tests/lib-sim.ts`), `body` and the five of `surgery-*`, with their rows in `tests/lib-surgery.ts` |
 | `KEPT=0 npm test` | The same without the grown trees that are kept from earlier runs, see below. In PowerShell: `$env:KEPT='0'; npm test` |
 | `LIVING=0 npm test` | The same on trees without the sheet of living bark, with a list of their own of what is expected to fail. In PowerShell: `$env:LIVING='0'; npm test` |
 | `npm run typecheck` | Types, except in `scripts/`. Both builds do this too |
