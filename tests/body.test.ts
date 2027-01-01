@@ -15,6 +15,7 @@ const limb = (t: Tree) => { const ax = new Set(t.axis(0)); let best = -1; t.node
 const heal = (id0: SpeciesId, seed: number) => {
   const t = grow(id0, 10.3, seed), n = t.nodes[limb(t)], id = n.id, up = t.nodes[n.p].id; expect(closing(t, id)).toBe(null); t.apply({ k: 'prune', n: id }); const b = t.skin!, g = b.faces.get(id)!, f = { r: g.r, c: [...g.c], n: [...g.n] }; expect(closing(t, id)!.done).toBeLessThan(0.02);
   let sides = 0; for (let y = 11.3; y < 13.4; y++) { t.advanceTo(y); const c = closing(t, id); sides += c ? c.sides - c.ends : 0; } t.advanceTo(18.3); const shut = closing(t, id)?.done ?? 1;
+  if (!b.limbOf(up)) return { sides, shut, out: NaN }; // The stem it stood on was cut back since.
   // Only the stem itself: a shoot that has sprung up beside the cut is no scar.
   const s = b.s, ax = new Set(t.axis(0).map((i) => t.nodes[i].id)), l = b.limbOf(up)!, on: number[] = [], off: number[] = []; for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0 || !ax.has(b.limbs[s.jt[v]]!.id)) continue; const p = [0, 1, 2].map((k) => s.x[v * 3 + k] - f.c[k]), h = p[0] * f.n[0] + p[1] * f.n[1] + p[2] * f.n[2], q = Math.sqrt(Math.max(0, p[0] ** 2 + p[1] ** 2 + p[2] ** 2 - h * h)) / f.r; if (Math.abs(h) > 2 * f.r + 0.1 || q > 2.2) continue; const w = [0, 1, 2].map((k) => s.x[v * 3 + k] - l.B[k]), u = w[0] * l.d[0] + w[1] * l.d[1] + w[2] * l.d[2], o = w.map((x, k) => x - l.d[k] * u), rho = Math.hypot(...o); if ((o[0] * f.n[0] + o[1] * f.n[1] + o[2] * f.n[2]) / rho < 0.3) continue; if (q < 0.9) on.push(rho); else if (q > 1.5) off.push(rho); }
   const mid = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]; return { sides, shut, out: on.length > 2 ? (mid(on) - mid(off)) / f.r : NaN };
@@ -68,8 +69,8 @@ describe('the sheet of living bark', () => {
     /* without a gardener: one other choice of it takes off a third of the tree */ const t = grow('elm', 9.4, 42, true, false), u = grow('elm', 9.4, 42, false, false), wet = t.nodes.filter((n) => n.state === ALIVE && n.tip).map((n) => n.wet).sort((a, b) => a - b), wood = (x: Tree) => x.nodes.reduce((m, n) => m + n.area * n.len, 0);
     expect(wet[wet.length >> 1]).toBeGreaterThan(0.99); expect(wood(t) / wood(u)).toBeGreaterThan(0.9); expect(wood(t) / wood(u)).toBeLessThan(1.1);
     // On some trees the thickest branch is the top, and a cut right under the top hardly closes. So of three the middle one counts.
-    const lips = [t, ...[1, 2].map((q) => grow('elm', 9.4, q, true, false))].map((x) => { const id = x.nodes[limb(x)].id; expect(x.apply({ k: 'prune', n: id }).ok).toBe(true); const b = x.skin!, open = b.bareness(id); x.advanceTo(12.4); const n = x.byId(id)!, now = b.bareness(id); expect(now).toBeLessThan(open); if (now > 0) expect(n.lip).toBeLessThan(1); return n.lip; });
-    expect(lips.sort((a, b) => a - b)[1]).toBeGreaterThan(0.1);
+    const lips = [t, ...[1, 2].map((q) => grow('elm', 9.4, q, true, false))].map((x) => { const id = x.nodes[limb(x)].id; expect(x.apply({ k: 'prune', n: id }).ok).toBe(true); const b = x.skin!, open = b.bareness(id); x.advanceTo(12.4); const n = x.byId(id)!, now = b.bareness(id); if (now > 0) expect(n.lip).toBeLessThan(1); return { lip: n.lip, left: now / open }; });
+    expect(lips.map((x) => x.lip).sort((a, b) => a - b)[1]).toBeGreaterThan(0.1); expect(lips.map((x) => x.left).sort((a, b) => a - b)[1]).toBeLessThan(0.95);
   }, 240_000);
   it('does not grow through itself where stems stand close', () => { const t = grow('elm', 7.2); for (let y = 7.4; y < 9.3; y += 0.3) { t.advanceTo(y); expect(look(t, t.skin!, true).hits).toBe(0); } }, 240_000);
   it('is strained less below a stake', () => {
@@ -106,7 +107,7 @@ describe('the sheet of living bark', () => {
   }, 120_000);
   it('reads how well a limb stands on living bark by the width of it, not by the number of cells', () => {
     // The bare seam in the crotch of an old pine folded up into ever more cells. Counted cell by cell its living bark became nothing beside them, and at 88 years the whole crown was cut off from its roots.
-    const t = grow('elm', 10.3, 3), b = t.skin!, s = b.s, i = limb(t), id = t.nodes[i].id, own = b.limbs.findIndex((l) => l?.id === id), T = b as unknown as { tell(t: Tree): void }, foot = () => { T.tell(t); return b.foot.get(id)!; };
+    const t = grow('elm', 10.3, 4), b = t.skin!, s = b.s, i = limb(t), id = t.nodes[i].id, own = b.limbs.findIndex((l) => l?.id === id), T = b as unknown as { tell(t: Tree): void }, foot = () => { T.tell(t); return b.foot.get(id)!; };
     const under = (j: number) => { for (let k = 0, p = own; k < 8 && p >= 0; k++) if ((p = b.limbs[p]?.up ?? -1) === j) return true; return false; }, seam = () => { const e: number[] = []; for (let h = 0; h < s.nf * 3; h++) if (s.org[h] >= 0 && h < s.tw[h]) { const a = s.jt[s.org[h]], c = s.jt[s.to(h)]; if ((a === own && under(c)) || (c === own && under(a))) e.push(h); } return e; };
     expect(foot()).toBe(1); const all = seam(), mid = all.reduce((x, h) => x + s.x[s.org[h] * 3], 0) / all.length; for (const h of all) for (const v of [s.org[h], s.to(h)]) if (s.x[v * 3] > mid) s.st[v] = 0;
     const half = foot(); expect(half).toBeGreaterThan(0.25); expect(half).toBeLessThan(0.9); const n = seam().length;

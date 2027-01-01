@@ -16,18 +16,16 @@ const ON: Record<string, [species: SpeciesId, seed: number]> = {
 };
 /** What the tree cannot do yet: rows of which half of the ten seeds or more fail, with the sheet. Each is asked of the first seed that fails and is expected to. When the sim learns it, its test turns red: count the ten again, and take the line out if most pass. */
 const OPEN: [name: string, species: SpeciesId, seed: number, why: string][] = process.env.LIVING === '0' ? [] : [
-  ['wound-vigour', 'juniper', 42, '3 of 10 pass. A starved juniper closes a wound 1.13 times as slowly, where 1.2 is asked: it is hardly hurt or it dies, and nothing lies in between'],
-  ['wound-sides', 'elm', 2, '4 of 10 pass. The face closes 1.25 times as fast from its sides as from its ends, where 1.5 is asked'],
+  ['wound-vigour', 'juniper', 3, '4 of 10 pass. A starved juniper closes a wound 1.15 times as slowly, where 1.2 is asked: it is hardly hurt or it dies, and nothing lies in between'],
+  ['wound-sides', 'elm', 3, '4 of 10 pass. The face closes 1.08 times as fast from its sides as from its ends, where 1.5 is asked'],
   ['wound-sides', 'juniper', 42, '4 of 10 pass. The same, 1.16 times'],
   ['cut-leader', 'elm', 42, '2 of 10 pass. On four no shoot gets ahead of the others that wake (1.08 times here, where 1.2 is asked), on three the trunk does not narrow at the old cut'],
   ['cut-leader', 'pine', 3, '2 of 10 pass. Of the shoots that wake one gets ahead on 5 of 10, and stands at the top on 7'],
   ['lean', 'juniper', 2, '10 of 20 pass. A leaning trunk becomes 1.07 times as oval, where 1.05 is asked, and 8 of 20 stay below that'],
   ['roots-side', 'juniper', 3, '5 of 10 pass. The side over the cut roots makes 1.07 times as much shoot as the other, where 0.85 is asked: two sides of a crown differ by as much from tree to tree'],
   ['roots-side', 'pine', 3, '5 of 10 pass. The same, 0.88'],
-  ['roots-side', 'maple', 42, '5 of 10 pass. The same, 0.98, and that is what a maple does: its water goes around the trunk'],
   ['pinch-branch', 'elm', 42, '5 of 10 pass. The branches beside it grow 1.03 times as much as on the twin, where 1.02 is asked, and on half the trees less than that'],
-  ['long-repotted', 'juniper', 42, '5 of 10 pass. All live, but on the other half the height between 40 and 60 years changes by more than a fifth'],
-  ['drought', 'pine', 2, '5 of 10 pass. Two years later it lays 0.84 of a normal ring, where 0.9 is asked'],
+  ['long-repotted', 'juniper', 77, '5 of 10 pass. All live, but on the other half the height between 40 and 60 years changes by more than is asked'],
 ];
 
 const labs = new Map<string, Lab>(), lab = (id: SpeciesId, seed: number) => { const k = id + seed, l = labs.get(k) ?? new Lab(id, seed); labs.set(k, l); return l; }, wrong = (a: (typeof SURGERIES)[0]['asks'][0], v: number) => `${a.k} is ${v}, asked for ${a.min ?? ''}..${a.max ?? ''}: ${a.bad}`;
