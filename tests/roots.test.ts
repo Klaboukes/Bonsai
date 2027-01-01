@@ -15,8 +15,9 @@ describe('roots', () => {
     const sum = main(t).reduce((s, q) => s + q.a, 0) / t.nodes[0].area; expect(sum).toBeGreaterThan(0.6); expect(sum).toBeLessThan(1);
   });
   it('thickens the roots under living bark, and hardly those under bare wood', () => {
-    const t = grow('juniper', 12.05, 7); for (const az of [1, 1.9]) t.apply({ k: 'shari', n: t.nodes[0].id, az }); const R = main(t), was = R.map((q) => q.a), bare = R.map((q) => t.nodes[0].cam[Math.round(q.seat) % K] < 0.5); t.advanceTo(15);
-    const g = (on: boolean) => { const x = R.flatMap((q, i) => (bare[i] === on ? [q.a / was[i] - 1] : [])); return x.reduce((a, b) => a + b, 0) / x.length; }; expect(g(false)).toBeGreaterThan(2 * g(true));
+    // On nine junipers the roots under living bark lay 2.3 to 5.5 times as much. One tree says little, so the middle one of three.
+    const got = three((seed) => { const t = grow('juniper', 12.05, seed); for (const az of [1, 1.9]) t.apply({ k: 'shari', n: t.nodes[0].id, az }); const R = main(t), was = R.map((q) => q.a), bare = R.map((q) => t.nodes[0].cam[Math.round(q.seat) % K] < 0.5); t.advanceTo(15);
+    const g = (on: boolean) => { const x = R.flatMap((q, i) => (bare[i] === on ? [q.a / was[i] - 1] : [])); return x.reduce((a, b) => a + b, 0) / x.length; }; return g(false) / g(true); }); expect(mid(got)).toBeGreaterThan(2);
   });
   it('prunes them with a cut: harder work takes more, what lies outside the ball goes with its fine roots, and the cut ends fork', () => {
     const lost = (['light', 'normal', 'radial'] as const).map((k) => { const t = grow('maple', 12.2), n = t.d.roots.length, m = t.d.rootMass; t.apply({ k: 'repot', pot: { ...POT }, roots: k }); expect(t.d.roots.length).toBeLessThanOrEqual(n); expect(fine(t)).toBeCloseTo(t.d.rootMass, 3); return 1 - t.d.rootMass / m; });

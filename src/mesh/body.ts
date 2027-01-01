@@ -89,7 +89,7 @@ export function skinOf(tree: Tree, t: number, TILE: number, from = -1): Skin | n
 
 function emit(tree: Tree, b: Body, t: number, from: number, TILE: number, tube: Tube, roots: { c: V3; r: number }[][], back: Parameters<Skin['emit']>[2], o: Parameters<Skin['emit']>[3], index: number[]): Shown {
   const { s, lit, lv, tight, flat, moved, tears, saws, bred } = shape(tree, b, t, tube, roots), nv = s.nv, X = s.x, { org, vh, st, kn, kd, jt, pin, ba, bs, bb, bw } = s, nx = (h: number) => (h % 3 === 2 ? h - 2 : h + 1);
-  const live = new Float32Array(nv * 3), bare = new Float32Array(nv * 3), nf = s.nf * 3, dead = (v: number) => (st[v] ? 0 : 1), node = b.limbs.map((l) => (l ? tree.idx(l.id) : 0));
+  const live = new Float32Array(nv * 3), bare = new Float32Array(nv * 3), nf = s.nf * 3, dead = (v: number) => (st[v] ? 0 : 1), node = b.limbs.map((l) => (l ? Math.max(0, tree.idx(l.id)) : 0)); // A root counts as the foot of the trunk.
   /** The cut whose face a triangle belongs to. The edge of one is a line through the mesh, so all three corners lie on it; but under a lip that comes over it, one will do. */
   const cutOf = (a: number, c: number, d: number): number => { const x = !st[a] && kn[a] > 0, y = !st[c] && kn[c] > 0, z = !st[d] && kn[d] > 0; if (!x && !y && !z) return 0; const id = kn[x ? a : y ? c : d], q = saws.get(id); return (x && y && z) || !q || (st[a] && s.at[a] > q.t) || (st[c] && s.at[c] > q.t) || (st[d] && s.at[d] > q.t) ? id : 0; };
   const normals = () => {
@@ -239,7 +239,7 @@ function emit(tree: Tree, b: Body, t: number, from: number, TILE: number, tube: 
 /** Lays on X what the joints have grown since the sheet last did. N: the way out at every point. */
 function swell(tree: Tree, b: Body, X: Float32Array, s: Sheet, N?: Float32Array): Float32Array {
   if (!N) { const { org } = s; N = new Float32Array(s.nv * 3); for (let h = 0; h < s.nf * 3; h += 3) { if (org[h] < 0) continue; const i = org[h] * 3, j = org[h + 1] * 3, k = org[h + 2] * 3, c = cross([X[j] - X[i], X[j + 1] - X[i + 1], X[j + 2] - X[i + 2]], [X[k] - X[i], X[k + 1] - X[i + 1], X[k + 2] - X[i + 2]]); for (const q of [i, j, k]) for (let e = 0; e < 3; e++) N[q + e] += c[e]; } for (let v = 0; v < s.nv; v++) { const q = v * 3, l = Math.hypot(N[q], N[q + 1], N[q + 2]) || 1; for (let e = 0; e < 3; e++) N[q + e] /= l; } }
-  const more = b.limbs.map((l) => { const i = l ? tree.idx(l.id) : -1; return l && i >= 0 ? clamp(Math.sqrt(tree.nodes[i].area / Math.PI) - Math.sqrt(l.area / Math.PI), 0, 0.02) : 0; });
+  const more = b.limbs.map((l) => { const a = l ? b.size(tree, l.id) : -1; return l && a >= 0 ? clamp(Math.sqrt(a / Math.PI) - Math.sqrt(l.area / Math.PI), 0, 0.02) : 0; });
   for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v]) for (let k = 0; k < 3; k++) X[v * 3 + k] += N[v * 3 + k] * more[s.jt[v]]; return X;
 }
 /** The sheet as it lies today, on a copy: with what its joints have grown since it last did, closer points where a coarse triangle would show, and drawn out to meet the thin shoots that stand on it. */
@@ -443,7 +443,7 @@ function unfold(s: Sheet, flat: Float32Array, hold?: Set<number>) {
 }
 /** The end of the sheet goes down into the tube of the thin shoot that comes out of it. */
 function slim(tree: Tree, s: Sheet, l: Limb, tube: Tube, lit: Float32Array) {
-  const X = s.x, i = tree.idx(l.id), n = tree.nodes[i], q = tube(i); if (!n || l.u1 >= 1 || !q || q.length < 2) return; const P = tree.pos, B = tree.base, o = i * 3, a: V3 = [B[o], B[o + 1], B[o + 2]], d = n.d, L = Math.hypot(P[o] - a[0], P[o + 1] - a[1], P[o + 2] - a[2]) * l.u1 || 1e-6;
+  if (l.id < 0) return; const X = s.x, i = tree.idx(l.id), n = tree.nodes[i], q = tube(i); if (!n || l.u1 >= 1 || !q || q.length < 2) return; const P = tree.pos, B = tree.base, o = i * 3, a: V3 = [B[o], B[o + 1], B[o + 2]], d = n.d, L = Math.hypot(P[o] - a[0], P[o + 1] - a[1], P[o + 2] - a[2]) * l.u1 || 1e-6;
   const at = (al: number): { c: V3; r: number } => { let k = 0, u = 0; for (; k < q.length - 1; k++) { const x = dot([q[k].c[0] - a[0], q[k].c[1] - a[1], q[k].c[2] - a[2]], d), y = dot([q[k + 1].c[0] - a[0], q[k + 1].c[1] - a[1], q[k + 1].c[2] - a[2]], d); if (y >= al) { u = clamp((al - x) / Math.max(1e-9, y - x)); break; } } k = Math.min(k, q.length - 2); const e = q[k], f = q[k + 1]; return { c: [lerp(e.c[0], f.c[0], u), lerp(e.c[1], f.c[1], u), lerp(e.c[2], f.c[2], u)], r: lerp(e.r, f.r, u) }; };
   const j = s.jt[l.cap], r0 = at(L).r, from = Math.max(-r0, L - Math.max(6 * r0, 0.03)), wide = (x: number) => { if (s.jt[x] === j) return 3 * r0; return s.jt[x] === l.up ? 1.7 * r0 : 0; }, seen = new Set([l.cap]), list = [l.cap];
   while (list.length) {

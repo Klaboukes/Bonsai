@@ -3,7 +3,7 @@ import { coil } from '../sim/coil.ts';
 import { clamp, cross, dot, hash, lerp, noise3, norm, perp, smooth, type V3 } from '../sim/math.ts';
 import { skinOf, trace, type Skin } from './body.ts';
 import { ALONG, dried, heartAt, heartOf, pale, shadeAt, splinters, stands, tearOf, tornBy, woodOf } from './face.ts';
-import { JIN, ALIVE, DEAD, KNOT, K, collarOf, phaseOf, STEPS_PER_YEAR, type Node, type Tree, type TreeData } from '../sim/tree.ts';
+import { JIN, ALIVE, DEAD, KNOT, K, collarOf, phaseOf, rootId, STEPS_PER_YEAR, type Node, type Tree, type TreeData } from '../sim/tree.ts';
 
 /** The tree as it stood a moment ago. A mesh built with it also says where every point was then, so the picture can grow from one into the other. */
 export interface Was { t: number; nodes: Node[]; d: TreeData }
@@ -1095,7 +1095,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       return out;
     };
     for (let i = 0; i < d.roots.length; i++) {
-      const l = d.roots[i]; if (l.p >= 0) continue; const bark = l.cam.length ? (2 * l.cam[0] + l.cam[1] + l.cam[2] + l.cam[6] + l.cam[7]) / 6 : 1; // How much of the bark lives on the side that shows.
+      const l = d.roots[i]; if (l.p >= 0 || (hide && tree.skin!.has(rootId(l)))) continue; const bark = l.cam.length ? (2 * l.cam[0] + l.cam[1] + l.cam[2] + l.cam[6] + l.cam[7]) / 6 : 1; // How much of the bark lives on the side that shows.
       const gone = smooth(0.7, 0.3, bark);
       const now = root(d.roots, i, r0, d.rootWork, t), then = from && dA.roots[i]?.p === -1 ? root(dA.roots, i, r0A, dA.rootWork, tA) : now;
       const rings: Ring[] = now.map((q, k) => ({ c: q.c, r: q.r, s: q.s, node: 0, nb: -1, nf: 0, age: q.age, young: 0, dead: gone, bite: 0, h: 1, c0: then[k].c, r0: then[k].r, s0: then[k].s, age0: then[k].age, young0: 0 }));

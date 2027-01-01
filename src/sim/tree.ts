@@ -190,6 +190,8 @@ export interface Pot { shape: PotShape; glaze: string; size: number }
  *  d, len: where it goes, from the end of its parent. a: its wood. f: the fine roots on it, as a share of what the crown needs. w: how strong it is beside the others. cut: its end was cut off, and will fork.
  *  r: how far its wood reaches from its heart under each of its strips of cambium, and cam: how much of each is alive, as in a stem. Thin root is round and has no r, and no cam means that all of it lives. st: the sugar in store in a root that stands at the foot of the trunk and in all that grows from it, its part of `store`. got: the share of the sap that comes down to such a root. */
 export interface Root { p: number; seat: number; d: V3; len: number; a: number; f: number; w: number; seed: number; cut: number; st: number; got: number; r: number[]; cam: number[] }
+/** The name of a root in the sheet of bark. Roots are numbered anew each time some go, so there a root goes by the number it was made from, below all names of joints. */
+export const rootId = (q: { seed: number }) => -2 - q.seed;
 /** A place where living bark is kept wet and can root: moss bound around the foot of joint n (moss 1), or the soil a low branch has come to lie on (moss 0). near: how far it is to its first roots, 0 to 1. mass: its fine roots, as a share of what the leaves above it need. roots: as those of the tree, from the foot of that joint. */
 export interface Pack { n: number; moss: number; near: number; mass: number; roots: Root[] }
 /** Something beside the tree that takes its light: a wall or a hedge. az: which way it stands. off: how far from the trunk. high: how far it reaches above the soil. wide: how wide it is, left out for one without an end. */
@@ -2477,14 +2479,14 @@ function woodGrid(tree: Tree, P: Float32Array, now = 0): Wood {
     return out;
   } };
 }
-/** The same question as deep(), asked of the sheet of cells: by the cell nearest to the point, and which way that faces. */
+/** The same question as deep(), asked of the sheet of cells: by the cell nearest to the point, and which way that faces. A root in the sheet counts as the foot it stands at. */
 function bark(tree: Tree): Wood['deep'] {
-  const s = tree.skin!.s, X = s.x, at = tree.skin!.limbs.map((l) => (l ? tree.idx(l.id) : -1)), cells = new Map<number, number[]>(), face = new Map<number, V3>(), c = (v: number) => Math.floor(v / SWELL) + 512, key = (x: number, y: number, z: number) => (x * 1024 + y) * 1024 + z;
+  const s = tree.skin!.s, X = s.x, at = tree.skin!.limbs.map((l) => (l ? (l.id < -1 ? 0 : tree.idx(l.id)) : -1)), cells = new Map<number, number[]>(), face = new Map<number, V3>(), c = (v: number) => Math.floor(v / SWELL) + 512, key = (x: number, y: number, z: number) => (x * 1024 + y) * 1024 + z;
   for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0) { const k = key(c(X[v * 3]), c(X[v * 3 + 1]), c(X[v * 3 + 2])), l = cells.get(k); if (l) l.push(v); else cells.set(k, [v]); }
   return (x, y, z, less) => {
     let best = SWELL * SWELL, v0 = -1; for (let i = c(x) - 1; i < c(x) + 2; i++) for (let j = c(y) - 1; j < c(y) + 2; j++) for (let k = c(z) - 1; k < c(z) + 2; k++) for (const v of cells.get(key(i, j, k)) ?? []) { const d = (X[v * 3] - x) ** 2 + (X[v * 3 + 1] - y) ** 2 + (X[v * 3 + 2] - z) ** 2; if (d < best) { best = d; v0 = v; } }
     if (v0 < 0) return -SWELL; let n = face.get(v0); if (!n) { const R = s.ring(v0).map((h): V3 => { const w = s.to(h); return [X[w * 3] - X[v0 * 3], X[w * 3 + 1] - X[v0 * 3 + 1], X[w * 3 + 2] - X[v0 * 3 + 2]]; }); n = [0, 0, 0]; for (let i = 0; i < R.length; i++) n = add(n, cross(R[i], R[(i + 1) % R.length])); face.set(v0, (n = norm(n))); }
-    return n[0] * (X[v0 * 3] - x) + n[1] * (X[v0 * 3 + 1] - y) + n[2] * (X[v0 * 3 + 2] - z) - (less ? less(at[s.jt[v0]] ?? -1) : 0);
+    return n[0] * (X[v0 * 3] - x) + n[1] * (X[v0 * 3 + 1] - y) + n[2] * (X[v0 * 3 + 2] - z) - (less && (at[s.jt[v0]] ?? -1) >= 0 ? less(at[s.jt[v0]]) : 0);
   };
 }
 /** Wood as it stands today is the joints at their girth, and the sheet of cells around the thick ones: that swells out where branches meet, beyond what the joints say. */
