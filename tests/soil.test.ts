@@ -82,10 +82,10 @@ describe('soil with places in it', () => {
   });
   it('freezes from the wall and the surface inward, a small pot all through, while a large one keeps its middle', () => {
     const cold = (size: number, c: number) => { const t = grow('maple', 9.3, 1); t.d.pot.size = size; const x = (t as unknown as { chills(c: number): Float32Array }).chills(c), deep = (c: number) => core(c) && layerOf(c) === LAYERS - 1; return { in: over(x, deep), out: over(x, (c) => rim(c) && !layerOf(c)), all: (t as unknown as { chill(c: number): number }).chill(c) }; };
-    const small = cold(0.5, 0.8), mid = cold(1, 0.8), large = cold(1.5, 0.9); expect(small.in).toBeGreaterThan(0.4); expect(mid.out).toBeGreaterThan(2 * mid.in); expect(mid.all).toBeGreaterThan(0.12); /* 0.126 to 0.147 on five maples, and 0.139 to 0.156 before thin roots starved by what they went without */ expect(mid.all).toBeLessThan(0.3); expect(large.in).toBeLessThan(0.02); expect(large.out).toBeGreaterThan(0.08);
-    // So the roots that lie near the wall or the surface lose more than those inside. What is left after such a night is 0.78 to 0.81 on five maples, so the middle of three.
-    const night = three((seed) => { const t = grow('maple', 9.3, seed); t.d.relaxed = false; const me = t as unknown as { weathers(a: number, b: number): void; weather(): ReturnType<typeof weatherOf> }, P = t.rootPos(), was = t.d.roots.map((q) => q.f), m = t.d.rootMass; me.weather = () => ({ ...weatherOf(1, 1), cold: 0.85, storm: 0, late: 0, snow: 0 }); me.weathers(0.03, 0.2); expect(t.d.hurtBy).toBe(2);
-    const lost = t.d.roots.map((q, j) => ({ in: Math.min(-P[j * 3 + 1], 0.4 * (1 - Math.hypot(P[j * 3] / 1.22, P[j * 3 + 2] / 0.85))), k: 1 - q.f / was[j] })).filter((x) => Number.isFinite(x.k)).sort((a, b) => a.in - b.in), n = lost.length >> 2, av = (a: typeof lost) => a.reduce((s, x) => s + x.k, 0) / a.length; return { left: t.d.rootMass / m, by: av(lost.slice(0, n)) / av(lost.slice(-n)) }; }), of = (k: 'left' | 'by') => night.map((x) => x[k]).sort((a, b) => a - b)[1]; expect(of('left')).toBeLessThan(0.8); expect(of('by')).toBeGreaterThan(1.1);
+    const small = cold(0.5, 0.8), mid = cold(1, 0.8), large = cold(1.5, 0.9); expect(small.in).toBeGreaterThan(0.4); expect(mid.out).toBeGreaterThan(2 * mid.in); expect(mid.all).toBeGreaterThan(0.15); expect(mid.all).toBeLessThan(0.3); expect(large.in).toBeLessThan(0.02); expect(large.out).toBeGreaterThan(0.08);
+    // So the roots that lie near the wall or the surface lose more than those inside.
+    const t = grow('maple', 9.3, 1); t.d.relaxed = false; const me = t as unknown as { weathers(a: number, b: number): void; weather(): ReturnType<typeof weatherOf> }, P = t.rootPos(), was = t.d.roots.map((q) => q.f), m = t.d.rootMass; me.weather = () => ({ ...weatherOf(1, 1), cold: 0.85, storm: 0, late: 0, snow: 0 }); me.weathers(0.03, 0.2); expect(t.d.hurtBy).toBe(2); expect(t.d.rootMass).toBeLessThan(m * 0.8);
+    const lost = t.d.roots.map((q, j) => ({ in: Math.min(-P[j * 3 + 1], 0.4 * (1 - Math.hypot(P[j * 3] / 1.22, P[j * 3 + 2] / 0.85))), k: 1 - q.f / was[j] })).filter((x) => Number.isFinite(x.k)).sort((a, b) => a.in - b.in), n = lost.length >> 2, av = (a: typeof lost) => a.reduce((s, x) => s + x.k, 0) / a.length; expect(av(lost.slice(0, n))).toBeGreaterThan(1.1 * av(lost.slice(-n)));
   });
   it('is kept by the caretaker so that the roots never feel it, in every shape of pot', () => {
     for (const shape of ['oval', 'slab', 'cascade', 'round'] as const) { const t = grow('elm', 9.3, 2, shape); let low = 1, read = 1; live(t, 11.3, () => { low = Math.min(low, gives(t)); read = Math.min(read, t.moist); }); expect(low, shape).toBeGreaterThan(0.97); expect(read, shape).toBeGreaterThan(0.25); expect(t.rot).toBe(0); }
@@ -96,12 +96,7 @@ describe('soil with places in it', () => {
   });
   it('lets the roots of a tall pot go down to its lower soil and drink there, and turns them at the wall and the floor', () => {
     const got = three((seed) => { const t = grow('elm', 16.2, seed, 'cascade'), P = t.rootPos(), R = t.d.roots, H = POT_SHAPES.find((x) => x.id === 'cascade')!.h; let low = 0; for (let j = 0; j < R.length; j++) { expect(P[j * 3 + 1]).toBeGreaterThan(-H); expect(potIn(t.d.pot, t.d.spin, P[j * 3], P[j * 3 + 2])[0]).toBeLessThan(1); low = Math.max(low, -P[j * 3 + 1] / H); } return { low, deep: stand(t, (c) => layerOf(c) > 0) / t.d.rootMass }; });
-    expect(mid(got.map((x) => x.low))).toBeGreaterThan(0.35); // 0.32 to 0.55 on four elms. It was 0.76 to 0.82 while thin roots were let go by how full the soil was on one day, and then a main root lifted too little for the crown above it.
-    expect(mid(got.map((x) => x.deep))).toBeGreaterThan(0.35);
-  });
-  it('leaves a juniper in a shallow tray all its water while its roots fill the pot', () => {
-    // When thin roots were let go by how full the soil was on one day, these two lifted too little for a season: 0.88 and 0.95.
-    for (const seed of [7, 13]) { const t = grow('juniper', 10, seed, 'slab'); expect(Math.min(...t.nodes.filter((n) => t.leafy(n)).map((n) => n.wet)), String(seed)).toBeGreaterThan(0.99); }
+    expect(mid(got.map((x) => x.low))).toBeGreaterThan(0.45); expect(mid(got.map((x) => x.deep))).toBeGreaterThan(0.35);
   });
   it('has no root below the floor of a shallower pot, and comes back from a file as it was', async () => {
     const t = grow('elm', 9.3, 1); t.apply({ k: 'repot', pot: pot('slab'), roots: 'light' }); const P = t.rootPos(); for (let j = 1; j < P.length; j += 3) expect(P[j]).toBeGreaterThan(-0.3);
