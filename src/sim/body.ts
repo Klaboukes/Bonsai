@@ -536,7 +536,7 @@ export class Body {
       }
       return best >= FAR ? FAR : Math.max(0, (best - 0.3 * h) * 0.4);
     };
-    const thick = 0.99 - 0.1 * sp.flute, press = new Map<number, number>(), mainOf = new Int32Array(nl).fill(-1); L.forEach((l, j) => { if (!l || l.id >= 0) return; let k = j; while (L[L[k]!.up]!.id < 0) k = L[k]!.up; mainOf[j] = k; });
+    const thick = 0.99 - 0.1 * sp.flute;
     for (let v = 0; v < nv; v++) {
       if (vh[v] < 0 || !st[v]) continue; const o = v * 3, j = jt[v]; if (pin[v]) continue; const c = lead[j], u = L[j]!.up, len = G[j * 14 + 6], f = al[v] / len; let d = dr[j], R = G[j * 14 + 7]; if (f > 0.5 && c >= 0) { const q = Math.min(1, f) - 0.5; d = lerp(d, dr[c], q); R = lerp(R, G[c * 14 + 7], q); } else if (f < 0.5 && u >= 0 && lead[u] === j) { const q = 0.5 - Math.max(0, f); d = lerp(d, dr[u], q); R = lerp(R, G[u * 14 + 7], q); }
       let x = (d * W[v] * la[j]) / (ws[j] || 1); const h = sz[v];
@@ -546,16 +546,13 @@ export class Body {
       if (rho[v] < thick * R && !(by[v] & 1)) { const c = (nn[o] * rx[o] + nn[o + 1] * rx[o + 1] + nn[o + 2] * rx[o + 2]); if (c > 0.3 && sunk[v] > 0) x += Math.min(0.12 * R, (thick * R - rho[v]) * 0.5) * smooth(0.3, 0.7, c) * sunk[v]; }
       // Two stems that lean on each other stop before they meet: bark presses on bark there. At the bottom of the fork the cells between them go on, and so it closes from below.
       // Not the lips of a wound: those come towards each other to meet.
-      if (near[j] && (by[v] & 5) !== 1) for (const q of near[j]!) { const w = gap(q, X[o], X[o + 1], X[o + 2]); if (w > 0.6 * G[q * 14 + 7] + 3 * x + 0.004 || (q5[0] * nn[o] + q5[1] * nn[o + 1] + q5[2] * nn[o + 2]) / (q5[3] || 1) > 0.2) continue; const m = room(v, h); if (m < x) { const a = mainOf[j], b = mainOf[q]; if (a >= 0 && b >= 0 && a !== b) { const k = Math.min(a, b) * nl + Math.max(a, b); press.set(k, (press.get(k) ?? 0) + (x - m) * ar[v]); } x = m; } break; }
+      if (near[j] && (by[v] & 5) !== 1) for (const q of near[j]!) { const w = gap(q, X[o], X[o + 1], X[o + 2]); if (w > 0.6 * G[q * 14 + 7] + 3 * x + 0.004 || (q5[0] * nn[o] + q5[1] * nn[o + 1] + q5[2] * nn[o + 2]) / (q5[3] || 1) > 0.2) continue; x = Math.min(x, room(v, h)); break; }
       // A root thins out to where it leaves the sheet and goes on down in the soil.
       if (L[j]!.id < 0 && c < 0) x *= 1 - 0.9 * smooth(0.2, 0.9, f);
       // Under a wire the wood stays where the wire is, and swells on either side of it.
       if (tie[v] > 0 || lim[v] > 0) x = lerp(x, clamp(lim[v] - rho[v], 0, x), Math.min(1, this.held[v]));
       dh[v] = x;
     }
-    // Two roots that press on each other cannot move aside in the soil. What they have no room for between them comes out where they part, in the fork they share: so that fork moves outward year after year, and they become a plate.
-    if (press.size) { const fork = new Map<number, number[]>(); for (let v = 0; v < nv; v++) { const a = vh[v] >= 0 && st[v] && !pin[v] ? mainOf[jt[v]] : -1; if (a < 0) continue; for (let e = at[v]; e < at[v + 1]; e++) { const b = st[nb[e]] ? mainOf[jt[nb[e]]] : -1; if (b < 0 || b === a) continue; const k = Math.min(a, b) * nl + Math.max(a, b); if (!press.has(k)) continue; const l = fork.get(k); if (l) l.push(v); else fork.set(k, [v]); break; } }
-      for (const [k, l] of fork) { let A = 0; for (const v of l) A += ar[v]; const x = press.get(k)! / A; for (const v of l) dh[v] += Math.min(x, 0.35 * sz[v]); } }
     { const sum = new Float64Array(nl * K), a = new Float64Array(nl * K); for (let v = 0; v < nv; v++) if (vh[v] >= 0 && !pin[v] && (jt[v] !== foot || X[v * 3 + 1] >= SOIL)) { const k = jt[v] * K + (Math.round((Math.atan2(sn[v], cs[v]) / TAU) * K + K) % K); if (st[v]) { a[k] += ar[v]; sum[k] += dh[v] * ar[v]; } } L.forEach((l, j) => { if (l) for (let k = 0; k < K; k++) if (a[j * K + k] > 0) l.laid[k] += sum[j * K + k] / a[j * K + k]; }); }
     this.front(dh, by, far, rx);
     this.ease(tree); { const half = dt > 0.5 ? 2 : 1; for (let i = 0; i < half; i++) this.heal(tree, dh, half, dt); }
