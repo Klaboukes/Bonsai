@@ -34,7 +34,7 @@ if (one) {
   const grow = (y: number): TreeT => {
     if (env.TREES && existsSync(file(y))) { live = Tree.load(deserialize(readFileSync(file(y))) as SavedTree); live.keeper = hand === 'kept'; return live; }
     if (!live || live.t > august(y)) { live = Tree.create({ species, style: 'informal', seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: hand === 'ground' ? 2 : 1 } }); } live.keeper = hand === 'kept';
-    if (hand === 'ground') while (live.t + 1 < august(y)) { live.advanceTo(live.t + 1); live.d.rootAge = 0; }
+    if (hand === 'ground') while (live.t + 1 < august(y)) { live.advanceTo(live.t + 1); live.rootAge = 0; }
     live.advanceTo(august(y)); if (env.TREES) writeFileSync(file(y), serialize(live.save())); return live;
   };
 

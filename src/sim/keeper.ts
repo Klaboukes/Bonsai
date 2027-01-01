@@ -25,7 +25,7 @@ const FRONT = Math.PI / 2;
 
 export function tend(t: Tree) {
   const d = t.d, sp = t.sp, st = d.style, ph = phaseOf(t.t), yr = Math.floor(d.step / STEPS_PER_YEAR), at = (x: number) => d.step % STEPS_PER_YEAR === Math.round(frac(x - phaseOf(0) + 1) * STEPS_PER_YEAR) % STEPS_PER_YEAR, h = (k: number) => hash(d.seed + yr * 13, k);
-  if (!d.relaxed && t.t > 0.1) { if (d.water < 0.45) t.act({ k: 'water' }); if (d.food < 0.35 && ph > 0.2 && ph < 0.75) t.act({ k: 'feed' }); if (d.pest > 0.12) t.act({ k: 'wash' }); }
+  if (!d.relaxed && t.t > 0.1) { if (t.moist < 0.45) t.act({ k: 'water' }); if (t.food < 0.35 && ph > 0.2 && ph < 0.75) t.act({ k: 'feed' }); if (d.pest > 0.12) t.act({ k: 'wash' }); }
   // Wire comes off when the wood holds its line, or before it cuts in.
   if (d.wires.length) for (const w of d.wires.slice()) if (w.set >= 1 || w.bite > 0.3) t.act({ k: 'unwire', w: w.id });
   const cutDay = sp.tropical ? 0.32 : frac(sp.cut[0] + 0.02), potDay = sp.tropical ? 0.34 : 0.15, H = TALL[sp.id] * (st === 'literati' ? 1.2 : st === 'upright' ? 1.1 : st === 'windswept' ? 0.85 : 1);

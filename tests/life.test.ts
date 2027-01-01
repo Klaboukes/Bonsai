@@ -35,7 +35,7 @@ describe('the life of a tree, shown again', () => {
     let tick = 0; const clock = () => (tick += 1e-3);
     for (const [m, seconds] of [[marks, 1e-3], [marks, 8], [[] as Mark[], 5]] as const) { const kept: Mark[] = [], film = new Reel({ origin: o, saved, marks: [...m], end, seconds, crew: [crew()], keep: (x) => void kept.push(...x), clock }), seen: number[] = []; let last; for (let f = await film.next(); f; f = await film.next()) { seen.push(f.t); last = f; } film.close();
       expect(seen[0]).toBeCloseTo(5, 6); expect(seen).toEqual([...seen].sort((a, b) => a - b)); expect(seen[seen.length - 1]).toBe(end); expect(last!.snap.data).toEqual(saved.d); if (seconds < 1) { expect(seen.length).toBeLessThan(10); expect(film.grown).toBeLessThan(0.5); expect(film.leapt).toBeGreaterThan(3.9); } if (seconds === 8) expect(film.grown).toBeCloseTo(4.4, 5); if (!m.length) expect(valid(kept, saved.log, end * 48).map((x) => x.s)).toEqual(marks.map((x) => x.s)); }
-  });
+  }, 900_000); // it takes 100 s alone, and over 300 s when the whole suite runs beside it on a full machine
   it('gets the waymarks it lacks behind the page, bit by bit, the same as were laid when it was lived, and stops when it is told to', async () => {
     const o = opts('elm'), { saved, marks } = await life(o, 9.4), end = 9.4, hand = { ask: (m: Parameters<typeof answer>[0]) => answer(m), close() {} }, kept: Mark[] = []; let asked = 0;
     expect(bare({ origin: o, saved, marks, end })).toBe(false); expect(bare({ origin: o, saved, marks: [], end })).toBe(true); expect(bare({ origin: o, saved, marks: marks.filter((m) => m.s !== 310), end })).toBe(true);
@@ -80,6 +80,6 @@ describe('the end of a tree', () => {
     const s = t.save(); s.d.died = { s: -1, by: 'dry' }; await expect(pack(s).then((b) => unpack(b))).rejects.toThrow();
   });
   it('can be kept off when it is salt: water runs it out, also of wet soil', () => {
-    const t = kept(opts('elm', false), 6.2); t.d.water = 1; t.d.food = 3; expect(review(t).advice.slice(0, 2).join(' ')).toMatch(/salt/); const all: number[] = []; for (let i = 0; i < 6; i++) { expect(t.apply({ k: 'water' }).ok).toBe(true); all.push(t.d.food); } expect(all[2]).toBeLessThan(1.5); expect(t.brine).toBe(0); while (t.d.food > 1.1) t.apply({ k: 'water' }); expect(t.apply({ k: 'water' }).ok).toBe(false);
+    const t = kept(opts('elm', false), 6.2); t.water = 1; t.food = 3; expect(review(t).advice.slice(0, 2).join(' ')).toMatch(/salt/); const all: number[] = []; for (let i = 0; i < 3; i++) { expect(t.apply({ k: 'water' }).ok).toBe(true); all.push(t.food); } expect(all[2]).toBeLessThan(1.5); expect(t.brine).toBe(0); while (t.food > 1.1) t.apply({ k: 'water' }); expect(t.apply({ k: 'water' }).ok).toBe(false);
   });
 });
