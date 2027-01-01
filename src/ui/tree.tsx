@@ -240,7 +240,7 @@ const suited = (mix: MixId, air: number) => (air > 1.2 ? (mix === 'coarse' ? ' I
 function Repot({ close }: { close: () => void }) {
   const d = G.data.value!, [pot, setPot] = useState<Pot>(d.pot), [roots, setRoots] = useState<'light' | 'normal' | 'radial' | 'chosen'>('normal'), [g, setG] = useState<Ground>(d.ground), [tilt, setTilt] = useState(0), [spin, setSpin] = useState(0), [mix, setMix] = useState<MixId>(d.mix ?? 'plain'), [out, setOut] = useState(false), [comb, setComb] = useState(false), picks = G.rooting.value;
   // What the root work leaves of every root. It is shown in red before it is done, and so is the cut under the pointer.
-  const turn = d.spin + (spin * Math.PI) / 180, left = workRoots(d.roots, pot, turn, { roots, comb, cuts: [...(picks?.cuts ?? []), ...(picks?.over ? [picks.over] : [])] }), loss = Math.round(100 * rootLoss(d.roots, left));
+  const turn = d.spin + (spin * Math.PI) / 180, left = workRoots(d.roots, pot, turn, { roots, comb, cuts: [...(picks?.cuts ?? []), ...(picks?.over ? [picks.over] : [])] }, d.low), loss = Math.round(100 * rootLoss(d.roots, left));
   useEffect(() => { viewer?.uproot(out ? { roots: d.roots, pot: d.pot, mass: d.rootMass, left } : null); }, [out, comb, roots, pot, spin, picks]);
   useEffect(() => { G.rooting.value = out && roots === 'chosen' ? { cuts: G.rooting.value?.cuts ?? kept.current, over: null } : null; }, [out, roots]); const kept = useRef<[number, number][]>([]); if (picks) kept.current = picks.cuts;
   useEffect(() => () => { G.rooting.value = null; viewer?.uproot(null); }, []);
