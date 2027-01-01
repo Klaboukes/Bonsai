@@ -68,7 +68,7 @@ export class Foliage {
   private last = new Float64Array(49);
 
   /** `levels` runs from the plainest to the finest. `depth` draws the shadows; leave it out for foliage that casts none. */
-  constructor(private parent: THREE.Object3D, levels: FoliageLevel[], private depth: THREE.Material | null, private reach = 1.5) {
+  constructor(private parent: THREE.Object3D, levels: FoliageLevel[], readonly depth: THREE.Material | null, private reach = 1.5) {
     this.parts = levels.map((level) => ({ level, mesh: null, list: new Uint32Array(0), n: 0, tris: trisOf(level.geo) }));
   }
 

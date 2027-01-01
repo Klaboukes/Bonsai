@@ -40,7 +40,8 @@ for (const s of SURGERIES) {
     s.asks.forEach((a, i) => { it(a.says, () => { const v = (x as number[])[i]; expect(passes(a, v), wrong(a, v)).toBe(true); }); });
   });
 }
-describe('what the tree cannot do yet', () => {
+// Without the sheet the list can be empty, and a group without a test counts as a failure.
+if (OPEN.length) describe('what the tree cannot do yet', () => {
   for (const [name, id, seed, why] of OPEN) { const s = SURGERIES.find((q) => q.name === name)!; let x: number[] | string = 'it did not run';
     describe(`${name} on ${id} ${seed}`, () => { beforeAll(() => { x = s.run(lab(id, seed)); }, 900_000); it('can be done', () => { expect(typeof x, String(x)).toBe('object'); }); it.fails(`answers as a real tree does (not yet: ${why})`, () => { s.asks.forEach((a, i) => { const v = (x as number[])[i]; expect(passes(a, v), wrong(a, v)).toBe(true); }); }); }); }
 });

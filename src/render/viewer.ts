@@ -3,17 +3,17 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { BlendFunction, BloomEffect, Effect, EffectComposer, EffectPass, RenderPass } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 import type { TreeMesh } from '../mesh/build.ts';
-import { POT_SHAPES, SPECIES, type SpeciesId } from '../sim/species.ts';
+import { POT_SHAPES, SPECIES, type Species, type SpeciesId } from '../sim/species.ts';
 import type { Ground, Pot, Scan, Wall } from '../sim/tree.ts';
 import { hash, smooth } from '../sim/math.ts';
 import { finer } from './near.ts';
-import { barkMaterial, growDepth, leafMaterial, makeTreeUniforms, wireMaterial, type TreeUniforms } from './materials.ts';
+import { barkMaterial, growDepth, leafMaterial, makeTreeUniforms, plainMaterial, wireMaterial, type TreeUniforms } from './materials.ts';
 import { treeBark, type TreeBark } from './bark.ts';
 import { flowerKit, foliageKit, petalKit, type FoliageKit } from './foliage.ts';
 import { Foliage, type Instances } from './lod.ts';
 import { gearGlass, gearMaterial, gearOn, screenAt, type Gear, type Grip } from './gear.ts';
 import { aimScan, budMaterial, fillScan, rootGlow, scanWood, strands, veinMaterial, type LensId } from './scan.ts';
-import { Table, standHeight, bakeBackdrop, buildPot, mood, potHeight, soilY, type LightId, type Mood, type PotGroup, type SceneId } from './stage.ts';
+import { Table, standHeight, backdropLater, bakeBackdrop, buildPot, mood, potHeight, soilY, type LightId, type Mood, type PotGroup, type SceneId } from './stage.ts';
 
 /** Film response (AgX with a little punch), vignette and dither. Shared by live view and photographs. */
 const GRADE = /* glsl */ `
@@ -32,6 +32,8 @@ export type Quality = 'low' | 'medium' | 'high';
 export interface TreeLook { species: SpeciesId; pot: Pot; ground: Ground; seed: number; flower: number; water: number; phase: number; spin: number; trunkR: number; /** what the keeper put on it and beside it */ gear?: Gear }
 export interface Hit { index: number; id: number; point: THREE.Vector3; t: number; dist: number }
 
+/** The bark of one tree: the painted one, and the plain one that stands in for it until the graphics driver has it ready. lift: how far its plates move the mesh. up: since when it is coming up, or 0. seen: since when the tree stands on the screen in it, or 0. */
+interface Coat { key: string; skin: TreeBark; mat: THREE.Material; plain: THREE.Material; lift: number; done: boolean; gone: boolean; up: number; seen: number; fitted: Promise<void>; fit: () => void; work: Promise<void> | null }
 /** How long an edge of the wood near the eye is on the screen, in points. */
 const EDGE = 9;
 
@@ -46,6 +48,10 @@ export class Viewer {
   tree = new THREE.Group();
   quality: Quality;
   onFrame: ((dt: number) => void) | null = null;
+  /** Have everything ready before the first picture, the painted bark too, however long the page stands still for it. For the lab and scripts that take pictures. */
+  eager = false;
+  /** What foresee() made ready, kept until the tree that needs it has it. */
+  private spare: { dispose(): void }[] = [];
   private composer!: EffectComposer;
   private grade = new GradeEffect();
   private ao!: InstanceType<typeof N8AOPostPass>;
@@ -61,7 +67,7 @@ export class Viewer {
   private backKey = '';
   private speciesKey = '';
   private bark: THREE.Mesh | null = null;
-  private skin: TreeBark | null = null;
+  private coat: Coat | null = null;
   private growDepth: THREE.MeshDepthMaterial | null = null;
   private wire: THREE.Mesh | null = null;
   private gear: THREE.Mesh | null = null; private gearMat: THREE.Material | null = null; private warmed = false; private grips: Grip[] = [];
@@ -81,6 +87,8 @@ export class Viewer {
   light: LightId = 'morning';
   windOn = true;
   autoOrbit = 0;
+  /** How much of the wind and of the slow turn there is, 0 while a bark is awaited. */
+  private stir = 1;
   /** Pixels at the top and bottom covered by controls, which framing keeps clear of the tree. */
   inset = { top: 0, bottom: 0 };
   drops: THREE.InstancedMesh | null = null;
@@ -94,7 +102,7 @@ export class Viewer {
   scanned: Scan | null = null;
   /** The wood near the eye, divided more finely, for where the eye was when it last came to rest. */
   private keen: { mesh: THREE.Mesh; all: THREE.BufferAttribute; eye: THREE.Vector3; t0: number } | null = null; private rested = { eye: new THREE.Vector3(), way: new THREE.Vector3(), t: 0, done: true };
-  private barkMat: THREE.Material | null = null; private wireMat: THREE.Material | null = null;
+  private get barkMat(): THREE.Material | null { return this.coat && (this.coat.done ? this.coat.mat : this.coat.plain); } private wireMat: THREE.Material | null = null;
   private glassBark: THREE.Material | null = null; private glassWire: THREE.Material | null = null;
   private glow: THREE.Mesh | null = null; private veins: THREE.Mesh | null = null; private buds: THREE.Points | null = null;
 
@@ -147,20 +155,58 @@ export class Viewer {
   /* ---- content ---- */
 
   /** Hand the materials of all that is in sight to the graphics driver at once, so that it can work on them side by side. Left to the first picture it takes them one after another, and that picture waits for seconds. What is hidden stays out, or the first picture would wait for that as well: warm() sees to the gear later. */
-  private prepare() {
+  private prepare(coat: Coat) {
     const r = this.renderer, was = r.getRenderTarget(), off: [THREE.Object3D, THREE.Object3D][] = []; this.scene.traverse((o) => { if (!o.visible && o.parent) off.push([o, o.parent]); }); for (const [o, p] of off) p.remove(o);
     r.setRenderTarget(this.composer.inputBuffer); r.compile(this.scene, this.camera); r.setRenderTarget(was); for (const [o, p] of off) p.add(o);
+    /* The stand-ins stay until the last shader is there: what comes later, such as fallen leaves, uses theirs. */ if (coat.done) this.drop(); else void this.paint(coat).then(() => this.drop());
+  }
+  private drop() { for (const x of this.spare) x.dispose(); this.spare = []; }
+  /** A bark for this tree: at once if need be, otherwise with a plain one to stand in for it. */
+  private coatOf(sp: Species, seed: number): Coat {
+    const key = [sp.id, seed, this.quality].join(); if (this.coat?.key === key) return this.coat; this.shed();
+    const skin = treeBark(this.renderer, sp.id, seed, { low: 640, medium: 1024, high: 2048 }[this.quality]), mat = barkMaterial(skin, sp, this.u, seed, { low: 0, medium: 12, high: 24 }[this.quality]); let fit!: () => void;
+    const c: Coat = { key, skin, mat, plain: plainMaterial(skin.look, skin.plain, this.u), lift: this.u.uLift.value.x, done: this.eager, gone: false, up: 0, seen: 0, fitted: new Promise((ok) => { fit = ok; }), fit, work: null };
+    if (this.eager) { skin.ready(); while (skin.paint()); fit(); } this.rise(c, this.eager ? 1 : 0); return c;
+  }
+  private shed() { const c = this.coat; if (!c) return; c.gone = true; c.skin.dispose(); if (c.done || !c.work) c.mat.dispose(); /* else once the driver is through with it */ c.plain.dispose(); c.fit(); this.coat = null; }
+  private rise(c: Coat, k: number) { this.u.uShown.value = k; this.u.uLift.value.x = c.lift * k; }
+  /** Paint the bark while the page goes on, a piece to a frame, and then let it come up through the plain one. Its shader is by far the longest there is, and on Windows the driver works on it for ten seconds and more when it has not seen it before. */
+  private paint(c: Coat): Promise<void> {
+    return c.work ??= (async () => {
+      const r = this.renderer, was = r.getRenderTarget(), x = new THREE.Mesh(FSQ.geometry, c.mat), t0 = performance.now(); x.castShadow = x.receiveShadow = true; r.setRenderTarget(this.composer.inputBuffer); const all = r.compileAsync(x, this.camera, this.scene); r.setRenderTarget(was); c.skin.ready();
+      // Chrome keeps a shader for the next visit only when it is asked for before it is done, and whoever asks has to wait. So ask as soon as the tree stands on the screen in its plain bark: the picture is still until then (step), and one that was kept, or is done, answers at once.
+      let done = false; void all.then(() => { done = true; if (c.gone) c.mat.dispose(); });
+      void (async () => { while (!done && !c.gone && !(c.seen && performance.now() - c.seen > SETTLE)) await new Promise((ok) => setTimeout(ok, 30)); const p = (r.properties.get(c.mat) as { currentProgram?: { program: WebGLProgram } }).currentProgram; if (p && !done && !c.gone) { const g = r.getContext(); g.getProgramParameter(p.program, g.LINK_STATUS); } })();
+      do await new Promise((ok) => setTimeout(ok, 16)); while (!c.gone && c.skin.paint()); await all; if (c.gone) return;
+      c.done = true; if (this.bark && !this.lens) this.bark.material = c.mat; /* Drawn once or twice while it still shows the plain one: whatever the driver has left to do then is not seen. */ if (this.running && !this.photo && c.seen) { await frames(3); if (c.gone) return; c.up = performance.now(); } else this.rise(c, 1); this.photo?.restart(); c.fit();
+    })();
+  }
+  /** Resolves when the tree in sight has its painted bark, or is no longer in sight. */
+  async settled() { await this.coat?.fitted; }
+  /** Make ready what a tree that is still on its way will need, so that the graphics driver works while the page waits for it. For the first tree only: until then nothing is shown. The driver starts at once. What the page has to wait for comes after `sent`, or the tree would be held up by it. */
+  async foresee(l: { species: SpeciesId; seed: number; pot: Pot; light: LightId; phase: number }, sent: Promise<unknown>) {
+    if (this.mesh || this.coat || this.eager) return; const sp = SPECIES[l.species], r = this.renderer, c = this.coat = this.coatOf(sp, l.seed), late = () => c.gone || !!this.mesh; this.canvas.style.opacity = '0';
+    this.scenery = 'garden'; this.light = l.light; const sky = backdropLater(r, ...this.sky(l.phase).paint); await sent; await breathe(); if (late()) return; this.surround(l.phase, sky()); void this.paint(c);
+    // Stand-ins of no size for all that will be in sight. One picture of them brings the shadows and the lens forward too.
+    const all = new THREE.Group(), lod = this.quality === 'low' ? 1 : 0, kit = foliageKit(sp.id, lod), look = { species: l.species, seed: l.seed, flower: 0 } as TreeLook, pot = buildPot(l.pot, { moss: 0.55, stone: 0, gravel: 'akadama' }, l.seed % 97, 1, lod), dot = new THREE.BufferGeometry(), wire = wireMaterial(this.u);
+    for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2]] as const) dot.setAttribute(k, new THREE.BufferAttribute(new Float32Array(3 * n), n));
+    const add = (m: THREE.Mesh, depth: THREE.Material | null) => { m.castShadow = m.receiveShadow = true; if (depth) m.customDepthMaterial = depth; m.frustumCulled = false; all.add(m); }; for (const m of [c.plain, wire]) add(new THREE.Mesh(dot, m), this.growDepth ??= growDepth(this.u));
+    const crowns = [this.foliage(kit, look, all), ...(sp.flower ? [this.foliage(flowerKit(sp.id === 'cherry' ? 'cherry' : 'azalea', lod), look, all)] : [])]; for (const f of crowns) add(new THREE.InstancedMesh(dot, f.materials()[0], 1), f.depth);
+    all.add(pot.group); this.scene.add(all); this.spare.push({ dispose: () => { for (const f of crowns) this.scrap(f); wire.dispose(); pot.dispose(); dot.dispose(); } });
+    const was = r.getRenderTarget(); r.setRenderTarget(this.composer.inputBuffer); r.compile(this.scene, this.camera); r.setRenderTarget(was); await breathe(); if (!late()) this.composer.render(0); this.scene.remove(all);
   }
   setScenery(s: SceneId, l: LightId) { this.scenery = s; this.light = l; this.surround(); this.photo?.restart(); }
-  private surround() {
-    const ph = this.look?.phase ?? 0.35, garden = this.scenery === 'garden';
-    const band = !garden ? 0 : ph < 0.2 || ph > 0.9 ? 3 : ph < 0.34 ? 0 : ph < 0.7 ? 1 : 2;
-    const key = this.scenery + this.light + band;
+  /** What the world around the tree looks like at this time of year, and what it takes to paint it. */
+  private sky(ph: number) {
+    const garden = this.scenery === 'garden', band = !garden ? 0 : ph < 0.2 || ph > 0.9 ? 3 : ph < 0.34 ? 0 : ph < 0.7 ? 1 : 2;
+    return { key: this.scenery + this.light + band, paint: [this.scenery, this.light, [new THREE.Color(0.42, 0.55, 0.2), new THREE.Color(0.22, 0.36, 0.13), new THREE.Color(0.6, 0.27, 0.08), new THREE.Color(0.2, 0.2, 0.16)][band], band === 3 ? 0.8 : 0] as const };
+  }
+  private surround(ph = this.look?.phase ?? 0.35, made?: THREE.Texture) {
+    const garden = this.scenery === 'garden', { key, paint } = this.sky(ph);
     const m = mood(this.scenery, this.light);
     if (key !== this.backKey) {
       this.backKey = key;
-      const fol = [new THREE.Color(0.42, 0.55, 0.2), new THREE.Color(0.22, 0.36, 0.13), new THREE.Color(0.6, 0.27, 0.08), new THREE.Color(0.2, 0.2, 0.16)][band];
-      this.back?.dispose(); this.back = bakeBackdrop(this.renderer, this.scenery, this.light, fol, band === 3 ? 0.8 : 0);
+      this.back?.dispose(); this.back = made ?? bakeBackdrop(this.renderer, ...paint);
       this.env?.dispose(); this.env = this.pmrem.fromEquirectangular(this.back);
       this.scene.environment = this.env.texture;
       this.scene.backgroundBlurriness = garden ? 0.02 : 0.05;
@@ -187,12 +233,11 @@ export class Viewer {
     const key0 = [sp.id, look.flower, lod, look.seed].join(), fresh = this.speciesKey !== key0;
     this.mesh = mesh; this.look = look; this.u.uPhase.value = look.phase;
     if (fresh) {
-      for (const o of [this.bark, this.wire]) if (o) { this.tree.remove(o); o.geometry.dispose(); } this.barkMat?.dispose(); this.wireMat?.dispose();
+      for (const o of [this.bark, this.wire]) if (o) { this.tree.remove(o); o.geometry.dispose(); } this.wireMat?.dispose();
       this.scrap(this.leaves); this.scrap(this.flowers);
       this.speciesKey = key0;
       // Every tree has a bark of its own, painted from its seed.
-      this.skin?.dispose(); this.skin = treeBark(this.renderer, sp.id, look.seed, { low: 640, medium: 1024, high: 2048 }[this.quality]);
-      this.bark = new THREE.Mesh(new THREE.BufferGeometry(), this.barkMat = barkMaterial(this.skin, sp, this.u, look.seed, { low: 0, medium: 12, high: 24 }[this.quality]));
+      this.coat = this.coatOf(sp, look.seed); this.bark = new THREE.Mesh(new THREE.BufferGeometry(), this.barkMat!);
       this.wire = new THREE.Mesh(new THREE.BufferGeometry(), this.wireMat = wireMaterial(this.u));
       this.bark.castShadow = this.bark.receiveShadow = this.wire.castShadow = this.wire.receiveShadow = true;
       this.bark.customDepthMaterial = this.wire.customDepthMaterial = this.growDepth ??= growDepth(this.u);
@@ -203,7 +248,7 @@ export class Viewer {
     const g = this.bark!.geometry, a = (n: string, d: Float32Array, k: number, to = g) => to.setAttribute(n, new THREE.BufferAttribute(d, k));
     a('position', mesh.bark.pos, 3); a('normal', mesh.bark.nor, 3); a('uv', mesh.bark.uv, 2); a('aData', mesh.bark.data, 4); a('aNode', mesh.bark.node, 1); a('aJoin', mesh.bark.join, 3); a('aRep', mesh.bark.rep, 4); if (mesh.bark.fold) a('aFold', mesh.bark.fold, 4); g.setIndex(new THREE.BufferAttribute(mesh.bark.index, 1));
     const grows = growMs > 0 && !!mesh.bark.pos0 && !!mesh.bark.was;
-    if (grows) { a('aPos0', mesh.bark.pos0!, 3); a('aWas', mesh.bark.was!, 4); } else { g.setAttribute('aPos0', g.attributes.position); a('aWas', new Float32Array(mesh.bark.pos.length / 3 * 4), 4); }
+    if (grows) { a('aPos0', mesh.bark.pos0!, 3); a('aWas', mesh.bark.was!, 4); if (mesh.bark.join0) { a('aJoin0', mesh.bark.join0, 4); for (const [n, d] of [['aNor0', mesh.bark.nor0!], ['aFold0', mesh.bark.fold0!], ['aData0', mesh.bark.data0!]] as const) g.setAttribute(n, new THREE.BufferAttribute(d, 4, true)); } } else { g.setAttribute('aPos0', g.attributes.position); a('aWas', new Float32Array(mesh.bark.pos.length / 3 * 4), 4); }
     this.growth = grows ? { t0: performance.now(), ms: growMs } : null; this.u.uGrow.value = grows ? 0 : 1;
     const W = this.wire!.geometry; this.wire!.geometry = new THREE.BufferGeometry(); W.dispose();
     const wg = this.wire!.geometry; a('position', mesh.wire.pos, 3, wg); a('normal', mesh.wire.nor, 3, wg); a('aNode', mesh.wire.node, 1, wg); if (grows && mesh.wire.pos0) a('aPos0', mesh.wire.pos0, 3, wg); else wg.setAttribute('aPos0', wg.attributes.position); wg.setIndex(new THREE.BufferAttribute(mesh.wire.index, 1)); this.wire!.visible = mesh.wire.index.length > 0;
@@ -224,12 +269,12 @@ export class Viewer {
     if (this.marks.length) this.mark(null);
     this.glass();
     this.photo?.restart();
-    if (fresh) this.prepare();
+    if (fresh) this.prepare(this.coat!);
   }
 
   /** Put on what the keeper has tied to the tree. */
   private dress(was: TreeMesh | null) {
-    const g = this.look!.gear; if (!this.gear) { this.gear = new THREE.Mesh(new THREE.BufferGeometry(), this.gearMat = gearMaterial(this.u)); this.gear.castShadow = this.gear.receiveShadow = true; this.gear.frustumCulled = false; this.gear.customDepthMaterial = this.growDepth!; this.tree.add(this.gear); setTimeout(() => this.warm(), 1200); }
+    const g = this.look!.gear; if (!this.gear) { this.gear = new THREE.Mesh(new THREE.BufferGeometry(), this.gearMat = gearMaterial(this.u)); this.gear.castShadow = this.gear.receiveShadow = true; this.gear.frustumCulled = false; this.gear.customDepthMaterial = this.growDepth!; this.tree.add(this.gear); void this.settled().then(() => setTimeout(() => this.warm(), 2000)); }
     const on = !!g && g.stays.length + g.packs.length + g.joins.length > 0, m = on ? gearOn(this.mesh!, g!, this.look!.pot, this.look!.spin, was) : { geo: new THREE.BufferGeometry(), grips: [] }; this.gear.geometry.dispose(); this.gear.geometry = m.geo; this.gear.visible = on; this.grips = m.grips;
   }
   /** Have the materials of the gear ready before the first of it is put on, in the time that nothing else needs: the driver works on them beside the page. */
@@ -419,17 +464,20 @@ export class Viewer {
   start() { if (this.running) return; this.running = true; this.clock.reset(); const tick = (t: number) => { if (!this.running) return; requestAnimationFrame(tick); this.clock.update(t); this.step(Math.min(0.1, this.clock.getDelta())); }; requestAnimationFrame(tick); }
   stop() { this.running = false; }
   private step(dt: number) {
+    if (this.coat?.up) { const k = Math.min(1, (performance.now() - this.coat.up) / 1200); this.rise(this.coat, k * k * (3 - 2 * k)); if (k === 1) this.coat.up = 0; }
     if (!this.canvas.isConnected || this.developing) return;
     this.resize();
     this.onFrame?.(dt);
     if (this.fly) { const f = this.fly; f.k = Math.min(1, f.k + dt / f.dur); const e = f.k < 0.5 ? 4 * f.k ** 3 : 1 - (-2 * f.k + 2) ** 3 / 2; this.camera.position.lerpVectors(f.p0, f.p, e); this.controls.target.lerpVectors(f.t0, f.t, e); if (f.k >= 1) this.fly = null; }
-    this.controls.autoRotate = this.autoOrbit !== 0 && !this.photo; this.controls.autoRotateSpeed = this.autoOrbit;
+    this.controls.autoRotate = this.autoOrbit !== 0 && !this.photo; this.controls.autoRotateSpeed = this.autoOrbit * this.stir;
     this.controls.update(dt); this.bounds();
     if (this.photo) { this.photo.step(); return; }
-    this.u.uTime.value += dt; this.u.uPulse.value = 0.5 + 0.5 * Math.sin(this.u.uTime.value * 3.4);
+    // Nothing moves by itself before the bark is there, for the page may stand still to wait for it.
+    const waits = this.u.uShown.value === 0; this.stir = waits && !this.coat?.seen ? 0 : Math.min(1, Math.max(0, this.stir + (waits ? -dt / 0.3 : dt / 1.5)));
+    this.u.uTime.value += dt * this.stir; this.u.uPulse.value = 0.5 + 0.5 * Math.sin(this.u.uTime.value * 3.4);
     if (this.growth) { const k = (performance.now() - this.growth.t0) / this.growth.ms; this.u.uGrow.value = Math.min(1, Math.max(0, k)); if (k >= 1) this.growth = null; }
     const gust = 0.4 + 0.4 * Math.sin(this.u.uTime.value * 0.37) * Math.sin(this.u.uTime.value * 0.23 + 1); this.u.uWind.value = this.windOn && this.scenery === 'garden' ? gust : 0.08;
-    this.part(this.camera, false); this.rain(dt); this.detail(this.camera); this.composer.render(dt); this.adapt(dt);
+    this.part(this.camera, false); this.rain(dt); this.canvas.style.opacity = ''; this.detail(this.camera); this.composer.render(dt); if (this.coat && this.bark) this.coat.seen ||= performance.now(); if (this.coat?.done !== false) this.adapt(dt);
   }
   private bounds() {
     const t = this.controls.target, d = this.camera.position.distanceTo(t); this.box.set(new THREE.Vector3(-2.6, -2.2, -2.6), new THREE.Vector3(2.6, 4.2, 2.6)); this.box.clampPoint(t, t);
@@ -461,16 +509,20 @@ export class Viewer {
 
   /** Render a finished still off screen. */
   async still(w: number, h: number, samples: number, type = 'image/jpeg', progress?: (k: number) => void): Promise<Blob> {
-    const had = this.photo?.o; this.endPhoto(); this.developing++;
+    await this.settled(); const had = this.photo?.o; this.endPhoto(); this.developing++;
     const cam = this.camera, asp = cam.aspect; cam.aspect = w / h; cam.updateProjectionMatrix();
     const p = new Photo(this, this.renderer, this.scene, cam, this.sun, this.skyLight, this.u, { aperture: had?.aperture ?? 0.012, focus: had?.focus ?? null, samples }, [w, h]);
     for (let i = 0; i < samples; i++) { p.sample(); if (i % 4 === 3) { progress?.(i / samples); await breathe(); } }
     const blob = await p.toBlob(type); p.dispose(); cam.aspect = asp; cam.updateProjectionMatrix(); this.surround(); this.skyLight.castShadow = false; this.skyLight.intensity = 0;
     this.developing--; if (had) this.beginPhoto(had); return blob;
   }
-  dispose() { this.stop(); this.endPhoto(); this.skin?.dispose(); this.composer.dispose(); this.controls.dispose(); this.renderer.dispose(); }
+  dispose() { this.stop(); this.endPhoto(); this.shed(); this.composer.dispose(); this.controls.dispose(); this.renderer.dispose(); }
 }
 
+/** Milliseconds from the first picture of a tree until all of it is on the screen: the canvas comes up over 700 (style.css). */
+const SETTLE = 800;
+/** Wait for so many pictures, or a moment where none are made. */
+const frames = async (n: number) => { for (let i = 0; i < n; i++) await new Promise<void>((ok) => { requestAnimationFrame(() => ok()); setTimeout(ok, 200); }); };
 /** Hand control back to the page for a moment. Timers would be throttled in a background tab. */
 const breathe = () => new Promise<void>((ok) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ok(); }; c.port2.postMessage(0); });
 const halton = (i: number, b: number) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };

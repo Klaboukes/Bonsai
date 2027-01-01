@@ -39,6 +39,8 @@ flowchart TB
 
 Two more things decide where wood goes. **Strain**: wood that is bent by wind and by what hangs on it lays more, which gives the taper of a trunk and the flare at its foot. **What cannot get past stays above**: where bark is gone or a wire bites, sugar and auxin pile up above it, the wood swells there, and the roots below go hungry.
 
+Where a branch leaves its trunk, the living bark of both lays wood on the same spot, so the branch stands thicker at its foot than further out. That is its collar.
+
 There is no health number and no greatest height or girth. A part dies when it gets no sugar for seasons or no water for weeks. A young shoot that dies, in a late frost for one, hangs limp and dark on the tree for some weeks before it falls. A tree stops getting taller because the water at its top runs short.
 
 ## One step, and one year
@@ -67,7 +69,7 @@ None of these is written as a rule. Each follows from what the action takes away
 | Leave a wire on | The wood swells past it | Sap is held up there first, water only when it is deep. The bend sets as new wood grows over it |
 | Take a ring of bark off | Sugar and auxin cannot get down | The wood above swells, the roots starve, the tree dies from below. In moss, the bark above the ring makes roots: an air layer |
 | Strip bark on one side (shari) | That side lays no wood and carries water for a season or two more | The living side grows into a vein. A branch with no living bark at its foot dries out. A narrow strip under a branch does not do that, its foot has to be bare over its full width |
-| Tie wood to a stake or to the rim of the pot | The tie takes part of the pull off the wood below it, wherever in the pot it is made fast | That wood is strained less, lays less and stays thinner |
+| Tie wood to a stake or to the rim of the pot | The tie takes part of the pull off the wood below it: a stake whichever way that goes, a line only where the wood pulls away from it | That wood is strained less, lays less and stays thinner |
 | Bind a shoot against other wood | Where living bark lies on living bark, the new wood of both closes the seam. The end of the shoot is led out to the light, and there its leaves keep it alive meanwhile | Sap and water cross it. When the foot of the shoot is cut, it lives on as a branch of the other stem |
 | Pull the needles of a strong shoot | Its leaf makes less sugar, holds less and shades less, and the bud beside it is filled less | It opens fewer buds in spring, light comes in, and the shoots that kept their needles catch up |
 | Stand a screen beside the tree | It hides part of the sky from the leaves that face it, more of it when it is higher or wider | They make less sugar, and that side falls behind |

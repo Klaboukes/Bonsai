@@ -202,13 +202,25 @@ const LOOKS: Record<SpeciesId, Look> = {
 
 interface Skin { map: THREE.Texture; nor: THREE.Texture }
 /** All bark of one tree. `width` is that of the old bark's texture. */
-export interface TreeBark { old: Skin; /** Of the old bark: height, distance from a crack, and which way that runs. */ rel: THREE.Texture; look: Look; way: [number, number, number, number]; mid: Skin; shoot: Skin; dead: Skin; fine: THREE.Texture; relief: [number, number, number]; grain: number; width: number; dispose(): void }
+export interface TreeBark { old: Skin; /** Of the old bark: height, distance from a crack, and which way that runs. */ rel: THREE.Texture; look: Look; way: [number, number, number, number]; mid: Skin; shoot: Skin; dead: Skin; fine: THREE.Texture; relief: [number, number, number]; grain: number; width: number; plain: THREE.Vector3[]; /** Has the graphics driver start on the painters. */ ready(): void; /** Paints one piece of it and says whether there is more to do. The textures are there from the start, but black. */ paint(): boolean; dispose(): void }
+
+/** The mean colour of a shoot, a branch, old bark and bare wood as painted. Measured with scripts/plain.mjs. */
+const PLAIN: Record<SpeciesId, [number, number, number][]> = {
+  pine: [[0.514, 0.435, 0.295], [0.224, 0.151, 0.1], [0.177, 0.143, 0.122], [0.53, 0.496, 0.44]],
+  larch: [[0.55, 0.405, 0.221], [0.321, 0.256, 0.191], [0.248, 0.195, 0.162], [0.53, 0.496, 0.44]],
+  juniper: [[0.182, 0.268, 0.084], [0.334, 0.217, 0.146], [0.201, 0.145, 0.113], [0.53, 0.496, 0.44]],
+  maple: [[0.273, 0.091, 0.058], [0.301, 0.27, 0.194], [0.27, 0.237, 0.195], [0.53, 0.496, 0.44]],
+  elm: [[0.352, 0.217, 0.12], [0.307, 0.216, 0.148], [0.325, 0.285, 0.23], [0.53, 0.496, 0.44]],
+  ficus: [[0.347, 0.459, 0.158], [0.359, 0.328, 0.251], [0.345, 0.317, 0.266], [0.53, 0.496, 0.44]],
+  azalea: [[0.363, 0.296, 0.127], [0.354, 0.238, 0.164], [0.335, 0.237, 0.184], [0.53, 0.496, 0.44]],
+  cherry: [[0.317, 0.159, 0.076], [0.264, 0.15, 0.11], [0.252, 0.194, 0.161], [0.53, 0.496, 0.44]],
+};
 
 const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const VERT = 'out vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 /** The painters stay ready for the next tree: preparing one takes longer than painting with it. */
 const ready = new Map<string, THREE.ShaderMaterial>();
-const painter = (frag: string) => { let m = ready.get(frag); if (!m) ready.set(frag, m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: `precision highp float; precision highp int; in vec2 vUv;\n${frag}`, uniforms: { uRnd: { value: null }, uNil: { value: 0 }, s: { value: null }, k: { value: 0 }, z: { value: new THREE.Vector3() } }, depthTest: false, depthWrite: false })); return m; };
+const painter = (frag: string) => { let m = ready.get(frag); if (!m) ready.set(frag, m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: `precision highp float; precision highp int; in vec2 vUv;\n${frag}`, uniforms: { uRnd: { value: null }, uNil: { value: 0 }, uPart: { value: 0 }, s: { value: null }, k: { value: 0 }, z: { value: new THREE.Vector3() } }, depthTest: false, depthWrite: false })); return m; };
 function run(r: THREE.WebGLRenderer, to: THREE.WebGLRenderTarget, frag: string, set: Record<string, unknown>) {
   const m = painter(frag); for (const k in set) m.uniforms[k].value = set[k];
   const was = r.getRenderTarget(), tm = r.toneMapping; quad.material = m; r.toneMapping = THREE.NoToneMapping; r.setRenderTarget(to); r.render(quad, cam); r.setRenderTarget(was); r.toneMapping = tm; m.uniforms.s.value = m.uniforms.uRnd.value = null;
@@ -226,13 +238,13 @@ export function cloudTable(): THREE.DataTexture {
 }
 /** Prepare all painters of a species in one go, so the graphics driver can work on them side by side. */
 function prepare(r: THREE.WebGLRenderer, frags: string[]) {
-  const fresh = frags.filter((f) => !ready.has(f)); if (!fresh.length) return;
-  const all = new THREE.Group(), to = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }), was = r.getRenderTarget(), tm = r.toneMapping; for (const f of fresh) all.add(new THREE.Mesh(quad.geometry, painter(f)));
+  const all = new THREE.Group(), to = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }), was = r.getRenderTarget(), tm = r.toneMapping; for (const f of frags) all.add(new THREE.Mesh(quad.geometry, painter(f)));
   r.toneMapping = THREE.NoToneMapping; r.setRenderTarget(to); r.compile(all, cam); r.setRenderTarget(was); r.toneMapping = tm; to.dispose();
 }
 const tiled = (r: THREE.WebGLRenderer) => ({ depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: Math.min(8, r.capabilities.getMaxAnisotropy()) }) as const;
 
-const paints = (body: string, asp: number) => `#define ASP ${asp.toFixed(1)}\n${LIB}\n${body}\nlayout(location=0) out vec4 oC; layout(location=1) out vec4 oH; void main(){ vec3 c; float h,r; bark(vUv,c,h,r); h=sat(h); oC=vec4(sqrt(max(c,0.)),h); oH=vec4(h,r,c.r,sat(gF)); }`;
+/** Draws colour and height, or with uPart what is worked out from the height, one after the other: on Windows a shader that fills two textures at once is prepared twice, the second time while everything waits. */
+const paints = (body: string, asp: number) => `#define ASP ${asp.toFixed(1)}\n${LIB}\n${body}\nuniform int uPart; out vec4 o; void main(){ vec3 c; float h,r; bark(vUv,c,h,r); h=sat(h); o=uPart<1?vec4(sqrt(max(c,0.)),h):vec4(h,r,c.r,sat(gF)); }`;
 /** z: height against width, width in points, and whether this is the fine grain. */
 const SLOPES = `uniform sampler2D s; uniform float k; uniform vec3 z; out vec4 o; float h(vec2 u){ return texture(s,u).r; }
     void main(){ vec2 e=vec2(1.,1./z.x)/z.y; vec4 c=texture(s,vUv);
@@ -242,27 +254,24 @@ const SLOPES = `uniform sampler2D s; uniform float k; uniform vec3 z; out vec4 o
 /** Height and distance from a crack side by side, and the slope of the second as in SLOPES: one look-up tells how deep a place lies. */
 const CRACKED = `uniform sampler2D s; uniform float k; uniform vec3 z; out vec4 o; float h(vec2 u){ return texture(s,u).a; }
     void main(){ vec2 e=vec2(1.,1./z.x)/z.y; vec4 c=texture(s,vUv); vec2 g=vec2(h(vUv+vec2(e.x,0.))-h(vUv-vec2(e.x,0.)),h(vUv+vec2(0.,e.y))-h(vUv-vec2(0.,e.y)))*k*z.y*.5; g*=1./max(1.,length(g)/2.6); o=vec4(c.r,c.a,normalize(vec3(-g,1.)).xy*.5+.5); }`;
-const COPY = 'uniform sampler2D s; out vec4 o; void main(){ o=texelFetch(s,ivec2(gl_FragCoord.xy),0); }';
 
-/** Paint one stage. The map holds sqrt(colour) and height; nor holds slope (xy), openness (z) and roughness (w). */
-function paint(r: THREE.WebGLRenderer, body: string, w: number, asp: number, seed: number, relief: number, bin: THREE.WebGLRenderTarget[], fine = false, cracks?: (rel: THREE.Texture) => void): Skin {
-  const t = new THREE.WebGLRenderTarget(w, w * asp, { ...tiled(r), count: 2 }); t.textures[1].type = THREE.HalfFloatType; // Slopes need finer heights than eight bits.
-  const rnd = table(seed); run(r, t, paints(body, asp), { uRnd: rnd }); rnd.dispose();
+/** What it takes to paint one stage, put behind `todo`. The map holds sqrt(colour) and height; nor holds slope (xy), openness (z) and roughness (w). */
+function paint(r: THREE.WebGLRenderer, todo: (() => void)[], body: string, w: number, asp: number, seed: number, relief: number, bin: THREE.WebGLRenderTarget[], fine = false, cracks?: (rel: THREE.Texture) => void): Skin {
+  const t = new THREE.WebGLRenderTarget(w, w * asp, { ...tiled(r), type: THREE.HalfFloatType }), map = fine ? null : new THREE.WebGLRenderTarget(w, w * asp, tiled(r)), draw = (to: THREE.WebGLRenderTarget, uPart: number) => { const rnd = table(seed); run(r, to, paints(body, asp), { uRnd: rnd, uPart }); rnd.dispose(); };
+  todo.push(() => draw(t, 1)); // Slopes need finer heights than eight bits.
   const n = new THREE.WebGLRenderTarget(w, w * asp, tiled(r));
-  run(r, n, SLOPES, { s: t.textures[1], k: relief, z: new THREE.Vector3(asp, w, fine ? 1 : 0) });
-  if (fine) { bin.push(n); t.dispose(); return { map: n.texture, nor: n.texture }; }
-  if (cracks) { const c = new THREE.WebGLRenderTarget(w, w * asp, tiled(r)); run(r, c, CRACKED, { s: t.textures[1], k: relief, z: new THREE.Vector3(asp, w, 0) }); bin.push(c); cracks(c.texture); }
-  // Keep the colours, let go of the fine heights.
-  const map = new THREE.WebGLRenderTarget(w, w * asp, tiled(r)); run(r, map, COPY, { s: t.textures[0] }); t.dispose();
-  bin.push(map, n); return { map: map.texture, nor: n.texture };
+  todo.push(() => { run(r, n, SLOPES, { s: t.texture, k: relief, z: new THREE.Vector3(asp, w, fine ? 1 : 0) }); if (!cracks) t.dispose(); });
+  if (!map) { bin.push(n); return { map: n.texture, nor: n.texture }; }
+  if (cracks) { const c = new THREE.WebGLRenderTarget(w, w * asp, tiled(r)); todo.push(() => { run(r, c, CRACKED, { s: t.texture, k: relief, z: new THREE.Vector3(asp, w, 0) }); t.dispose(); }); bin.push(c); cracks(c.texture); }
+  todo.push(() => draw(map, 0)); bin.push(map, n); return { map: map.texture, nor: n.texture };
 }
 
 export function treeBark(r: THREE.WebGLRenderer, id: SpeciesId, seed: number, width: number): TreeBark {
   const bin: THREE.WebGLRenderTarget[] = [], relief = RELIEF[id], s = Math.imul(seed | 0, 0x9e3779b1) >>> 0, small = Math.max(512, width / 2), [grain, amount] = GRAIN[id];
-  prepare(r, [paints(OLD[id], 2), paints(MID[id], 2), paints(SHOOT[id], 4), paints(DEAD, 2), paints(FINE[grain], 1), SLOPES, CRACKED, COPY]);
-  let rel!: THREE.Texture; const old = paint(r, OLD[id], width, 2, s, relief[0], bin, false, (x) => { rel = x; });
+  const todo: (() => void)[] = [], frags = [paints(OLD[id], 2), paints(MID[id], 2), paints(SHOOT[id], 4), paints(DEAD, 2), paints(FINE[grain], 1), SLOPES, CRACKED];
+  let rel!: THREE.Texture; const old = paint(r, todo, OLD[id], width, 2, s, relief[0], bin, false, (x) => { rel = x; });
   return {
-    old, rel, look: LOOKS[id], way: WAYS[SPECIES[id].bark.way], mid: paint(r, MID[id], small, 2, s + 1e6, relief[1], bin), shoot: paint(r, SHOOT[id], small / 2, 4, s + 2e6, relief[2], bin), dead: paint(r, DEAD, small, 2, s + 3e6, DEAD_RELIEF, bin),
-    fine: paint(r, FINE[grain], 512, 1, s + 4e6, 0.05, bin, true).map, relief, grain: amount, width, dispose() { for (const t of bin) t.dispose(); },
+    old, rel, look: LOOKS[id], way: WAYS[SPECIES[id].bark.way], mid: paint(r, todo, MID[id], small, 2, s + 1e6, relief[1], bin), shoot: paint(r, todo, SHOOT[id], small / 2, 4, s + 2e6, relief[2], bin), dead: paint(r, todo, DEAD, small, 2, s + 3e6, DEAD_RELIEF, bin),
+    fine: paint(r, todo, FINE[grain], 512, 1, s + 4e6, 0.05, bin, true).map, relief, grain: amount, width, plain: PLAIN[id].map((c) => new THREE.Vector3(...c)), ready: () => prepare(r, frags), paint: () => { todo.shift()?.(); return todo.length > 0; }, dispose() { for (const t of bin) t.dispose(); },
   };
 }
