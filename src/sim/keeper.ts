@@ -14,6 +14,8 @@ const FORK: Partial<Record<SpeciesId, number>> = { elm: 0.46, ficus: 0.5, cherry
 const flat = (v: V3): V3 => norm([v[0], 0, v[2] + 1e-9]), turn = (a: number, b: number) => { const d = Math.abs(a - b) % (2 * Math.PI); return Math.min(d, 2 * Math.PI - d); };
 /** Over these years the hand gets lighter: until the first of them branches and tops are cut, after the last only twigs. */
 const FINE: [number, number] = [9, 15];
+/** In the crown of a broadleaf no more than so many ends stand in a room this wide. */
+const CROWD: [number, number] = [0.16, 2];
 /** How far a branch on the fall of a cascade may reach. */
 const HANG = 0.42;
 /** How high over the soil the end of a low branch is kept. */
@@ -282,6 +284,9 @@ export function tend(t: Tree) {
     // The top of a tree draws the sap and gets coarse, the low branches starve. So each branch may carry ends by the room it has in the outline, and where there are more, those that stand highest are thinned out.
     if (yr > 9 && st !== 'cascade') { const went = new Set(cut), room = new Map<number, number>(); let all = 0; for (const [l] of way) { const r = outline(B[l * 3 + 1], Math.atan2(P[l * 3 + 2] - B[l * 3 + 2], P[l * 3] - B[l * 3])) ** 1.7; room.set(l, r); all += r; }
       for (const [l, r] of way.size > 3 ? room : []) { let many = tips[l] - 8 - 1.5 * tips[0] * (r / all); if (many <= 0) continue; many = Math.min(many * 0.5, tips[l] * 0.25); const x = Array.from({ length: n - l }, (_, k) => l + k).filter((i) => limb[i] === l && !off[i] && !N[i].main && tips[i] > 0 && tips[i] <= 6 && rad(i) < 0.012 && kids[N[i].p].length > 1 && done(i)).sort((a, b) => P[b * 3 + 1] - P[a * 3 + 1]); for (const i of x) { if (many <= 0) break; if (went.has(N[N[i].p].id) || !bears(i, tips[i])) continue; many -= tips[i]; went.add(N[i].id); cut.push(N[i].id); } } }
+    // The crown of a broadleaf closes on its outside, and then the limbs within stand in the dark and starve. So where ends crowd the weakest of them go, with their twig, until light falls through between them.
+    if (!sp.conifer && st !== 'cascade' && yr >= FINE[1]) { const went = new Set(cut), at = new Map<string, number[]>(); for (let i = 1; i < n; i++) if (N[i].tip && N[i].state === ALIVE && !off[i] && !on.has(i) && !went.has(N[i].id)) { const key = [0, 1, 2].map((q) => Math.floor(P[i * 3 + q] / CROWD[0])).join(), c = at.get(key); if (c) c.push(i); else at.set(key, [i]); }
+      for (const all of [...at.values()].sort((a, b) => b.length - a.length)) { let many = all.length - CROWD[1]; for (const e of all.sort((a, b) => N[a].q * N[a].area - N[b].q * N[b].area)) { if (many <= 0 || left <= 0) break; let c = e; while (N[c].main && N[c].p > 0 && tips[N[c].p] === 1) c = N[c].p; if (on.has(c) || tips[c] > 1 || kids[N[c].p].length < 2 || went.has(N[c].id) || went.has(N[N[c].p].id) || rad(c) > 0.012 || !done(c)) continue; many--; left--; went.add(N[c].id); cut.push(N[c].id); } } }
     const ns = cut.filter((id) => { const i = t.idx(id), b = taken(i); return b === i || tips[b] <= tips[i] + 2; }); if (slow && calm > 0) for (const [l] of way) if (tips[l] < Math.max(9, tips[0] * 0.04) && rad(l) < 0.08 && far[l] > 1.7 * outline(B[l * 3 + 1], 0)) { whip = N[l].id; break; }
     if (ns.length) t.act({ k: 'clip', ns }); if (top >= 0) crop(top); if (whip >= 0) crop(whip);
   }

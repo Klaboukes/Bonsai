@@ -30,7 +30,7 @@ The thick wood of a new tree grows as a sheet of cells now (`src/sim/body.ts`), 
 ## The shape of old and trained trees
 
 - **The first whorl of a kept pine stays on, low on the trunk.** Its boughs clear the soil now, but there are four or five of them at one height, 0.4 above it, where a grower keeps one branch at a third of the height. They hide the foot of the trunk.
-- **Old elms are sparse inside.** Their inner limbs starve and die, and the crown carries little leaf for its wood.
+- **Old elms still keep most of their leaf outside.** The keeper thins the crowded ends now, and half as many inner limbs die, but at 60 years only 13% of the leaf stands within 0.6 of the crown. To look further: `scripts/form.ts` and the notes on `CROWD`.
 
 ## What a player cannot do yet
 
