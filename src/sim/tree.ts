@@ -334,7 +334,7 @@ const laid = (R: Root[], pot: Pot, spin: number, comb: boolean): V3[] => {
   const Q = new Float32Array(R.length * 3), floor = POT_SHAPES.find((x) => x.id === pot.shape)!.h * pot.size - 0.06; return R.map((q, j) => {
     let d = q.d; const o = q.p * 3; if (comb) { const v = q.p < 0 ? q.d : norm([Q[o] + q.d[0] * q.len, 0, Q[o + 2] + q.d[2] * q.len + 1e-9]); d = norm([v[0], -0.04, v[2]]); const l = q.len + 1.5 * Math.sqrt(q.a / Math.PI); if (q.p >= 0 && potIn(pot, spin, Q[o] + d[0] * l, Q[o + 2] + d[2] * l)[0] > SPREADS) d = norm([d[0] * -0.12, -1, d[2] * -0.12]); d = fix3(d); }
     // In a shallower pot what stood deeper is laid level on its floor.
-    const y = q.p < 0 ? 0 : Q[o + 1]; if (y + d[1] * q.len < -floor) { const s = comb && q.p >= 0 ? Math.sign(d[0] * Q[o] + d[2] * Q[o + 2]) || 1 : 1, v = clamp((-floor - y) / q.len, -1, 0), h = (s * Math.sqrt(1 - v * v)) / (Math.hypot(d[0], d[2]) || 1); d = fix3([d[0] * h, v, d[2] * h]); }
+    const y = q.p < 0 ? 0 : Q[o + 1]; if (y + d[1] * q.len < -floor) { const s = comb && q.p >= 0 ? Math.sign(d[0] * Q[o] + d[2] * Q[o + 2]) || 1 : 1, v = clamp((-floor - y) / q.len, -1, 0), h = (s * Math.sqrt(1 - v * v)) / (Math.hypot(d[0], d[2]) || 1); d = fix3([d[0] * h, v, d[2] * h]).map((x) => x || 0) as V3; }
     for (let c = 0; c < 3; c++) Q[j * 3 + c] = (q.p < 0 ? 0 : Q[o + c]) + d[c] * q.len; return d;
   });
 };
