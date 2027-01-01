@@ -324,6 +324,10 @@ export const potRim = (p: Pot, v: V3) => { const s = POT_SHAPES.find((q) => q.id
 
 /** Where every joint of root ends. A root begins at the foot of the trunk, in the middle. */
 export const rootEnds = (R: Root[]): Float32Array => { const P = new Float32Array(R.length * 3); for (let j = 0; j < R.length; j++) { const q = R[j], o = q.p * 3; for (let c = 0; c < 3; c++) P[j * 3 + c] = (q.p < 0 ? 0 : P[o + c]) + q.d[c] * q.len; } return P; };
+/** How far a root has come up out of the line in which it grew, at x from the middle of a trunk of radius R, as a part of its own radius. Under the trunk and close to it, where the tree pulls and presses on it, it lays wood on its back only and comes up by all of it. Further out the soil has taken the pull over: there it thickens all around, and lies half in the soil as it always did. rises: how much of the wood it lays now goes that way. That is more than what shows, because a trunk that thickens brings the pull further out. */
+const STAND = 1.6;
+export const lifted = (x: number, R: number) => Math.exp(-STAND * Math.max(0, x / R - 1));
+export const rises = (x: number, R: number) => Math.min(1, lifted(x, R) * (1 + (STAND * x) / R));
 /** What root work leaves of every joint of root: 1 for all of it, 0 for nothing, and in between it is cut there. What grew from a cut root goes with it, also where it turned back in.
  *  ballCut takes the ball off from the outside in, until `take` of the length of root in it is gone. pickCut takes off what was chosen. What does not fit the pot goes with both. */
 const ballCut = (R: Root[], pot: Pot, spin: number, take: number, edge = 0.9): number[] => {

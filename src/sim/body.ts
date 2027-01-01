@@ -1,5 +1,5 @@
 import { clamp, cross, dot, hash, lerp, norm, perp, smooth, type V3 } from './math.ts';
-import { ALIVE, CHOKE, DEAD, FLARE, JIN, K, KNOT, NOTCH, PLUMB, RIM, STRAY as REACH, braced, rootId, type Node, type Root, type Tree } from './tree.ts';
+import { ALIVE, CHOKE, DEAD, FLARE, JIN, K, KNOT, NOTCH, PLUMB, RIM, STRAY as REACH, braced, lifted, rises, rootId, type Node, type Root, type Tree } from './tree.ts';
 import { coil, type Turn } from './coil.ts';
 import { Sheet, TRAIL, turn, type SavedSheet } from './sheet.ts';
 
@@ -9,8 +9,8 @@ export const under = (belt: number[], a: number) => { const x = ((a / TAU) * K +
  *  The joints of the tree say how much wood is laid, from its sugar. The sheet decides where: it carries the auxin down to the collar from cell to cell, through living cells only, and grows outward where that passes.
  *  Collars, crotches, the flare of the foot and the lips of wounds follow from that. Thin wood is not in it: that is still drawn as a line of joints. */
 
-/** ADOPT: the cross-section from which wood is part of the sheet, a little above ROUND in tree.ts. SEAM: how far along its first thin joint the sheet goes. DEEP: how far below the soil the foot is closed off. SOLE: cells no higher than this are that end, and stay down there: what the sheet lays goes to the roots through them. CREASE: how much more of its wood a joint lays in the crease between trunk and root. BOLE: how far the foot itself still stands out over a root that is in the sheet. HOLD: how much of the pull of the whole tree a root feels. LAIN: how much of that is left where it is pressed onto the soil. SPAN: how far out the soil has taken it over, in thicknesses of the trunk. */
-const CREASE = 2, BOLE = 0.4, HOLD = 0.1, LAIN = 0.3, SPAN = 1.5, ADOPT = 0.0018, SEAM = 0.4, DEEP = 0.24, SOLE = 1e-4 - DEEP, SOIL = -0.03;
+/** ADOPT: the cross-section from which wood is part of the sheet, a little above ROUND in tree.ts. SEAM: how far along its first thin joint the sheet goes. DEEP: how far below the soil the foot is closed off. SOLE: cells no higher than this are that end, and stay down there: what the sheet lays goes to the roots through them. HOLD: how much of the pull of the whole tree a root feels. LAIN: how much of that is left where it is pressed onto the soil. SPAN: how far out the soil has taken it over, in thicknesses of the trunk. */
+const HOLD = 0.1, LAIN = 0.3, SPAN = 1.5, ADOPT = 0.0018, SEAM = 0.4, DEEP = 0.24, SOLE = 1e-4 - DEEP, SOIL = -0.03;
 /** The sheet looks at the tree once in this many steps, which is three times a year: as the sap rises, in summer, and when the wood of the year is all laid. YOUNG: a sheet of fewer points lays its wood in summer as well as at the end. In a larger one a year adds little to what is there, and one ring at a time will do. */
 export const EVERY = 16;
 const YOUNG = 4000, MANY = 8000;
@@ -37,8 +37,8 @@ export const pace = (r: number) => 0.0082 + 0.17 * r;
 
 /** Every joint the sheet looks at: those of the tree and, behind them, the first stretch of its main roots. A root is seen as a shoot at the side of the foot that runs out and down, with its first strip on top. So what holds for a joint here holds for a root. roots: which root each of those behind is, and next: the one that carries it on. */
 interface Sight { nodes: Node[]; pos: Float32Array; base: Float32Array; E: Float32Array; idx(id: number): number; roots: Root[]; next: Map<number, number>; many: number; /** how far below the foot the soil begins */ low: number }
-/** Root whose back begins this far below the soil is not taken into the sheet, and no root further than so many joints out. */
-const SUNK = 0.02, RUN = 8;
+/** The sheet follows a root until its back lies this deep in the soil for good, and one joint further, so that its end never shows, also not when the root thickens. RUN: no further than so many joints. */
+const SUNK = 0.03, RUN = 12;
 /** One joint of the tree as far as it is in the sheet. up: the one it grows from. u1: how far along it the sheet goes. area: its wood when the sheet last grew. B, d, len: where it lay then. cam: its living bark then. cap: the point in the middle of the sheet's end, where a thin shoot goes on, or -1. laid: how far its cells moved out under each strip this year. belt: how far out the bark lay under each strip when a wire was wound around it. On a root, which never has one: where its strips stood when the sheet last told it where its wood lies. */
 export interface Limb { id: number; up: number; u1: number; area: number; B: V3; d: V3; len: number; cam: Float32Array; state: number; cap: number; laid: Float32Array; belt: number[] | null }
 /** The face of a cut. c: its middle, n: the way it faces, e: the way up the stem it was cut from, r: its size, side and end: how much of it lies beside its middle and how much above and below, all when it was made. */
@@ -83,17 +83,17 @@ export class Body {
   private slot = new Map<number, number>(); private count = 0;
 
   /** The joints and the main roots of the tree, as they are now. */
-  /** A root lies on what is below it, and the soil there does not give way: as it thickens its underside stays where the thin root once ran, and the middle of its wood and its back come up. So an old root near the trunk stands out of the soil. */
+  /** A root near the trunk lies on what is below it, and the soil there does not give way: as it thickens its underside stays where the thin root once ran, and the middle of its wood and its back come up. So an old root stands out of the soil at the trunk, and sinks into it further out (lifted()). */
   see(tree: Tree): Sight {
-    tree.computePos(tree.t); const M = tree.nodes.length, R = tree.d.roots, on: number[] = [], up: number[] = [], next = new Map<number, number>(), P = R.length && ROOTED ? tree.rootPos() : null;
-    if (P) for (let m = 0; m < R.length; m++) { if (R[m].p >= 0) continue; for (let j = m, k = 0, q = -1; j >= 0 && k < RUN; k++) {
-      const y = R[j].p < 0 ? 0 : P[R[j].p * 3 + 1], had = this.slot.has(rootId(R[j])); if (!had && y + tree.low < -2 * Math.sqrt(R[j].a / Math.PI) - SUNK) break; up.push(q); q = M + on.length; if (k) next.set(q - 1, q); on.push(j);
+    tree.computePos(tree.t); const M = tree.nodes.length, R = tree.d.roots, on: number[] = [], up: number[] = [], next = new Map<number, number>(), P = R.length && ROOTED ? tree.rootPos() : null, r0 = Math.sqrt(tree.nodes[0].area / Math.PI), rad = (j: number) => Math.sqrt(R[j].a / Math.PI), high = (j: number) => rad(j) * lifted(Math.hypot(P![j * 3], P![j * 3 + 2]), r0);
+    if (P) for (let m = 0; m < R.length; m++) { if (R[m].p >= 0) continue; const line: number[] = []; let last = 0; for (let j = m, k = 0; j >= 0 && k < RUN; k++) {
+      line.push(j); if (this.slot.has(rootId(R[j]))) last = Math.max(last, k); if (P[j * 3 + 1] + tree.low + high(j) + rad(j) > -SUNK) last = k + 1;
       // It runs on in the root that carried it on before, or else in the stoutest.
-      let b = -1, held = false; for (let c = j + 1; c < R.length; c++) if (R[c].p === j) { const h = this.slot.has(rootId(R[c])); if (b < 0 || (h && !held) || (h === held && R[c].a > R[b].a)) { b = c; held = h; } } j = b; } }
+      let b = -1, held = false; for (let c = j + 1; c < R.length; c++) if (R[c].p === j) { const h = this.slot.has(rootId(R[c])); if (b < 0 || (h && !held) || (h === held && R[c].a > R[b].a)) { b = c; held = h; } } j = b; }
+      line.slice(0, last + 1).forEach((j, k) => { up.push(k ? M + on.length - 1 : -1); if (k) next.set(M + on.length - 1, M + on.length); on.push(j); }); }
     if (!on.length) return { nodes: tree.nodes, pos: tree.pos, base: tree.base, E: tree.frames(), idx: (id) => tree.idx(id), roots: [], next, many: M, low: tree.low };
     const long = (A: Float32Array) => { const B = new Float32Array((M + on.length) * 3); B.set(A.subarray(0, M * 3)); return B; }, pos = long(tree.pos), base = long(tree.base), E = long(tree.frames()), at = new Map<number, number>(), n0 = tree.nodes[0], nodes = tree.nodes.slice(), full = new Float32Array(K).fill(1);
-    const high = (q: Root) => Math.sqrt(q.a / Math.PI);
-    on.forEach((j, i) => { const q = R[j], o = (M + i) * 3, id = rootId(q); for (let k = 0; k < 3; k++) { pos[o + k] = P![j * 3 + k]; base[o + k] = q.p < 0 ? 0 : P![q.p * 3 + k]; } pos[o + 1] += high(q); base[o + 1] += high(q.p < 0 ? q : R[q.p]); const v: V3 = [pos[o] - base[o], pos[o + 1] - base[o + 1], pos[o + 2] - base[o + 2]], len = Math.hypot(...v), d = len > 1e-6 ? norm(v) : q.d, c = d[1]; E.set(norm([-d[0] * c, 1 - d[1] * c, -d[2] * c]), o); at.set(id, M + i);
+    on.forEach((j, i) => { const q = R[j], o = (M + i) * 3, id = rootId(q); for (let k = 0; k < 3; k++) { pos[o + k] = P![j * 3 + k]; base[o + k] = q.p < 0 ? 0 : P![q.p * 3 + k]; } pos[o + 1] += high(j); base[o + 1] += q.p < 0 ? rad(j) : high(q.p); const v: V3 = [pos[o] - base[o], pos[o + 1] - base[o + 1], pos[o + 2] - base[o + 2]], len = Math.hypot(...v), d = len > 1e-6 ? norm(v) : q.d, c = d[1]; E.set(norm([-d[0] * c, 1 - d[1] * c, -d[2] * c]), o); at.set(id, M + i);
       const turned = (x: number[]) => Float32Array.from(x, (_, k) => x[(K - k) % K]), cam = q.cam.length ? turned(q.cam) : full; nodes.push({ id, p: up[i] < 0 ? 0 : up[i], d, len, birth: n0.birth, ext: 0, area: q.a, w: q.r.length ? turned(q.r) : full, cam, whole: !q.cam.length, rings: new Float32Array(0), seat: up[i] < 0 ? q.seat : -1, order: 1, main: up[i] >= 0, tip: false, state: cam.some((x) => x > 0) ? ALIVE : DEAD, aux: 0, bite: 0, dry: 0, lip: 0 } as unknown as Node); });
     return { nodes, pos, base, E, idx: (id) => (id < 0 ? (at.get(id) ?? -1) : tree.idx(id)), roots: on.map((j) => R[j]), next, many: M, low: tree.low };
   }
@@ -467,20 +467,19 @@ export class Body {
     // How far every joint of the trunk is from the roots that hold it, against its own thickness.
     for (let j = 0; j < nl; j++) { const l = L[j]; if (l && l.up < 0) { far0[j] = 0; for (let c = j; ; ) { const u = lead[c]; if (u < 0) break; far0[u] = far0[c] + (G[c * 14 + 6] - (L[c]!.up < 0 ? DEEP : 0)) / (1.2 * G[c * 14 + 7]); c = u; } } }
     // Where a side branch stands, its sheet of cambium and that of its parent lie on each other. seam: how far a cell lies in both, by how near it is to the bark of the other (mate).
-    // fold: how near a cell of the foot is to a root, and the other way round. Eight roots stand around one foot, and there the wood is not laid twice: each lays more of its own in the crease between them, where the pull goes over.
-    const fold = this.buf('fold', nv), seam = this.buf('seam', nv), mate = new Int32Array(nv).fill(-1), sides = kids.map((k) => k.filter((c) => !main(c) && node[c]!.state === ALIVE));
+    const seam = this.buf('seam', nv), mate = new Int32Array(nv).fill(-1), sides = kids.map((k) => k.filter((c) => !main(c) && node[c]!.state === ALIVE));
     const ringed = node.map((n) => !!n && (n.state !== ALIVE || n.cam.every((c) => c < 0.03)));
-    const roots = tree.d.roots.filter((q) => q.p < 0 && q.a > 0).map((q) => { const w = Math.sqrt(q.a / Math.PI) / r0; return { az: Math.atan2(q.d[2], q.d[0]), w, b: clamp(0.95 * w, 0.17, 0.4), in: this.slot.has(rootId(q)), live: !this.slot.has(rootId(q)) && (!q.cam.length || q.cam.some((c) => c > 0)) }; }), grip = roots.reduce((a, q) => a + (q.w * q.b * Math.sqrt(Math.PI)) / TAU, 0) || 1; for (const q of roots) q.w *= (q.in ? BOLE : 1) / grip;
+    const roots = tree.d.roots.filter((q) => q.p < 0 && q.a > 0).map((q) => { const w = Math.sqrt(q.a / Math.PI) / r0; return { az: Math.atan2(q.d[2], q.d[0]), w, b: clamp(0.95 * w, 0.17, 0.4), live: !this.slot.has(rootId(q)) && (!q.cam.length || q.cam.some((c) => c > 0)) }; }), grip = roots.reduce((a, q) => a + (q.w * q.b * Math.sqrt(Math.PI)) / TAU, 0) || 1; for (const q of roots) q.w /= grip;
     for (let v = 0; v < nv; v++) {
       if (vh[v] < 0) continue; const o = v * 3, x = X[o], y = X[o + 1], z = X[o + 2]; let nl0 = Math.sqrt(nn[o] * nn[o] + nn[o + 1] * nn[o + 1] + nn[o + 2] * nn[o + 2]); wa[v] = nl0 / (wa[v] || 1); nl0 ||= 1; nn[o] /= nl0; nn[o + 1] /= nl0; nn[o + 2] /= nl0;
       let j = jt[v], d = gap(j, x, y, z), gt = q5[4]; const R = G[j * 14 + 7];
       // Which joint a cell belongs to follows from where it lies: a thickening trunk takes over the foot of its branches. The bare wood of a ring stays the ring, however the wood above it swells: by that the bark above knows that it has no way down.
       if (!(!st[v] && ringed[j]) && !(Math.abs(d) < 0.12 * R && gt >= 0 && gt <= G[j * 14 + 6]) && !pin[v]) { let best = d - 0.04 * R, to = j; const up = L[j]!.up; if (up >= 0) { d = gap(up, x, y, z); if (d < best) { best = d; to = up; } } for (const c of kids[j]) { if (st[v] && L[c]!.state !== ALIVE) continue; d = gap(c, x, y, z); if (d < best) { best = d; to = c; } } jt[v] = j = to; gap(j, x, y, z); gt = q5[4]; }
       const q = j * 14, u = gt; let gx = x - G[q] - G[q + 3] * u, gy = y - G[q + 1] - G[q + 4] * u, gz = z - G[q + 2] - G[q + 5] * u; if (j === foot && y < 0) { gx = q5[0]; gy = 0; gz = q5[2]; } const gr = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1e-6; rho[v] = gr; al[v] = gt; gx /= gr; gy /= gr; gz /= gr; rx[o] = gx; rx[o + 1] = gy; rx[o + 2] = gz;
-      if (st[v] && !pin[v] && (sides[j].length || (L[j]!.up >= 0 && !main(j)))) { let most = 0; const meet = (k: number) => { const e = Math.max(0, gap(k, x, y, z)) / (COLLAR * Math.min(R, G[k * 14 + 7])); if (e < 2 && L[k]!.id < 0 !== L[j]!.id < 0) fold[v] = Math.max(fold[v], Math.exp(-e * e)); else if (e < 2) { const w = Math.exp(-e * e); if (w > most) { most = w; mate[v] = k; } } }; if (L[j]!.up >= 0 && !main(j) && node[L[j]!.up]!.state === ALIVE) meet(L[j]!.up); for (const k of sides[j]) meet(k); seam[v] = most; }
+      if (st[v] && !pin[v] && (sides[j].length || (L[j]!.up >= 0 && !main(j)))) { let most = 0; const meet = (k: number) => { const e = Math.max(0, gap(k, x, y, z)) / (COLLAR * Math.min(R, G[k * 14 + 7])); if (e < 2) { const w = Math.exp(-e * e); if (w > most) { most = w; mate[v] = k; } } }; if (L[j]!.up >= 0 && !main(j) && node[L[j]!.up]!.state === ALIVE) meet(L[j]!.up); for (const k of sides[j]) meet(k); seam[v] = most; }
       // At the foot the whole pull on the tree goes over into its roots, and strains the wood above each of them most. A dead root still holds, but takes no sap.
       const cx = gx * G[q + 8] + gy * G[q + 9] + gz * G[q + 10], cy = gx * G[q + 11] + gy * G[q + 12] + gz * G[q + 13]; cs[v] = cx; sn[v] = cy; const hold = far0[j] < 4 ? Math.exp(-(far0[j] + Math.max(0, L[j]!.up < 0 ? gt - DEEP : gt) / (1.2 * R))) : 0;
-      if (hold > 0.02) { if (nn[o + 1] < 0 && y < r0) { const q = Math.sqrt(nn[o] * nn[o] + nn[o + 2] * nn[o + 2]); if (q > 0.1) { nn[o] /= q; nn[o + 2] /= q; nn[o + 1] = 0; } } let h = 0, h1 = 0; const a = Math.atan2(z, x); for (const q of roots) { let e = Math.abs(a - q.az); if (e > Math.PI) e = TAU - e; const g = q.w * Math.exp(-((e / q.b) ** 2)); h += g; if (q.live) h1 += g / (q.in ? BOLE : 1); } if (y < low && h1 > 0.5) sinks[v] = 1; old[v] = h1; F[v] = FLARE * hold * h; }
+      if (hold > 0.02) { if (nn[o + 1] < 0 && y < r0) { const q = Math.sqrt(nn[o] * nn[o] + nn[o + 2] * nn[o + 2]); if (q > 0.1) { nn[o] /= q; nn[o + 2] /= q; nn[o + 1] = 0; } } let h = 0, h1 = 0; const a = Math.atan2(z, x); for (const q of roots) { let e = Math.abs(a - q.az); if (e > Math.PI) e = TAU - e; const g = q.w * Math.exp(-((e / q.b) ** 2)); h += g; if (q.live) h1 += g; } if (y < low && h1 > 0.5) sinks[v] = 1; old[v] = h1; F[v] = FLARE * hold * h; }
       const c = nn[o] * gx + nn[o + 1] * gy + nn[o + 2] * gz; if (c > 0 && gt > -1e-4 && gt < G[q + 6] + 1e-4 && !pin[v]) { const O = (ar[v] * c) / gr, tall = hold > 0.15 || L[j]!.id < 0, q0 = tall ? gr : Math.min(gr, 1.1 * R); om[j] += O; if (gr < 1.8 * R) { const w = O / 2, r2 = gr * gr, k = j * 6; sec[k] += w * r2; const w3 = (w * r2 * gr * 2) / 3, w4 = (w * r2 * r2) / 2; sec[k + 1] += w3 * cx; sec[k + 2] += w3 * cy; sec[k + 3] += w4 * cx * cx; sec[k + 4] += w4 * cy * cy; sec[k + 5] += w4 * cx * cy; } if (gr < (tall ? 2.5 : 1.6) * R && seam[v] < 0.3 && !(rooty && j === foot && y < SOIL) && !(L[j]!.id < 0 && lead[j] < 0)) { mw[j] += ar[v] * c * q0; ww[j] += (ar[v] * c) / q0; } } aa[j] += ar[v]; if (st[v]) la[j] += ar[v];
     }
     // Where the sap leaves the sheet: at the end of every living root that is in it, and over the others at the bottom of the foot. lie: how far along its way down a cell of the foot or of a root lies, where that is not simply down the stem. Sap comes down the trunk to the root under it, runs over into that and out along it, and nothing of it goes on below the roots.
@@ -501,7 +500,7 @@ export class Body {
     for (let j = 0; j < nl; j++) if (la[j] > 0) fm[j] /= la[j];
     const wear = fresh ? Math.min(1, dt * 1.6) : 0, canal = 0.15 + 0.9 * sp.flute; for (let v = 0; v < nv; v++) if (vh[v] >= 0 && st[v]) { const m = fm[jt[v]], x = m > 0 ? fl[v] / m : 1; kc[v] += (clamp(x ** canal, 0.25, 4) - kc[v]) * wear; }
     /* Wood. Each joint says how much, and the sheet where. */
-    const dr = new Float64Array(nl), even = clamp(sp.weave * 0.6, 0.4, 0.7), W = this.buf('W', nv), sunk = this.buf('sunk', nv), hol = this.buf('hol', nv), ws = new Float64Array(nl), ev = new Float64Array(nl);
+    const dr = new Float64Array(nl), even = clamp(sp.weave * 0.6, 0.4, 0.7), W = this.buf('W', nv), sunk = this.buf('sunk', nv), hol = this.buf('hol', nv), ws = new Float64Array(nl), ev = new Float64Array(nl), sap = this.buf('sap', nv);
     for (let j = 0; j < nl; j++) {
       const l = L[j]; if (!l) continue; const n = node[j]!, o = j * 14, len = G[o + 6], r = G[o + 7], c = om[j] / (TAU * len), miss = ww[j] > 0.05 * TAU * len ? r - Math.sqrt(mw[j] / ww[j]) : 0;
       const need = dA[j] / (TAU * r); dr[j] = la[j] > 0 ? Math.max(0, need + clamp(miss * 0.6, -need, r * 0.1)) * Math.min(3, (c * TAU * r * len) / la[j]) : 0; ev[j] = lerp(0.92, even, smooth(0.0012, 0.025, n.area));
@@ -520,13 +519,18 @@ export class Body {
     for (let v = 0; v < nv; v++) {
       if (vh[v] < 0 || !st[v] || pin[v]) continue; const j = jt[v], o = v * 3, m = fm[j], dn = (lp[o] / dg[v] - X[o]) * nn[o] + (lp[o + 1] / dg[v] - X[o + 1]) * nn[o + 1] + (lp[o + 2] / dg[v] - X[o + 2]) * nn[o + 2], cur = (4 * dn) / (ar[v] * 1.155 + 1e-12), r = G[j * 14 + 7]; hol[v] = cur * r;
       // More where the auxin passes, and in a hollow, where cells are pressed together and both sides feed them. Less on an edge that stands out. Never more than brings it halfway level: a small cell would shoot past, and the next time back.
-      let w = ev[j] + (1 - ev[j]) * (m > 0 ? Math.min(3, fl[v] / m) : 1); // At the edge of a wound nothing holds the bark back.
-      if ((by[v] & 5) === 1) w = clamp(LIP * (m > 0 && fresh ? past(v) / m : 0.3), 0.1, 4); else if (X[o + 1] > 0.02 || L[j]!.id < 0) { const most = (0.5 * Math.abs(dn)) / (dr[j] * w + 1e-9); w *= cur > 0 ? 1 + Math.min(most, clamp(cur * Math.min(r, 0.12) * 1.1 - 0.3, 0, 3)) : Math.max(1 - most, 1 / (1 + 0.25 * Math.max(0, -cur * r - 1.2))); } w *= pull[v] * (1 + SWELL * pile[v]); w *= RISE[far[v]] * (1 + CREASE * fold[v]);
+      let w = sap[v] = main0.length && j === foot && X[o + 1] < SOIL ? 1 : ev[j] + (1 - ev[j]) * (m > 0 ? Math.min(3, fl[v] / m) : 1); // At the edge of a wound nothing holds the bark back.
+      if ((by[v] & 5) === 1) w = clamp(LIP * (m > 0 && fresh ? past(v) / m : 0.3), 0.1, 4); else if (X[o + 1] > 0.02 || L[j]!.id < 0) { const most = (0.5 * Math.abs(dn)) / (dr[j] * w + 1e-9); w *= cur > 0 ? 1 + Math.min(most, clamp(cur * Math.min(r, 0.12) * 1.1 - 0.3, 0, 3)) : Math.max(1 - most, 1 / (1 + 0.25 * Math.max(0, -cur * r - 1.2))); } w *= pull[v] * (1 + SWELL * pile[v]); w *= RISE[far[v]];
       // A scar that stands out of the stem gets less than the bark around it, until the rings run level over it.
       if (s.at[v] >= 0) w /= 1 + 14 * Math.max(0, rho[v] / r - 1.01);
       // The stump below the roots gets no sap any more, and how thick it is says nothing about the foot. It keeps up with the foot above it, and its share does not go to that.
       if (main0.length && j === foot && X[o + 1] < SOIL) { W[v] = Math.max(1, w); dry += ar[v]; continue; } W[v] = w; ws[j] += w * ar[v];
     }
+    // A root is as thick all along a joint as the joint says: the sheet has a say in where around it the wood goes, and not in where along it. Shared out over the joint as a whole, most of it went to the end at the trunk, and every joint became a bead. So too at the foot of the trunk, where the sap turns off into the roots: the bark between them and below them is fed from beside it, or the trunk would draw in over the soil. There the strain still says how much wider it gets towards the soil. rings: for every root, ring by ring, what its cells would lay, the room they have, and how thick it is there.
+    const rings: (Float64Array | null)[] = L.map((l, j) => (l && (l.id < 0 || (main0.length && j === foot)) ? new Float64Array(4 * (1 + Math.max(1, Math.round(G[j * 14 + 6] / G[j * 14 + 7] / (l.id < 0 ? 1 : 0.3))))) : null)), ringAt = (q: Float64Array, v: number, k: number) => { const n = q.length / 4 - 1, x = clamp(al[v] / G[jt[v] * 14 + 6]) * n, i = Math.min(n - 1, x | 0), u = x - i; return q[i * 4 + k] * (1 - u) + q[i * 4 + 4 + k] * u; };
+    if (rooty) { for (let v = 0; v < nv; v++) { const q = vh[v] >= 0 && st[v] && !pin[v] ? rings[jt[v]] : null; if (!q) continue; const n = q.length / 4 - 1, x = clamp(al[v] / G[jt[v] * 14 + 6]) * n, i = Math.min(n - 1, x | 0), u = x - i; for (const [k, w] of [[i, 1 - u], [i + 1, u]]) { q[k * 4] += w * ar[v] * (jt[v] === foot ? sap[v] : W[v]); q[k * 4 + 1] += w * ar[v]; q[k * 4 + 2] += w * ar[v] * rho[v]; q[k * 4 + 3] += (w * ar[v]) / Math.max(rho[v], 1e-3); } }
+      rings.forEach((q, j) => { if (!q) return; const n = q.length / 4 - 1, full = (TAU * G[j * 14 + 6]) / n; for (let i = 0; i <= n; i++) { const a = q[i * 4 + 1]; q[i * 4] = a > 0 ? q[i * 4] / a : 1; q[i * 4 + 2] = a > 0 ? q[i * 4 + 2] / a : 0; q[i * 4 + 3] /= full * (i && i < n ? 1 : 0.5); } ws[j] = j === foot ? 0 : la[j]; });
+      for (let v = 0; v < nv; v++) { const q = vh[v] >= 0 && st[v] && !pin[v] ? rings[jt[v]] : null; if (!q) continue; W[v] /= Math.max(0.05, ringAt(q, v, 0)); if (jt[v] === foot && X[v * 3 + 1] >= SOIL) ws[foot] += W[v] * ar[v]; } }
     if (dry > 0 && foot >= 0) { if (ws[foot] > 0 && la[foot] - dry > 1e-6) ws[foot] *= la[foot] / (la[foot] - dry); else ws[foot] = la[foot]; }
     // Whether a cell lies in a valley shows over a few cells: one by one they lie a little deeper or higher than their neighbours anywhere.
     for (let v = 0; v < nv; v++) if (vh[v] >= 0 && st[v]) { let q = hol[v], n = 1; for (let e = at[v]; e < at[v + 1]; e++) if (st[nb[e]]) { q += hol[nb[e]]; n++; } sunk[v] = smooth(0, 0.6, q / n); }
@@ -544,6 +548,8 @@ export class Body {
     for (let v = 0; v < nv; v++) {
       if (vh[v] < 0 || !st[v]) continue; const o = v * 3, j = jt[v]; if (pin[v]) continue; const c = lead[j], u = L[j]!.up, len = G[j * 14 + 6], f = al[v] / len; let d = dr[j], R = G[j * 14 + 7]; if (f > 0.5 && c >= 0) { const q = Math.min(1, f) - 0.5; d = lerp(d, dr[c], q); R = lerp(R, G[c * 14 + 7], q); } else if (f < 0.5 && u >= 0 && lead[u] === j) { const q = 0.5 - Math.max(0, f); d = lerp(d, dr[u], q); R = lerp(R, G[u * 14 + 7], q); }
       let x = (d * W[v] * la[j]) / (ws[j] || 1); const h = sz[v];
+      // Where a root has stayed thinner than its joint it catches up, and where it is thicker it waits: but only where most of it lies open, for in the trunk the cells do not show how thick it is.
+      { const q = L[j]!.id < 0 ? rings[j] : null; if (q && ringAt(q, v, 3) > 0.6) x = Math.max(0.3 * x, x + clamp(0.4 * (R - ringAt(q, v, 2)), -0.7 * x, 0.06 * R)); }
       // At the foot of a branch both sheets lay wood, one on the other, and it has nowhere to go but out: a collar around the branch, and a ridge in the crotch above it.
       if (mate[v] >= 0) x += seam[v] * dr[mate[v]];
       // The floor of a valley between two stems never lies deeper than the wood of the stem it is in: what has fallen behind there is filled up first. Only in a hollow: the lean side of a stem falls behind too, and stays so.
@@ -551,8 +557,6 @@ export class Body {
       // Two stems that lean on each other stop before they meet: bark presses on bark there. At the bottom of the fork the cells between them go on, and so it closes from below.
       // Not the lips of a wound: those come towards each other to meet.
       if (near[j] && (by[v] & 5) !== 1) for (const q of near[j]!) { const w = gap(q, X[o], X[o + 1], X[o + 2]); if (w > 0.6 * G[q * 14 + 7] + 3 * x + 0.004 || (q5[0] * nn[o] + q5[1] * nn[o + 1] + q5[2] * nn[o + 2]) / (q5[3] || 1) > 0.2) continue; x = Math.min(x, room(v, h)); break; }
-      // A root thins out to where it leaves the sheet and goes on down in the soil.
-      if (L[j]!.id < 0 && c < 0) x *= 1 - 0.9 * smooth(0.2, 0.9, f);
       // Under a wire the wood stays where the wire is, and swells on either side of it.
       if (tie[v] > 0 || lim[v] > 0) x = lerp(x, clamp(lim[v] - rho[v], 0, x), Math.min(1, this.held[v]));
       dh[v] = x;
@@ -613,9 +617,9 @@ export class Body {
   }
   /** How hard the wood under every cell is pulled, by the weight and the wind on its joint, and how much more or less it lays for that. The same laws as in thicken(), but for the cross-section as it is, cell by cell: what lies further from the middle is strained more. */
   private pulls(tree: Sight, react: number, T: ReturnType<Tree['strains']>, node: (Node | null)[], sec: Float64Array, om: Float64Array, G: Float64Array, cs: Float32Array, sn: Float32Array, rho: Float32Array, al: Float32Array, F: Float32Array, at: Int32Array, nb: Int32Array, by: Uint8Array): Float32Array {
-    const s = this.s, { st, vh, jt } = s, nv = s.nv, r0 = Math.sqrt(tree.nodes[0].area / Math.PI), out = this.buf('pull', nv).fill(1, 0, nv), edge = this.buf('edge', nv), J = new Float64Array(node.length * 9), hole: (Float32Array | null)[] = new Array(node.length).fill(null);
+    const s = this.s, { st, vh, jt, x: X } = s, nv = s.nv, r0 = Math.sqrt(tree.nodes[0].area / Math.PI), out = this.buf('pull', nv).fill(1, 0, nv), edge = this.buf('edge', nv), J = new Float64Array(node.length * 9), hole: (Float32Array | null)[] = new Array(node.length).fill(null);
     // The pull along a stem goes around a hole in its bark: it is hardest beside it, and hardly felt right above and below it.
-    { const rim = this.rim, D = this.scr.rimd, to = this.buf('to', nv), hold = this.buf('hold', nv), X = s.x; let now = rim.slice(); for (const v of rim) { const q = jt[v] * 14 + 3, a = v * 3, u = D[a] * G[q] + D[a + 1] * G[q + 1] + D[a + 2] * G[q + 2]; hold[v] = 1; to[v] = 1 - 2 * u * u; }
+    { const rim = this.rim, D = this.scr.rimd, to = this.buf('to', nv), hold = this.buf('hold', nv); let now = rim.slice(); for (const v of rim) { const q = jt[v] * 14 + 3, a = v * 3, u = D[a] * G[q] + D[a + 1] * G[q + 1] + D[a + 2] * G[q + 2]; hold[v] = 1; to[v] = 1 - 2 * u * u; }
       for (let k = 0; k < 24 && now.length; k++) { const next = new Set<number>(); for (const v of now) { const R = 0.6 * G[jt[v] * 14 + 7]; for (let e = at[v]; e < at[v + 1]; e++) { const w = nb[e], a = v * 3, b = w * 3; if (!st[w]) continue; const x = Math.fround(hold[v] * Math.exp(-Math.hypot(X[a] - X[b], X[a + 1] - X[b + 1], X[a + 2] - X[b + 2]) / R)); if (x > 0.05 && x > hold[w]) { hold[w] = x; to[w] = to[v]; next.add(w); } } } now = [...next]; }
       for (let v = 0; v < nv; v++) edge[v] = hold[v] * to[v]; }
     const hold = this.holds(tree, T, node, G);
@@ -630,7 +634,7 @@ export class Body {
       if (vh[v] < 0 || !st[v]) continue; const j = jt[v], n = node[j]!, q = j * 9, x = rho[v] * cs[v] - J[q], y = rho[v] * sn[v] - J[q + 1], xx = J[q + 2], yy = J[q + 3], xy = J[q + 4], te = J[q + 5], tf = J[q + 6], tt = te * te + tf * tf, ll = x * x + y * y + 1e-12;
       const g = tt > 0 ? ((x * te + y * tf) * tt) / Math.max(J[q + 8] * tt, xx * te * te + yy * tf * tf + 2 * xy * te * tf) : 0, far = (Math.sqrt(ll) * ll) / Math.max(J[q + 8] * ll, xx * x * x + yy * y * y + 2 * xy * x * y); let rim = 0; const h = hole[j]; if (h) { const a = ((Math.atan2(sn[v], cs[v]) / TAU) * K + K) % K, k = a | 0; rim = lerp(h[k % K], h[(k + 1) % K], a - k); }
       // A root bends up and down only. Where it lies on the soil it has no room to grow, and that carries it as well. Laid bare, it grows all around.
-      if (n.id < 0) { const way = al[v] - 0.5 * G[j * 14 + 6]; out[v] = (1 + cs[v] * (tree.low ? smooth(0.02, -0.01, this.s.x[v * 3 + 1] + tree.low) : 1)) * (0.4 + braced(((Math.abs(te) + J[q + 7]) * Math.max(0, x)) / Math.max(J[q + 8], xx) * Math.exp(-way / (SPAN * r0)) * (1 + NOTCH * edge[v]))); continue; }
+      if (n.id < 0) { const way = al[v] - 0.5 * G[j * 14 + 6]; out[v] = (1 + cs[v] * rises(Math.hypot(X[v * 3], X[v * 3 + 2]), r0) * (tree.low ? smooth(0.02, -0.01, X[v * 3 + 1] + tree.low) : 1)) * (0.4 + braced(((Math.abs(te) + J[q + 7]) * Math.max(0, x)) / Math.max(J[q + 8], xx) * Math.exp(-way / (SPAN * r0)) * (1 + NOTCH * edge[v]))); continue; }
       const up = cs[v] * G[j * 14 + 9] + sn[v] * G[j * 14 + 12]; out[v] = (n.order ? 1 : 1 + PLUMB * Math.max(0, react * up)) * braced((J[q + 7] * far + Math.abs(g) * (g * react > 0 ? 1 + Math.abs(react) : 1 - Math.abs(react))) * (1 + NOTCH * edge[v] + RIM * rim) * (1 + F[v]));
     }
     this.stress = out.slice(0, nv); return out;
@@ -771,6 +775,8 @@ export class Body {
     }
     this.iron(); return all;
   }
+  /** How far p lies from the middle of a limb, and the way there from it (o). */
+  private out(l: Limb, p: V3, o: V3): number { const a = p[0] - l.B[0], b = p[1] - l.B[1], c = p[2] - l.B[2], u = clamp(a * l.d[0] + b * l.d[1] + c * l.d[2], l.up < 0 ? -DEEP : 0, l.len * l.u1); o[0] = a - l.d[0] * u; o[1] = b - l.d[1] * u; o[2] = c - l.d[2] * u; return Math.hypot(...o); }
   /** Where the skin turns back on itself, in a crease or under a lip that rolls over, the cells there are drawn level with those around them until it no longer does. Returns the creases that are left. */
   private iron(): number {
     const s = this.s, { org, tw } = s, rim = new Uint8Array(s.nv), n: V3 = [0, 0, 0], m: V3 = [0, 0, 0]; let on = new Set<number>(), left = 0;
@@ -783,7 +789,8 @@ export class Body {
       // A pocket that does not come out is shut in: its cells give way to the ones beside them.
       if (round > 4) for (const v of [...on]) { if (s.vh[v] < 0 || rim[v] || X[v * 3 + 1] <= SOLE) continue; const R = s.ring(v); let hb = -1, best = FAR; for (const h of R) { const w = s.to(h), d = (X[w * 3] - X[v * 3]) ** 2 + (X[w * 3 + 1] - X[v * 3 + 1]) ** 2 + (X[w * 3 + 2] - X[v * 3 + 2]) ** 2; if (d < best && !rim[w] && s.st[w] >= s.st[v] && s.loose(h)) { best = d; hb = h; } } if (hb < 0) continue; const w = s.to(hb) * 3, far = (2.2 * Math.max(s.sz[v], s.sz[w / 3])) ** 2; if (R.some((h) => { const u = s.to(h) * 3; return (X[u] - X[w]) ** 2 + (X[u + 1] - X[w + 1]) ** 2 + (X[u + 2] - X[w + 2]) ** 2 > far; })) continue; s.close(hb); on.delete(v); }
       const all = [...on].filter((v) => s.vh[v] >= 0), wide = new Set(all); for (const v of all) for (const h of s.ring(v)) wide.add(s.to(h)); const move = round > 3 ? [...wide] : all;
-      for (let it = 0; it < 2; it++) for (const v of move) { if (rim[v] || X[v * 3 + 1] <= SOLE) continue; const R = s.ring(v), o = v * 3; let x = 0, y = 0, z = 0; for (const h of R) { const w = s.to(h) * 3; x += X[w]; y += X[w + 1]; z += X[w + 2]; } s.shift(v, X[o] + 0.5 * (x / R.length - X[o]), X[o + 1] + 0.5 * (y / R.length - X[o + 1]), X[o + 2] + 0.5 * (z / R.length - X[o + 2])); }
+      // Drawn level again and again, a thin limb shrinks to a thread. No cell comes nearer to the middle of its limb than the wood of the joint does, or than it was.
+      for (let it = 0; it < 2; it++) for (const v of move) { if (rim[v] || X[v * 3 + 1] <= SOLE) continue; const R = s.ring(v), o = v * 3; let x = 0, y = 0, z = 0; for (const h of R) { const w = s.to(h) * 3; x += X[w]; y += X[w + 1]; z += X[w + 2]; } const p: V3 = [X[o] + 0.5 * (x / R.length - X[o]), X[o + 1] + 0.5 * (y / R.length - X[o + 1]), X[o + 2] + 0.5 * (z / R.length - X[o + 2])], l = this.limbs[s.jt[v]]!, r = Math.min(0.85 * Math.sqrt(l.area / Math.PI), this.out(l, [X[o], X[o + 1], X[o + 2]], n)), d = this.out(l, p, n); if (d < r && d > 1e-5) for (let k = 0; k < 3; k++) p[k] += n[k] * (r / d - 1); s.shift(v, p[0], p[1], p[2]); }
       // Only around what moved can there be creases still.
       if (round % 4 === 3) this.flips(); left = 0; on = new Set(); for (const v of wide) for (const h of s.ring(v)) { if (h < tw[h] && sharp(h)) take(h); const e = s.nxt(h); if (e < tw[e] && sharp(e)) take(e); }
     }
