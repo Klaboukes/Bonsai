@@ -43,9 +43,10 @@ describe('wood', () => {
     const id = new Map(t.nodes.map((n, i) => [n.id, old[i]])); t.advanceTo(15.45); let more = 0; for (const n of t.nodes) { const was = id.get(n.id); if (was === undefined) continue; expect(n.old - was).toBeGreaterThanOrEqual(0); expect(n.old - was).toBeLessThanOrEqual(1); more += n.old - was; } expect(more).toBeGreaterThan(50);
   });
   it('adds up at a fork, as real trees do: the wood of the arms is that of the stem below', () => {
-    // Nothing in growth knows this rule of Leonardo's. On real trees the power at which the diameters add up lies between 1.8 and 2.3. Thinner stems are left out: every new shoot begins at the girth of a twig.
-    const t = grow('juniper', 9.6), arms = new Map<number, number[]>(); t.nodes.forEach((n, i) => { if (i && n.state === ALIVE && t.nodes[n.p].state === ALIVE && r(t.nodes[n.p]) > 0.015) arms.set(n.p, [...(arms.get(n.p) ?? []), n.area / t.nodes[n.p].area]); });
+    // Nothing in growth knows this rule of Leonardo's. On real trees the power at which the diameters add up lies between 1.8 and 2.3. Stems under 3 mm are asked only for their middle fork: a shoot begins as thick as it is strong, and has laid little wood of its own yet.
+    const t = grow('juniper', 9.6), arms = new Map<number, number[]>(), thin = new Map<number, number[]>(); t.nodes.forEach((n, i) => { if (!i || n.state !== ALIVE || t.nodes[n.p].state !== ALIVE) return; const arm = r(t.nodes[n.p]) > 0.015 ? arms : thin; arm.set(n.p, [...(arm.get(n.p) ?? []), n.area / t.nodes[n.p].area]); });
     const at = (a: number[], e: number) => a.reduce((s, x) => s + x ** (e / 2), 0), forks = [...arms.values()].filter((a) => a.length > 1 && a.every((x) => x > 0.1)), low = forks.filter((a) => at(a, 1.8) < 1).length, high = forks.filter((a) => at(a, 2.3) > 1).length;
+    const fine = [...thin.values()].filter((a) => a.length > 1 && a.every((x) => x > 0.1)).map((a) => at(a, 2)).sort((x, y) => x - y); expect(fine.length).toBeGreaterThan(40); expect(fine[fine.length >> 1]).toBeGreaterThan(0.9); expect(fine[fine.length >> 1]).toBeLessThan(1.12);
     expect(forks.length).toBeGreaterThan(20); expect(low).toBeLessThan(forks.length / 4); expect(high).toBeLessThan(forks.length / 4);
   });
   it('closes a wound from the wood around it, sooner under paste, and buries the knot', () => {

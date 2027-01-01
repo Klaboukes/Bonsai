@@ -70,6 +70,8 @@ const ROOTS = 0.16;
 const SPARSE = 0.7;
 /** How many leaves a full pot of roots in fresh, moist soil can keep supplied with water. */
 const LIFT = 5200;
+/** SLIGHT: how thick the weakest shoot begins, in girths of a twig. A strong one begins at 1.15. */
+const SLIGHT = 0.6;
 /** PIPE: the sapwood that stays alive for the leaves above it, in times NEED: about what a shoot has for its leaves in its first year. What a joint has beyond that turns to heartwood, one ring in a winter, and so does what lies deeper than `sapwood` of the species, as long as SAFE times NEED is left. YOUNG: the rings that are too young to turn, and LAST: the part of its wood that every side of a joint keeps, so that a branch that was cut back hard or stood still for years can carry its new leaves. */
 const PIPE = 6, SAFE = 2, YOUNG = 5, LAST = 0.19;
 /** NEED: the sapwood a unit of leaf has to have below it. A strip with less than that for the leaves it feeds leaves them short. SPARE: how much more than what is asked of it wood under a tight wire can carry, and the foot of a side shoot. How far water moves sideways on its way up is `weft` of the species. */
@@ -1815,7 +1817,7 @@ export class Tree {
       const az = sp.phyll === 'pairs' ? (fresh ? 0 : prev + Math.PI / 2) + r.gauss() * 0.12 : sp.phyll === 'ranks' ? (fresh ? 0 : prev + 1.1 * lead) + r.gauss() * 0.15 : prev + 2.39996;
       this.nodes.push(this.make({
         p: parent, d: dir, len: l, birth: this.t + k * stepT, ext: Math.max(0.05, stepT * 2.2), order, main: on || k > 0,
-        tip: false, lb: this.budsAt(k === n - 1), az: az % (Math.PI * 2), rank: n > 1 ? k / (n - 1) : 1, fine: from.fine * 0.8, area: Math.PI * (sp.twig * lerp(1, 1.15, strong)) ** 2, seat: fresh ? this.strip(this.E, i, aim) : -1, at: fresh ? off : 0,
+        tip: false, lb: this.budsAt(k === n - 1), az: az % (Math.PI * 2), rank: n > 1 ? k / (n - 1) : 1, fine: from.fine * 0.8, area: Math.PI * (sp.twig * lerp(SLIGHT, 1.15, strong)) ** 2, seat: fresh ? this.strip(this.E, i, aim) : -1, at: fresh ? off : 0,
       }));
       W.add(x, y, z, x + dir[0] * l, y + dir[1] * l, z + dir[2] * l, berth(order));
       parent = this.nodes.length - 1; made++;
@@ -1839,7 +1841,7 @@ export class Tree {
     let arm = 0; for (let j = i + 1; j < this.nodes.length; j++) if (this.nodes[j].p === i && this.nodes[j].state === ALIVE) arm = Math.max(arm, this.nodes[j].area);
     const on = arm < 0.25 * from.area, d = ways[best], len = out[best] + CLEAR * (1 + 0.5 * hash(from.id, 22)), k = sp.phyll;
     if (potOut(this.d.pot, x + d[0] * len, y + d[1] * len, z + d[2] * len)) return false;
-    this.nodes.push(this.make({ p: i, d, len, birth: this.t, ext: 0.12, order: on ? from.order : from.order + 1, main: on, tip: true, lb: k === 'pairs' || k === 'ranks' ? 3 : k === 'whorl' ? 0b10101 : 1, az: TAU * hash(from.id, 23), rank: 1, fine: from.fine * 0.8, area: Math.PI * sp.twig ** 2, seat: on ? -1 : this.strip(this.E, i, d), aux: 1.5 }));
+    this.nodes.push(this.make({ p: i, d, len, birth: this.t, ext: 0.12, order: on ? from.order : from.order + 1, main: on, tip: true, lb: k === 'pairs' || k === 'ranks' ? 3 : k === 'whorl' ? 0b10101 : 1, az: TAU * hash(from.id, 23), rank: 1, fine: from.fine * 0.8, area: Math.PI * (SLIGHT * sp.twig) ** 2, seat: on ? -1 : this.strip(this.E, i, d), aux: 1.5 }));
     from.tip = false; this.made++; return true;
   }
 
