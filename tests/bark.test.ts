@@ -73,15 +73,21 @@ describe('the bark a cell carries', () => {
     for (let i = 0; i < R.length / 4; i += 17) { if (R[i * 4 + 1] >= 0) continue; let d = 1e9; for (let k = 0; k < old.length; k += 3) d = Math.min(d, (old[k] - P[i * 3]) ** 2 + (old[k + 1] - P[i * 3 + 1]) ** 2 + (old[k + 2] - P[i * 3 + 2]) ** 2); n++; far = Math.max(far, Math.sqrt(d)); }
     expect(n).toBeGreaterThan(100); expect(far).toBeLessThan(0.05); expect(m.bark.was!.every(Number.isFinite) && P.every(Number.isFinite)).toBe(true);
   }, 150_000);
+  /** A drawing of a tree that was drawn at this same moment: nothing in it may have been anything else a moment ago. */
+  const still = (g: ReturnType<typeof buildMesh>['bark']) => {
+    // And it has to stand in the same place, in the same light, with the same bark across its seams and the same cracks and folds.
+    const worst = { place: 0, light: 0, seam: 0, folds: 0, cracks: 0 }, see = (k: keyof typeof worst, d: number) => { if (!(d <= worst[k])) worst[k] = d; }; for (let i = 0; i < g.uv.length / 2; i++) { const a = i * 4, b = i * 3, sheet = g.rep[a + 1] < 0; for (let k = 0; k < 3; k++) { see('place', Math.abs(g.pos[b + k] - g.pos0![b + k])); see('light', Math.abs(g.nor[b + k] - g.nor0![a + k] / 32767)); } if (!sheet) continue; for (let k = 0; k < 4; k++) see('folds', Math.abs(g.fold![a + k] - (g.fold0![a + k] / 32767) * 8)); if (g.join[b + 2] < -0.5) continue; for (let k = 0; k < 3; k++) see('seam', Math.abs(g.join[b + k] - g.join0![a + k])); see('seam', Math.abs(g.rep[a + 2] - g.join0![a + 3])); see('cracks', Math.abs(-1 - g.rep[a + 1] - g.data0![a] / 32767)); see('cracks', Math.abs(g.data[a] - g.data0![a + 1] / 32767)); }
+    for (const [k, d] of Object.entries(worst)) expect(d, k).toBeLessThan(1e-3);
+  };
   it('knows everywhere which way it runs, also where seams meet, and starts a drawing as the last one ended', () => {
     const t = grow('larch', 9.4), s = Tree.load(t.save()).skin!.s, lone = () => { let n = 0; for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.st[v] && !s.pin[v]) { const g = s.slant(v); if (Math.hypot(g[0], g[1], g[2]) < 1e-3) n++; } return n; }, before = lone(); s.shed(s.pieces(), 4); expect(before).toBeGreaterThan(0); expect(lone()).toBeLessThan(before); expect(s.bs.slice(0, s.nv).every(Number.isFinite)).toBe(true);
     const m = buildMesh(t, t.t).bark, was = remember(t, t.t), g = buildMesh(t, t.t, 1, was).bark; let n = 0, off = 0;
     // The same tree drawn once more: at its beginning (was) and at its end it has to show the same bark.
     expect(g.uv.length).toBe(m.uv.length); for (let i = 0; i < m.uv.length / 2; i++) { if (g.rep[i * 4 + 1] >= 0) continue; n++; if (Math.hypot(g.was![i * 4 + 2], g.was![i * 4 + 3]) > 1e-3 || Math.abs(g.uv[i * 2 + 1] - m.uv[i * 2 + 1]) > 1e-3) off++; } expect(n).toBeGreaterThan(1000); expect(off).toBe(0);
-    // And it has to stand in the same place, in the same light, with the same bark across its seams and the same cracks and folds.
-    const worst = { place: 0, light: 0, seam: 0, folds: 0, cracks: 0 }, see = (k: keyof typeof worst, d: number) => { if (!(d <= worst[k])) worst[k] = d; }; for (let i = 0; i < g.uv.length / 2; i++) { const a = i * 4, b = i * 3, sheet = g.rep[a + 1] < 0; for (let k = 0; k < 3; k++) { see('place', Math.abs(g.pos[b + k] - g.pos0![b + k])); see('light', Math.abs(g.nor[b + k] - g.nor0![a + k] / 32767)); } if (!sheet) continue; for (let k = 0; k < 4; k++) see('folds', Math.abs(g.fold![a + k] - (g.fold0![a + k] / 32767) * 8)); if (g.join[b + 2] < -0.5) continue; for (let k = 0; k < 3; k++) see('seam', Math.abs(g.join[b + k] - g.join0![a + k])); see('seam', Math.abs(g.rep[a + 2] - g.join0![a + 3])); see('cracks', Math.abs(-1 - g.rep[a + 1] - g.data0![a] / 32767)); see('cracks', Math.abs(g.data[a] - g.data0![a + 1] / 32767)); }
-    for (const [k, d] of Object.entries(worst)) expect(d, k).toBeLessThan(1e-3);
+    still(g);
   }, 150_000);
+  // The elm is in April, with shoots that have just come out.
+  it.each([['elm', 12.3], ['pine', 15.6], ['maple', 19.4]] as const)('starts a drawing as the last one ended on an older %s too', (sp, y) => { const t = grow(sp, y); buildMesh(t, t.t); still(buildMesh(t, t.t, 1, remember(t, t.t)).bark); }, 300_000);
 });
 
 describe('the drawn wood', () => {
