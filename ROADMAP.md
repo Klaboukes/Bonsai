@@ -76,11 +76,12 @@ The model is plausible and was never measured. The orchard models (L-PEACH and i
 
 `node scripts/real.ts` counts four of them now, and "Against real trees" in the notes says what was found. Branches add up at a fork on wood over 3 mm, and a wound closes at the pace arborists give. What is off:
 
-- **Sapwood for leaf drifts.** From 8 to 60 years a branch comes to carry four to twelve times the sapwood for its leaf, where a real tree keeps it steady by turning old wood to heartwood. Here sapwood is a fixed depth. Let the inner rings die where there is more sapwood than the leaves above ask for.
+- **The stores should follow the living wood.** Sapwood for leaf no longer drifts: old rings turn to heartwood where the leaves do not ask for them. `hold()` still counts what a joint stores and burns by a fixed depth. Let it read `sapwood()`, and set the stores of the species anew.
+- **Broadleaves have too much sapwood for their leaf**, four to ten times an oak or an ash, from their first twigs on. Small leaves on stout wood are part of it.
 - **Thin twigs do not add up.** Every new shoot begins at the same girth, however weak it is, so under 3 mm the arms of a fork have 1.2 to 1.8 times the wood of the stem. A girth by how strongly the shoot grows would mend it, and changes every tree.
 - **A small wound can still close in two steps.** The jump on the day after a cut is gone and the fastest are half as fast, but four of 72 cuts, of 6 to 12 mm, still close within 0.7 years at 6.6 to 10.7 mm for a mm of ring, where real ones have 1.5 to 5.8. A lip moves only on the three days a year that the sheet lays wood. Four of the 72 had not closed at the end, for two before. `docs/notes.md` has the count.
 - **A trunk in a large pot stays thin.** Eight times the pot gives 1.6 to 2 times the wood, where measured plants give 2.9. It only matters if growing on in open ground becomes part of the game.
-- **Water in real units.** L-PEACH lifts water by pressure through wood whose conductance follows from its sapwood (Hagen and Poiseuille). Ours compares paths without units. With units, heat, a small pot and a long branch could be set by numbers that can be looked up. The sapwood has to be right first.
+- **Water in real units.** L-PEACH lifts water by pressure through wood whose conductance follows from its sapwood (Hagen and Poiseuille). Ours compares paths without units. With units, heat, a small pot and a long branch could be set by numbers that can be looked up.
 
 ## Still to check
 

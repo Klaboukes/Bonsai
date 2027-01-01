@@ -288,25 +288,29 @@ Four simple things that hold on real trees and that nothing in the model knows, 
 - Between forks a stem over 3 mm keeps only 0.2 to 0.65 of its wood over 10 cm at eight years and 0.03 to 0.25 later. A tree of 35 cm on a trunk of 4 cm must taper about like that, so this is no fault, but the rule holds at the forks and not from the trunk to the twigs. No measure of bonsai was found to set beside it.
 - `tests/sim.test.ts` guards the rule on a juniper of nine years ("adds up at a fork").
 
-### Sapwood for leaf: right on young conifers, far over on the others, and it drifts
+### Sapwood for leaf: steady from the twentieth year on, right on conifers but a larch, high on the others
 
-In cm2 of sapwood for a m2 of leaf (the Huber value), on branches of 5 to 15 mm:
+In cm2 of sapwood for a m2 of leaf (the Huber value), the middle of the branches of 5 to 15 mm, on seed 3, kept and left alone. Before is three seeds of both hands, when sapwood was a fixed depth:
 
-| | Real | Model, 8 years | 23 | 60 |
-| --- | --- | --- | --- | --- |
-| Juniper | 1.3 to 6.7, conifers at large | 2.3 to 2.7 | 8 | 12 to 16 |
-| Pine | 1.3 to 8.6 | 3.9 | 9 to 10 | 15 to 20 |
-| Larch | 1.3 to 6.7, conifers at large | 11 to 14 | 40 to 45 | 80 to 93 |
-| Maple | 1.5 to 4.2, an oak and an ash | 19 | 34 to 48 | 79 to 83 |
-| Elm | the same | 15 to 16 | 40 | 74 to 99 |
-| Cherry | the same | 16 to 22 | 41 | 77 to 103 |
-| Azalea | the same | 21 to 27 | 59 | 120 to 266 |
-| Ficus | 0.7 to 1 | 15 | 40 to 46 | 89 to 173 |
+| | Real | 8 years | 23 | 60 | Before, 23 | Before, 60 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Juniper | 1.3 to 6.7, conifers at large | 2.3, 2.8 | 5, 7 | 7, 8 | 8 | 12 to 16 |
+| Pine | 1.3 to 8.6 | 4.3, 3.7 | 6, 6 | 7, 7 | 9 to 10 | 15 to 20 |
+| Larch | 1.3 to 6.7, conifers at large | 11, 16 | 26, 27 | 41, 43 | 40 to 45 | 80 to 93 |
+| Maple | 1.5 to 4.2, an oak and an ash | 17, 17 | 27, 27 | 38, 29 | 34 to 48 | 79 to 83 |
+| Elm | the same | 31, 15 | 24, 29 | 58, 30 | 40 | 74 to 99 |
+| Cherry | the same | 14, 20 | 29, 29 | 41, 31 | 41 | 77 to 103 |
+| Azalea | the same | 34, 20 | 50, 49 | 88, 52 | 59 | 120 to 266 |
+| Ficus | 0.7 to 1 | 17, 15 | 31, 30 | 76, 31 | 40 to 46 | 89 to 173 |
 
 - **Real.** Conifers carry 0.15 to 0.75 m2 of leaf on a cm2 of sapwood (Waring and others 1982, as quoted in a review), ponderosa pine 0.12 in the desert and 0.21 in the mountains (Maherali and others 2002), cherrybark oak 0.67 and green ash 0.24 (US Forest Service, abstract), and fourteen figs grown side by side about 1.2 (Hao and others 2011). Rings of wide vessels, as an elm has, carry more leaf for their sapwood than maples do (Martin and others 1998, abstract). Over 1135 species the value spans a thousandfold, and is highest in low shrubs with small leaves (Mencuccini and others 2019). **No number was found for maple, elm, cherry, azalea, juniper or larch themselves**, and none for any bonsai.
+- **What was built.** `turn()` lets one ring of a joint turn to heartwood each winter, from the heart out, where every living strip, with the help of the strips beside it, still has `PIPE = 6` times what is asked of it (`thirst()`, in `NEED`). Six is about what a shoot has for its leaves in its first year. So wood that carries for a bare strip beside it stays alive, and `sapwood` of the species is only the deepest it can be. Before, the value grew four to twelve times from 8 to 60 years. Now it grows two to three times on trees left alone, and hardly after the 23rd year but on a larch. On kept trees it still doubles between 23 and 60: a branch that is clipped every year grows so slowly that the two floors below hold it.
+- **Two floors, and what they are for.** The youngest five rings never turn (`YOUNG`), and no strip gets less than a fifth of its wood (`LAST`, which `lift()` always had). Without the first, a branch that the keeper cut back hard kept one ring of eleven, and stood at a `wet` of 0.24 when its leaves came again. Without the second, one of eight old cherries had a branch at 0.69. Two rings a winter instead of one did nothing better.
+- **In rings:** real ones keep more of them as they age. Of a Scots pine the heart has (√age - 3)² rings, so nothing turns before about the tenth year, and at 60 there are some 37 living ones; a larch and a Cembra pine have a third to a half of that (Gjerdrum 2013, abstract). The branches of the model have 9 to 13 at 23 years and 11 to 27 at 60, and the first heartwood comes in the sixth year at the earliest. For elm, maple, cherry, azalea, ficus and juniper no count was found.
+- **What it did to the trees**, on six of every species (seeds 3, 42 and 77, kept and left alone): the lowest `wet` of any leaf is 1.000 at 8 and 23 years on all 48. At 40 two old junipers of seed 3 (0.96, and 0.19 on four twigs) and a maple (0.99) have leaves below that. The junipers have dead bark on one side of the trunk; before, the second of them had a twig at 0.36 there too. Height is 3% less at 40 years, girth and stores are the same, and `draw` was left alone. `scripts/unhurt.ts` counts all this.
+- **Half the crown cut off in spring**, on 30 trees of 8 and 15 years (elm, pine, maple, larch, juniper): the part of the leaves that is short of water in the first summer went from 0.16 to 0.04 on elm, 0.15 to 0.05 on pine, 0.05 to nothing on juniper, and is the same within chance in the second and third. What is left of it was there before and has nothing to do with heartwood: five or six wounds at once in one stretch of trunk leave it too few strips, and then every leaf above stands at 0.4 to 0.6.
+- **The stores do not follow yet.** `hold()` still counts living wood by `sapwood` of the species, for what it stores and what it burns. Heartwood stores nothing, so it should, but that sets every store anew, and the numbers of a dozen species traits with it. The colour of a cut face goes by `sapwood` too; the cross-section for the player shows the heartwood that is there.
 - **How far off that really is.** Part of it is what a bonsai is: small leaves on a trunk made stout by cutting. A maple of 25 years that a dealer sells is 80 cm high on a trunk of 10 cm. With a crown as wide as it is high and five layers of leaf, both guesses, that is about 30 at the trunk. The model has 17 to 60 at the trunk of a maple. So the trunks of the broadleaves are believable, and the branches at eight years are high by perhaps 2 to 4.
-- **The drift is the fault.** From 8 to 60 years the value grows four to twelve times, in every species and in both hands. On real trees it stays about steady, since wood that is no longer needed turns to heartwood. In the model sapwood is a fixed depth (`sapwood` of the species, 4.5 to 12 mm), so a branch of 15 mm or less is alive nearly to its heart for ever, while it lays a ring each year for leaves that no longer increase.
-- **What would mend it:** let the inner rings die where the sapwood is more than some multiple of what the leaves above ask for, and keep `sapwood` as the most it can be. `stretch()` and `carries()` read it, and the stores (`hold()`) should follow. Shoots would then stay shorter on old wood, so `draw` needs setting anew. No single number of a species does this: a smaller `sapwood` lowers the trunk first and the thin branches last, and the drift stays.
 - **For water in real units:** set by published conductance, the broadleaves would have 5 to 20 times too much wood to lift their water through, and nothing would ever be thirsty. Mend the drift first, or set the units by the leaf and not by the wood.
 
 ### Rings and girth: right in a pot, half of what they should be in the ground

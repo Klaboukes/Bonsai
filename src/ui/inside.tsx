@@ -73,7 +73,7 @@ const path = (a: number[], o: number, sc: number, from = 0, to = K, close = true
 
 /** A joint as a cut through it would show it: heartwood, sapwood with its rings, the cambium and the bark, and around it how much passes each side under the lens. */
 function Cut({ s, flow, tint }: { s: Slice; flow: number[]; tint: string }) {
-  const M = s.w.length, years = s.rings.length / M, sc = 50 / Math.max(1e-5, ...s.w), heart = Math.floor(years * 0.55) - 1, live = s.state === ALIVE, top = Math.max(1e-9, ...flow);
+  const M = s.w.length, years = s.rings.length / M, sc = 50 / Math.max(1e-5, ...s.w), heart = s.old - 1, live = s.state === ALIVE, top = Math.max(1e-9, ...flow);
   const strips = (test: (k: number) => boolean) => { const out: [number, number][] = []; for (let k = 0; k < K; k++) if (test(k)) { const p = out[out.length - 1]; if (p && p[1] === k - 0.5) p[1] = k + 0.5; else out.push([k - 0.5, k + 0.5]); } return out; };
   const grow = (f: number) => s.w.map((w) => w + f / sc);
   return <svg class="cut" viewBox="-66 -66 132 132" role="img" aria-label="Cross-section of this joint">

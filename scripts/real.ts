@@ -60,7 +60,7 @@ if (one) {
     const m = buildMesh(t, t.t), out = new Float64Array(t.nodes.length); for (let i = 0; i < m.leaves.count; i++) { const o = i * 16; out[m.leaves.data[i * 4 + 2]] += one * (m.leaves.m[o] ** 2 + m.leaves.m[o + 1] ** 2 + m.leaves.m[o + 2] ** 2) * 0.01; } return out;
   };
   /** The part of a joint that carries water, in cm2: the outer wood as deep as the species keeps it alive, as stretch() has it. */
-  const sapwood = (t: TreeT, n: Node) => { const deep = Math.min(1, t.sp.sapwood / Math.sqrt(n.area / Math.PI)); return 100 * n.area * deep * (2 - deep) * (sum(n.cam) / n.cam.length); };
+  const sapwood = (t: TreeT, n: Node) => { const deep = Math.min(1, t.sp.sapwood / Math.sqrt(n.area / Math.PI)); return 100 * (t.sapwood?.(n) ?? n.area * deep * (2 - deep)) * (sum(n.cam) / n.cam.length); };
   /** The first joint of the trunk that begins 3 cm above the soil or higher. */
   const chest = (t: TreeT) => { t.computePos(t.t); const l = t.line(); return l.find((i) => t.base[i * 3 + 1] >= 0.3) ?? l[l.length - 1]; };
 
