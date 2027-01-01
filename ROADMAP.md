@@ -74,7 +74,6 @@ Above the soil the tree is tissue, and since December 2026 the main roots are to
 - **Main roots that share the load.** In a shallow tray some junipers of ten years lift too little for a season, though all their fine roots are there. The notes have the seeds ("dip below `wet` 1"). Fine roots follow the sugar of their own side, and the leaves over that side may ask for more.
 - **A ball of two soils.** Light root work keeps the middle of the old ball, but the whole pot takes the new mix. A mix for each cell would mend that, and with it the trouble growers know of a dense old ball in coarse new soil.
 - **The bark of the stout roots in the ball.** At repotting the stout roots by the trunk are drawn twice, by the tree and by the ball, and only the first stretch has the bark of the tree. When the main roots are in the sheet, let the ball begin where the sheet ends.
-- **Roots that grow together.** Surface roots that press on each other fuse into a plate on an old maple. `knit()` joins stems already.
 - **Roots in the air.** With strips and bark a root can be laid bare over years, for a tree on a rock or on exposed roots.
 
 ## Next: measured against real trees
