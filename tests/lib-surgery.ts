@@ -26,7 +26,7 @@ const OPEN: [name: string, species: SpeciesId, seed: number, why: string][] = pr
   ['roots-side', 'juniper', 3, '5 of 10 pass. The side over the cut roots makes 1.07 times as much shoot as the other, where 0.85 is asked: two sides of a crown differ by as much from tree to tree'],
   ['roots-side', 'pine', 3, '5 of 10 pass. The same, 0.88'],
   ['pinch-branch', 'elm', 42, '5 of 10 pass. The branches beside it grow 1.03 times as much as on the twin, where 1.02 is asked, and on half the trees less than that'],
-  ['long-repotted', 'juniper', 77, '5 of 10 pass. All live, but on the other half the height between 40 and 60 years changes by more than is asked'],
+  ['long-repotted', 'juniper', 42, '5 of 10 pass. All live, but on the other half the height between 40 and 60 years changes by more than is asked'],
 ];
 
 /** The untouched trees are those of the other tests, and are kept with them. */
