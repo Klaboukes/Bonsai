@@ -25,6 +25,8 @@ const TAU = Math.PI * 2, FAR = 1e9;
 /** The way to a place where sap is held up, in cells that have no way down to the roots: longer than any way down is. */
 const DAM = 128;
 /** The mark, in place of its age, of living bark that found no living way to the roots last winter. */
+/** CRUMPLE: bare cells on one joint, over four times what its surface has room for, from which its skin counts as crumpled. */
+const CRUMPLE = 300;
 const ADRIFT = -2;
 /** In how many places around a stem a cut through it is drawn. */
 const AROUND = 48;
@@ -821,15 +823,20 @@ export class Body {
 
   /* ---------- cells divide and give way ---------- */
 
+  /** Dead wood that is pressed between living stems crumples: its folds are long, so cells divide there, and the new ones fold again. Told by its joint: 1 where bare skin has far more cells than the wood under it has room for. There no cell divides and close ones join, until it lies smooth again. */
+  private crumpled(): Uint8Array | null {
+    const s = this.s, n = new Int32Array(this.limbs.length); for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && !s.st[v] && !s.kn[v]) n[s.jt[v]]++; let out: Uint8Array | null = null;
+    this.limbs.forEach((l, j) => { if (!l || n[j] < CRUMPLE) return; const r = Math.sqrt(l.area / Math.PI), h = this.grain * pace(r); if (n[j] > CRUMPLE + (4 * TAU * r * (l.len + 2 * r)) / (0.87 * h * h)) (out ??= new Uint8Array(n.length))[j] = 1; }); return out;
+  }
   /** Where the sheet is stretched a cell divides, where it is pressed together two become one, and triangles that have become long are laid the other way across. */
   private remesh(times: number) {
     const s = this.s; for (let it = 0; it < times; it++) {
-      let some = 0; for (let h = 0, n = s.nf * 3; h < n; h++) { const a = s.org[h]; if (a < 0 || h > s.tw[h]) continue; const b = s.to(h); if (s.pin[a] || s.pin[b]) continue; const X = s.x, i = a * 3, j = b * 3, d = (X[i] - X[j]) ** 2 + (X[i + 1] - X[j + 1]) ** 2 + (X[i + 2] - X[j + 2]) ** 2, m = 0.725 * (s.sz[a] + s.sz[b]); if (d > m * m) { s.split(h); some++; } }
+      const worn = this.crumpled(); let some = 0; for (let h = 0, n = s.nf * 3; h < n; h++) { const a = s.org[h]; if (a < 0 || h > s.tw[h]) continue; const b = s.to(h); if (s.pin[a] || s.pin[b] || (worn && worn[s.jt[a]] && !s.st[a] && !s.st[b])) continue; const X = s.x, i = a * 3, j = b * 3, d = (X[i] - X[j]) ** 2 + (X[i + 1] - X[j + 1]) ** 2 + (X[i + 2] - X[j + 2]) ** 2, m = 0.725 * (s.sz[a] + s.sz[b]); if (d > m * m) { s.split(h); some++; } }
       const rim = new Uint8Array(s.nv); for (const l of this.limbs) if (l && l.cap >= 0) for (const h of s.ring(l.cap)) rim[s.to(h)] = 1;
       for (let h = 0, n = s.nf * 3; h < n; h++) {
-        let a = s.org[h]; if (a < 0 || h > s.tw[h]) continue; let b = s.to(h); if (s.pin[a] || s.pin[b]) continue; const X = s.x, i = a * 3, j = b * 3, d = (X[i] - X[j]) ** 2 + (X[i + 1] - X[j + 1]) ** 2 + (X[i + 2] - X[j + 2]) ** 2, m = 0.27 * (s.sz[a] + s.sz[b]); if (d > m * m) continue;
+        let a = s.org[h]; if (a < 0 || h > s.tw[h]) continue; let b = s.to(h); if (s.pin[a] || s.pin[b]) continue; const X = s.x, i = a * 3, j = b * 3, d = (X[i] - X[j]) ** 2 + (X[i + 1] - X[j + 1]) ** 2 + (X[i + 2] - X[j + 2]) ** 2, old = worn !== null && worn[s.jt[a]] > 0 && !s.st[a] && !s.st[b], m = (old ? 0.5 : 0.27) * (s.sz[a] + s.sz[b]); if (d > m * m) continue;
         // Bare wood that no lip rolls over stays as it is. Two of its points made one stand a little inside the round they stood on, and a jin as thin as a pencil shrank to nothing in ten years of that. Only two that all but touch become one, and that one stays where it stood.
-        const still = !s.st[a] && !s.st[b] && !s.kn[a] && !s.kn[b]; if (still && d > 0.16 * m * m) continue;
+        const still = !s.st[a] && !s.st[b] && !s.kn[a] && !s.kn[b]; if (still && !old && d > 0.16 * m * m) continue;
         // Bare wood gives way to living bark only when hardly anything is left of it.
         let e = h, u = still ? 1 : 0.5; if (s.st[a] !== s.st[b]) { if (d > 0.4 * m * m) continue; if (s.st[a]) { e = s.tw[h]; [a, b] = [b, a]; } u = 1; } else if (rim[a] !== rim[b]) { if (rim[a]) { e = s.tw[h]; [a, b] = [b, a]; } u = 1; } else if (X[i + 1] <= SOLE !== X[j + 1] <= SOLE) { if (X[i + 1] <= SOLE) { e = s.tw[h]; [a, b] = [b, a]; } u = 1; }
         const p = a * 3, q = b * 3, x = X[p] + (X[q] - X[p]) * u, y = X[p + 1] + (X[q + 1] - X[p + 1]) * u, z = X[p + 2] + (X[q + 2] - X[p + 2]) * u; if (!s.loose(e) || s.turns(a, b, x, y, z) || (u < 1 && s.turns(b, a, x, y, z))) continue;
@@ -857,7 +864,9 @@ export class Body {
       const sx = nx + mx, sy = ny + my, sz = nz + mz, sl = Math.sqrt(sx * sx + sy * sy + sz * sz); // the triangles a, d, c and d, b, c as they would be
       const dx = X[D] - X[C], dy = X[D + 1] - X[C + 1], dz = X[D + 2] - X[C + 2];
       const ux = ay * dz - az * dy, uy = az * dx - ax * dz, uz = ax * dy - ay * dx, vx = dy * bz - dz * by, vy = dz * bx - dx * bz, vz = dx * by - dy * bx, l1 = Math.sqrt(ux * ux + uy * uy + uz * uz), l2 = Math.sqrt(vx * vx + vy * vy + vz * vz);
-      if (l1 < 1e-12 || l2 < 1e-12 || ux * sx + uy * sy + uz * sz < 0.5 * l1 * sl || vx * sx + vy * sy + vz * sz < 0.5 * l2 * sl) continue; if (s.deg(a) < 4 || s.deg(b) < 4 || s.near(c, d)) continue; s.flip(h);
+      if (l1 < 1e-12 || l2 < 1e-12 || ux * sx + uy * sy + uz * sz < 0.5 * l1 * sl || vx * sx + vy * sy + vz * sz < 0.5 * l2 * sl) continue; if (s.deg(a) < 4 || s.deg(b) < 4 || s.near(c, d)) continue;
+      // Living bark a cell wide between bare wood holds together by this edge: turned, it would be torn.
+      if (s.st[a] && s.st[b] && !s.st[c] && !s.st[d]) continue; s.flip(h);
     }
   }
 
