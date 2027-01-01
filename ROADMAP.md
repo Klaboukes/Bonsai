@@ -98,3 +98,19 @@ The model is plausible and was never measured. The orchard models (L-PEACH and i
 
 - **A real phone.** The pages were walked through in Chrome at 375 wide with touch emulated. Only a device can show its graphics speed, its memory with two workers, Safari, the bars of its browser and what a thumb covers.
 - **A full store in Safari and Firefox.** What the game does when the browser has no room left was tried in Chrome only.
+- **The feet of ficus and cherry with their roots in the sheet.** The pairs of pictures of maple and elm were looked at by hand and are as good as or better than the smooth foot they replaced. Those of ficus and cherry were judged only by the agent that built them: level or better on all eight. `scripts/close.mjs <folder>` takes them, `place=foot` in the lab shows one.
+- **The whole suite once more on a quiet machine.** It passed both ways with every tree grown from seed (`KEPT=0`), but for three tests of the tree store itself, which are now left out of such a run; it was not run whole again after that. What a whole run costs was only ever timed beside other work: about 18 minutes with kept trees.
+- **Two page crashes that did not come back.** One while a script opened tree after tree, one while a time-lapse played beside a test run; memory is suspected both times. If it shows again, take out the `warm()` call in `src/render/viewer.ts` first.
+
+## Proposals
+
+Found on the way and not started. None of it is needed for what is there.
+
+- **Other seeds for the nursery pine and juniper.** Since the keeper holds pine boughs off the soil and old wood turns to heartwood, "Harbour Wall" hides more of its trunk behind its low boughs than its old picture did, and "Storm Survivor" is leaner. `SEED=7 OUT=<folder> node scripts/examples.mjs pine juniper` tries another; the seeds are in the list at the top of that script.
+- **Sines and exponents of our own in the simulation.** So that a life replays the same in every browser and in Node: see "A life grown again in another browser can differ in a twig" above. Every tree changes in its last digits once, and growth gets a little slower.
+- **Fine roots shared by where they lie.** They are shared out by the length of each root (`BUSH` in `feed()`), which is why unhurt junipers in a cascade pot dip below full water: see "Main roots that share the load". It is the first thing to change there, and it moves every root cut.
+- **Measured numbers for water as pressure.** The pressure at which the wood tears (P50 and its slope) for our eight species, a water curve for akadama, and how fast the pores of each shut in dry air: the ones in `species.ts` and `src/sim/water.ts` are estimates. With them, `lasts` could be set so that twigs die over weeks and not within one.
+- **A third computer for long runs.** `scripts/batch.ts` and `scripts/surgery.ts` share work with the desktop over SSH (`FAR=desktop:2`, `docs/second-computer.md`). The HP laptop can be added in the same way once it is set up.
+- **Opening trees that know when growth changed.** A packed tree under `public/opening` is refused when its format is stale, but not when only growth changed: then the older tree still shows. A hash of the growth code beside each file, as the kept trees of the tests have, would tell.
+- **A shorter bark shader.** The first visit of the opening page waits 7 to 9 seconds on its compile: see "The opening page is not instant".
+
