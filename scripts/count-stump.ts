@@ -1,0 +1,6 @@
+// node scripts/count-stump.ts <seed>   The test "sends a new leader out of the side of the stump" of tests/sim.test.ts on one maple: cut at the middle of its trunk at 9.9 years, looked at at 11.5.
+import { at, plant, sim } from './count-lib.ts';
+const seed = +process.argv[2], { ALIVE } = sim, t: any = plant('maple', seed); t.advanceTo(9.9); void at;
+const trunk = t.nodes.filter((n: any) => n.order === 0 && n.state === ALIVE), cut = trunk[Math.floor(trunk.length / 2)], p = t.nodes[cut.p], axis = [...cut.d], pid = p.id; for (const n of [...t.nodes]) if (n.p === cut.p && n !== cut) t.apply({ k: 'prune', n: n.id }); t.apply({ k: 'prune', n: cut.id });
+const see = (y: number) => { t.advanceTo(y); const i = t.idx(pid), q = t.nodes[i], lead = i < 0 ? null : t.nodes.find((n: any) => n.p === i && n.main && n.state === ALIVE), side = i < 0 ? 0 : t.nodes.filter((n: any) => n.p === i && !n.main && n.state === ALIVE).length; return { y, stump: i < 0 ? 'gone' : q.state === ALIVE ? 'alive' : 'dead', lead: !!lead, side, turn: lead ? +Math.acos(Math.max(-1, Math.min(1, lead.d[0] * axis[0] + lead.d[1] * axis[1] + lead.d[2] * axis[2]))).toFixed(2) : null, n: t.nodes.length, dead: !!t.dead }; };
+console.log(JSON.stringify({ seed, trunk: trunk.length, r: +Math.sqrt(p.area / Math.PI).toFixed(3), a: see(11.5), b: see(13.5) }));

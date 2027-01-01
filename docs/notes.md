@@ -539,6 +539,12 @@ The ideas behind the larger pieces came from others. Kratt and others ("Woodific
 - **Broadleaves have too much sapwood for their leaf**, four to ten times an oak or an ash, from their first twigs on. Small leaves on stout wood are part of it.
 - **A small wound can still close in two steps.** The jump on the day after a cut is gone and the fastest are half as fast, but four of 72 cuts, of 6 to 12 mm, still close within 0.7 years at 6.6 to 10.7 mm for a mm of ring, where real ones have 1.5 to 5.8. A lip moves only on the three days a year that the sheet lays wood. Four of the 72 had not closed at the end, for two before. `docs/notes.md` has the count.
 - **The keeper does not pull needles.** The player can. On four kept pines it did not even out the top against the low branches, so the keeper was left as it was.
+- **A leaning juniper comes out a little rounder than it did.** On forty seeds `lean` passes whole on 18 junipers where the code of 30 December had 28 (p 0.04). Its foot is oval enough, 1.05 across, on 22 for 31, and 1.06 for 1.08 in the middle, which by itself is not shown (p 0.06). Weak: one such p among eighteen counts can be chance. `SPECIES=juniper node scripts/surgery.ts lean`.
+- **A graft on a pine often dies when its own foot is cut.** `graft` passes on 23 of 40 pines, 29 of 38 junipers and 33 of 37 elms, and no differently with water in shares. On a pine the shoot itself lives on 28 of 40.
+- **A juniper that is starved is hardly hurt, or dies.** `wound-vigour` washes its roots bare every spring. It lives on with four fifths of the wood of its twin, and its wound closes 1.13 times as slowly in the middle of forty (1.01 to 1.21) where 1.2 is asked, so 11 pass. On the code of 30 December the starved tree hardly closed its wound at all. A real one would dwindle for years.
+- **An old kept juniper swings more in height with the sheet.** It does not go on gaining: years 50 to 59 against 30 to 39 give 1.02, and 1.03 with the strips. But from one stretch of years to the next it swings by 0.16 where the strips have 0.09 (forty seeds, p 0.02), and `long-life` passes on 23 for 31 without the sheet (p 0.09), failing on height alone. At 60 years the middle stands at 3.29 where its gardener aims at 2.7 (`TALL`), and three of forty stand more than half again as high, the highest at 5.58; as many do with the strips. The cause was not found.
+- **One wound in eighteen on an elm does not move.** The stoutest limb cut on an elm without a gardener: three years later the lip stands under 0.05 on two of 25 grown from seed and on one of 28 started as saplings, leaving out cuts right under the top, and no more often than on the code of 30 December. On those three the limb is 0.69 to 0.94 as wide as its stem. Not looked into.
+- **Old junipers have branches on dead bark.** At 60 years the driest leaf is under 0.99 of its water on 13 of 40 junipers left alone and on 8 of 40 kept ones, and under 0.5 on nine and two, 0.06 at the worst. On the code of 30 December it was under 0.99 on all, and under 0.5 as often as now. The cause is the dead bark under a branch (`sector`): a branch whose foot comes to stand on a dead strip dries out, and which tree it strikes is chance. That is how a jin begins on a juniper with live veins, so it is not taken for a fault here; if old junipers lose too many branches in play it goes back on the roadmap. `node scripts/unhurt.ts juniper 3 alone 60`.
 
 ### In the sheet of living bark
 
@@ -546,6 +552,7 @@ The ideas behind the larger pieces came from others. Kratt and others ("Woodific
 - **Two roots that run to the same place are one in the sheet.** On seed 3 of maple, cherry and azalea the second main root turns into the path of the first and lies in its wood until it is nearly under the soil, so it never comes into the sheet. Where nothing of it would show it is not drawn; on the azalea a little of its back does, and that is a tube. Its sap leaves the sheet at the foot of the trunk. That it has grown into the other is not known to the sim: it is still cut and fed as a root of its own.
 - **On an old leaning maple the pull hardly shows in the roots.** At 10 years the roots on the side that is pulled are the higher ones on all four leaning groups, by 0.04 to 0.08. At 23 years they are on both pines, 1.51 for 1.19 and 1.52 for 1.22, and hardly on the maples: 1.53 for 1.47, and the same on a windswept one. Two sides of an upright pine differ by 0.08 from chance alone. `node scripts/roots.ts maple 10,23 3,42,77 slanting`.
 - **Now and then more sap seems to pass one cell than the whole tree sends.** An eddy of one or two cells for a single laying of wood: on larch 7 (from seed) 11.8 times all sap at 8.8 years, on a living cell nearly shut in by bare wood 127 mm up, and 1.8 times at 13.8 years on the far end of a root. All auxin still comes down. Whether that cell then lays too much was not looked into; `stream()` in `body.ts`, where pits are filled.
+- **Wood that runs through itself, now and then.** At 23.4 years on forty trees, five seeds of each species, `faults()` is empty on all, and two trees have one pair of triangles that run through each other (ficus 77, larch 7); on the code of 30 December it was four trees and 80 pairs. It is a living shoot of 3 to 6 mm that runs into the limb beside it in a narrow fork, or a fold of a limb into itself, for a year or so, and which tree has it moves with every change to growth. `WHERE=1 node scripts/body.ts ficus 23.4 77` shows it.
 
 ### In the drawing
 
@@ -555,6 +562,25 @@ The ideas behind the larger pieces came from others. Kratt and others ("Woodific
 - **Leafy twigs that still end inside wood.** A leaf now stays on its own shoot, and an end bud that stout wood grows around grows a short joint out into the open (`spur()`). `scripts/buried.ts` still counts some leafy twigs that end inside wood of 4 mm or more, 95 over 288 trees where there were 636: mostly thin ends under bent branches of a ficus and joints beside a collar.
 - **Two page crashes that did not come back.** One while a script opened tree after tree, one while a time-lapse played beside a test run; memory is suspected both times. If it shows again, take out the `warm()` call in `src/render/viewer.ts` first.
 - **The feet of ficus and cherry with their roots in the sheet were looked at** (January 2027, seeds 3 and 42 at 23 years, four views each, beside the foot as it was before): the roots flow into the trunk on both, with no knob, level with or better than before.
+
+### Counted on forty seeds
+
+In January 2027 nineteen points that stood on the roadmap as "a count on nine trees that moved" were counted once on forty seeds (1 to 38, 42 and 77), against the code of 30 December (08fb200), against water in shares, or against trees without the sheet. Those that are real are among the limits above or in the water point of the roadmap. On these no difference showed, or they came out better, so they are closed; count again on forty before one of them is opened anew:
+
+- **A leaning pine that rights itself.** `lean` passes on 27 of 40 for 30 before (p 0.62), and on 34 without the sheet (p 0.11).
+- **`roots-side` on a pine.** 16 of 40, 18 without the sheet, 15 with water in shares. It fails on "less shoot" either way.
+- **A wound on a pine that closes from its sides, and pulled needles.** `wound-sides` passes on 28 of 40 for 25. Pulled needles hold the new shoots of a pine to 0.61 of the same shoots left alone, 0.62 with water in shares.
+- **The shoots of a juniper in the year its roots are cut.** `cut-roots` passes on 28 of 40 for 34 (p 0.18).
+- **The trunk under a ringed branch of an elm.** `ring-branch` passes on 31 of 40, 30 with water in shares, 33 without the sheet.
+- **A drought on an elm without the sheet.** 40 of 40, as with it.
+- **Grafts that go short of light.** 15 of 464 that had grown in, 12 of 459 without the sheet, and 55 of 311 on the code of 30 December.
+- **A maple stump on which no bud opens.** It stays alive and sends a leader on 39 of 40, as before: one in forty, not one in four.
+- **An elm that starves after its roots rotted.** It dies back on none of 40, and on 10 of 40 with water in shares.
+- **Kept pines that lose a branch before their sixtieth year.** None of 40 loses the living bark at a foot, where 15 of 40 did on the code of 30 December.
+
+The surgeries were counted with `scripts/surgery.ts`, the rest with a script each that asks one tree and prints a line: `scripts/count-graft.ts` (grafts that go short of light), `count-stump.ts`, `count-lip.ts` (the elm wound), `count-rot.ts` with its seeds from `count-cold.ts`, `count-needles.ts`, `count-long.ts` (the height of an old juniper year by year) and `count-foot.ts` (a second look at the feet of a kept pine, beside `scripts/feet.ts`). Run them over the seeds with `scripts/batch.ts`; they read `SIM=`, `LIVING=0` and `UNITS=0`.
+
+`UNITS=0` in front of `scripts/surgery.ts` does nothing and says nothing: only the tests read it. For a count with water in shares, point `SIM=` at a copy of `src/sim` with `UNITS = false`.
 
 ## Loose ends
 
