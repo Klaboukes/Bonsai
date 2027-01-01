@@ -187,10 +187,12 @@ export interface Root { p: number; seat: number; d: V3; len: number; a: number; 
 export interface Pack { n: number; moss: number; near: number; mass: number; roots: Root[] }
 /** Something beside the tree that takes its light: a wall or a hedge. az: which way it stands. off: how far from the trunk. high: how far it reaches above the soil. wide: how wide it is, left out for one without an end. */
 export interface Wall { az: number; off: number; high: number; wide?: number }
-/** Where the tie on joint n is made fast, when its keeper chose that: which way from the trunk, and how far, as a share of the way to the rim of the pot, so that it holds in another pot too. In the soil stands a stake, at the rim a line is hooked. */
+/** Where the tie on joint n is made fast, when its keeper chose that: which way from the trunk, and how far, as a share of the way to the rim of the pot, so that it holds in another pot too. In the soil stands a stake, which holds whatever way the wood is pulled. At the rim a line is hooked, which only pulls. A tie without such a place holds as a stake does. */
 export interface Hold { n: number; az: number; far: number }
 /** From here outward a tie is a line to the rim. */
 export const ATRIM = 0.88;
+/** A line that takes off less than this share of what a stake would, hangs slack for all its keeper sees. */
+export const SLIM = 0.1;
 export interface Ground { moss: number; stone: number; gravel: 'akadama' | 'kiryu' | 'dark' }
 
 export type Action =
@@ -567,6 +569,7 @@ export class Tree {
       out[i] = (force * w[i] * lever) / ((k.area / Math.PI) ** 1.5 * TOUGH * sp.supple * lerp(4, 1, smooth(2, 11, t - k.birth)) * (1 - 0.5 * k.bite) * shut * (0.75 + 0.5 * hash(k.id, 61)));
     }
     if (this.d.stays.length) { const M = new Float32Array(n), full = new Float32Array(n); for (let i = 0; i < n; i++) M[i] = full[i] = w[i] * Math.hypot(c[i * 3] / (w[i] || 1) - B[i * 3], c[i * 3 + 1] / (w[i] || 1) - B[i * 3 + 1], c[i * 3 + 2] / (w[i] || 1) - B[i * 3 + 2]); this.held(M, P); for (let i = 0; i < n; i++) if (full[i] > 0) out[i] *= Math.min(1, Math.abs(M[i]) / full[i]); }
+    if (this.d.holds) for (const id of this.d.stays) { const i = this.idx(id), u = i < 0 ? null : this.guy(id, i, P); if (!u) continue; const M = new Float32Array(n * 3), was = new Map<number, number>(), size = (j: number) => Math.hypot(M[j * 3], M[j * 3 + 1], M[j * 3 + 2]); for (let j = i; j >= 0; j = N[j].p) { const o = j * 3; M.set(cross([c[o] - w[j] * B[o], c[o + 1] - w[j] * B[o + 1], c[o + 2] - w[j] * B[o + 2]], g), o); was.set(j, size(j)); } if (this.tight(i, u, M, P) > 0) for (const [j, x] of was) if (x > 0) out[j] *= Math.min(1, size(j) / x); }
     return out;
   }
   private fear: { at: number; n: number; wind: boolean; yes: boolean } = { at: -1, n: 0, wind: false, yes: false };
@@ -776,12 +779,35 @@ export class Tree {
     for (let s = 0; s < K; s++) f[po + s] += (sum * w[s]) / tot;
   }
 
-  /** A tie holds its joint where it is, whatever pulls at it. Above it nothing changes. Below it the wood is a beam that is held at both ends, and the pull runs out on the way down.
+  /** Which way the line runs that holds joint i, from the wood to the rim of the pot, or nothing where a stake holds it or no place was chosen. */
+  private guy(id: number, i: number, P: Float32Array): V3 | null {
+    const h = this.d.holds?.find((x) => x.n === id); if (!h || h.far < ATRIM) return null; const x = Math.cos(h.az), z = Math.sin(h.az), c = Math.cos(this.d.spin), s = Math.sin(this.d.spin), r = potRim(this.d.pot, [x * c + z * s, 0, z * c - x * s]);
+    return norm([x * r - P[i * 3], -P[i * 3 + 1] - 0.02, z * r - P[i * 3 + 2]]);
+  }
+  /** A line only pulls. M: what turns every joint, as a vector, which is changed where the line comes tight: where the wood would move away from where it is made fast, and as far as that is along the line. Gives how hard it wants to pull, below 0 where it would have to push and hangs slack. */
+  private tight(i: number, u: V3, M: Float32Array, P: Float32Array, pull = true): number {
+    const N = this.nodes, B = this.base, o = i * 3, by = (j: number) => cross([P[o] - B[j * 3], P[o + 1] - B[j * 3 + 1], P[o + 2] - B[j * 3 + 2]], u); let a = 0, b = 0;
+    for (let j = i; j >= 0; j = N[j].p) { const l = by(j), s = N[j].len / (N[j].area * N[j].area); a -= s * (M[j * 3] * l[0] + M[j * 3 + 1] * l[1] + M[j * 3 + 2] * l[2]); b += s * (l[0] * l[0] + l[1] * l[1] + l[2] * l[2]); }
+    if (pull && a > 0 && b > 0) for (let j = i; j >= 0; j = N[j].p) { const l = by(j), f = (TIE * a) / b; for (let e = 0; e < 3; e++) M[j * 3 + e] += f * l[e]; } return a;
+  }
+  /** What lines take off the wood below them, under its weight and a steady wind out of eight quarters in turn: a line that is slack in one is tight in another. What it takes off in all of them comes off the weight, the rest off the wind. f: the leaves above every joint, and where the wind takes hold of them. */
+  private strung(t: number, P: Float32Array, m: Float32Array, hx: Float32Array, hz: Float32Array, gust: Float32Array, f: Float32Array) {
+    const N = this.nodes, B = this.base, L = this.d.stays.flatMap((id) => { const i = this.idx(id), u = i < 0 ? null : this.guy(id, i, P); return u ? [{ i, u }] : []; }), on = new Set<number>(), sum = new Float32Array(L.length ? N.length * 3 : 0), sq = new Float32Array(L.length ? N.length : 0), M = new Float32Array(sum.length), Q = 8; let any = false;
+    for (const l of L) for (let j = l.i; j >= 0; j = N[j].p) on.add(j);
+    for (let q = 0; q < Q && L.length; q++) {
+      const x = Math.cos((q / Q) * TAU), z = Math.sin((q / Q) * TAU);
+      for (const j of on) { const o = j * 3, k = j * 4, w = f[k], ry = f[k + 2] - w * B[o + 1]; M[o] = m[j] * hz[j] + ry * z; M[o + 1] = (f[k + 3] - w * B[o + 2]) * x - (f[k + 1] - w * B[o]) * z; M[o + 2] = -m[j] * hx[j] - ry * x; }
+      for (const l of L) if (this.tight(l.i, l.u, M, P) > 0) any = true;
+      for (const j of on) for (let e = 0; e < 3; e++) { const v = M[j * 3 + e]; sum[j * 3 + e] += v / Q; sq[j] += (v * v) / Q; }
+    }
+    if (any) for (const j of on) { const o = j * 3; if (m[j] > 0) { hx[j] = -sum[o + 2] / m[j]; hz[j] = sum[o] / m[j]; } gust[j] = Math.sqrt(Math.max(0, sq[j] - sum[o] ** 2 - sum[o + 1] ** 2 - sum[o + 2] ** 2)); }
+  }
+  /** A tie holds its joint where it is, whatever pulls at it, unless it is a line (`tight`). Above it nothing changes. Below it the wood is a beam that is held at both ends, and the pull runs out on the way down.
    *  M: the pull on every joint, which is changed. How much the tie takes follows from how far each joint would give, by its thickness and how far below the tie it is. */
   private held(M: Float32Array, P: Float32Array) {
     const N = this.nodes, B = this.base, S = this.d.stays;
     for (const id of S) {
-      const i = this.idx(id), o = i * 3; if (i < 0) continue; const far = (j: number) => Math.hypot(P[o] - B[j * 3], P[o + 1] - B[j * 3 + 1], P[o + 2] - B[j * 3 + 2]); let a = 0, b = 0;
+      const i = this.idx(id), o = i * 3; if (i < 0 || this.guy(id, i, P)) continue; const far = (j: number) => Math.hypot(P[o] - B[j * 3], P[o + 1] - B[j * 3 + 1], P[o + 2] - B[j * 3 + 2]); let a = 0, b = 0;
       for (let j = i; j >= 0; j = N[j].p) { const l = far(j), s = N[j].len / (N[j].area * N[j].area); a += M[j] * l * s; b += l * l * s; }
       if (b > 0) for (let j = i; j >= 0; j = N[j].p) M[j] -= ((TIE * a) / b) * far(j);
     }
@@ -798,6 +824,7 @@ export class Tree {
       hx[i] = m[i] > 0 ? hx[i] / m[i] - bx : 0; hz[i] = m[i] > 0 ? hz[i] / m[i] - bz : 0;
       const w = f[q]; if (w > 0) { const x = f[q + 1] / w - bx, y = f[q + 2] / w - by, z = f[q + 3] / w - bz; gust[i] = w * Math.sqrt(y * y + (x * x + z * z) / 2); }
     }
+    if (this.d.holds) this.strung(t, P, m, hx, hz, gust, f);
     if (this.d.stays.length) { const X = hx.map((x, i) => x * m[i]), Z = hz.map((z, i) => z * m[i]); this.held(gust, P); this.held(X, P); this.held(Z, P); for (let i = 0; i < n; i++) { gust[i] = Math.abs(gust[i]); if (m[i] > 0) { hx[i] = X[i] / m[i]; hz[i] = Z[i] / m[i]; } } }
     return { m, hx, hz, gust };
   }
@@ -1401,16 +1428,18 @@ export class Tree {
   /** Wood bends under what it carries, as far as its load asks of its thickness, and the year's new ring sets it there. It gives further only when the load grows faster than the wood.
    *  Thin wood with a long, leafy load gives most. A stem as thick as a thumb hardly moves, and wired or dead wood not at all. */
   private sag() {
-    const N = this.nodes, n = N.length, t = this.t, P = this.computePos(t), { m, hx: X, hz: Z, gust } = this.burden(t, P), w = new Float32Array(n * 3), fast = new Uint8Array(n); for (const id of this.d.stays) for (let j = this.idx(id); j >= 0; j = N[j].p) fast[j] = 1;
+    const N = this.nodes, n = N.length, t = this.t, P = this.computePos(t), { m, hx: X, hz: Z, gust } = this.burden(t, P), w = new Float32Array(n * 3), fast = new Uint8Array(n);
+    // fast: held from bowing (1), from turning up again (2), or from both. A line holds wood from the one it is tight against.
+    for (const id of this.d.stays) { const i = this.idx(id), u = i < 0 ? null : this.guy(id, i, P); let by = 3; if (u) { const M = new Float32Array(n * 3); for (let j = i; j >= 0; j = N[j].p) { M[j * 3] = m[j] * Z[j]; M[j * 3 + 2] = -m[j] * X[j]; } const a = this.tight(i, u, M, P, false); by = a > 0 ? 1 : a < 0 ? 2 : 0; } for (let j = i; j >= 0; j = N[j].p) fast[j] |= by; }
     for (let i = 0; i < n; i++) {
       const k = N[i], p = k.p, o = i * 3; if (k.birth > t) continue;
       if (p >= 0) { w[o] = w[p * 3]; w[o + 1] = w[p * 3 + 1]; w[o + 2] = w[p * 3 + 2]; }
-      if (k.state === ALIVE && k.wire < 0 && !fast[i] && m[i] > 0 && t > k.birth + k.ext && !potOut(this.d.pot, P[o], P[o + 1] - 0.03, P[o + 2])) {
+      if (k.state === ALIVE && k.wire < 0 && fast[i] < 3 && m[i] > 0 && t > k.birth + k.ext && !potOut(this.d.pot, P[o], P[o + 1] - 0.03, P[o + 2])) {
         // How far out its load hangs from where the joint begins, and how it turns the joint: down on that side.
         const hx = X[i], hz = Z[i], h = Math.hypot(hx, hz), r2 = k.area / Math.PI;
         // A trunk that leans turns itself up again with the wood of another kind it lays where its weight pulls: as far as the year's ring is much against what it has, and as that pull is against the wind.
-        if (k.order === 0 && k.d[1] < 0.995 && k.rings.length) { const y = k.rings.length - 2 * K; let was = 0; if (y < 0) was = 9e-5; else { for (let s = 0; s < K; s++) was += k.rings[y + s] ** 2; was *= Math.PI / K; } const lie = Math.hypot(k.d[0], k.d[2]), a = k.d[0] * hx + k.d[2] * hz, pull = m[i] * Math.sqrt(k.d[1] * k.d[1] * h * h + a * a), up = Math.min(lie * 0.3, (RIGHT * clamp(1 - was / k.area) * Math.abs(this.sp.react) * k.len * pull) / ((pull + gust[i]) * Math.sqrt(r2))); w[o] += (k.d[2] / lie) * -up; w[o + 2] += (k.d[0] / lie) * up; }
-        if (h > 1e-4) { const a = (Math.min(0.05, (SAG * m[i] * h * k.len) / (r2 * r2)) - k.bow) * 0.5; if (a > 0) { k.bow += a; w[o] += (hz / h) * a; w[o + 2] -= (hx / h) * a; } }
+        if (!(fast[i] & 2) && k.order === 0 && k.d[1] < 0.995 && k.rings.length) { const y = k.rings.length - 2 * K; let was = 0; if (y < 0) was = 9e-5; else { for (let s = 0; s < K; s++) was += k.rings[y + s] ** 2; was *= Math.PI / K; } const lie = Math.hypot(k.d[0], k.d[2]), a = k.d[0] * hx + k.d[2] * hz, pull = m[i] * Math.sqrt(k.d[1] * k.d[1] * h * h + a * a), up = Math.min(lie * 0.3, (RIGHT * clamp(1 - was / k.area) * Math.abs(this.sp.react) * k.len * pull) / ((pull + gust[i]) * Math.sqrt(r2))); w[o] += (k.d[2] / lie) * -up; w[o + 2] += (k.d[0] / lie) * up; }
+        if (!(fast[i] & 1) && h > 1e-4) { const a = (Math.min(0.05, (SAG * m[i] * h * k.len) / (r2 * r2)) - k.bow) * 0.5; if (a > 0) { k.bow += a; w[o] += (hz / h) * a; w[o + 2] -= (hx / h) * a; } }
       }
       const a = Math.hypot(w[o], w[o + 1], w[o + 2]); if (a > 1e-5) k.d = norm(rot(k.d, [w[o] / a, w[o + 1] / a, w[o + 2] / a], a));
     }
@@ -2136,7 +2165,7 @@ export class Tree {
         const i = this.idx(a.n), on = d.stays.includes(a.n); if (i < 0) return { ok: false }; if (!a.on) { this.ties(d.stays.filter((x) => x !== a.n)); return on ? { ok: true, msg: 'Untied. From now on the wind works on this wood again.' } : { ok: false, msg: 'There is no tie here.' }; }
         if (on) return { ok: false, msg: 'This is tied already.' }; if (this.nodes[i].state !== ALIVE) return { ok: false, msg: 'Tie living wood. The rest no longer grows.' }; if (d.stays.length >= 16) return { ok: false, msg: 'There is no room for another tie.' };
         d.stays.push(a.n); if (a.to && Number.isFinite(a.to.az) && Number.isFinite(a.to.far)) (d.holds ??= []).push({ n: a.n, az: fix(((a.to.az % TAU) + TAU) % TAU), far: fix(clamp(a.to.far, 0.02, 1)) });
-        return { ok: true, msg: 'Tied. It cannot sway below this point, so it will thicken less there.' };
+        const g = this.grasp(a.n); return { ok: true, msg: g < SLIM ? 'Tied, but on this side the line mostly hangs slack. It holds next to nothing.' : g < 1 ? 'Tied. The line holds this wood from one side, and there it will thicken less below this point.' : 'Tied. It cannot sway below this point, so it will thicken less there.' };
       }
       case 'moss': {
         const i = this.idx(a.n), n = this.nodes[i]; if (!n) return { ok: false }; const had = d.packs.find((p) => p.n === a.n && p.moss); if (!a.on) { d.packs = d.packs.filter((p) => p !== had); return had ? { ok: true, msg: 'The moss is off. Roots that stood in it dry out.' } : { ok: false, msg: 'There is no moss here.' }; }
@@ -2215,10 +2244,17 @@ export class Tree {
       ground: this.ground(), ...this.beside(), active, turgor: this.turgor, cyt: this.cytokinin(now), roots: clamp(d.store / ((d.body + SEED) * Math.max(d.rootMass, 0.05))), rootMass: d.rootMass, water: d.water };
   }
 
+  /** What the ties take off every joint, as a share of what pulls at it without them. rest: the ties that stay on in the second. */
+  private eased(P: Float32Array, rest: number[] = []): [Float32Array, Float32Array] { const d = this.d, t = this.t, pull = () => { const { m, hx, hz, gust } = this.burden(t, P); return gust.map((g, i) => g + 0.64 * m[i] * Math.hypot(hx[i], hz[i])); }, stays = d.stays, on = pull(); d.stays = rest; const off = pull(); d.stays = stays; return [on, off]; }
+  /** How much the tie on joint id takes off the wood below it, against what a stake there would take: 1 for a stake, and next to nothing for a line on the wrong side. */
+  grasp(id: number): number {
+    const d = this.d, i = this.idx(id), holds = d.holds, P = this.computePos(this.t).slice(); if (i < 0 || !this.guy(id, i, P)) return 1; const rest = d.stays.filter((x) => x !== id), less = () => { const [on, off] = this.eased(P, rest); let s = 0; for (let j = i; j >= 0; j = this.nodes[j].p) if (off[j] > 0) s += 1 - on[j] / off[j]; return s; };
+    const mine = less(); d.holds = holds!.filter((h) => h.n !== id); const all = less(); d.holds = holds; return all > 0 ? clamp(mine / all, 0, 0.99) : 0;
+  }
   /** What moss, ties, a wall and grown-in stems do in the tree, each against the same tree without it. */
   private beside(): Pick<Scan, 'packs' | 'joins' | 'eased' | 'hid'> {
     const N = this.nodes.length, t = this.t, d = this.d, P = this.computePos(t).slice(), eased = new Float32Array(d.stays.length ? N : 0), hid = new Float32Array(d.wall ? N : 0), cross = this.crossing();
-    if (d.stays.length) { const pull = () => { const { m, hx, hz, gust } = this.burden(t, P); return gust.map((g, i) => g + 0.64 * m[i] * Math.hypot(hx[i], hz[i])); }, stays = d.stays, on = pull(); d.stays = []; const off = pull(); d.stays = stays; for (let i = 0; i < N; i++) if (off[i] > 0) eased[i] = clamp(1 - on[i] / off[i]); }
+    if (d.stays.length) { const [on, off] = this.eased(P); for (let i = 0; i < N; i++) if (off[i] > 0) eased[i] = clamp(1 - on[i] / off[i]); }
     if (d.wall) { const wall = d.wall, on = shadeGrid(this, P); d.wall = null; const off = shadeGrid(this, P); d.wall = wall; for (let i = 0; i < N; i++) { const o = i * 3; hid[i] = clamp(1 - on.at(P[o], P[o + 1], P[o + 2]) / off.at(P[o], P[o + 1], P[o + 2])); } }
     const packs = d.packs.flatMap((p) => { const i = this.idx(p.n), o = i * 3, B = this.base; if (i < 0) return []; const r = Math.sqrt(this.nodes[i].area / Math.PI), seg = new Float32Array(p.roots.length * 7); p.roots.forEach((q, j) => { const x = B[o] + q.d[0] * r, y = B[o + 1] + q.d[1] * r, z = B[o + 2] + q.d[2] * r; seg.set([x, y, z, x + q.d[0] * q.len, y + q.d[1] * q.len, z + q.d[2] * q.len, Math.sqrt(q.a / Math.PI)], j * 7); }); return [{ i, moss: p.moss, near: p.near, mass: p.mass, seat: p.roots.map((q) => q.seat), seg }]; });
     return { packs, joins: d.joins.flatMap((j) => { const a = this.idx(j.a), b = this.idx(j.b), c = cross?.get(a); return a < 0 || b < 0 ? [] : [{ a, b, seat: j.seat, on: j.on, x: c && c.j === j ? c.x : 0 }]; }), eased, hid };
