@@ -39,7 +39,7 @@ It goes by the content of all code that has a say, by every setting and by the v
 - A new top-level page also goes in the list of copied pages in `vite.config.ts`, so that its address answers on GitHub Pages.
 - Check changes to pages, links or storage in both versions.
 
-A push to `main` publishes the Pages version through `.github/workflows/pages.yml`.
+A push to `main` publishes the Pages version through `.github/workflows/pages.yml`, unless it changes only text, `docs/`, `tests/`, `scripts/` or `cells/`. That workflow checks the types and builds, and runs no tests: run `npm test` before a change to the code goes to `main`.
 
 ## Where things are
 
