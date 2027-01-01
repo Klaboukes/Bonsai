@@ -3,7 +3,7 @@ import { heatAt, weatherOf, type Weather } from './weather.ts';
 import { Body, type SavedBody } from './body.ts';
 import { tend } from './keeper.ts';
 import { CELLS, LAYERS, SECTORS, partOf, around, dries, falls, feeds, feels, freshSoil, frosts, meanOf, mixOf, potIn, pours, renews, seeps, stale, type MixId, type Soil } from './soil.ts';
-import { CROSS, DAY, LEAF as BLADE, LEAK, LOWEST, opens, saltPull, sinks, soilPull } from './water.ts';
+import { BARE as LEAFLESS, BARK, CROSS, DAY, LEAF as BLADE, LEAK, LETHAL, LOWEST, opens, saltPull, sinks, soilPull, torn } from './water.ts';
 import { POT_SHAPES, SPECIES, STYLES, type PotShape, type Species, type SpeciesId, type StyleId } from './species.ts';
 
 /** The age at which a tree counts as grown. It sets the pace, whatever real duration the player picks for it, and nothing ends there: a tree grows on for as long as it lives. */
@@ -196,6 +196,7 @@ export interface Node {
   flo: number;      // 1 when it carries a flower bud, set the summer before it opens
   col: number;      // the collar of a side shoot: how far the wood at its foot has grown out since it began, its own and that of its parent around it
   old: number;      // how many of its rings, from the heart out, have turned to heartwood: they hold it up and carry no water
+  gas: number;      // the share of its sapwood that has filled with air in a drought and carries nothing, where water is reckoned as pressure. Only new wood makes up for it
 }
 
 /** Two stems pressed together. a: the joint of the one, b: that of the other, which it can come to stand on, and seat: the strip of b it lies against. on: how far their cambium has grown together: 0 while bark lies on bark, 1 when it runs through. held: a band still ties them. */
@@ -400,7 +401,7 @@ export class Tree {
   private make(o: Partial<Node> & { p: number; d: V3; len: number; birth: number }): Node {
     return {
       id: this.d.nextId++, ext: 0.08, area: 9e-5, order: 0, main: true, tip: false, lb: 0, az: 0, rank: 0, state: ALIVE, aux: 0, st: 0, grip: 0, bow: 0, q: 1, dim: 0,
-      cut: -1, sealed: false, lip: 0, wire: -1, bite: 0, fine: 0, defol: -99, thin: 0, w: new Float32Array(K).fill(Math.sqrt((o.area ?? 9e-5) / Math.PI)), cam: new Float32Array(K).fill(1), whole: true, rings: new Float32Array(0), seat: -1, dry: 0, at: 0, ba: 0, col: 0, wet: 1, flo: 0, old: 0, ...o,
+      cut: -1, sealed: false, lip: 0, wire: -1, bite: 0, fine: 0, defol: -99, thin: 0, w: new Float32Array(K).fill(Math.sqrt((o.area ?? 9e-5) / Math.PI)), cam: new Float32Array(K).fill(1), whole: true, rings: new Float32Array(0), seat: -1, dry: 0, at: 0, ba: 0, col: 0, wet: 1, flo: 0, old: 0, gas: 0, ...o,
     };
   }
 
@@ -523,7 +524,7 @@ export class Tree {
     for (const n of this.nodes) {
       if (n.thin) (thin ??= []).push([n.id, n.thin = fix(n.thin)]);
       const d = n.d, x = f(d[0]), y = f(d[1]), z = f(d[2]); if (x !== d[0] || y !== d[1] || z !== d[2]) n.d = [x, y, z];
-      n.len = f(n.len); n.birth = f(n.birth); n.ext = f(n.ext); n.area = f(n.area); n.az = f(n.az); n.rank = f(n.rank); n.aux = f(n.aux); n.st = f(n.st); n.grip = f(n.grip); n.bow = f(n.bow); n.q = f(n.q); n.dim = f(n.dim); n.cut = f(n.cut); n.lip = f(n.lip); n.seat = f(n.seat); n.dry = f(n.dry); n.bite = f(n.bite); n.fine = f(n.fine); n.defol = f(n.defol); n.at = f(n.at); n.ba = f(n.ba); n.col = f(n.col); n.wet = f(n.wet);
+      n.len = f(n.len); n.birth = f(n.birth); n.ext = f(n.ext); n.area = f(n.area); n.az = f(n.az); n.rank = f(n.rank); n.aux = f(n.aux); n.st = f(n.st); n.grip = f(n.grip); n.bow = f(n.bow); n.q = f(n.q); n.dim = f(n.dim); n.cut = f(n.cut); n.lip = f(n.lip); n.seat = f(n.seat); n.dry = f(n.dry); n.bite = f(n.bite); n.fine = f(n.fine); n.defol = f(n.defol); n.at = f(n.at); n.ba = f(n.ba); n.col = f(n.col); n.wet = f(n.wet); n.gas = f(n.gas);
     }
     if (thin) this.d.thin = thin; else delete this.d.thin;
   }
@@ -1073,6 +1074,8 @@ export class Tree {
           if (live > 0) this.lay(n, add, wt, grown, o);
           for (let s = 0; s < K; s++) tmp[s] = flow[o + s];
         }
+        // New wood is full of water. What drew in air stays as it is, and is less of the whole.
+        if (n.gas > 0 && n.area > a0) n.gas *= clamp(1 - (n.area - a0) / this.sapwood(n));
         // Wood that grows on after its wire is gone fills the grooves from below.
         if (n.bite > 0 && n.wire < 0 && n.area > a0) { const x = a0 / n.area; n.bite *= x * x * x * x; if (n.bite < 0.01) n.bite = 0; }
         // Some of the sugar that still passes goes into store, until the wood is full.
@@ -1083,10 +1086,12 @@ export class Tree {
         n.aux += (sum - n.aux) * used; if (pr) pr.sum[i] = sum;
         // Cambium that no sap reaches lives on what the wood has stored, for a while. A stub with no green above it dies back.
         // Without water it goes much faster: the leaves empty the twigs they stand on within weeks, and stout wood follows.
-        if (t > n.birth + n.ext) { const parched = T * n.wet < DRY; if (sum > 0 && !parched) n.dry = 0; else if (i > 0 || parched) {
+        if (t > n.birth + n.ext) { const parched = !sips && T * n.wet < DRY; if (sum > 0 && !parched) n.dry = 0; else if (i > 0 || parched) {
           // Leaves that fall every year anyway are given up before the wood is.
           if (parched && lw && !sp.evergreen && n.dry > 0.3 * starve) n.defol = t;
-          n.dry += DT * (parched ? Math.min(1, growing) : growing) * (parched ? starve / (PARCH * (0.75 + 0.5 * hash(n.id, 71)) * Math.sqrt(Math.min(40, Math.sqrt(n.area / Math.PI) / (sp.twig * (0.5 + lw * n.q))))) : 1); if (n.dry > starve) { if (parched) n.wet = 0; this.die(n); } } }
+          n.dry += DT * (parched ? Math.min(1, growing) : growing) * (parched ? starve / (PARCH * (0.75 + 0.5 * hash(n.id, 71)) * Math.sqrt(Math.min(40, Math.sqrt(n.area / Math.PI) / (sp.twig * (0.5 + lw * n.q))))) : 1); if (n.dry > starve) { if (parched) n.wet = 0; this.die(n); } }
+          // The pressure tears the water in the wood, more of it the lower it falls. It falls no faster than leaves and bark lose what is left in there. A broadleaf gives up its leaves before the wood that carries them.
+          if (sips && n.state === ALIVE) { const x = torn(sp, this.at(n.wet, sips.leaf, T)), most = sp.conifer ? LETHAL.conifer : LETHAL.leafy; if (x > n.gas) { n.gas += (x - n.gas) * (1 - Math.exp(-DT / ((sp.water.lasts * (open > 0.2 && n.defol < t - 0.1 ? 1 : LEAFLESS) + BARK * Math.sqrt(n.area / Math.PI)) * (0.75 + 0.5 * hash(n.id, 71))))); if (n.gas > 0.5 * most && lw && !sp.evergreen && n.defol < t - 0.1) n.defol = t; } if (n.gas > most) { n.wet = 0; this.die(n); } } }
         if (!q) { down = S; if (pr) pr.pass[i] = S; continue; }
         // Where it has grown together with another stem, a part goes down that way.
         const jo = cross ? cross.get(i) : undefined; if (jo) { const x = jo.x, b = jo.b, u = 1 - x; if (sum > 0) this.onto(n, b, jo.j.seat, sum * x, flow); sug[b] += S * x; S *= u; sum *= u; for (let s = 0; s < K; s++) tmp[s] *= u; for (const y of [all, dam, loose, space]) { y[b] += y[i] * x; y[i] *= u; } }
@@ -1436,10 +1441,10 @@ export class Tree {
       if (n.birth > t || n.state > DEAD) { X.set(a, o); continue; }
       // A wire has to cut deep before it reaches the wood.
       const tight = SPARE * (1 - 0.65 * smooth(0.4, 1, n.bite)), wired = n.bite > 0.4;
-      if (n.whole && n.area < ROUND) { let v = 0; for (let s = 0; s < K; s++) v += a[s]; v = Math.min(v / K, tight); X.fill(v, o, o + K); n.wet = Math.min(8, v); continue; }
+      if (n.whole && n.area < ROUND) { let v = 0; for (let s = 0; s < K; s++) v += a[s]; v = Math.min(v / K, tight); if (n.gas > 0.05) { let f = 0; for (let s = 0; s < K; s++) f += ask[o + s]; if (f > 1e-9) v = Math.min(v, (n.area * (1 - n.gas)) / (NEED * f)); } X.fill(v, o, o + K); n.wet = Math.min(8, v); continue; }
       // The sapwood of each strip, against what is asked of it. Only the rings outside the heartwood carry water.
       const y = n.old - 1; let sap = 0, want = 0, live = 0; this.carries(n, c);
-      for (let s = 0; s < K; s++) { const h = y >= 0 ? n.rings[y * K + s] : 0, w = n.w[s], x = Math.max(w * w - h * h, 0); sap += x; b[s] = x * c[s]; want += ask[o + s]; if (c[s] > 0.02) live++; else c[s] = 0; }
+      for (let s = 0; s < K; s++) { const h = y >= 0 ? n.rings[y * K + s] : 0, w = n.w[s], x = Math.max(w * w - h * h, 0); sap += x; b[s] = x * c[s] * (1 - n.gas); want += ask[o + s]; if (c[s] > 0.02) live++; else c[s] = 0; }
       if (!live) { X.fill(0, o, o + K); if (n.state === ALIVE) n.wet = 0; continue; }
       // Water crosses to the wood next to it more easily than sap does in the bark: a strip is helped by its neighbours, so only a stretch that is short of wood as a whole runs dry.
       for (let s = 0; s < K; s++) { const l = (s + K - 1) % K, r = (s + 1) % K, gl = c[l] ? 1 : 0, gr = c[r] ? 1 : 0, f = 2 * ask[o + s] + gl * ask[o + l] + gr * ask[o + r], w = 2 * b[s] + gl * b[l] + gr * b[r]; e[s] = c[s] ? Math.min(a[s], f > 1e-9 ? (w * Math.PI) / (K * NEED * f) : Infinity, wired ? (f > 1e-9 ? (tight * w * want) / (sap * f) : tight) : Infinity) : -1; }
@@ -1548,7 +1553,7 @@ export class Tree {
       if (c.lb) c.ba *= k; else if (p.lb) { c.lb = p.lb; c.az = p.az; c.ba = Math.min(0.95, 1 - (1 - p.ba) * (p.len / l)); }
       // It is as stout as the two were together, or a row would come out as thin as its end.
       const f = p.len / (p.len + c.len); let a = 0; for (let s = 0; s < K; s++) { const q = lerp(c.w[s] * c.w[s], p.w[s] * p.w[s], f); c.w[s] = Math.sqrt(q); a += q; } c.area = (a * Math.PI) / K; if (c.area < ROUND) c.w.fill(Math.sqrt(a / K));
-      c.d = norm(v); c.len = l; c.st += p.st; c.main = p.main; c.seat = p.seat; c.at = p.at; c.col = p.col; c.order = p.order; c.thin = lerp(c.thin, p.thin, f); gone[c.p] = 1; kids[c.p] = 9; c.p = p.p; any = true;
+      c.d = norm(v); c.len = l; c.st += p.st; c.main = p.main; c.seat = p.seat; c.at = p.at; c.col = p.col; c.order = p.order; c.thin = lerp(c.thin, p.thin, f); c.gas = Math.max(c.gas, p.gas); gone[c.p] = 1; kids[c.p] = 9; c.p = p.p; any = true;
     }
     if (!any) return;
     const map = new Int32Array(N.length), out: Node[] = []; N.forEach((n, i) => { map[i] = out.length; if (!gone[i]) out.push(n); }); for (const n of out) if (n.p >= 0) n.p = map[n.p];
@@ -2449,7 +2454,7 @@ export class Tree {
 
 /** n: the joints, F numbers each. r: their rings, K numbers for every winter of every joint, in the same order. */
 export interface SavedTree { d: TreeData; n: Float32Array; r: Float32Array; log: LogEntry[]; skin?: SavedBody | null; heeds?: boolean; units?: boolean; /** how a tree that was cut from another stood on the day it was planted, with an empty log */ first?: SavedTree }
-const F = 38 + 2 * K;
+const F = 39 + 2 * K;
 /** How many joints a saved tree has. */
 export const jointsOf = (s: SavedTree) => s.n.length / F;
 function packNodes(nodes: Node[]): { n: Float32Array; r: Float32Array } {
@@ -2458,7 +2463,7 @@ function packNodes(nodes: Node[]): { n: Float32Array; r: Float32Array } {
   nodes.forEach((n, i) => {
     a.set([n.id, n.p, n.d[0], n.d[1], n.d[2], n.len, n.birth, n.ext, n.area, n.order, n.main ? 1 : 0, n.tip ? 1 : 0, n.lb, n.az, n.state, n.aux, n.q, n.dim,
       n.cut, n.sealed ? 1 : 0, n.seat, n.lip, n.wire, n.bite, n.fine, n.defol, n.rank, n.dry, n.rings.length / K], i * F);
-    a.set(n.w, i * F + 29); a.set(n.cam, i * F + 29 + K); a[i * F + 29 + 2 * K] = n.st; a[i * F + 30 + 2 * K] = n.grip; a[i * F + 31 + 2 * K] = n.bow; a[i * F + 32 + 2 * K] = n.at; a[i * F + 33 + 2 * K] = n.ba; a[i * F + 34 + 2 * K] = n.col; a[i * F + 35 + 2 * K] = n.wet; a[i * F + 36 + 2 * K] = n.flo; a[i * F + 37 + 2 * K] = n.old; r.set(n.rings, at); at += n.rings.length;
+    a.set(n.w, i * F + 29); a.set(n.cam, i * F + 29 + K); a[i * F + 29 + 2 * K] = n.st; a[i * F + 30 + 2 * K] = n.grip; a[i * F + 31 + 2 * K] = n.bow; a[i * F + 32 + 2 * K] = n.at; a[i * F + 33 + 2 * K] = n.ba; a[i * F + 34 + 2 * K] = n.col; a[i * F + 35 + 2 * K] = n.wet; a[i * F + 36 + 2 * K] = n.flo; a[i * F + 37 + 2 * K] = n.old; a[i * F + 38 + 2 * K] = n.gas; r.set(n.rings, at); at += n.rings.length;
   });
   return { n: a, r };
 }
@@ -2472,7 +2477,7 @@ function unpackNodes(a: Float32Array, r: Float32Array): Node[] {
     const years = a[o + 28] * K, cam = a.slice(o + 29 + K, o + 29 + 2 * K);
     out.push({
       id: a[o], p: a[o + 1], d: [a[o + 2], a[o + 3], a[o + 4]], len: a[o + 5], birth: a[o + 6], ext: a[o + 7], area: a[o + 8], order: a[o + 9],
-      main: a[o + 10] === 1, tip: a[o + 11] === 1, lb: a[o + 12], az: a[o + 13], state: a[o + 14], aux: a[o + 15], st: a[o + 29 + 2 * K], grip: a[o + 30 + 2 * K], bow: a[o + 31 + 2 * K], at: a[o + 32 + 2 * K], ba: a[o + 33 + 2 * K], col: a[o + 34 + 2 * K], wet: a[o + 35 + 2 * K], flo: a[o + 36 + 2 * K], old: a[o + 37 + 2 * K], q: a[o + 16], dim: a[o + 17],
+      main: a[o + 10] === 1, tip: a[o + 11] === 1, lb: a[o + 12], az: a[o + 13], state: a[o + 14], aux: a[o + 15], st: a[o + 29 + 2 * K], grip: a[o + 30 + 2 * K], bow: a[o + 31 + 2 * K], at: a[o + 32 + 2 * K], ba: a[o + 33 + 2 * K], col: a[o + 34 + 2 * K], wet: a[o + 35 + 2 * K], flo: a[o + 36 + 2 * K], old: a[o + 37 + 2 * K], gas: a[o + 38 + 2 * K], q: a[o + 16], dim: a[o + 17],
       cut: a[o + 18], sealed: a[o + 19] === 1, seat: a[o + 20], lip: a[o + 21], wire: a[o + 22], bite: a[o + 23], fine: a[o + 24], defol: a[o + 25], thin: 0, rank: a[o + 26], dry: a[o + 27],
       w: a.slice(o + 29, o + 29 + K), cam, whole: cam.every((x) => x === 1), rings: r.slice(at, at + years),
     });

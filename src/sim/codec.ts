@@ -4,7 +4,7 @@ import { CELLS, MIXES } from './soil.ts';
 import type { Root, SavedTree } from './tree.ts';
 
 /** Saved trees travel as gzip( u32 header length | JSON header | float32 nodes | float32 rings | sheet of cambium | the tree on the day it was planted, packed the same way, if it was cut from another ). The header says how many numbers the nodes and the rings take. The nodes lie field by field, the rings are steps from year to year, and of both all first bytes come first: what is alike then lies together. */
-const FIELDS = 54, STRIPS = 8, MAX_NODES = 8192, MAX_YEARS = 512, MAX_BYTES = 6.4e7, RING = 65536;
+const FIELDS = 55, STRIPS = 8, MAX_NODES = 8192, MAX_YEARS = 512, MAX_BYTES = 6.4e7, RING = 65536;
 
 /** Rows of w numbers as columns, and back. */
 const turned = <T extends Float32Array>(a: T, w: number, back: boolean) => { const n = a.length / w, o = new Float32Array(a.length); for (let i = 0; i < n; i++) for (let k = 0; k < w; k++) if (back) o[i * w + k] = a[k * n + i]; else o[k * n + i] = a[i * w + k]; return o; };
@@ -86,7 +86,7 @@ export function check(s: SavedTree) {
     if (![0, 1, 2, 3].includes(s.n[o + 14]) || !(s.n[o + 20] >= -1 && s.n[o + 20] < STRIPS) || !(s.n[o + 21] >= 0 && s.n[o + 21] <= 2) || !(s.n[o + 27] >= 0 && s.n[o + 27] < 100) || !(Number.isInteger(s.n[o + 28]) && s.n[o + 28] >= 0 && s.n[o + 28] <= MAX_YEARS)) bad('wounds');
     if (!(s.n[o + 15] >= 0 && s.n[o + 15] < 1e6) || !(s.n[o + 29 + 2 * STRIPS] >= 0 && s.n[o + 29 + 2 * STRIPS] < 1e4) || !(s.n[o + 30 + 2 * STRIPS] >= 0 && s.n[o + 30 + 2 * STRIPS] < 4) || !(s.n[o + 31 + 2 * STRIPS] >= 0 && s.n[o + 31 + 2 * STRIPS] < 1)) bad('sap');
     if (!(s.n[o + 32 + 2 * STRIPS] >= 0 && s.n[o + 32 + 2 * STRIPS] < 1) || !(s.n[o + 33 + 2 * STRIPS] >= 0 && s.n[o + 33 + 2 * STRIPS] < 1) || !(s.n[o + 34 + 2 * STRIPS] >= 0 && s.n[o + 34 + 2 * STRIPS] < 4)) bad('foot');
-    if (!(s.n[o + 35 + 2 * STRIPS] >= 0 && s.n[o + 35 + 2 * STRIPS] <= 8)) bad('water'); if (s.n[o + 36 + 2 * STRIPS] !== 0 && s.n[o + 36 + 2 * STRIPS] !== 1) bad('flowers'); if (!(Number.isInteger(s.n[o + 37 + 2 * STRIPS]) && s.n[o + 37 + 2 * STRIPS] >= 0 && s.n[o + 37 + 2 * STRIPS] <= s.n[o + 28])) bad('heartwood');
+    if (!(s.n[o + 35 + 2 * STRIPS] >= 0 && s.n[o + 35 + 2 * STRIPS] <= 8)) bad('water'); if (s.n[o + 36 + 2 * STRIPS] !== 0 && s.n[o + 36 + 2 * STRIPS] !== 1) bad('flowers'); if (!(Number.isInteger(s.n[o + 37 + 2 * STRIPS]) && s.n[o + 37 + 2 * STRIPS] >= 0 && s.n[o + 37 + 2 * STRIPS] <= s.n[o + 28])) bad('heartwood'); if (!(s.n[o + 38 + 2 * STRIPS] >= 0 && s.n[o + 38 + 2 * STRIPS] <= 1)) bad('air');
     for (let k = 0; k < STRIPS; k++) if (!(s.n[o + 29 + k] >= 0 && s.n[o + 29 + k] < 2) || !(s.n[o + 29 + STRIPS + k] >= 0 && s.n[o + 29 + STRIPS + k] <= 1)) bad('cambium');
     years += s.n[o + 28] * STRIPS; }
   if (years !== s.r.length) bad('rings');

@@ -21,3 +21,8 @@ export const opens = (sp: Species, p: number) => smooth(sp.water.pores[1], sp.wa
 const pressed = (sp: Species, open: number) => sp.water.pores[1] + (0.5 - Math.sin(Math.asin(1 - 2 * open) / 3)) * (sp.water.pores[0] - sp.water.pores[1]);
 /** What a leaf comes to that gets the share s of what it loses with its pores open, and its leak. Less than the leak it cannot do with: then it dries on, as far as what comes up still covers. */
 export const sinks = (sp: Species, s: number) => (s > LEAK ? pressed(sp, Math.min(1, s - LEAK)) : Math.max(LOWEST, (sp.water.pores[1] * LEAK) / Math.max(s, 1e-4)));
+/** The share of wood in which the water has torn at a pressure, and air has come in its place. */
+export const torn = (sp: Species, p: number) => 1 / (1 + Math.exp((sp.water.steep / 25) * (p - sp.water.half)));
+/** How long wood lasts on the water in it once its leaves get none. BARE: how much longer a twig holds out that has shed its leaves. BARK: what each unit of its thickness adds, in years, since stout wood holds more for the bark it loses it through: two weeks for a branch of 10 mm.
+ *  LETHAL: the share of its wood that can fill with air before the joint dies: a conifer does not come back from half of it, a broadleaf lives through more. */
+export const BARE = 3, BARK = 0.7, LETHAL = { conifer: 0.5, leafy: 0.88 };
