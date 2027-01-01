@@ -31,7 +31,7 @@ The thick wood of a new tree grows as a sheet of cells now (`src/sim/body.ts`), 
 
 ## The shape of old and trained trees
 
-- **A low bough of a pine sags onto the soil** on about half the pines of 23 years, and hides the trunk.
+- **The first whorl of a kept pine stays on, low on the trunk.** Its boughs clear the soil now, but there are four or five of them at one height, 0.4 above it, where a grower keeps one branch at a third of the height. They hide the foot of the trunk.
 - **Cascades stay short** on an elm, and a juniper cascade grows whips.
 - **Old elms are sparse inside.** Their inner limbs starve and die, and the crown carries little leaf for its wood.
 - **A maple swells where several branches leave at one height.** Real maples do, at a whorl. Whether it is too much has not been judged.

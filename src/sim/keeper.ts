@@ -14,6 +14,8 @@ const FORK: Partial<Record<SpeciesId, number>> = { elm: 0.46, ficus: 0.5, cherry
 const flat = (v: V3): V3 => norm([v[0], 0, v[2] + 1e-9]), turn = (a: number, b: number) => { const d = Math.abs(a - b) % (2 * Math.PI); return Math.min(d, 2 * Math.PI - d); };
 /** Over these years the hand gets lighter: until the first of them branches and tops are cut, after the last only twigs. */
 const FINE: [number, number] = [9, 15];
+/** How high over the soil the end of a low branch is kept. */
+const OVER = 0.3;
 /** The side the tree is seen from. */
 const FRONT = Math.PI / 2;
 
@@ -186,7 +188,9 @@ export function tend(t: Tree) {
     const kids = new Map<number, number[]>(); t.nodes.forEach((q, i) => { if (q.state === ALIVE && done(i)) { const k = kids.get(q.p); if (k) k.push(i); else kids.set(q.p, [i]); } }); const stout = (i: number) => { const x = [i]; for (;;) { const k = kids.get(x[x.length - 1]); if (!k) return x; x.push(k.reduce((a, b) => (t.nodes[b].area * (t.nodes[b].main ? 1.15 : 1) > t.nodes[a].area * (t.nodes[a].main ? 1.15 : 1) ? b : a))); } };
     let left = yr < 20 ? 50 : 15; for (const id of keep) {
       const i = t.idx(id); if (i <= 0) continue; const ch = stout(i); if (ch.length < 4) continue; const P = t.computePos(t.t), y = t.base[i * 3 + 1], f = y / base, up = y > fork, e = ch[Math.round((ch.length - 1) * 0.6)], v: V3 = [P[e * 3] - t.base[i * 3], 0, P[e * 3 + 2] - t.base[i * 3 + 2]], o = st === 'windswept' ? flat(add(flat(v), [side[0] * 1.6, 0, side[2] * 1.6])) : flat(v), a0 = Math.atan2(o[2], o[0]);
-      const rise = up ? lerp(0.8, 1.6, smooth(fork / H, 0.95, f)) : lerp(sp.conifer ? -0.35 : -0.12, sp.conifer ? 0.25 : 0.45, smooth(0.3, 0.95, f)), p = hash(id, 72) * 6.28, L = ch.reduce((s, c) => s + t.nodes[c].len, 0), way = (s: number): V3 => { const a = a0 + 0.3 * Math.sin(6.5 * s + p); return norm([Math.cos(a), rise + 0.1 * Math.sin(5 * s + 2 * p) + 0.3 * (s / L) ** 2, Math.sin(a)]); };
+      const L = ch.reduce((s, c) => s + t.nodes[c].len, 0), p = hash(id, 72) * 6.28,
+        // A bough is led down no further than its height over the soil allows, by how far it reaches.
+        rise = up ? lerp(0.8, 1.6, smooth(fork / H, 0.95, f)) : Math.max(lerp(sp.conifer ? -0.35 : -0.12, sp.conifer ? 0.25 : 0.45, smooth(0.3, 0.95, f)), st === 'cascade' ? -9 : (OVER - y) / L), way = (s: number): V3 => { const a = a0 + 0.3 * Math.sin(6.5 * s + p); return norm([Math.cos(a), rise + 0.1 * Math.sin(5 * s + 2 * p) + 0.3 * (s / L) ** 2, Math.sin(a)]); };
       lay(ch, 1, ch.length, way);
       // The shoots along it, from its foot outward.
       let s = 0; for (const [k, c] of ch.entries()) { s += t.nodes[c].len; if (left <= 0) break; if (s < 0.12) continue; const w = way(s), x = norm(cross(w, [0, 1, 0]));
