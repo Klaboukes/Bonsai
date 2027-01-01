@@ -32,8 +32,8 @@ export type Quality = 'low' | 'medium' | 'high';
 export interface TreeLook { species: SpeciesId; pot: Pot; ground: Ground; seed: number; flower: number; water: number; phase: number; spin: number; trunkR: number; /** what the keeper put on it and beside it */ gear?: Gear }
 export interface Hit { index: number; id: number; point: THREE.Vector3; t: number; dist: number }
 
-/** The bark of one tree: the painted one, and the plain one that stands in for it until the graphics driver has it ready. lift: how far its plates move the mesh. up: since when it is coming up, or 0. */
-interface Coat { key: string; skin: TreeBark; mat: THREE.Material; plain: THREE.Material; lift: number; done: boolean; gone: boolean; up: number; fitted: Promise<void>; fit: () => void; work: Promise<void> | null }
+/** The bark of one tree: the painted one, and the plain one that stands in for it until the graphics driver has it ready. lift: how far its plates move the mesh. up: since when it is coming up, or 0. seen: since when the tree stands on the screen in it, or 0. */
+interface Coat { key: string; skin: TreeBark; mat: THREE.Material; plain: THREE.Material; lift: number; done: boolean; gone: boolean; up: number; seen: number; fitted: Promise<void>; fit: () => void; work: Promise<void> | null }
 /** How long an edge of the wood near the eye is on the screen, in points. */
 const EDGE = 9;
 
@@ -87,6 +87,8 @@ export class Viewer {
   light: LightId = 'morning';
   windOn = true;
   autoOrbit = 0;
+  /** How much of the wind and of the slow turn there is, 0 while a bark is awaited. */
+  private stir = 1;
   /** Pixels at the top and bottom covered by controls, which framing keeps clear of the tree. */
   inset = { top: 0, bottom: 0 };
   drops: THREE.InstancedMesh | null = null;
@@ -163,7 +165,7 @@ export class Viewer {
   private coatOf(sp: Species, seed: number): Coat {
     const key = [sp.id, seed, this.quality].join(); if (this.coat?.key === key) return this.coat; this.shed();
     const skin = treeBark(this.renderer, sp.id, seed, { low: 640, medium: 1024, high: 2048 }[this.quality]), mat = barkMaterial(skin, sp, this.u, seed, { low: 0, medium: 12, high: 24 }[this.quality]); let fit!: () => void;
-    const c: Coat = { key, skin, mat, plain: plainMaterial(skin.look, skin.plain, this.u), lift: this.u.uLift.value.x, done: this.eager, gone: false, up: 0, fitted: new Promise((ok) => { fit = ok; }), fit, work: null };
+    const c: Coat = { key, skin, mat, plain: plainMaterial(skin.look, skin.plain, this.u), lift: this.u.uLift.value.x, done: this.eager, gone: false, up: 0, seen: 0, fitted: new Promise((ok) => { fit = ok; }), fit, work: null };
     if (this.eager) { skin.ready(); while (skin.paint()); fit(); } this.rise(c, this.eager ? 1 : 0); return c;
   }
   private shed() { const c = this.coat; if (!c) return; c.gone = true; c.skin.dispose(); if (c.done || !c.work) c.mat.dispose(); /* else once the driver is through with it */ c.plain.dispose(); c.fit(); this.coat = null; }
@@ -172,11 +174,11 @@ export class Viewer {
   private paint(c: Coat): Promise<void> {
     return c.work ??= (async () => {
       const r = this.renderer, was = r.getRenderTarget(), x = new THREE.Mesh(FSQ.geometry, c.mat), t0 = performance.now(); x.castShadow = x.receiveShadow = true; r.setRenderTarget(this.composer.inputBuffer); const all = r.compileAsync(x, this.camera, this.scene); r.setRenderTarget(was); c.skin.ready();
-      // Chrome keeps a shader for the next visit only when it is asked for before it is done, and whoever asks has to wait. So ask when little is left of the time it took before, or half and more of what it may take on a computer as fast as this one.
-      const ask = setTimeout(() => { const p = (r.properties.get(c.mat) as { currentProgram?: { program: WebGLProgram } }).currentProgram; if (p && !c.gone) { const g = r.getContext(); g.getProgramParameter(p.program, g.LINK_STATUS); } }, 0.7 * +(recall('bark') ?? 0) || 6400 * pace());
-      void all.then(() => { clearTimeout(ask); if (c.gone) c.mat.dispose(); const ms = performance.now() - t0; if (ms > 1500 && !c.gone) recall('bark', String(Math.round(ms))); });
+      // Chrome keeps a shader for the next visit only when it is asked for before it is done, and whoever asks has to wait. So ask as soon as the tree stands on the screen in its plain bark: the picture is still until then (step), and one that was kept, or is done, answers at once.
+      let done = false; void all.then(() => { done = true; if (c.gone) c.mat.dispose(); });
+      void (async () => { while (!done && !c.gone && !(c.seen && performance.now() - c.seen > SETTLE)) await new Promise((ok) => setTimeout(ok, 30)); const p = (r.properties.get(c.mat) as { currentProgram?: { program: WebGLProgram } }).currentProgram; if (p && !done && !c.gone) { const g = r.getContext(); g.getProgramParameter(p.program, g.LINK_STATUS); } })();
       do await new Promise((ok) => setTimeout(ok, 16)); while (!c.gone && c.skin.paint()); await all; if (c.gone) return;
-      c.done = true; if (this.bark && !this.lens) this.bark.material = c.mat; c.up = this.running && !this.photo ? performance.now() : 0; if (!c.up) this.rise(c, 1); this.photo?.restart(); c.fit();
+      c.done = true; if (this.bark && !this.lens) this.bark.material = c.mat; /* Drawn once or twice while it still shows the plain one: whatever the driver has left to do then is not seen. */ if (this.running && !this.photo && c.seen) { await frames(3); if (c.gone) return; c.up = performance.now(); } else this.rise(c, 1); this.photo?.restart(); c.fit();
     })();
   }
   /** Resolves when the tree in sight has its painted bark, or is no longer in sight. */
@@ -272,7 +274,7 @@ export class Viewer {
 
   /** Put on what the keeper has tied to the tree. */
   private dress(was: TreeMesh | null) {
-    const g = this.look!.gear; if (!this.gear) { this.gear = new THREE.Mesh(new THREE.BufferGeometry(), this.gearMat = gearMaterial(this.u)); this.gear.castShadow = this.gear.receiveShadow = true; this.gear.frustumCulled = false; this.gear.customDepthMaterial = this.growDepth!; this.tree.add(this.gear); setTimeout(() => this.warm(), 1200); }
+    const g = this.look!.gear; if (!this.gear) { this.gear = new THREE.Mesh(new THREE.BufferGeometry(), this.gearMat = gearMaterial(this.u)); this.gear.castShadow = this.gear.receiveShadow = true; this.gear.frustumCulled = false; this.gear.customDepthMaterial = this.growDepth!; this.tree.add(this.gear); void this.settled().then(() => setTimeout(() => this.warm(), 2000)); }
     const on = !!g && g.stays.length + g.packs.length + g.joins.length > 0, m = on ? gearOn(this.mesh!, g!, this.look!.pot, this.look!.spin, was) : { geo: new THREE.BufferGeometry(), grips: [] }; this.gear.geometry.dispose(); this.gear.geometry = m.geo; this.gear.visible = on; this.grips = m.grips;
   }
   /** Have the materials of the gear ready before the first of it is put on, in the time that nothing else needs: the driver works on them beside the page. */
@@ -467,13 +469,15 @@ export class Viewer {
     this.resize();
     this.onFrame?.(dt);
     if (this.fly) { const f = this.fly; f.k = Math.min(1, f.k + dt / f.dur); const e = f.k < 0.5 ? 4 * f.k ** 3 : 1 - (-2 * f.k + 2) ** 3 / 2; this.camera.position.lerpVectors(f.p0, f.p, e); this.controls.target.lerpVectors(f.t0, f.t, e); if (f.k >= 1) this.fly = null; }
-    this.controls.autoRotate = this.autoOrbit !== 0 && !this.photo; this.controls.autoRotateSpeed = this.autoOrbit;
+    this.controls.autoRotate = this.autoOrbit !== 0 && !this.photo; this.controls.autoRotateSpeed = this.autoOrbit * this.stir;
     this.controls.update(dt); this.bounds();
     if (this.photo) { this.photo.step(); return; }
-    this.u.uTime.value += dt; this.u.uPulse.value = 0.5 + 0.5 * Math.sin(this.u.uTime.value * 3.4);
+    // Nothing moves by itself before the bark is there, for the page may stand still to wait for it.
+    const waits = this.u.uShown.value === 0; this.stir = waits && !this.coat?.seen ? 0 : Math.min(1, Math.max(0, this.stir + (waits ? -dt / 0.3 : dt / 1.5)));
+    this.u.uTime.value += dt * this.stir; this.u.uPulse.value = 0.5 + 0.5 * Math.sin(this.u.uTime.value * 3.4);
     if (this.growth) { const k = (performance.now() - this.growth.t0) / this.growth.ms; this.u.uGrow.value = Math.min(1, Math.max(0, k)); if (k >= 1) this.growth = null; }
     const gust = 0.4 + 0.4 * Math.sin(this.u.uTime.value * 0.37) * Math.sin(this.u.uTime.value * 0.23 + 1); this.u.uWind.value = this.windOn && this.scenery === 'garden' ? gust : 0.08;
-    this.part(this.camera, false); this.rain(dt); this.canvas.style.opacity = ''; this.detail(this.camera); this.composer.render(dt); if (this.coat?.done !== false) this.adapt(dt);
+    this.part(this.camera, false); this.rain(dt); this.canvas.style.opacity = ''; this.detail(this.camera); this.composer.render(dt); if (this.coat && this.bark) this.coat.seen ||= performance.now(); if (this.coat?.done !== false) this.adapt(dt);
   }
   private bounds() {
     const t = this.controls.target, d = this.camera.position.distanceTo(t); this.box.set(new THREE.Vector3(-2.6, -2.2, -2.6), new THREE.Vector3(2.6, 4.2, 2.6)); this.box.clampPoint(t, t);
@@ -515,10 +519,10 @@ export class Viewer {
   dispose() { this.stop(); this.endPhoto(); this.shed(); this.composer.dispose(); this.controls.dispose(); this.renderer.dispose(); }
 }
 
-/** A number this browser remembers, or nothing where it may not. */
-const recall = (k: string, v?: string) => { try { if (v !== undefined) localStorage.setItem('bonsai-took-' + k, v); return localStorage.getItem('bonsai-took-' + k); } catch { return null; } };
-/** Milliseconds this computer takes for a million small sums. */
-const pace = () => { let best = Infinity, x = 1; for (let k = 0; k < 8; k++) { const t = performance.now(); for (let i = 0; i < 1e6; i++) x = (Math.imul(x ^ (x >>> 15), 0x2c1b3c6d) + i) | 0; best = Math.min(best, performance.now() - t); } return x === 0.5 ? 0 : best; };
+/** Milliseconds from the first picture of a tree until all of it is on the screen: the canvas comes up over 700 (style.css). */
+const SETTLE = 800;
+/** Wait for so many pictures, or a moment where none are made. */
+const frames = async (n: number) => { for (let i = 0; i < n; i++) await new Promise<void>((ok) => { requestAnimationFrame(() => ok()); setTimeout(ok, 200); }); };
 /** Hand control back to the page for a moment. Timers would be throttled in a background tab. */
 const breathe = () => new Promise<void>((ok) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ok(); }; c.port2.postMessage(0); });
 const halton = (i: number, b: number) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
