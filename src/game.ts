@@ -6,7 +6,7 @@ import type { LensId } from './render/scan.ts';
 import { gearOf, spread, type Grip } from './render/gear.ts';
 import { Sim } from './worker/client.ts';
 import type { CreateOpts, Res, Snapshot, Vitals } from './worker/protocol.ts';
-import { GROWN_YEARS, SAPLING_YEARS, hides, potRim, type Action, type SavedTree, type Scan, type Slice, type TreeData, type Wall } from './sim/tree.ts';
+import { ATRIM, GROWN_YEARS, SAPLING_YEARS, SLIM, hides, potRim, type Action, type SavedTree, type Scan, type Slice, type TreeData, type Wall } from './sim/tree.ts';
 import { pack, unpack } from './sim/codec.ts';
 import { EPITAPH, type Review } from './sim/evaluate.ts';
 import { allTrees, cramped, dropTree, full, keepMarks, loadSettings, marksOf, putTree, saveSettings, type Settings, type TreeRecord } from './store/local.ts';
@@ -350,7 +350,7 @@ export async function refreshPortraits() {
       const q = await growTo(s, r, r.saved.d.step / 48, simNow(r)); if (run !== shooting || active.value) break;
       portraits.value = { ...portraits.value, [r.id]: { v: q.snap!.vitals, d: q.snap!.data } };
       if (r.thumb && Date.now() - r.thumbAt < 60000) continue;
-      viewer.scenery = r.scenery as SceneId; viewer.light = r.light as LightId; const cam = viewer.camera, asp = cam.aspect; cam.aspect = 0.8; show(q.snap!); viewer.frame(false, 0.92); cam.updateMatrixWorld();
+      viewer.scenery = r.scenery as SceneId; viewer.light = r.light as LightId; show(q.snap!); await viewer.settled(); if (run !== shooting || active.value) break; const cam = viewer.camera, asp = cam.aspect; cam.aspect = 0.8; viewer.frame(false, 0.92); cam.updateMatrixWorld();
       const thumb = await viewer.still(480, 600, 14); cam.aspect = asp; cam.updateProjectionMatrix();
       const cur = trees.value.find((t) => t.id === r.id); if (!cur) continue; const n = { ...cur, thumb, thumbAt: Date.now() }; replace(n); await putTree(n).catch(console.error);
     }
@@ -472,7 +472,12 @@ function attachTools(v: Viewer) {
   };
   /** A tie on this wood, and where it is made fast: a place in the pot or on its rim, or nothing for the plainest way. */
   type Fast = { az: number; far: number } | null;
-  const tieTo = (id: number, to: Fast) => { const m = new Uint8Array(mesh().ids.length), i = mesh().ids.indexOf(id); if (i >= 0) m[i] = 1; v.mark(m); v.tryOn({ stays: [id], holds: to ? [{ n: id, ...to }] : [] }); };
+  const tieTo = (id: number, to: Fast) => { weigh(id, to); const m = new Uint8Array(mesh().ids.length), i = mesh().ids.indexOf(id); if (i >= 0) m[i] = 1; v.mark(m); v.tryOn({ stays: [id], holds: to ? [{ n: id, ...to }] : [] }); };
+  /** Whether a line from there would hold anything, asked of the simulation once the pointer rests: it only pulls, so on the side the wood leans to it hangs slack. */
+  const weigh = (id: number, to: Fast) => {
+    const key = to ? `${id},${to.az},${to.far}` : ''; if (key && key === tried) return; tried = key; clearTimeout(waiting); note.value = null; if (!to) return; if (to.far < ATRIM) { note.value = { text: 'A stake here holds the wood whichever way it is pulled.' }; return; }
+    waiting = window.setTimeout(async () => { const s = sim, off = () => sim !== s || tried !== key || tool.value !== 'tie'; if (!s || off()) return; try { const g = (await s.ask({ k: 'try', a: tie(id, to) })).grasp; if (off() || g === undefined) return; note.value = g < SLIM ? { text: 'On this side a line holds next to nothing. It only pulls, and here it would mostly hang slack. Try another side, or a stake.', warn: true } : { text: 'A line here holds the wood when it pulls away from this side.' }; } catch (e) { console.error(e); } }, 140);
+  };
   /** The pot is pointed at next, and a message about the tie before this one would lie over it. */
   const choose = (id: number) => { knot.value = id; toasts.value = toasts.value.filter((x) => x.warn); };
   const tie = (n: number, to: Fast): Action => ({ k: 'tie', n, on: true, ...(to ? { to } : {}) });
