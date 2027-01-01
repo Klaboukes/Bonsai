@@ -3,7 +3,7 @@ import { heatAt, weatherOf, type Weather } from './weather.ts';
 import { Body, type SavedBody } from './body.ts';
 import { tend } from './keeper.ts';
 import { CELLS, LAYERS, SECTORS, partOf, around, dries, falls, feeds, feels, freshSoil, frosts, meanOf, mixOf, potIn, pours, renews, seeps, stale, type MixId, type Soil } from './soil.ts';
-import { BARE as LEAFLESS, BARK, CROSS, DAY, LEAF as BLADE, LEAK, LETHAL, LOWEST, opens, saltPull, sinks, soilPull, torn } from './water.ts';
+import { BARE as LEAFLESS, BARK, CROSS, DAY, LEAF as BLADE, LEAK, LETHAL, LOWEST, PLAIN, aridity, made, narrow, opens, saltPull, sinks, soilPull, torn } from './water.ts';
 import { POT_SHAPES, SPECIES, STYLES, type PotShape, type Species, type SpeciesId, type StyleId } from './species.ts';
 
 /** The age at which a tree counts as grown. It sets the pace, whatever real duration the player picks for it, and nothing ends there: a tree grows on for as long as it lives. */
@@ -758,8 +758,8 @@ export class Tree {
     if (!n0.whole) { const c = new Float32Array(K); this.carries(n0, c); for (let j = 0; j < M; j++) { const q = R[j]; if (q.p >= 0) { pass[j] = pass[q.p]; continue; } let on = 0, tot = 0; for (let s = 0; s < K; s++) { const x = over(q, s); on += x * c[s]; tot += x; } pass[j] = smooth(0, 0.35, on / tot); } }
     return pass;
   }
-  /** How much more water the air draws out of an open leaf than on a plain summer day. */
-  private get thirsty() { return Math.exp(0.6 * this.heat); }
+  /** How much more water the air draws out of the leaves than on a plain summer day, with their pores as far open as air that dry lets them. */
+  private get thirsty() { const v = aridity(this.heat); return (v / PLAIN) * narrow(this.sp, v); }
   /** What its leaves drink by noon with their pores open, as a share of all the water the pot can hold. What a small pot gives a large crown in one morning leaves it dry by the afternoon, however often it is watered. */
   private get noon() { const ph = phaseOf(this.t), sun = this.sp.tropical ? 1 : smooth(0.2, 0.32, ph) * smooth(0.86, 0.72, ph); return (this.d.leafiness * sun * this.thirsty) / (2 * DAY * potVolume(this.d.pot) * this.mix.holds); }
   /** The water that goes through the tree at noon, where water is reckoned as pressure. What the leaves lose comes out of the soil through the fine roots and up into the leaf, and the pressure falls on each step by what goes through: so the leaf comes to the pressure (leaf) at which its pores let out as much as comes up. Every cell of the soil gives by its own pull, by how well water still moves through it and by the fine roots in it, and dry soil takes nothing back.
@@ -998,7 +998,7 @@ export class Tree {
     // With water as pressure a leaf with its pores half shut still makes more than half, but new cells swell only on what pressure there is, and stop long before the pores are shut.
     const sips = this.units ? this.drinks() : null, T = sips ? sips.all : this.turgor, stop = (sp.water.pores[0] + sp.water.pores[1]) / 2, air = (w: number) => { const x = Math.min(1, T * w); return (x * (1 + SATED)) / (x + SATED); };
     const pores = sips ? air : (w: number) => 0.1 * Math.min(1, (T * w) / 0.15) + 0.9 * smooth(0.4, 0.95, T * w), swells = sips ? (w: number) => 1.15 * clamp((this.at(w, sips.leaf, T) - stop) / (-sp.water.pull - stop), 0, 1.2) : (w: number) => 0.5 * Math.min(1, (T * w) / 0.3) + 0.65 * pores(w), hot = Math.max(0, this.heat), cool = Math.min(0, this.heat);
-    const full = PHOTO * growing * DT * (d.shelter ? COVER : 1 + 0.14 * cool - (sips ? 0 : 0.12 * hot)) * this.fare, gain0 = full * pores(1), burn = UPKEEP * growing * DT, used = Math.min(1, HABIT * growing * DT);
+    const full = PHOTO * growing * DT * (d.shelter ? COVER : 1 + 0.14 * cool - (sips ? 0 : 0.12 * hot)) * (sips ? made(sp, aridity(hot)) : 1) * this.fare, gain0 = full * pores(1), burn = UPKEEP * growing * DT, used = Math.min(1, HABIT * growing * DT);
     // New wood swells with water before it hardens, so a dry summer leaves a narrow ring.
     const k = 5.5e-6 * sp.thicken * swell * this.fare * (sips ? 1 : 1 - 0.55 * hot - 0.15 * cool), k0 = k * swells(1);
     let held = 0, room = 0, pantry = 0, down = 0, green = 0, hurt = false, bill: Float32Array | null = null; const pr = this.probe;

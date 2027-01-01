@@ -26,3 +26,9 @@ export const torn = (sp: Species, p: number) => 1 / (1 + Math.exp((sp.water.stee
 /** How long wood lasts on the water in it once its leaves get none. BARE: how much longer a twig holds out that has shed its leaves. BARK: what each unit of its thickness adds, in years, since stout wood holds more for the bark it loses it through: two weeks for a branch of 10 mm.
  *  LETHAL: the share of its wood that can fill with air before the joint dies: a conifer does not come back from half of it, a broadleaf lives through more. */
 export const BARE = 3, BARK = 0.7, LETHAL = { conifer: 0.5, leafy: 0.88 };
+/** How dry the air is at noon, in kPa short of full of water: 1.5 on a plain summer day, 2.7 in a hot spell and 0.8 in a cool wet summer. */
+export const PLAIN = 1.5, aridity = (heat: number) => PLAIN * Math.exp(0.6 * heat);
+/** In dry air pores close by themselves, whatever the roots bring: by the root of how dry it is, and sooner in a conifer, which spends less water on its sugar (thrift). narrow: how far they stand open then, against a plain day. made: what a leaf still makes of it, against the same: less air gets in, but less so than water gets out. */
+const inner = (v: number, g: number) => g / (g + Math.sqrt(v)), THRIFT = { conifer: 2.35, leafy: 4 }, AIR = 400, IDLE = 43;
+export const narrow = (sp: Species, v: number) => { const g = sp.conifer ? THRIFT.conifer : THRIFT.leafy; return (1 + g / Math.sqrt(v)) / (1 + g / Math.sqrt(PLAIN)); };
+export const made = (sp: Species, v: number) => { const g = sp.conifer ? THRIFT.conifer : THRIFT.leafy; return (AIR * inner(v, g) - IDLE) / (AIR * inner(PLAIN, g) - IDLE); };
