@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { NOISE } from './glsl.ts';
-import { bake, woodSet, type WoodSet } from './bake.ts';
+import { bake, bakeLater, woodSet, type WoodSet } from './bake.ts';
 import { hash, noise3, smooth, clamp } from '../sim/math.ts';
 import { GLAZES, POT_SHAPES, type PotShape } from '../sim/species.ts';
 import type { Ground, Pot } from '../sim/tree.ts';
@@ -206,9 +206,9 @@ export function mood(s: SceneId, l: LightId): Mood {
 }
 
 /** The world out of focus: painted once per scene, light and season into an HDR panorama. */
-export function bakeBackdrop(r: THREE.WebGLRenderer, s: SceneId, l: LightId, foliage: THREE.Color, bare: number): THREE.Texture {
+function backdrop(s: SceneId, l: LightId, foliage: THREE.Color, bare: number): Parameters<typeof bake> extends [unknown, ...infer R] ? R : never {
   const m = mood(s, l);
-  const t = bake(r, `uniform vec3 uSun,uSunC,uSky,uGround,uFol; uniform float uBare; const float PI=3.14159265;
+  return [`uniform vec3 uSun,uSunC,uSky,uGround,uFol; uniform float uBare; const float PI=3.14159265;
   vec3 disc(vec3 d,float n,float seed,vec3 base,float thr,float gain){ // bokeh
     vec2 u=vec2(atan(d.z,d.x)/PI*n,asin(d.y)/PI*n*1.15); vec3 o=vec3(0.); for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 c=floor(u)+vec2(x,y); vec2 w=vec2(mod(c.x+n,2.*n),c.y); vec2 h=h22(w+seed); float on=step(thr,h21(w*1.7+seed+4.)); vec2 q=u-c-h; q.x*=cos(asin(d.y)); float R=.32+.42*h.x; float e=length(q)/R; float k=smoothstep(1.,.86,e)*(.62+.5*smoothstep(.5,.95,e)); o+=on*k*base*gain*(.3+h.y); } return o; }
   vec3 garden(vec3 d){ float e=d.y; float f1=fbm3(d*3.1+2.), f2=fbm3(d*6.7+9.), f3=fbm3(d*1.7+5.);
@@ -233,10 +233,12 @@ export function bakeBackdrop(r: THREE.WebGLRenderer, s: SceneId, l: LightId, fol
   vec3 gallery(vec3 d){ float b=smoothstep(-1.,.9,dot(d,normalize(vec3(-.2,.15,-1.)))); float hz=length(vec2(atan(d.x,-d.z),d.y*1.3-.06)); vec3 c=mix(vec3(.012,.013,.015),vec3(.05,.053,.058),b*b)+vec3(.15,.148,.145)*exp(-hz*hz*5.5); c*=.92+.16*fbm3(d*2.5);
     float k=smoothstep(.72,.96,dot(d,uSun)); c+=vec3(5.,4.7,4.2)*k; vec3 f=normalize(vec3(.95,.35,.25)); c+=vec3(1.1,1.3,1.6)*smoothstep(.86,.98,dot(d,f)); c+=vec3(.5,.48,.45)*smoothstep(.5,1.,d.y); return mix(c,vec3(.02),smoothstep(-.2,-.7,d.y)); }
   vec4 px(vec2 uv){ float a=(uv.x-.5)*2.*PI, e=(uv.y-.5)*PI; vec3 d=vec3(cos(a)*cos(e),sin(e),sin(a)*cos(e)); return vec4(${s === 'garden' ? 'garden(d)' : s === 'tokonoma' ? 'alcove(d)' : 'gallery(d)'},1.); }`,
-  2048, 1024, { uSun: { value: m.sun }, uSunC: { value: m.sunColor }, uSky: { value: m.sky }, uGround: { value: m.ground }, uFol: { value: foliage }, uBare: { value: bare } }, { hdr: true });
-  t.mapping = THREE.EquirectangularReflectionMapping; t.wrapT = THREE.ClampToEdgeWrapping;
-  return t;
+  2048, 1024, { uSun: { value: m.sun }, uSunC: { value: m.sunColor }, uSky: { value: m.sky }, uGround: { value: m.ground }, uFol: { value: foliage }, uBare: { value: bare } }, { hdr: true }];
 }
+const around = (t: THREE.Texture) => { t.mapping = THREE.EquirectangularReflectionMapping; t.wrapT = THREE.ClampToEdgeWrapping; return t; };
+type Sky = [s: SceneId, l: LightId, foliage: THREE.Color, bare: number];
+export const bakeBackdrop = (r: THREE.WebGLRenderer, ...a: Sky): THREE.Texture => around(bake(r, ...backdrop(...a)));
+export const backdropLater = (r: THREE.WebGLRenderer, ...a: Sky): (() => THREE.Texture) => { const f = bakeLater(r, ...backdrop(...a)); return () => around(f()); };
 
 let wood: WoodSet | null = null;
 export class Table {

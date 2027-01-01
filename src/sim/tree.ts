@@ -846,7 +846,7 @@ export class Tree {
       if (!(sum[i] > 0)) continue; const n = this.nodes[i], c = n.cam; let live = 0; for (let s = 0; s < K; s++) live += c[s]; if (!(live > 0.45 * K)) continue;
       const R = 2 * Math.sqrt(n.area / Math.PI); let all = 1; for (let s = 0; s < K; s++) x[s] = flow[i * K + s] / sum[i];
       for (const up of [true, false]) for (let q = i, far = 0; ; ) { const p = up ? on[q] : this.nodes[q].main || this.nodes[q].seat < 0 ? this.nodes[q].p : -1; if (p < 0 || !(sum[p] > 0)) break; far += (this.nodes[q].len + this.nodes[p].len) / 2; const w = 1 - far / R; if (w <= 0) break; all += w; for (let s = 0; s < K; s++) x[s] += (w * flow[p * K + s]) / sum[p]; q = p; }
-      for (let s = 0; s < K; s++) if (c[s] > 0 && x[s] * live < this.sp.sector * all) { c[s] = Math.max(0, c[s] - gone); if (c[s] < 0.02) c[s] = 0; n.whole = false; }
+      for (let s = 0; s < K; s++) if (c[s] > 0 && x[s] * live < this.sp.sector * all) { c[s] = Math.max(0, c[s] - gone); if (c[s] < 0.02) c[s] = 0; if (c[s] < 1) n.whole = false; }
     }
   }
   /** Rings of wood. Auxin and sugar from the leaves run down through the living bark to the roots. Where the auxin passes, the cambium under it lays down wood, and it builds that wood from the sugar.
@@ -1366,9 +1366,9 @@ export class Tree {
       if (n.lb > 0 && t - n.birth > Math.max(3, sp.spurs) && now[i] > n.aux * 0.95 && hash(n.id, 5) > sp.backbud * (n.rank === 0 || n.rank === 1 ? 1 : 0.4)) n.lb = 0;
     }
     // Swelling wood smothers the thin shoots it grows over, and an end bud that stopped short of a stem years ago dries up.
-    // Tied wood is moved out first with the bark it lies on.
+    // Tied wood is moved out first with the bark it lies on, and so is its way there from its foot: that starts at the heart of the stem and climbs in it, which looks like growing into it.
     if (this.d.joins.length) this.bound();
-    const P = this.computePos(t), W = woodGrid(this, P, 0.92), tied = this.tied();
+    const P = this.computePos(t), W = woodGrid(this, P, 0.92), tied = new Set(this.tied().keys()); for (const j of this.d.joins) { const a = this.idx(j.a), foot = this.footOf(a); for (let k = a; k !== foot; k = this.nodes[k].p) tied.add(this.nodes[k].p); }
     for (let i = 1; i < N; i++) {
       const n = this.nodes[i], p = i * 3, B = this.base;
       if (n.state === ALIVE && !tied.has(i) && n.order > 0 && n.wire < 0 && n.area < SMOTHER && t > n.birth + n.ext && W.over(i, B[p], B[p + 1], B[p + 2], P[i * 3], P[i * 3 + 1], P[i * 3 + 2], n.tip, n.tip && t - n.birth > 3 ? 0.025 : 0)) doomed.push(n.id);
