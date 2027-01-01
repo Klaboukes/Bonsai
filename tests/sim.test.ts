@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ALIVE, DEAD, K, KNOT, GROWN_YEARS, phaseOf, Tree, type SavedTree } from '../src/sim/tree.ts';
+import { ALIVE, DEAD, K, KNOT, GROWN_YEARS, phaseOf, Tree, SLIM, type SavedTree } from '../src/sim/tree.ts';
 import { SPECIES_LIST, type SpeciesId, type StyleId } from '../src/sim/species.ts';
 import { pack, unpack } from '../src/sim/codec.ts';
 import { buildMesh, type Was } from '../src/mesh/build.ts';
@@ -314,6 +314,11 @@ describe('moss, ties and walls', () => {
   it('packs and opens a tree with moss, ties and a wall', async () => {
     const t = grow('elm', 10.2), n = place(t); t.apply({ k: 'moss', n: n.id, on: true, ring: true }); t.apply({ k: 'tie', n: t.nodes[t.axis(0)[4]].id, on: true }); t.apply({ k: 'wall', wall: { az: 1, off: 1.5, high: 3 } }); t.advanceTo(10.7); const b = await unpack(await pack(t.save())); same(b, t.save());
   }, 150_000);
+  it('lets a line pull and never push: tied on the side it leans to, a trunk lays the wood it would lay without', () => {
+    const t = grow('maple', 8.2, 7, 'slanting'), P = t.computePos(t.t).slice(), ax = t.axis(0), i = ax[Math.floor(ax.length * 0.6)], id = t.nodes[i].id, az = Math.atan2(P[i * 3 + 2], P[i * 3]), low = ax.slice(1, Math.floor(ax.length / 2)).map((j) => t.nodes[j].id), wood = (x: Tree) => low.reduce((s, q) => s + (x.byId(q)?.area ?? 0), 0), was = wood(t), s = t.save();
+    const run = (to?: { az: number; far: number }) => { const c = Tree.load(structuredClone(s)); let msg = '', g = 0; if (to) { const r = c.apply({ k: 'tie', n: id, on: true, to }); expect(r.ok).toBe(true); msg = r.msg!; g = c.grasp(id); } c.advanceTo(11.2); return { laid: wood(c) - was, msg, g }; }, free = run(), lee = run({ az, far: 1 }), off = run({ az: az + Math.PI, far: 1 }), stake = run({ az, far: 0.4 });
+    expect(lee.laid / free.laid).toBeGreaterThan(0.96); expect(off.laid / free.laid).toBeLessThan(0.92); expect(stake.laid).toBeLessThan(off.laid * 0.9); expect(lee.g).toBeLessThan(SLIM); expect(off.g).toBeGreaterThan(2 * SLIM); expect(stake.g).toBe(1); expect(lee.msg).toMatch(/slack/); expect(off.msg).not.toMatch(/slack/);
+  }, 240_000);
   it('holds up a tied trunk: less wood under the tie, as much as before when it is off', () => {
     // A tree of six is a whip, and strained beyond what its wood can answer with a tie or without.
     const t = grow('juniper', 12.2), c = grow('juniper', 12.2), ax = t.axis(0), id = t.nodes[ax[Math.floor(ax.length * 0.6)]].id, foot = t.nodes[ax[1]].id; expect(t.apply({ k: 'tie', n: id, on: true }).ok).toBe(true); expect(t.apply({ k: 'tie', n: id, on: true }).ok).toBe(false); const was = t.byId(foot)!.area;
