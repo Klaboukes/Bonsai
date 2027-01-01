@@ -32,7 +32,6 @@ The thick wood of a new tree grows as a sheet of cells now (`src/sim/body.ts`), 
 
 - **The first whorl of a kept pine stays on, low on the trunk.** Its boughs clear the soil now, but there are four or five of them at one height, 0.4 above it, where a grower keeps one branch at a third of the height. They hide the foot of the trunk.
 - **Old elms are sparse inside.** Their inner limbs starve and die, and the crown carries little leaf for its wood.
-- **A maple swells where several branches leave at one height.** Real maples do, at a whorl. Whether it is too much has not been judged.
 
 ## What a player cannot do yet
 
