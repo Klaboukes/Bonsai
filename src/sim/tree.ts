@@ -44,6 +44,8 @@ const LEAFLOAD = 2e-6, SAG = 4e-4;
 const PHOTO = 5, STORE = 460, SEED = 8, UPKEEP = 0.5, WOOD = 9000;
 /** What a unit of new leaf costs to build. A tree that drops its leaves pays for all of them every spring, an evergreen only for the new ones, but those are made to last and cost more (`cost`). It pays as they unfold, and what is out already works by then. */
 const LEAF = 0.24;
+/** ROOMY: how far a tree follows the volume of its pot, as a power. Over many kinds of plants twice the pot gives 1.43 times the plant, with no end to it (docs/notes.md). */
+const ROOMY = 0.75;
 /** How long a leaf takes to come out, in years. */
 const UNFOLD = 0.06;
 /** The second set of leaves in one season is a smaller one: this much of the first. */
@@ -306,6 +308,8 @@ const potVolume = (p: Pot) => {
   const s = POT_SHAPES.find((x) => x.id === p.shape)!;
   return s.w * s.d * s.h * p.size ** 3;
 };
+/** The pot for which all else here is set. */
+const PLAIN_POT = potVolume({ shape: 'oval', glaze: 'tokoname', size: 1 });
 
 /** The pot with its soil, the stand under it and the table are solid. For a point inside them: which way is out. Otherwise null. */
 export const potOut = (p: Pot, x: number, y: number, z: number): V3 | null => {
@@ -698,9 +702,10 @@ export class Tree {
   eaten(n: Node): number { const p = this.d.pest, m = this.d.mould; return p > 0 || m > 0 ? Math.min(0.9, 0.75 * p * (this.bug.dry ? 1.3 - 0.7 * n.q : n.tip ? 1.15 : 0.6) + 0.6 * m * (1.35 - 0.7 * n.q)) : 0; }
 
   /** What the pot gives its roots: room, and so water and food. */
-  private get potCap() { return 0.62 + 0.38 * clamp(potVolume(this.d.pot) / 2.4, 0.3, 1.8); }
+  private larger(litres: number) { return (PLAIN_POT / litres) * (potVolume(this.d.pot) / PLAIN_POT) ** ROOMY; }
+  private get potCap() { return 0.62 + 0.38 * this.larger(2.4); }
   /** What food does for leaves and wood. Soil holds it by its volume: roots in a small pot soon have all of it, also right after a feed. */
-  private get fare() { return 0.7 + 0.3 * this.felt(this.d.soil.food.map((x) => Math.min(1, x))) * clamp(potVolume(this.d.pot) / 2.405, 0.3, 1.8); }
+  private get fare() { return 0.7 + 0.3 * this.felt(this.d.soil.food.map((x) => Math.min(1, x))) * this.larger(2.405); }
   /** More nitrogen than the soil should hold, 0 to 1. It does not make a tree stouter: it drives long, soft shoots, and few of the buds turn into flowers. */
   private get lush() { return this.felt(this.d.soil.food.map((x) => smooth(0, 0.5, x - 1))); }
 

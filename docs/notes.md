@@ -474,7 +474,17 @@ These were taken before `lasts` of the conifers went up: pine and juniper hold o
 | Without the two clamps | 4.9 | 5.2 | 2.7 | 2.7 | 3.6 | 3.4 |
 | And with three times `draw` | 11.7 | 8.4 | 3.8 | 3.3 | 7.6 | 5.7 |
 
-  It is not the water, the food or the reach of the roots: `turgor` is 1.00 in both pots, the roots fill what they are asked to, and the caretaker lets both dry to the same 0.35. `fare` (sugar and wood) and `potCap` (the number of shoots and what the roots lift) stop counting at 1.8 times the common pot. Height follows the pot by 3 to 9% and by 30 to 60% without the clamps, so `draw` is not what holds it. Without them an elm of ten years overshoots, so a clamp should bend and not just go: twice the pot for 1.43 times the plant is a power of 0.52 of the volume.
+  It is not the water, the food or the reach of the roots: `turgor` is 1.00 in both pots, the roots fill what they are asked to, and the caretaker lets both dry to the same 0.35. `fare` (sugar and wood) and `potCap` (the number of shoots and what the roots lift) stop counting at 1.8 times the common pot. Height follows the pot by 3 to 9% and by 30 to 60% without the clamps, so `draw` is not what holds it. Without them an elm of ten years overshoots, so a clamp should bend and not just go: twice the pot for 1.43 times the plant is a power of 0.52 of the volume. The next point has what was built.
+- **The two limits of 1.8 are gone.** `potCap` had its limit from the first version of the game, as a count of shoots, and `fare` got the same one when a juniper in a pot half as large again grew no faster than in its own. Neither kept a tree from growing in a way that soil and roots do now: with them out and nothing in their place the soil with places holds nothing back, since the roots fill any pot they are given in a few years. What a plant gains by a larger pot is measured, though, and has no end to it: 43% for twice the pot, over many kinds (Poorter and others 2012), which is 2.9 for eight times. So both follow the volume by a power now (`larger()`, `ROOMY = 0.75`), on both sides, and a tree in the plain pot is the same to the last digit. Eight times the pot against the plain one, wood of the whole tree, four seeds each (3, 7, 42, 77), new soil every year:
+
+| | Elm, 10 years | Elm, 20 | Pine, 10 | Pine, 20 |
+| --- | --- | --- | --- | --- |
+| With the limits | 1.1 to 1.3 | 1.2 to 1.3 | 1.1 to 1.3 | 1.2 to 1.3 |
+| Power of 0.5 | 1.7 to 1.9 | 1.5 to 1.6 | 1.5 to 1.6 | 1.6 to 1.7 |
+| **Power of 0.75** | 2.9 to 3.4 | 1.9 to 2.1 | 2.0 to 2.3 | 2.2 to 2.5 |
+| No limit (1) | 5.2 to 6.3 | 2.5 to 2.9 | 3.3 to 3.6 | 3.3 to 3.6 |
+
+  The power is set above the measured 0.52 because only a part of what a leaf makes goes by the pot (`0.7 + 0.3 * …`). An elm of twenty years stays at twice because it runs into `NODE_CAP`: it has 7,300 to 7,500 joints of the 8,192 that a tree may have. At ten years it has 4,000 to 4,400, where it has 1,800 to 2,300 in the plain pot, so such a tree costs twice the time. Stores stay at 0.99 and above. `pot-size` is right on nine of nine elms, pines and junipers: half as large again gives a trunk 1.3 to 1.5 times the new wood, 0.6 of the pot gives an elm 0.37 to 0.46 of it, a pine 0.49 to 0.65 and a juniper 0.66 to 0.77.
 
 ### Wounds: the pace is right, the steps are coarse
 
