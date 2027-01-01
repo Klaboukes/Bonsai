@@ -1223,7 +1223,7 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
   };
   const open0 = sp.flushes[0][0] + 0.015;
   // Leaves wilt when the roots cannot lift the water they lose, or when the wood below them cannot bring it.
-  const turgor = tree.turgor, parch = smooth(0.12, 0, d.water) * 0.4, dry0 = clamp(1 - turgor) * 0.8 + parch;
+  const turgor = tree.turgor, parch = smooth(0.12, 0, tree.moist) * 0.4, dry0 = clamp(1 - turgor) * 0.8 + parch;
   for (let i = 0; i < N; i++) {
     const n = nodes[i];
     // A shoot of this year that died keeps its leaves for some weeks, and drops them before it falls itself.

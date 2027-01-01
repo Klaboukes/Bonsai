@@ -570,8 +570,8 @@ export const SURGERIES: Surgery[] = [
       { k: 'back', says: 'lays a normal ring two years later', min: 0.9, bad: 'it had not recovered in two years' },
     ],
     run: (lab) => {
-      const T = at(10, 0.44), a = lab.tree(T), b = lab.tree(T), was = mark(a), id = a.nodes[0].id; let pores = NaN; for (let x = T; x < at(10, 0.6); x += 1 / 48) for (const t of [a, b]) { t.d.relaxed = false; t.d.water = t === a ? 0 : 0.9; t.d.food = 0.7; t.advanceTo(x); if (t === b) pores = per(a.turgor, b.turgor); }
-      const go = (x: number) => { for (const t of [a, b]) t.advanceTo(x); }; for (const t of [a, b]) { t.d.relaxed = true; t.d.water = 0.9; } go(at(10, 0.92)); const ring = per(laid(a, was, id), laid(b, was, id)), st = per(a.d.reserve, b.d.reserve); go(at(11, 0.5)); const old = (t: TreeT) => t.nodes.filter((n) => was.has(n.id) && n.state === ALIVE).length, tw = per(old(a), old(b)); go(at(12, 0)); const a0 = a.nodes[0].area, b0 = b.nodes[0].area; go(at(12, 0.92));
+      const T = at(10, 0.44), a = lab.tree(T), b = lab.tree(T), was = mark(a), id = a.nodes[0].id; let pores = NaN; for (let x = T; x < at(10, 0.6); x += 1 / 48) for (const t of [a, b]) { t.d.relaxed = false; t.water = t === a ? 0 : 0.9; t.food = 0.7; t.advanceTo(x); if (t === b) pores = per(a.turgor, b.turgor); }
+      const go = (x: number) => { for (const t of [a, b]) t.advanceTo(x); }; for (const t of [a, b]) { t.d.relaxed = true; t.water = 0.9; } go(at(10, 0.92)); const ring = per(laid(a, was, id), laid(b, was, id)), st = per(a.d.reserve, b.d.reserve); go(at(11, 0.5)); const old = (t: TreeT) => t.nodes.filter((n) => was.has(n.id) && n.state === ALIVE).length, tw = per(old(a), old(b)); go(at(12, 0)); const a0 = a.nodes[0].area, b0 = b.nodes[0].area; go(at(12, 0.92));
       return [pores, ring, tw, st, per(a.nodes[0].area - a0, b.nodes[0].area - b0)];
     },
   },
@@ -579,7 +579,7 @@ export const SURGERIES: Surgery[] = [
     name: 'never-watered', does: 'no water for two years', for: S3,
     real: 'A tree in a pot that gets no water at all is dead within a season.',
     asks: [{ k: 'end', says: 'is dead', max: 0.02, bad: 'it lived on without a drop' }],
-    run: (lab) => { const t = lab.tree(at(10, 0.3)); t.d.relaxed = false; for (let x = t.t; x < at(12, 0.5); x += 1 / 48) { t.d.water = 0; t.advanceTo(x); } return [per(green(t), green(lab.tree(at(12, 0.5))))]; },
+    run: (lab) => { const t = lab.tree(at(10, 0.3)); t.d.relaxed = false; for (let x = t.t; x < at(12, 0.5); x += 1 / 48) { t.water = 0; t.advanceTo(x); } return [per(green(t), green(lab.tree(at(12, 0.5))))]; },
   },
   {
     name: 'hard-cut', does: 'an older tree cut back to the lower 40% of its trunk, before spring', for: S3,
@@ -601,7 +601,7 @@ export const SURGERIES: Surgery[] = [
       { k: 'ring', says: 'lays thinner rings', max: 0.9, bad: 'its rings were as wide' },
       { k: 'shoots', says: 'grows less shoot', max: 0.9, bad: 'its shoots were as long' },
     ],
-    run: (lab) => { const T = at(8, 0.1), a = lab.tree(T), b = lab.tree(T), was = mark(a), id = a.nodes[0].id; for (const [t, food] of [[a, 0], [b, 0.8]] as const) { t.d.relaxed = false; t.d.shelter = 0; for (let x = T; x < at(10, 0.9); x += 1 / 48) { t.d.water = 0.8; t.d.food = food; t.d.pest = 0; t.d.mould = 0; t.advanceTo(x); } } return [per(laid(a, was, id), laid(b, was, id)), per(reach(a, undefined, T), reach(b, undefined, T))]; },
+    run: (lab) => { const T = at(8, 0.1), a = lab.tree(T), b = lab.tree(T), was = mark(a), id = a.nodes[0].id; for (const [t, food] of [[a, 0], [b, 0.8]] as const) { t.d.relaxed = false; t.d.shelter = 0; for (let x = T; x < at(10, 0.9); x += 1 / 48) { t.water = 0.8; t.food = food; t.d.pest = 0; t.d.mould = 0; t.advanceTo(x); } } return [per(laid(a, was, id), laid(b, was, id)), per(reach(a, undefined, T), reach(b, undefined, T))]; },
   },
   {
     name: 'overfeed', does: 'three feeds at once in spring on a tree that was well fed, against one that got none', for: S3,
@@ -611,7 +611,7 @@ export const SURGERIES: Surgery[] = [
       { k: 'roots', says: 'loses fine roots', max: 0.95, bad: 'more feed was only better' },
       { k: 'ring', says: 'lays a narrower ring', max: 0.85, bad: 'its ring did not suffer' },
     ],
-    run: (lab) => { const T = at(10, 0.24), a = lab.tree(T), b = lab.tree(T), was = mark(a), id = a.nodes[0].id; for (const t of [a, b]) { t.d.relaxed = false; t.d.shelter = 0; t.d.food = 0.8; } for (let q = 0; q < 3; q++) if (!doIt(a, { k: 'feed' })) return 'it refuses more feed'; let least = 1, roots = 1; for (let x = T; x < at(10, 0.9); x += 1 / 48) { for (const t of [a, b]) { t.d.water = 0.9; t.d.pest = 0; t.d.mould = 0; t.advanceTo(x); } b.d.food = 0.8; if (x > at(10, 0.4) && x < at(10, 0.7)) { least = Math.min(least, per(water(a), water(b))); roots = Math.min(roots, per(a.d.rootMass, b.d.rootMass)); } } return [least, roots, per(laid(a, was, id), laid(b, was, id))]; },
+    run: (lab) => { const T = at(10, 0.24), a = lab.tree(T), b = lab.tree(T), was = mark(a), id = a.nodes[0].id; for (const t of [a, b]) { t.d.relaxed = false; t.d.shelter = 0; t.food = 0.8; } for (let q = 0; q < 3; q++) if (!doIt(a, { k: 'feed' })) return 'it refuses more feed'; let least = 1, roots = 1; for (let x = T; x < at(10, 0.9); x += 1 / 48) { for (const t of [a, b]) { t.water = 0.9; t.d.pest = 0; t.d.mould = 0; t.advanceTo(x); } b.food = 0.8; if (x > at(10, 0.4) && x < at(10, 0.7)) { least = Math.min(least, per(water(a), water(b))); roots = Math.min(roots, per(a.d.rootMass, b.d.rootMass)); } } return [least, roots, per(laid(a, was, id), laid(b, was, id))]; },
   },
   {
     name: 'rich-feed', does: 'one feed too many each spring for two years, against a well fed tree', for: ['azalea', 'cherry'],
@@ -621,7 +621,7 @@ export const SURGERIES: Surgery[] = [
       { k: 'flowers', says: 'sets fewer flower buds', max: 0.8, bad: 'it flowered as before' },
       { k: 'roots', says: 'keeps its roots', min: 0.95, bad: 'one feed too many burned the roots' },
     ],
-    run: (lab) => { const T = at(8, 0.2), a = lab.tree(T), b = lab.tree(T); for (const t of [a, b]) { t.d.relaxed = false; t.d.shelter = 0; } for (let x = T; x < at(9, 0.62); x += 1 / 48) { for (const t of [a, b]) { t.d.water = 0.9; t.d.pest = 0; t.d.mould = 0; } b.d.food = 0.8; if (phaseOf(a.t) < 0.65 && a.d.food < 1.3) { a.d.food = Math.max(0.8, a.d.food); doIt(a, { k: 'feed' }); } a.advanceTo(x); b.advanceTo(x); } const buds = (t: TreeT) => t.nodes.filter((n) => n.flo && n.state === ALIVE).length; return [per(reach(a, undefined, T), reach(b, undefined, T)), per(buds(a), buds(b)), per(a.d.rootMass, b.d.rootMass)]; },
+    run: (lab) => { const T = at(8, 0.2), a = lab.tree(T), b = lab.tree(T); for (const t of [a, b]) { t.d.relaxed = false; t.d.shelter = 0; } /* Poured by hand as the soil dries, so that some of the salt goes with it: soil that is set wet keeps it all at the top. */ for (let x = T; x < at(9, 0.62); x += 1 / 48) { for (const t of [a, b]) { if (t.moist < 0.5) doIt(t, { k: 'water' }); t.d.pest = 0; t.d.mould = 0; } b.food = 0.8; if (phaseOf(a.t) < 0.65 && a.food < 1.3) { a.food = Math.max(0.8, a.food); doIt(a, { k: 'feed' }); } a.advanceTo(x); b.advanceTo(x); } const buds = (t: TreeT) => t.nodes.filter((n) => n.flo && n.state === ALIVE).length; return [per(reach(a, undefined, T), reach(b, undefined, T)), per(buds(a), buds(b)), per(a.d.rootMass, b.d.rootMass)]; },
   },
   {
     name: 'pot-size', does: 'one tree moved to a pot half as large again, one to a pot of 0.6, one kept', for: S3,
