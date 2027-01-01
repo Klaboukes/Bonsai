@@ -739,7 +739,9 @@ export class Tree {
     const c = n.cam; let live = 0; if (n.whole) { b.fill(1); return; } if (n.state === ALIVE) for (let s = 0; s < K; s++) live += c[s];
     if (!live) { b.fill(n.state === ALIVE || (n.state === DEAD && n.wet > 0) ? 1 - smooth(DRAIN[0], DRAIN[1], n.dry) : 0); return; }
     // Bare wood does not grow, so the rings that end where it ends now are the winters it has stood bare.
-    const y = n.rings.length / K; for (let s = 0; s < K; s++) { b[s] = 1; if (c[s] < 1) { let j = 0; while (j < BARE.length - 1 && j < y && n.rings[(y - 1 - j) * K + s] >= n.w[s] - 1 / RING) j++; b[s] = c[s] + (1 - c[s]) * BARE[j]; } }
+    const y = n.rings.length / K, since = (s: number) => { let j = 0; while (j < BARE.length - 1 && j < y && n.rings[(y - 1 - j) * K + s] >= n.w[s] - 1 / RING) j++; return j; };
+    // A strip that is bare in part goes on growing with the rest, so its own rings do not say how long. Its bare part lies against the bare strip beside it and has dried as long as that.
+    for (let s = 0; s < K; s++) { b[s] = 1; if (c[s] < 1) { const l = (s + K - 1) % K, r = (s + 1) % K; b[s] = c[s] + (1 - c[s]) * BARE[c[s] > 0 && (!c[l] || !c[r]) ? Math.max(c[l] ? 0 : since(l), c[r] ? 0 : since(r)) : since(s)]; } }
   }
   /** A stream that comes down strip by strip (f, from o on) leaves the strips that do not take it, for the nearest ones on either side that do. c: how much of it each takes. */
   private aside(f: Float32Array, o: number, c: ArrayLike<number>) {
@@ -1194,8 +1196,8 @@ export class Tree {
     for (let s = 0; s < K; s++) { let dd = Math.abs(s - n.seat); dd = Math.min(dd, K - dd); const g = Math.max(0, 1 - dd / half); tot += g; on += g * q.cam[s]; }
     return smooth(0.06, 0.25, on / tot);
   }
-  /** The side shoots without living bark at their foot, by id. Read from the strips and not from the sheet: that has not seen yet what came off just now, and a foot that is bare in it for a moment is often covered again from beside it. Nearly every shoot in this list dies, and none beside it. */
-  private loose(): number[] { const none = new Map<number, number>(); return this.nodes.filter((n) => n.state === ALIVE && n.p >= 0 && !n.main && n.seat >= 0 && n.birth <= this.t && n.area > 2e-4 && this.holds(n, this.nodes[n.p], none) < 0.1).map((n) => n.id); }
+  /** The side shoots without living bark at their foot, by id. Read from the strips and not from the sheet: that has not seen yet what came off just now, and a foot that is bare in it for a moment is often covered again from beside it. What is in this list dries out within a few years, as the wood under its foot does. */
+  private loose(): number[] { const none = new Map<number, number>(); return this.nodes.filter((n) => n.state === ALIVE && n.p >= 0 && !n.main && n.seat >= 0 && n.birth <= this.t && n.area > 2e-4 && this.holds(n, this.nodes[n.p], none) < 0.15).map((n) => n.id); }
   /** Whether joint n and what grows on it would be let go in the coming winter for want of light, as the leaves stand now: the reckoning of winter(), on the light of this moment. */
   gloomy(n: number): boolean {
     const i = this.idx(n), q = this.nodes[i]; if (!q || q.state !== ALIVE) return false; const up = this.subtree(i), P = this.computePos(this.t).slice(), S = shadeGrid(this, P); let best = 0; this.nodes.forEach((x, j) => { if (up[j] && x.tip && x.state === ALIVE) best = Math.max(best, S.at(P[j * 3], P[j * 3 + 1], P[j * 3 + 2])); });
