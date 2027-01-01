@@ -69,13 +69,13 @@ describe('soil with places in it', () => {
     expect(mid(got)).toBeGreaterThan(1.5);
   });
   it('shows the player the water that the roots feel: the leaves go short at about the same reading in every shape of pot, and after the warning', () => {
-    // The warning comes at 0.25. Under cover, so that no frost takes roots in between.
+    // The warning comes at 0.25, less what the leaves will drink by noon where water is reckoned as pressure. Under cover, so that no frost takes roots in between.
     const short: number[] = []; for (const shape of ['oval', 'slab', 'round', 'cascade'] as const) {
       const got = three((seed) => {
-        const t = grow('elm', 9.3, seed, shape); t.d.relaxed = false; t.d.shelter = 1; t.water = 1; expect(t.moist).toBeCloseTo(1, 6); let last = 1, at = 1, warn = 99; while (gives(t) > 0.9) { last = t.moist; t.advanceTo(t.t + 1.01 / 48); at = t.moist; if (at < 0.25) warn = Math.min(warn, t.t); expect(at).toBeLessThanOrEqual(last + 1e-3); }
-        t.water = 0; const none = gives(t); t.water = 0.35; t.apply({ k: 'water' }); return { at: (last + at) / 2, warned: t.t - warn, none, can: t.moist, back: gives(t) };
+        const t = grow('elm', 9.3, seed, shape), ebb = () => (t.units ? (t as unknown as { noon: number }).noon : 0); t.d.relaxed = false; t.d.shelter = 1; t.water = 1; expect(t.moist).toBeCloseTo(1, 6); let last = 1, at = 1, warn = 99; while (gives(t) > 0.9) { last = t.moist; t.advanceTo(t.t + 1.01 / 48); at = t.moist; if (t.dries) warn = Math.min(warn, t.t); expect(at).toBeLessThanOrEqual(last + 1e-3); }
+        const noon = ebb(); t.water = 0; const none = gives(t); t.water = 0.35; t.apply({ k: 'water' }); return { at: (last + at) / 2, low: (last + at) / 2 - noon, warned: t.t - warn, none, can: t.moist, back: gives(t) };
       });
-      short.push(mid(got.map((x) => x.at))); expect(mid(got.map((x) => x.at)), shape).toBeLessThan(0.23); expect(mid(got.map((x) => x.warned)), shape).toBeGreaterThan(0.03); expect(mid(got.map((x) => x.none))).toBe(0); expect(mid(got.map((x) => x.can))).toBeGreaterThan(0.95); expect(mid(got.map((x) => x.back))).toBeGreaterThan(0.95);
+      short.push(mid(got.map((x) => x.at))); expect(mid(got.map((x) => x.low)), shape).toBeLessThan(0.23); expect(mid(got.map((x) => x.warned)), shape).toBeGreaterThan(0.03); expect(mid(got.map((x) => x.none))).toBe(0); expect(mid(got.map((x) => x.can))).toBeGreaterThan(0.95); expect(mid(got.map((x) => x.back))).toBeGreaterThan(0.95);
     }
     expect(Math.min(...short)).toBeGreaterThan(0.05); expect(Math.max(...short) - Math.min(...short)).toBeLessThan(0.12);
     const t = grow('elm', 9.3, 1); expect(t.water).toBeCloseTo(meanOf(t.d.soil.w), 9); t.food = 0.35; t.apply({ k: 'feed' }); expect(t.food).toBeCloseTo(1, 3); expect(t.d.soil.food.every((x) => x <= 1.001)).toBe(true);

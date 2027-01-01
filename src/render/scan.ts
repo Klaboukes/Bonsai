@@ -28,6 +28,8 @@ const top = (a: Float32Array) => { let m = 0; for (let i = 0; i < a.length; i++)
 const alive = (mesh: TreeMesh, i: number) => mesh.seg[i * 8 + 6] > 0 && ((mesh.seg[i * 8 + 7] >> 1) & 3) === 0;
 /** How short of water a joint is against the rest of the tree, 0 to 1, for drawing. The sim keeps it within a fifth or so, so that much is drawn as all of it. */
 const thirst = (wet: number) => Math.min(1, Math.max(0, (0.98 - wet) / 0.2));
+/** The same for wood that has air in it, which carries nothing until new wood grows over it. What a healthy tree has of it does not show. */
+const airy = (s: Scan, i: number) => (s.gas.length ? Math.min(1, Math.max(0, (s.gas[i] - 0.2) / 0.6)) : 0);
 /** What is singled out at a joint: buds that are let go, or buds that the next flush opens. */
 const marked = (s: Scan, lens: LensId, i: number, mBud: number) => (lens === 'signal' ? (s.go[i] > 0.2 ? s.go[i] : 0) : lens === 'growth' && s.bud[i] > 0 ? 0.35 + 0.65 * (s.bud[i] / mBud) ** 0.6 : 0);
 
@@ -39,7 +41,7 @@ export function fillScan(tex: THREE.DataTexture, mesh: TreeMesh, s: Scan | null,
   for (let i = 0; i < n; i++) {
     const o = i * 4; a[o + 3] = alive(mesh, i) ? 1 : 0; if (!s) continue;
     a[o] = lens === 'sugar' ? s.fill[i] : lens === 'growth' && s.eased.length ? Math.min(1, 2.5 * s.eased[i]) : 0; a[o + 1] = marked(s, lens, i, mBud);
-    a[o + 2] = lens === 'water' ? (s.leaf[i] > 0 ? (0.3 + 0.7 * s.turgor) * (1 - 0.6 * thirst(s.wet[i])) : 0) : lens === 'sugar' ? (s.made[i] > 0 ? (s.made[i] / mMade) ** 0.6 : 0) : lens === 'signal' ? 0.6 * Math.min(1, s.src[i] / 1.5) : a[o + 1];
+    a[o + 2] = lens === 'water' ? (s.leaf[i] > 0 ? (0.3 + 0.7 * s.turgor) * (1 - 0.6 * Math.max(thirst(s.wet[i]), airy(s, i))) : 0) : lens === 'sugar' ? (s.made[i] > 0 ? (s.made[i] / mMade) ** 0.6 : 0) : lens === 'signal' ? 0.6 * Math.min(1, s.src[i] / 1.5) : a[o + 1];
   }
   tex.needsUpdate = true;
 }
@@ -48,7 +50,7 @@ export function fillScan(tex: THREE.DataTexture, mesh: TreeMesh, s: Scan | null,
  *  Where a side shoot stands on its parent a strand turns from one grain into the other, as a branch trace does: it leaves the shoot along the shoot, bends down through the collar, and lies in the bundle of the parent some way below. The ends of the joints inside that bend are left out, and one curve is laid over them, as far as the first end of a joint below. From there the strand sinks to its place in the bundle over the joints that follow, through their ends, so it goes with the trunk where the trunk bends. A bend that would leave the wood on the way is turned back into it.
  *  Water rises in the sapwood, so those strands lie deep and leave the heartwood dark, but never deeper than the ring a shoot began in (from): it has no wood there. Sugar and the signal of the tips come down just under the bark. The wood that is laid lies on the outside.
  *  A strand is as bright as the leaves at its end make it. Under the foot it goes on into the roots, which are joints of their own, tied to the strips of the foot by their seat: it takes a root under its strip and ends in a fine root there.
- *  Under the water lens a strand whose leaves get less water than the rest (wet) is dimmer and slower: above a wire that bites, bark that was stripped, or roots that were cut.
+ *  Under the water lens a strand whose leaves get less water than the rest (wet) is dimmer and slower: above a wire that bites, bark that was stripped, or roots that were cut. So is one that ends in wood with air in it after a drought (gas).
  *  Where the bark is gone all round nothing comes down any further, and the strand ends there. Above moss that has rooted it goes out into the roots there: all of them where nothing gets past, and water comes from there as far as those roots reach. Where two stems have grown together, some strands run through the seam into the other one and on down in it.
  *  buds: the joints that are singled out, as points. */
 export function strands(mesh: TreeMesh, s: Scan, lens: LensId, pot: { h: number }): { veins: THREE.BufferGeometry; buds: THREE.BufferGeometry } {
@@ -200,7 +202,7 @@ export function strands(mesh: TreeMesh, s: Scan, lens: LensId, pot: { h: number 
     }
   };
   for (let f = 0; f < F; f++) {
-    const t = tips[f], id = mesh.ids[t], mine = mW > 0 ? Math.sqrt(wt[f] / mW) : 0.5, a0 = hash(id, 1) * TAU, dry = lens === 'water' ? thirst(s.wet[t]) : 0; rn = hash(id, 3); hr = hash(id, 2); lo = sa = sb = 0; first[f] = q; const rnd = rn + Math.round(dry * 12);
+    const t = tips[f], id = mesh.ids[t], mine = mW > 0 ? Math.sqrt(wt[f] / mW) : 0.5, a0 = hash(id, 1) * TAU, dry = lens === 'water' ? Math.max(thirst(s.wet[t]), airy(s, t)) : 0; rn = hash(id, 3); hr = hash(id, 2); lo = sa = sb = 0; first[f] = q; const rnd = rn + Math.round(dry * 12);
     // gap: it is in a bend, and the ends of the joints it passes are left out. wait: the bend still has to end in this shoot, rem below the end of the joint, no higher along the strand than top, unless that is where the shoot itself turns into its parent (merge). la: how far along the strand the last point lies. fresh: no bend has begun since that point. hrad, hinw: how far from the heart of the parent the bend begins, and how steeply it heads in.
     frame(t); ox = Math.cos(a0) * E[0] + Math.sin(a0) * G[0]; oy = Math.cos(a0) * E[1] + Math.sin(a0) * G[1]; oz = Math.cos(a0) * E[2] + Math.sin(a0) * G[2]; let r = 0, v = 0, rem = 0, la = 0, top = 0, hrad = 0, hinw = 0, gap = false, wait = false, merge = false, fresh = false, ends = false;
     for (let i = t, c = -1; ;) {

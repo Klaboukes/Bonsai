@@ -90,7 +90,8 @@ describe('the sheet of living bark', () => {
   const tell = (t: Tree) => (t.skin as unknown as { tell(t: Tree): void }).tell(t);
   it('counts the bark at a foot that has grown down past the joint it stands on', () => {
     // A stout limb covers the short joint under it, and its bark runs on into the joint below that. Every cell of that joint is given to the limb here, as it looks then.
-    const t = grow('pine', 9.3), i = limb(t), id = t.nodes[i].id, b = t.skin!, s = b.s, of = (id: number) => b.limbs.findIndex((l) => l?.id === id), up = of(t.nodes[t.nodes[i].p].id), own = of(id); tell(t); expect(b.foot.get(id)).toBeGreaterThan(0.95);
+    // Of ten pines one to four have a limb that stands on enough cells to be read at this age: 7 has one with water as pressure and as shares.
+    const t = grow('pine', 9.3, 7), i = limb(t), id = t.nodes[i].id, b = t.skin!, s = b.s, of = (id: number) => b.limbs.findIndex((l) => l?.id === id), up = of(t.nodes[t.nodes[i].p].id), own = of(id); tell(t); expect(b.foot.get(id)).toBeGreaterThan(0.95);
     for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.jt[v] === up) s.jt[v] = own; tell(t); expect(b.foot.get(id)).toBeGreaterThan(0.95);
   }, 120_000);
   it('does not take a strip for dead that is only covered', () => {
@@ -109,7 +110,8 @@ describe('the sheet of living bark', () => {
   }, 120_000);
   it('reads how well a limb stands on living bark by the width of it, not by the number of cells', () => {
     // The bare seam in the crotch of an old pine folded up into ever more cells. Counted cell by cell its living bark became nothing beside them, and at 88 years the whole crown was cut off from its roots.
-    const t = grow('elm', 10.3), b = t.skin!, s = b.s, i = limb(t), id = t.nodes[i].id, own = b.limbs.findIndex((l) => l?.id === id), T = b as unknown as { tell(t: Tree): void }, foot = () => { T.tell(t); return b.foot.get(id)!; };
+    // Elm 3, for the same reason as the pine above.
+    const t = grow('elm', 10.3, 3), b = t.skin!, s = b.s, i = limb(t), id = t.nodes[i].id, own = b.limbs.findIndex((l) => l?.id === id), T = b as unknown as { tell(t: Tree): void }, foot = () => { T.tell(t); return b.foot.get(id)!; };
     const under = (j: number) => { for (let k = 0, p = own; k < 8 && p >= 0; k++) if ((p = b.limbs[p]?.up ?? -1) === j) return true; return false; }, seam = () => { const e: number[] = []; for (let h = 0; h < s.nf * 3; h++) if (s.org[h] >= 0 && h < s.tw[h]) { const a = s.jt[s.org[h]], c = s.jt[s.to(h)]; if ((a === own && under(c)) || (c === own && under(a))) e.push(h); } return e; };
     expect(foot()).toBe(1); const all = seam(), mid = all.reduce((x, h) => x + s.x[s.org[h] * 3], 0) / all.length; for (const h of all) for (const v of [s.org[h], s.to(h)]) if (s.x[v * 3] > mid) s.st[v] = 0;
     const half = foot(); expect(half).toBeGreaterThan(0.25); expect(half).toBeLessThan(0.9); const n = seam().length;

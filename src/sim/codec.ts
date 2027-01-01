@@ -4,7 +4,7 @@ import { CELLS, MIXES } from './soil.ts';
 import { LOWEST, rootId, type Root, type SavedTree } from './tree.ts';
 
 /** Saved trees travel as gzip( u32 header length | JSON header | float32 nodes | float32 rings | sheet of cambium | the tree on the day it was planted, packed the same way, if it was cut from another ). The header says how many numbers the nodes and the rings take. The nodes lie field by field, the rings are steps from year to year, and of both all first bytes come first: what is alike then lies together. */
-const FIELDS = 54, STRIPS = 8, MAX_NODES = 8192, MAX_YEARS = 512, MAX_BYTES = 6.4e7, RING = 65536;
+const FIELDS = 55, STRIPS = 8, MAX_NODES = 8192, MAX_YEARS = 512, MAX_BYTES = 6.4e7, RING = 65536;
 
 /** Rows of w numbers as columns, and back. */
 const turned = <T extends Float32Array>(a: T, w: number, back: boolean) => { const n = a.length / w, o = new Float32Array(a.length); for (let i = 0; i < n; i++) for (let k = 0; k < w; k++) if (back) o[i * w + k] = a[k * n + i]; else o[k * n + i] = a[i * w + k]; return o; };
@@ -20,7 +20,7 @@ export const pack = (s: SavedTree) => packWith(s);
 /** The same, with something extra in the header. Readers that do not know about it skip it. */
 export async function packWith(s: SavedTree, extra?: Record<string, unknown>): Promise<Uint8Array<ArrayBuffer>> {
   const skin = s.skin && packSkin(s.skin), tail = skin ? skin.data : new Uint8Array(0), first = s.first ? await packWith(s.first) : new Uint8Array(0);
-  let head = new TextEncoder().encode(JSON.stringify({ d: s.d, log: s.log, extra, nn: s.n.length, nr: s.r.length, living: s.skin !== undefined, heeds: s.heeds, skin: skin?.head, first: first.length || undefined }));
+  let head = new TextEncoder().encode(JSON.stringify({ d: s.d, log: s.log, extra, nn: s.n.length, nr: s.r.length, living: s.skin !== undefined, heeds: s.heeds, units: s.units, skin: skin?.head, first: first.length || undefined }));
   const pad = (4 - (head.length % 4)) % 4; if (pad) { const h = new Uint8Array(head.length + pad).fill(32); h.set(head); head = h; }
   const out = new Uint8Array(4 + head.length + s.n.byteLength + s.r.byteLength + tail.length + first.length);
   new DataView(out.buffer).setUint32(0, head.length, true); out.set(head, 4); out.set(comb(bytes(turned(evened(s.n), FIELDS, false)), 4, false), 4 + head.length); out.set(comb(bytes(ringsOut(s.r, yearsOf(s.n))), 4, false), 4 + head.length + s.n.byteLength); out.set(tail, out.length - tail.length - first.length); out.set(first, out.length - first.length);
@@ -40,7 +40,7 @@ export async function unpackWith(b: Uint8Array<ArrayBuffer>, inner = false): Pro
   const j = JSON.parse(new TextDecoder().decode(a.subarray(4, 4 + h)));
   const nn = j.nn, nr = j.nr, nf = j.first ?? 0; if (![nn, nr].every((x) => Number.isInteger(x) && x >= 0) || nn % FIELDS || nr % STRIPS || !(Number.isInteger(nf) && nf >= 0) || 4 + h + (nn + nr) * 4 + nf > n) throw new Error('Tree data is damaged');
   const part = (at: number, k: number) => comb(a.subarray(at, at + k * 4), 4, true).buffer, joints = evened(turned(new Float32Array(part(4 + h, nn)), FIELDS, true)), s: SavedTree = { d: j.d, log: Array.isArray(j.log) ? j.log : [], n: joints, r: ringsIn(new Int32Array(part(4 + h + nn * 4, nr)), yearsOf(joints)) };
-  check(s); if (j.living) { const ids = new Set<number>(); for (let i = 0; i < nn; i += FIELDS) ids.add(s.n[i]); for (const q of s.d.roots) ids.add(rootId(q)); s.heeds = !!j.heeds; s.skin = j.skin ? unpackSkin(j.skin, a.subarray(4 + h + (nn + nr) * 4, n - nf), ids) : null; }
+  if (j.units) s.units = true; check(s); if (j.living) { const ids = new Set<number>(); for (let i = 0; i < nn; i += FIELDS) ids.add(s.n[i]); for (const q of s.d.roots) ids.add(rootId(q)); s.heeds = !!j.heeds; s.skin = j.skin ? unpackSkin(j.skin, a.subarray(4 + h + (nn + nr) * 4, n - nf), ids) : null; }
   // A tree that was cut from another brings along how it stood on the day it was planted: the same tree, at that step, with nothing done to it yet.
   if (nf) { if (inner) throw new Error('Tree data is invalid: first day'); s.first = (await unpackWith(a.slice(n - nf), true)).saved; }
   if (!inner && (s.first !== undefined) !== (s.d.cutting !== undefined) || (s.first && !(s.first.d.cutting === s.d.cutting && s.first.d.step === s.d.cutting && s.first.d.species === s.d.species && s.first.d.seed === s.d.seed && s.first.d.start === s.d.start && !s.first.log.length))) throw new Error('Tree data is invalid: first day');
@@ -86,7 +86,7 @@ export function check(s: SavedTree) {
     if (![0, 1, 2, 3].includes(s.n[o + 14]) || !(s.n[o + 20] >= -1 && s.n[o + 20] < STRIPS) || !(s.n[o + 21] >= 0 && s.n[o + 21] <= 2) || !(s.n[o + 27] >= 0 && s.n[o + 27] < 100) || !(Number.isInteger(s.n[o + 28]) && s.n[o + 28] >= 0 && s.n[o + 28] <= MAX_YEARS)) bad('wounds');
     if (!(s.n[o + 15] >= 0 && s.n[o + 15] < 1e6) || !(s.n[o + 29 + 2 * STRIPS] >= 0 && s.n[o + 29 + 2 * STRIPS] < 1e4) || !(s.n[o + 30 + 2 * STRIPS] >= 0 && s.n[o + 30 + 2 * STRIPS] < 4) || !(s.n[o + 31 + 2 * STRIPS] >= 0 && s.n[o + 31 + 2 * STRIPS] < 1)) bad('sap');
     if (!(s.n[o + 32 + 2 * STRIPS] >= 0 && s.n[o + 32 + 2 * STRIPS] < 1) || !(s.n[o + 33 + 2 * STRIPS] >= 0 && s.n[o + 33 + 2 * STRIPS] < 1) || !(s.n[o + 34 + 2 * STRIPS] >= 0 && s.n[o + 34 + 2 * STRIPS] < 4)) bad('foot');
-    if (!(s.n[o + 35 + 2 * STRIPS] >= 0 && s.n[o + 35 + 2 * STRIPS] <= 8)) bad('water'); if (s.n[o + 36 + 2 * STRIPS] !== 0 && s.n[o + 36 + 2 * STRIPS] !== 1) bad('flowers'); if (!(Number.isInteger(s.n[o + 37 + 2 * STRIPS]) && s.n[o + 37 + 2 * STRIPS] >= 0 && s.n[o + 37 + 2 * STRIPS] <= s.n[o + 28])) bad('heartwood');
+    if (!(s.n[o + 35 + 2 * STRIPS] >= 0 && s.n[o + 35 + 2 * STRIPS] <= 8)) bad('water'); if (s.n[o + 36 + 2 * STRIPS] !== 0 && s.n[o + 36 + 2 * STRIPS] !== 1) bad('flowers'); if (!(Number.isInteger(s.n[o + 37 + 2 * STRIPS]) && s.n[o + 37 + 2 * STRIPS] >= 0 && s.n[o + 37 + 2 * STRIPS] <= s.n[o + 28])) bad('heartwood'); if (!(s.n[o + 38 + 2 * STRIPS] >= 0 && s.n[o + 38 + 2 * STRIPS] <= 1)) bad('air');
     for (let k = 0; k < STRIPS; k++) if (!(s.n[o + 29 + k] >= 0 && s.n[o + 29 + k] < 2) || !(s.n[o + 29 + STRIPS + k] >= 0 && s.n[o + 29 + STRIPS + k] <= 1)) bad('cambium');
     years += s.n[o + 28] * STRIPS; }
   if (years !== s.r.length) bad('rings');

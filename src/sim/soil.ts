@@ -17,15 +17,15 @@ const CHILL = 1;
 /** A can. THROUGH: the water that runs on through every cell once the soil is full, against what a cell holds: it leaves about 0.6 of the salt. BOUND: how much of the feed that the soil can hold goes with it, against salt. */
 const THROUGH = 1.25, BOUND = 0.04;
 
-/** What the pot is filled with, against the plain mix (akadama with some pumice and lava). holds: the water a cell takes up before the rest runs through. flow: how fast that moves on. full: the room that water takes of the air when the soil is wet and new. lasts: how long the grains keep their shape before they are mud.
+/** What the pot is filled with, against the plain mix (akadama with some pumice and lava). holds: the water a cell takes up before the rest runs through. flow: how fast that moves on. full: the room that water takes of the air when the soil is wet and new. lasts: how long the grains keep their shape before they are mud. clings: how steeply its water is held harder as it dries (water.ts): soft clay and peat have fine pores that keep the last of it from the roots.
  *  Pumice and lava hold two thirds to three quarters of what the clay grains hold, have a third of their volume left for air when they are wet and do not fall apart. Kanuma is as soft as akadama and holds more. Potting soil of peat or bark holds most, has little air in it from the start and is down in two years. */
 export type MixId = 'plain' | 'coarse' | 'kanuma' | 'potting';
-export interface Mix { id: MixId; name: string; about: string; holds: number; flow: number; full: number; lasts: number }
+export interface Mix { id: MixId; name: string; about: string; holds: number; flow: number; full: number; lasts: number; clings: number }
 export const MIXES: Mix[] = [
-  { id: 'plain', name: 'Akadama mix', about: 'Clay grains with some pumice and lava. Holds water and air, and lasts some years.', holds: 1, flow: 1, full: 0.45, lasts: 1 },
-  { id: 'coarse', name: 'Pumice and lava', about: 'Runs through at once and dries soon. Hardly ever sour, and lasts for many years.', holds: 0.7, flow: 1.5, full: 0.3, lasts: 3 },
-  { id: 'kanuma', name: 'Kanuma', about: 'Soft, light grains that hold much water. They fall apart sooner than akadama.', holds: 1.25, flow: 0.9, full: 0.45, lasts: 0.75 },
-  { id: 'potting', name: 'Potting soil', about: 'Stays wet for long, with little air in it. Within a few years it turns to mud.', holds: 1.45, flow: 0.6, full: 0.58, lasts: 0.45 },
+  { id: 'plain', name: 'Akadama mix', about: 'Clay grains with some pumice and lava. Holds water and air, and lasts some years.', holds: 1, flow: 1, full: 0.45, lasts: 1, clings: 3 },
+  { id: 'coarse', name: 'Pumice and lava', about: 'Runs through at once and dries soon. Hardly ever sour, and lasts for many years.', holds: 0.7, flow: 1.5, full: 0.3, lasts: 3, clings: 2.6 },
+  { id: 'kanuma', name: 'Kanuma', about: 'Soft, light grains that hold much water. They fall apart sooner than akadama.', holds: 1.25, flow: 0.9, full: 0.45, lasts: 0.75, clings: 3.2 },
+  { id: 'potting', name: 'Potting soil', about: 'Stays wet for long, with little air in it. Within a few years it turns to mud.', holds: 1.45, flow: 0.6, full: 0.58, lasts: 0.45, clings: 4 },
 ];
 export const mixOf = (id?: MixId): Mix => MIXES.find((m) => m.id === id) ?? MIXES[0];
 

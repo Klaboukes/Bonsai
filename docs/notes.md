@@ -371,14 +371,14 @@ In cm2 of sapwood for a m2 of leaf (the Huber value), the middle of the branches
 - **Two floors, and what they are for.** The youngest five rings never turn (`YOUNG`), and no strip gets less than a fifth of its wood (`LAST`, which `lift()` always had). Without the first, a branch that the keeper cut back hard kept one ring of eleven, and stood at a `wet` of 0.24 when its leaves came again. Without the second, one of eight old cherries had a branch at 0.69. Two rings a winter instead of one did nothing better.
 - **In rings:** real ones keep more of them as they age. Of a Scots pine the heart has (√age - 3)² rings, so nothing turns before about the tenth year, and at 60 there are some 37 living ones; a larch and a Cembra pine have a third to a half of that (Gjerdrum 2013, abstract). The branches of the model have 9 to 13 at 23 years and 11 to 27 at 60, and the first heartwood comes in the sixth year at the earliest. For elm, maple, cherry, azalea, ficus and juniper no count was found.
 - **What it did to the trees**, on six of every species (seeds 3, 42 and 77, kept and left alone): the lowest `wet` of any leaf is 1.000 at 8 and 23 years on all 48, before and after. Girth and stores are the same. Height is the same at 8 and 23 years, 4% less at 40, and at 60 (seed 3 only) 12% less: trees left alone that went on growing now stop, elm at 60 cm where it stood at 82, maple at 55 where it stood at 82. `stretch()` reads how narrow the sapwood is for its leaves, so this is the height ending by itself, and `draw` was left alone. `scripts/unhurt.ts` counts all this.
-- **Old junipers.** At 60 years a juniper often has twigs that are short of water, and it is not the heartwood: on 2 of 18 trees before (nine seeds, kept and left alone), on 8 of 18 after, at 40 years on 2 and on 2. Three of the eight were looked into (seeds 2, 7 and 13, kept). Each time the water stops where a branch stands on a side of the trunk whose bark has died (`sector`), and with all heartwood taken back (`old` at 0) exactly the same leaves stay dry. Whether there are more of them by chance was not settled. To see it: `node scripts/unhurt.ts juniper 2 kept 60`. These figures are from before the soil had places. On the soil with places, at 12.45 years from a sapling, no leaf of 36 elms and junipers is short of water, where it was 3 trees without heartwood.
+- **Old junipers.** At 60 years a juniper often has twigs that are short of water, and it is not the heartwood: on 2 of 18 trees before (nine seeds, kept and left alone), on 8 of 18 after, at 40 years on 2 and on 2. Three of the eight were looked into (seeds 2, 7 and 13, kept). Each time the water stops where a branch stands on a side of the trunk whose bark has died (`sector`), and with all heartwood taken back (`old` at 0) exactly the same leaves stay dry. Whether there are more of them by chance was not settled. To see it: `node scripts/unhurt.ts juniper 2 kept 60`. These figures are from before the soil had places. On the soil with places, at 12.45 years from a sapling, no leaf of 36 elms and junipers is short of water, where it was 3 trees without heartwood. **Counted again on that soil**, at 60 years on the same nine seeds: 3 of 18 with the heartwood and 2 of 17 without it (`turn()` left out, one run lost), none of the kept ones. With water as pressure 3 of the 9 left alone. The rule reads every living strip by what is asked of it and lets no ring go that a vein needs, so nothing was mended.
 - **Half the crown cut off in spring**, on 30 trees of 8 and 15 years (elm, pine, maple, larch, juniper): the part of the leaves that is short of water in the first summer went from 0.16 to 0.04 on elm, 0.15 to 0.05 on pine, 0.05 to nothing on juniper, and is the same within chance in the second and third. What is left of it was there before and has nothing to do with heartwood: five or six wounds at once in one stretch of trunk leave it too few strips, and then every leaf above stands at 0.4 to 0.6.
 - **The stores do not follow yet.** `hold()` still counts living wood by `sapwood` of the species, for what it stores and what it burns. Heartwood stores nothing, so it should, but that sets every store anew, and the numbers of a dozen species traits with it. The colour of a cut face goes by `sapwood` too; the cross-section for the player shows the heartwood that is there.
 - **How far off that really is.** Part of it is what a bonsai is: small leaves on a trunk made stout by cutting. A maple of 25 years that a dealer sells is 80 cm high on a trunk of 10 cm. With a crown as wide as it is high and five layers of leaf, both guesses, that is about 30 at the trunk. The model has 17 to 60 at the trunk of a maple. So the trunks of the broadleaves are believable, and the branches at eight years are high by perhaps 2 to 4.
 
 - **Heartwood and bare strips.** Two rules take wood away from the water: old rings turn to heartwood (`old`, by depth), and bare strips dry, with the half bare one beside them (`carries()`, by side). They are multiplied in `lift()` and in `turn()`, so a stem that has lost a side keeps more rings on the others. With both, `shari` on a juniper and `bare-side` and `strip-foot` on an elm are right on ten of ten, with the sheet and without.
 
-### Water in real units: written down, not built
+### Water in real units: why not the wood
 
 The question was whether a pressure in MPa at soil, root, stem and leaf, with a conductance for every strip from its sapwood and its length (L-PEACH; Hagen and Poiseuille), would give what now rests on numbers set by hand. It was worked out on trees the model had grown, before building anything, and **for the wood of a tree of this size it would give nothing**.
 
@@ -408,7 +408,67 @@ What each behaviour rests on today, and what units would do with it:
 | Drought | `PARCH`: dry wood dies by its girth, in weeks | **Gains most.** Cavitation: wood loses half its conductance at a pressure that is measured for each species. Nothing in the model knows that now; what was lost would come back only with a new ring |
 
 - **Numbers it would need**, for each species, and where to look. Conductivity of sapwood in kg for a m, s and MPa, and the pressure at which half of it is lost: middles for winter-green and deciduous kinds are in Maherali and others 2004 (deciduous trees 1.58 and -2.3, deciduous shrubs 1.57 and -2.7, conifers 0.48 and -4.2, shrubs of conifers 0.24 and -9, evergreen trees 2.4 and -1.5); by species in the supplement of Choat and others 2012 (480 species) and in the TRY database. Found so far for relatives only: wild cherry about -3.7, sycamore maple about -3.2 (Guan and others 2022). The pressure at which pores shut: Martin-StPaul and others 2017, supplement. The conductance of a leaf and of a unit of root, and how much a leaf loses with open pores: TRY. None was found for a bonsai, for a Chinese elm, a Satsuki azalea or a shimpaku.
-- **So no switch was built.** One that keeps every unhurt tree at `wet` 1 and changes no expectation of a test would have to leave `draw`, `NEED` and the wire as they are, and then it only gives `turgor` another name. The part worth building is the roots, the soil and the leaf, with cavitation, and that changes what a drought does on purpose. `ROADMAP.md` has it as a plan.
+- **So the wood stays as it is.** Pressure in it would only give `turgor` another name while `draw`, `NEED` and the wire do what they do. What was worth building is the roots, the soil and the leaf, with cavitation. The next part has it.
+
+### Water as pressure: from the soil to the leaf
+
+On for new trees (`UNITS`, `tree.units`, `src/sim/water.ts`). `UNITS=0 npm test` and `Tree.create({ units: false })` give the shares of before. Taken out under the switch: `0.16 * heat` in `turgor`, the heat terms in `thicken()`, `BRINE`, the 0.17 in `moisture()`, the share of `potCap` in `turgor`, and `PARCH`.
+
+- **The soil.** Its pull is `ENTRY * w ^ -clings`, and how well water moves through it falls with that pull (Campbell). Peat loses water conductance three thousandfold between 36 and 21% of water (ASHS 2014), so the last third of a pot is as good as not there. Salt adds 0.5 MPa for a unit of feed too much, and more as the pot dries. **No curve was found for akadama**: `clings` of the four mixes is an estimate, from grain size.
+- **The leaf.** 65% of the fall of pressure lies in the roots and 35% in the leaf. `pull` is that whole fall on a plain day with all roots there, and `pores` the pressures at which the pores are open and shut. Over many species they shut between 1 and 4.3 MPa (Martin-StPaul and others 2017).
+- **Dry air.** 1.5 kPa on a plain summer day, 2.7 in a hot one, from the heat of the year that was there already: no new draw from the `Rng`. Pores follow its root (Medlyn), with a slope of 4 for broadleaves and 2.35 for conifers. Those two and the leak of shut pores (5%) are from memory of Lin and others 2015 and were not looked up again.
+- **The wood.** `half` is where half its water has torn. Measured: wild cherry -3.7, sycamore maple -3.1, Scots pine 46% lost at -3.2, an alpine rhododendron -3.2. **None was found for any of the eight species themselves**: pine, maple and cherry have the value of that nearest relative, and the other five stand near the middle of their group (Maherali and others 2004), shifted by how dry they grow. All eight are estimates until someone finds them.
+- **When a joint dies.** At 80% of its wood in a conifer (loblolly pine, Hammond and others 2019) and 88% in a broadleaf (Urli and others 2013). Half, as is often said of conifers (Brodribb and Cochard 2009), killed the pines of the model before the elms, which no grower sees.
+- **`lasts` is set by trying.** How long a bare twig lives on what is in it, in years: 0.03 for thin leaves, 0.05 to 0.07 for needles that stay, 0.1 for scales. At 0.05 and 0.08 no pine and no juniper of nine passed the drought row; at 0.07 and 0.1 eight and six did.
+- **`gas` is one number for a joint and not one for each strip.** A drought takes all sides of a twig alike; a side whose roots were cut is short through `wet`. Strip by strip would cost eight numbers a joint in every saved tree.
+- **Every week.** Worked out every fifteen days, as wood is, all twigs of a tree went on the same day.
+
+**A tree of ten years in an empty pot from early June on** (seed 42), the share of its joints that live when the water comes back, and in brackets a year later:
+
+| Days | Elm | Pine | Juniper | Elm, in shares |
+| --- | --- | --- | --- | --- |
+| 7 | 0.98 (0.94) | 1.00 (1.00) | 1.00 (0.98) | 1.00 (1.00) |
+| 15 | 0.88 (0.76) | 0.93 (0.89) | 1.00 (0.99) | 1.00 (1.01) |
+| 22 | 0.53 (0.32) | 0.48 (0.29) | 0.82 (0.65) | 1.00 (1.02) |
+| 30 | 0.38 (0.11) | 0.33 (0.04) | 0.74 (0.48) | 1.00 (1.01) |
+| 45 | 0.10 (0.02) | 0.22 (0) | 0.41 (0.06) | 0.91 (0.76) |
+| 90 | 0.01 (0) | 0 (0) | 0.18 (0) | 0.41 (0.11) |
+
+An elm drops nearly all its leaves in the first week, and a conifer keeps them and looks well until it is too late. Growers say days to two weeks in summer, counted from the last can. The game counts from the empty pot, since a can lasts far longer in its clock (`waterYears`): by what leaves drink, a full pot of 2.4 litres lasts one and a half to six real summer days. An elm that gets no water for a fifth of a year is dead now, where it lost four twigs in five.
+
+**Unhurt trees**, six of each (seeds 42, 3, 77, 2, 4, 6). Lowest `turgor` in a summer:
+
+| | 8 years, plain | 8, hot | 23 years, plain | 23, hot | In shares, 8 and 23 |
+| --- | --- | --- | --- | --- | --- |
+| Elm | 1.00 | 0.89 | 0.94 | 0.74 | 1.00, 0.77 |
+| Pine | 1.00 | 0.90 | 0.96 | 0.75 | 1.00, 0.77 |
+| Juniper | 1.00 | 0.96 | 1.00 | 0.84 | 1.00, 0.77 |
+| Maple | 1.00 | 0.89 | 0.95 | 0.77 | 1.00, 0.77 |
+
+- In shares a hot summer and a plain one gave the same lowest `turgor`. A hot summer takes 15 to 25% of the ring both ways. Crowns, rings, roots and rot are within a tenth of each other.
+- **Lowest `wet`.** In a plain summer 14 of 66 readings have a leaf under 0.999, where it was 9 of 66: elm 6 (2), maple 4 (4), juniper 3 (3), pine 1 (0), the lowest 0.82. It is not the switch: an elm of eight years taken over from one into the other dips as far either way (six trees: 0.967 and 0.962, 0.900 and 0.917, 0.953 and 0.951, 0.986 and 0.976, two not at all), in a few weeks around May. Air in the wood costs 0.015 at most. So it is the shape of these trees.
+- **A juniper in a cascade pot** dips on 2 of 18 readings with the switch and 2 of 18 without (six seeds at 8, 14 and 23 years, lowest 0.88 and 0.89). A conductance for every root where it lies does not mend that by itself.
+
+**The surgeries**, nine seeds (42, 3, 77, 2, 4, 6, 7, 13, 29), pressure against shares, with the main roots in the sheet:
+
+| Row | Elm | Pine | Juniper |
+| --- | --- | --- | --- |
+| `drought` | 9, was 6 | 7, was 1 | 6, was 8 |
+| `cut-roots` | 9, 9 | 8, 8 | 7, 7 |
+| `roots-side` | 4, was 5 | 3, 3 | 0, 0 |
+| `wound-sides` | 2, was 1 | 7, was 3 | 3, 3 |
+| `wound-vigour` | 4, was 6 | 7, 7 | 2, 2 |
+| `graft` | 8, was 4 | 4, was 3 | 8, 8 |
+| `ring-branch` | 3, was 5 | 9 | 9 |
+| `never-watered`, `overfeed`, `underfeed`, `pot-size` (before those roots) | 9, 9 | 9, 9 | 9, 9 |
+
+- Six of these rows together: 98 of 162, where it was 84; `ring-branch` was counted with shares on the elm only. There the trunk under the ringed branch lays as much wood as on the twin on 6 of 9, where it was 4. Without the sheet it is 6 right of 9 both ways, so chance is likely.
+- **Ends in the wood.** In `tests/buried.test.ts` the end of some other twig lies in stout wood at 6.6 years on 3 of 9 kept maples, and on 2 of 9 in shares. At 12.5 years none does, both ways. So the test asks maple 77 and not 42.
+- The drought is two weeks for elm and pine and three for a juniper now, and eight for all in shares. Three of nine junipers lose no twig in three weeks.
+- **How far a row jumps by itself.** Before the main roots were in the sheet the same two versions gave `wound-sides` 4 and 7 on a pine and 0 and 4 on a juniper, the other way round. Nothing in a wound reads the water. So three or four of nine is what one version differs from the next by chance in that row.
+- **Wood swells at night.** How much wood is laid follows the pressure of the leaf, and the noon of a branch that is short of water is far lower than that of the rest. Taken in full, a branch above a wire left on laid hardly any wood, though all its sugar stayed there: 1.16 times what was laid below, against 1.50 in shares (nine elms, `wire-left`, lower on every one). Such a branch fills up again by night, and that is when wood swells, so its own shortfall counts for half: 1.53.
+- **What `noon` is for.** The crown of a grown elm drinks a fifth to a quarter of its pot in a morning. The caretaker waters by that, and so does the warning to the player (`dries`): the leaves of an elm go short at a reading of 0.32 to 0.40, where the old warning stood at 0.25. It was once taken off the wetness that rots roots as well. Then a strong tree in a pot that was never dry did not sour at all in three years.
+
 
 ### Rings and girth: right in a pot, half of what they should be in the ground
 
@@ -435,7 +495,17 @@ What each behaviour rests on today, and what units would do with it:
 | Without the two clamps | 4.9 | 5.2 | 2.7 | 2.7 | 3.6 | 3.4 |
 | And with three times `draw` | 11.7 | 8.4 | 3.8 | 3.3 | 7.6 | 5.7 |
 
-  It is not the water, the food or the reach of the roots: `turgor` is 1.00 in both pots, the roots fill what they are asked to, and the caretaker lets both dry to the same 0.35. `fare` (sugar and wood) and `potCap` (the number of shoots and what the roots lift) stop counting at 1.8 times the common pot. Height follows the pot by 3 to 9% and by 30 to 60% without the clamps, so `draw` is not what holds it. Without them an elm of ten years overshoots, so a clamp should bend and not just go: twice the pot for 1.43 times the plant is a power of 0.52 of the volume. Left alone, since 1.8 was set on purpose and any other number changes every tree in a pot larger than common.
+  It is not the water, the food or the reach of the roots: `turgor` is 1.00 in both pots, the roots fill what they are asked to, and the caretaker lets both dry to the same 0.35. `fare` (sugar and wood) and `potCap` (the number of shoots and what the roots lift) stop counting at 1.8 times the common pot. Height follows the pot by 3 to 9% and by 30 to 60% without the clamps, so `draw` is not what holds it. Without them an elm of ten years overshoots, so a clamp should bend and not just go: twice the pot for 1.43 times the plant is a power of 0.52 of the volume. The next point has what was built.
+- **The two limits of 1.8 are gone.** `potCap` had its limit from the first version of the game, as a count of shoots, and `fare` got the same one when a juniper in a pot half as large again grew no faster than in its own. Neither kept a tree from growing in a way that soil and roots do now: with them out and nothing in their place the soil with places holds nothing back, since the roots fill any pot they are given in a few years. What a plant gains by a larger pot is measured, though, and has no end to it: 43% for twice the pot, over many kinds (Poorter and others 2012), which is 2.9 for eight times. So both follow the volume by a power now (`larger()`, `ROOMY = 0.75`), on both sides, and a tree in the plain pot is the same to the last digit. Eight times the pot against the plain one, wood of the whole tree, four seeds each (3, 7, 42, 77), new soil every year:
+
+| | Elm, 10 years | Elm, 20 | Pine, 10 | Pine, 20 |
+| --- | --- | --- | --- | --- |
+| With the limits | 1.1 to 1.3 | 1.2 to 1.3 | 1.1 to 1.3 | 1.2 to 1.3 |
+| Power of 0.5 | 1.7 to 1.9 | 1.5 to 1.6 | 1.5 to 1.6 | 1.6 to 1.7 |
+| **Power of 0.75** | 2.9 to 3.4 | 1.9 to 2.1 | 2.0 to 2.3 | 2.2 to 2.5 |
+| No limit (1) | 5.2 to 6.3 | 2.5 to 2.9 | 3.3 to 3.6 | 3.3 to 3.6 |
+
+  The power is set above the measured 0.52 because only a part of what a leaf makes goes by the pot (`0.7 + 0.3 * …`). An elm of twenty years stays at twice because it runs into `NODE_CAP`: it has 7,300 to 7,500 joints of the 8,192 that a tree may have. At ten years it has 4,000 to 4,400, where it has 1,800 to 2,300 in the plain pot, so such a tree costs twice the time. Stores stay at 0.99 and above. `pot-size` is right on nine of nine elms, pines and junipers: half as large again gives a trunk 1.3 to 1.5 times the new wood, 0.6 of the pot gives an elm 0.37 to 0.46 of it, a pine 0.49 to 0.65 and a juniper 0.66 to 0.77.
 
 ### Wounds: the pace is right, the steps are coarse
 
