@@ -61,7 +61,7 @@ describe('moss, ties and walls', () => {
   const place = (t: Tree) => t.nodes.filter((n) => n.state === ALIVE && n.main && n.order === 1 && n.area > 1e-3 && t.nodes[n.p].whole).sort((a, b) => b.area - a.area)[1];
   it('roots a branch above a ring in wet moss, not in dry moss, and can plant it as a tree of its own', () => {
     const t = grow('elm', 10.2), n = place(t), id = n.id; expect(t.apply({ k: 'moss', n: id, on: true, ring: true }).ok).toBe(true); expect(t.apply({ k: 'moss', n: id, on: true }).ok).toBe(false); expect(t.sever(id, { ...POT }).ok).toBe(false);
-    const dry = Tree.load(t.save()); dry.d.relaxed = false; for (let x = 10.2; x < 10.4; x += 1 / 48) { dry.d.water = 0; dry.advanceTo(x); } expect(dry.d.packs[0].roots.length).toBe(0);
+    const dry = Tree.load(t.save()); dry.d.relaxed = false; for (let x = 10.2; x < 10.4; x += 1 / 48) { dry.water = 0; dry.advanceTo(x); } expect(dry.d.packs[0].roots.length).toBe(0);
     t.advanceTo(12.02); const p = t.d.packs.find((q) => q.n === id)!; expect(p.roots.length).toBeGreaterThan(2); expect(p.mass).toBeGreaterThan(0.2); const again = Tree.load(t.save()); again.advanceTo(12.6); const on = Tree.load(t.save()); on.advanceTo(12.6); same(on.save(), again.save());
     const size = t.nodes.length, r = t.sever(id, { ...POT, size: 0.7 }), y = r.tree!; expect(r.ok).toBe(true); expect(y.nodes[0].p).toBe(-1); expect(y.nodes[0].d[1]).toBeCloseTo(1, 4); expect(y.nodes.length + t.nodes.length).toBeLessThanOrEqual(size + 2); expect(t.idx(id) < 0 || t.byId(id)!.state === KNOT).toBe(true); expect(t.d.packs.some((q) => q.n === id)).toBe(false);
     // The shoots stand on the sides they stood on, or the sap would come down beside their feet.

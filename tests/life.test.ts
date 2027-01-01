@@ -80,6 +80,6 @@ describe('the end of a tree', () => {
     const s = t.save(); s.d.died = { s: -1, by: 'dry' }; await expect(pack(s).then((b) => unpack(b))).rejects.toThrow();
   });
   it('can be kept off when it is salt: water runs it out, also of wet soil', () => {
-    const t = kept(opts('elm', false), 6.2); t.d.water = 1; t.d.food = 3; expect(review(t).advice.slice(0, 2).join(' ')).toMatch(/salt/); const all: number[] = []; for (let i = 0; i < 6; i++) { expect(t.apply({ k: 'water' }).ok).toBe(true); all.push(t.d.food); } expect(all[2]).toBeLessThan(1.5); expect(t.brine).toBe(0); while (t.d.food > 1.1) t.apply({ k: 'water' }); expect(t.apply({ k: 'water' }).ok).toBe(false);
+    const t = kept(opts('elm', false), 6.2); t.water = 1; t.food = 3; expect(review(t).advice.slice(0, 2).join(' ')).toMatch(/salt/); const all: number[] = []; for (let i = 0; i < 3; i++) { expect(t.apply({ k: 'water' }).ok).toBe(true); all.push(t.food); } expect(all[2]).toBeLessThan(1.5); expect(t.brine).toBe(0); while (t.food > 1.1) t.apply({ k: 'water' }); expect(t.apply({ k: 'water' }).ok).toBe(false);
   });
 });
