@@ -3,8 +3,8 @@ import { useSignal } from '@preact/signals';
 import * as G from '../game.ts';
 import { viewer } from '../game.ts';
 import { GLAZES, POT_SHAPES, SPECIES, STYLES, type StyleId } from '../sim/species.ts';
-import type { Ground, Pot, TreeData } from '../sim/tree.ts';
-import { MIXES, feels, type MixId } from '../sim/soil.ts';
+import { rootEnds, rootLoss, workRoots, type Ground, type Pot, type TreeData } from '../sim/tree.ts';
+import { MIXES, feels, potIn, type MixId } from '../sim/soil.ts';
 import { EPITAPH, type Review } from '../sim/evaluate.ts';
 import { rootOf } from '../lapse.ts';
 import { LIGHTS, SCENES, type LightId, type SceneId } from '../render/stage.ts';
@@ -233,27 +233,37 @@ export function PotPicker({ pot, set }: { pot: Pot; set: (p: Pot) => void }) {
     <fieldset class="glazes"><legend>Clay and glaze: {GLAZES.find((g) => g.id === pot.glaze)!.name}</legend><div>{GLAZES.map((g) => { const c = (x: number[]) => `rgb(${x.map((q) => Math.round(255 * q ** 0.4545)).join()})`; return <button type="button" class={g.id === pot.glaze ? 'on' : ''} aria-label={g.name} aria-pressed={g.id === pot.glaze} title={g.name} style={{ background: g.glazed ? `radial-gradient(circle at 34% 28%,#fff8 0 7%,transparent 16%),linear-gradient(170deg,${c(g.color)},${c(g.color2)})` : `linear-gradient(170deg,${c(g.color)},${c(g.color2)})` }} onClick={() => set({ ...pot, glaze: g.id })} />; })}</div></fieldset>
     <Range label="Size" value={pot.size} min={0.65} max={1.35} step={0.05} show={`${Math.round(POT_SHAPES.find((x) => x.id === pot.shape)!.w * pot.size * 10)} cm`} set={(size) => set({ ...pot, size })} /></>;
 }
+/** How much of the root runs round along the wall. */
+const circling = (d: TreeData) => { const P = rootEnds(d.roots); let on = 0, all = 0; d.roots.forEach((q, j) => { all += q.len; if (potIn(d.pot, d.spin, P[j * 3], P[j * 3 + 2])[0] > 0.8) on += q.len; }); return on > all * 0.2 ? 'Many roots circle along the wall of the pot.' : on > all * 0.04 ? 'Some roots circle along the wall of the pot.' : ''; };
 /** What this tree makes of a mix, where that differs from tree to tree. */
 const suited = (mix: MixId, air: number) => (air > 1.2 ? (mix === 'coarse' ? ' It suits this tree, if you water often.' : mix === 'plain' ? '' : ' This tree wants it drier.') : air < 0.6 ? (mix === 'coarse' ? ' This tree likes it wetter.' : mix === 'kanuma' ? ' It suits this tree.' : '') : '');
 function Repot({ close }: { close: () => void }) {
-  const d = G.data.value!, [pot, setPot] = useState<Pot>(d.pot), [roots, setRoots] = useState<'light' | 'normal' | 'radial'>('normal'), [g, setG] = useState<Ground>(d.ground), [tilt, setTilt] = useState(0), [spin, setSpin] = useState(0), [mix, setMix] = useState<MixId>(d.mix ?? 'plain');
+  const d = G.data.value!, [pot, setPot] = useState<Pot>(d.pot), [roots, setRoots] = useState<'light' | 'normal' | 'radial' | 'chosen'>('normal'), [g, setG] = useState<Ground>(d.ground), [tilt, setTilt] = useState(0), [spin, setSpin] = useState(0), [mix, setMix] = useState<MixId>(d.mix ?? 'plain'), [out, setOut] = useState(false), [comb, setComb] = useState(false), picks = G.rooting.value;
+  // What the root work leaves of every root. It is shown in red before it is done, and so is the cut under the pointer.
+  const turn = d.spin + (spin * Math.PI) / 180, left = workRoots(d.roots, pot, turn, { roots, comb, cuts: [...(picks?.cuts ?? []), ...(picks?.over ? [picks.over] : [])] }), loss = Math.round(100 * rootLoss(d.roots, left));
+  useEffect(() => { viewer?.uproot(out ? { roots: d.roots, pot: d.pot, mass: d.rootMass, left } : null); }, [out, comb, roots, pot, spin, picks]);
+  useEffect(() => { G.rooting.value = out && roots === 'chosen' ? { cuts: G.rooting.value?.cuts ?? kept.current, over: null } : null; }, [out, roots]); const kept = useRef<[number, number][]>([]); if (picks) kept.current = picks.cuts;
+  useEffect(() => () => { G.rooting.value = null; viewer?.uproot(null); }, []);
   const p = G.vitals.value!.phase, sp = SPECIES[d.species], good = sp.tropical || (p > 0.12 && p < 0.34);
   // Show the new pot around the tree straight away.
   useEffect(() => { const l = viewer?.look; if (l && viewer?.mesh) { viewer.setTree(viewer.mesh, { ...l, pot, ground: g, spin: d.spin + (spin * Math.PI) / 180 }); viewer.tree.rotation.z = (-tilt * Math.PI) / 180; } return () => { if (viewer) viewer.tree.rotation.z = 0; }; }, [pot, g, tilt, spin]);
   useHalf();
   useEffect(() => { G.hold.value = true; return () => { G.hold.value = false; }; }, []);
   const cancel = () => { const l = viewer?.look; if (l && viewer?.mesh) { viewer.tree.rotation.z = 0; viewer.setTree(viewer.mesh, { ...l, pot: d.pot, ground: d.ground, spin: d.spin }); } close(); };
-  const same = JSON.stringify(pot) === JSON.stringify(d.pot) && !tilt && !spin && mix === (d.mix ?? 'plain') && G.vitals.value!.rootAge < 0.8;
+  const same = JSON.stringify(pot) === JSON.stringify(d.pot) && !tilt && !spin && !out && mix === (d.mix ?? 'plain') && G.vitals.value!.rootAge < 0.8;
   const done = async () => {
     close(); if (viewer) viewer.tree.rotation.z = 0; const s = d.spin + (spin * Math.PI) / 180;
     if (JSON.stringify(g) !== JSON.stringify(d.ground)) await G.act({ k: 'ground', g });
-    if (!same) await G.act({ k: 'repot', pot, roots, ...(mix === 'plain' ? {} : { mix }), tilt: tilt ? { axis: [Math.sin(-s) * -1, 0, Math.cos(s)], a: (-tilt * Math.PI) / 180 } : undefined, spin: spin ? (spin * Math.PI) / 180 : undefined }); viewer?.frame();
+    if (!same) await G.act({ k: 'repot', pot, roots, ...(roots === 'chosen' ? { cuts: kept.current, comb } : {}), ...(mix === 'plain' ? {} : { mix }), tilt: tilt ? { axis: [Math.sin(-s) * -1, 0, Math.cos(s)], a: (-tilt * Math.PI) / 180 } : undefined, spin: spin ? (spin * Math.PI) / 180 : undefined }); viewer?.frame();
   };
   return <aside class="drawer" aria-label="Repot"><header><h2>Repot</h2><IconButton icon="close" label="Close" onClick={cancel} /></header>
     <p class={good ? 'fine' : 'fine warn'}>{good ? 'The season is right. The tree will recover quickly.' : `Out of season. ${sp.tips.repot}`}</p>
     <PotPicker pot={pot} set={setPot} />
-    <Choice label="Root work" options={[{ id: 'light', name: 'Slip into place' }, { id: 'normal', name: 'Prune a third' }, { id: 'radial', name: 'Comb and spread' }]} value={roots} set={setRoots} />
-    <p class="fine">{{ light: 'Gentle, but the old roots stay crowded.', normal: 'Fresh soil and room for new feeders.', radial: 'Hardest on the tree. Builds the root flare.' }[roots]}</p>
+    <Choice label="Root work" options={[{ id: 'light', name: 'Slip into place' }, { id: 'normal', name: 'Prune a third' }, { id: 'radial', name: 'Comb and spread' }, { id: 'chosen', name: 'Choose roots' }]} value={roots} set={(x) => { setRoots(x); setOut(true); }} />
+    <p class={loss > 50 || (loss > 20 && !good) ? 'fine warn' : 'fine'} aria-live="polite">{loss < 1 ? 'This takes hardly any fine roots.' : `This takes ${loss}% of the fine roots. ${loss > 50 || (loss > 20 && !good) ? 'The leaves will go short of water until they have grown back.' : ''}`} {circling(d)}</p>
+    <p class="fine">{{ light: 'Gentle, but the old roots stay crowded.', normal: 'Fresh soil and room for new feeders.', radial: 'Hardest on the tree. What is left is laid straight out, and that builds the root flare.', chosen: `${TOUCH ? 'Tap' : 'Click'} a root to cut it there. ${TOUCH ? 'Tap' : 'Click'} what is red to leave it on.` }[roots]}</p>
+    {roots === 'chosen' && <Choice label="What stays" options={[{ id: 0, name: 'As it lies' }, { id: 1, name: 'Combed out' }]} value={+comb} set={(x) => { setComb(!!x); setOut(true); }} />}{roots === 'chosen' && comb && <p class="fine">Laid straight out from the trunk, and down along the wall. What is too long for the pot is cut.</p>}
+    <Button kind="plain" onClick={() => setOut(!out)}>{out ? 'Show it in the pot' : 'Show the roots'}</Button>
     <Choice label="Soil" options={MIXES} value={mix} set={setMix} />
     <p class="fine">{MIXES.find((m) => m.id === mix)!.about}{suited(mix, sp.air)}</p>
     <Range label="Planting angle" value={tilt} min={-30} max={30} step={1} show={`${tilt}°`} set={setTilt} /><Range label="Turn the front" value={spin} min={-180} max={180} step={5} show={`${spin}°`} set={setSpin} />

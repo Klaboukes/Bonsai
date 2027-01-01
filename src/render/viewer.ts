@@ -4,7 +4,8 @@ import { BlendFunction, BloomEffect, Effect, EffectComposer, EffectPass, RenderP
 import { N8AOPostPass } from 'n8ao';
 import type { TreeMesh } from '../mesh/build.ts';
 import { POT_SHAPES, SPECIES, type Species, type SpeciesId } from '../sim/species.ts';
-import { potRim, type Ground, type Pot, type Scan, type Wall } from '../sim/tree.ts';
+import { potRim, type Ground, type Pot, type Root, type Scan, type Wall } from '../sim/tree.ts';
+import { buildBall, type Ball } from './roots.ts';
 import { hash, smooth } from '../sim/math.ts';
 import { finer } from './near.ts';
 import { barkMaterial, growDepth, leafMaterial, makeTreeUniforms, plainMaterial, wireMaterial, type TreeUniforms } from './materials.ts';
@@ -77,6 +78,8 @@ export class Viewer {
   private flowers: Foliage | null = null;
   private litter: Foliage | null = null;
   private litterKey = '';
+  /** The roots, while the tree stands out of its pot. */
+  private ball: Ball | null = null; private ballKey = '';
   private marks: Uint8Array = new Uint8Array(0);
   private clock = new THREE.Timer();
   private running = false;
@@ -261,7 +264,7 @@ export class Viewer {
     // Pot and soil
     const key = JSON.stringify([look.pot, look.ground, lod, look.trunkR > 0.1]);
     if (key !== this.potKey) { this.potKey = key; if (this.pot) { this.scene.remove(this.pot.group); this.pot.dispose(); } this.pot = buildPot(look.pot, look.ground, look.seed % 97, look.trunkR, lod, this.u.uGrow); this.pot.wet(look.soil, false); this.scene.add(this.pot.group); this.table.fit(look.pot); this.litterKey = ''; }
-    this.table.group.position.y = -potHeight(look.pot) - standHeight(look.pot);
+    this.pot!.group.visible = !this.ball; this.table.group.position.y = -potHeight(look.pot) - standHeight(look.pot);
     const reach = standHeight(look.pot) > 0.5 ? 5.8 : 4, sc = this.sun.shadow.camera; if (sc.right !== reach) { sc.left = sc.bottom = -reach; sc.right = sc.top = reach; sc.updateProjectionMatrix(); }
     this.pot!.wet(look.soil, grows);
     this.tree.rotation.y = look.spin; this.fence();
@@ -293,6 +296,14 @@ export class Viewer {
     const s = this.screen, w = this.look?.gear?.wall; if (!s || !w) return; const behind = cam.position.x * Math.cos(w.az) + cam.position.z * Math.sin(w.az) > w.off - 0.2;
     s.visible = !(behind && photo); s.material = this.lens ? (this.glassGear ??= gearGlass(this.u)) : behind ? this.veil ??= gearMaterial(this.u, 0.09) : this.gearMat!;
   }
+  /** Lift the tree out of its pot and draw the soil away from its roots, or with null set it back. mass: its fine roots. left: what would stay of every joint of root. The rest is red. */
+  uproot(b: { roots: Root[]; pot: Pot; mass: number; left: number[] | null } | null) {
+    const key = b ? JSON.stringify([b.pot.shape, b.pot.size, b.mass, b.roots.length, b.roots.at(-1)]) : '', had = !!this.ball; if (key !== this.ballKey) { this.ballKey = key; if (this.ball) { this.ball.group.removeFromParent(); this.ball.dispose(); this.ball = null; } if (b) this.tree.add((this.ball = buildBall(b.roots, b.mass, this.quality === 'low' ? 1 : 0)).group); }
+    if (b) this.ball!.mark(b.left); if (had === !!b || !this.look) return; if (this.pot) this.pot.group.visible = !b; this.litterKey = ''; this.fallen(this.look, foliageKit(this.look.species, this.quality === 'low' ? 1 : 0).kind === 'blade' || this.look.species === 'larch'); if (!b) { this.frame(); return; }
+    const s = POT_SHAPES.find((x) => x.id === b.pot.shape)!, h = s.h * b.pot.size + 0.5, w = s.w * b.pot.size + 0.3, H = this.canvas.clientHeight || 1, free = Math.max(0.4, (H - this.inset.top - this.inset.bottom) / H), f = Math.tan((this.camera.fov * Math.PI) / 360), d = Math.max(h / 2 / f / free, w / 2 / f / this.camera.aspect) + 0.4, t = new THREE.Vector3(0, 0.2 - h / 2 - ((this.inset.bottom - this.inset.top) / H) * f * d, 0); this.flyTo(t.clone().add(new THREE.Vector3(0.04, 0.3, 1).normalize().multiplyScalar(d)), t, 0.9);
+  }
+  /** The root near a screen point, and how far along that joint of it. */
+  root(x: number, y: number, slack = 9) { const px = (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / this.canvas.clientHeight; return this.ball?.pick(this.ray(x, y), (dist) => slack * px * dist) ?? null; }
   /** Show something on the tree before it is there, or nothing. */
   tryOn(g: Partial<Gear> | null) {
     const key = g ? JSON.stringify(g) : ''; if (key === this.trialKey && (!g || this.trialOf === this.mesh)) return; this.trialKey = key; this.trialOf = this.mesh; if (this.trial) { this.trial.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); this.trial.removeFromParent(); this.trial = null; } if (!g || !this.mesh || !this.look) return;
@@ -376,7 +387,7 @@ export class Viewer {
     const full = Math.min(1, (this.mesh!.ids.length) / 900);
     const amount = Math.max(petals, Math.min(1, dead)), count = Math.floor(amount * full * (petals ? 260 : 150));
     const key = `${petals > 0}${Math.floor(count / 6)}${this.potKey}`;
-    if (key === this.litterKey) return; this.litterKey = key;
+    if (this.ball) { this.scrap(this.litter); this.litter = null; this.litterKey = ''; return; } if (key === this.litterKey) return; this.litterKey = key;
     this.scrap(this.litter); this.litter = null;
     if (!count) return;
     const m: number[] = [], d: number[] = [], o = new THREE.Object3D(), top = -potHeight(l.pot);

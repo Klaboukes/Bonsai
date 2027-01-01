@@ -42,6 +42,13 @@ export const shoot = signal<number | null>(null);
 export const knot = signal<number | null>(null);
 /** The side of the soil that was pointed at: to feel how wet it is there, and to water it. az: as the tree stands in its pot. */
 export const soilMenu = signal<{ az: number; x: number; y: number } | null>(null);
+/** While the tree stands out of its pot: the roots that are cut, each a joint and how far along it, and the one the pointer is on. */
+export const rooting = signal<{ cuts: [number, number][]; over: [number, number] | null } | null>(null);
+/** Cut a root there, or leave it on when it is one that was to go already. */
+function snipRoot(j: number, u: number) {
+  const r = rooting.value, R = data.value?.roots; if (!r || !R?.[j]) return; const line = new Set<number>(); for (let i = j; i >= 0; i = R[i].p) line.add(i); const at = r.cuts.find(([i, k]) => line.has(i) && (i !== j || k <= u + 0.25));
+  sound.snip(); rooting.value = { over: null, cuts: at ? r.cuts.filter((c) => c !== at) : [...r.cuts.filter(([i]) => { for (let k = i; k >= 0; k = R[k].p) if (k === j) return false; return true; }), [j, +Math.min(0.98, Math.max(0.1, u)).toFixed(2)]] };
+}
 /** How high and how wide the next screen is, against one that goes by the tree. */
 export const screenSize = signal({ high: 1, wide: 1 });
 /** A screen as the tree in sight would get it: a little higher than its crown. */
@@ -520,8 +527,9 @@ function attachTools(v: Viewer) {
   /** On a touch screen the screen is shown first, and put there by a second step. Its size can still be changed in between. */
   const offer = (x: number, y: number) => { confirmCut.value = { x, y, go: () => { confirmCut.value = null; const w = screen(side!); wipe(); void act({ k: 'wall', wall: w }); } }; };
   const hover = (x: number, y: number) => {
+    if (rooting.value) { const h = v.root(x, y), was = rooting.value.over; c.style.cursor = h ? 'pointer' : ''; if (h?.j !== was?.[0] || (h && Math.abs(h.u - was![1]) > 0.1)) rooting.value = { ...rooting.value, over: h ? [h.j, h.u] : null }; return null; }
     aim = null; at = { x, y };
-    const t = tool.value; if (t === 'look' || !editable()) { if (!probe.value) v.mark(null); c.style.cursor = t === 'look' && editable() && (lens.value ? v.pick(x, y, 12) : !vitals.value?.dead && earth(x, y) !== null) ? 'pointer' : ''; return null; }
+    const t = tool.value; if (t === 'look' || !editable()) { if (!probe.value) v.mark(null); c.style.cursor = t === 'look' && editable() && (lens.value ? v.pick(x, y, 12) : !vitals.value?.dead && !hold.value && earth(x, y) !== null) ? 'pointer' : ''; return null; }
     const takes = BRUSHED[t]; if (takes) { const ids = v.brush(x, y, BRUSH, (f) => !!(f & takes)); const m = new Uint8Array(mesh().ids.length); ids.forEach((i) => { m[i] = 3; }); brushSet?.forEach((i) => { m[i] = 3; }); v.mark(m); c.style.cursor = 'none'; return null; }
     if (t === 'wall') { place(screen(sideOf(x, y))); c.style.cursor = 'pointer'; return null; }
     if (t === 'graft') { const a = shoot.value === null ? -1 : mesh().ids.indexOf(shoot.value); if (shoot.value !== null && a < 0) shoot.value = null; own = a >= 0 ? above(a, 1) : null; }
@@ -575,7 +583,8 @@ function attachTools(v: Viewer) {
     if (bend) { const B = bend; bend = null; dragging = false; c.style.cursor = ''; if (d?.moved && B.a > 0.02) void act({ k: 'bend', n: B.n, m: B.m, axis: B.axis.toArray(), a: B.a }); else use(e.clientX, e.clientY); return; }
     // Under a lens a click on the wood looks at that joint closely.
     if (d && !d.moved && e.button === 0 && editable() && tool.value === 'look' && lens.value) { void inspect(v.pick(e.clientX, e.clientY, touch ? 20 : 12)?.id ?? null); return; }
-    if (d && !d.moved && e.button === 0 && editable() && tool.value === 'look' && !vitals.value?.dead) { const az = earth(e.clientX, e.clientY); soilMenu.value = az === null ? null : { az: +az.toFixed(3), x: e.clientX, y: e.clientY }; return; }
+    if (rooting.value) { if (d && !d.moved && e.button === 0) { const h = v.root(e.clientX, e.clientY, touch ? 20 : 9); if (h) snipRoot(h.j, h.u); } return; }
+    if (d && !d.moved && e.button === 0 && editable() && !hold.value && tool.value === 'look' && !vitals.value?.dead) { const az = earth(e.clientX, e.clientY); soilMenu.value = az === null ? null : { az: +az.toFixed(3), x: e.clientX, y: e.clientY }; return; }
     if (!d || d.moved || e.button !== 0 || !editable() || tool.value === 'look') return;
     { const t = tool.value; if ((t === 'moss' || t === 'tie' || t === 'graft') && shoot.value === null && knot.value === null) { const q = v.grip(e.clientX, e.clientY, t, touch ? 20 : 8); if (q) { hover(e.clientX, e.clientY); gearMenu.value = { k: q.k, id: q.id, x: e.clientX, y: e.clientY }; return; } } }
     // Fingers hide the branch, so a tap first shows what would be done and a second step confirms it. Bark can be taken off again and again at one place.

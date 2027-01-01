@@ -87,6 +87,8 @@ const ROOTWOOD = 0.8, ROOT0 = 3e-6, ROOTCAP = 200, ROOTSPARE = 1.3, BUSH = 2, BU
 const GRIP = 2.5;
 /** LONGEST: no root has more joints than this. SPAN: how long a joint of root becomes where it runs on in one line. BOW: how far off that line it may have been. FOOT: the joints at the foot of a root that stay as they grew. CROWD: the length of root in a piece of soil, for its volume, at which half of what it offers is left for one more, and STARVED: how many of the thin ends are lost in a year where nothing is left. */
 const LONGEST = 40, SPAN = 0.3, BOW = 0.012, FOOT = 4, CROWD = 14, STARVED = 0.8;
+/** SPREADS: how far combed roots are laid out, as a share of the way to the wall. */
+const SPREADS = 0.78;
 /** Roots out of bark. STRIKE: how fast wet bark that all its sap piles up in gets to its first roots, in growing years. IDLE: the share of that where the sap runs on past it. BALL: the leaf that a handful of moss full of roots can keep supplied. PACKS: no more such places than this. */
 const STRIKE = 5, IDLE = 0.06, BALL = 700, PACKS = 12;
 /** How far strip s at the foot of the trunk lies over root q, 0 to 1. */
@@ -221,7 +223,7 @@ export type Action =
   | { k: 'jin'; n: number }
   | { k: 'shari'; n: number; az: number }
   | { k: 'seal'; n: number }
-  | { k: 'repot'; pot: Pot; roots: 'light' | 'normal' | 'radial'; /** what the pot is filled with; left out, the plain mix */ mix?: MixId; tilt?: { axis: V3; a: number }; spin?: number }
+  | { k: 'repot'; pot: Pot; roots: 'light' | 'normal' | 'radial' | 'chosen'; /** for chosen: the roots that are cut, each a joint of `roots` as they lie now and how far along it, 0 to 1 */ cuts?: [number, number][]; /** for chosen: whether what is left is combed out straight */ comb?: boolean; /** what the pot is filled with; left out, the plain mix */ mix?: MixId; tilt?: { axis: V3; a: number }; spin?: number }
   | { k: 'ground'; g: Ground }
   | { k: 'shelter'; on: boolean }
   | { k: 'wash' }
@@ -307,6 +309,35 @@ export const potOut = (p: Pot, x: number, y: number, z: number): V3 | null => {
 };
 /** How far the rim of the pot is from its middle, in a level direction. */
 export const potRim = (p: Pot, v: V3) => { const s = POT_SHAPES.find((q) => q.id === p.shape)!, a = (s.w / 2) * p.size, b = (s.d / 2) * p.size, l = Math.hypot(v[0], v[2]) || 1, x = Math.abs(v[0]) / l, z = Math.abs(v[2]) / l; return p.shape === 'rectangle' || p.shape === 'slab' ? Math.min(a / Math.max(x, 1e-6), b / Math.max(z, 1e-6)) : 1 / Math.hypot(x / a, z / b); };
+
+/** Where every joint of root ends. A root begins at the foot of the trunk, in the middle. */
+export const rootEnds = (R: Root[]): Float32Array => { const P = new Float32Array(R.length * 3); for (let j = 0; j < R.length; j++) { const q = R[j], o = q.p * 3; for (let c = 0; c < 3; c++) P[j * 3 + c] = (q.p < 0 ? 0 : P[o + c]) + q.d[c] * q.len; } return P; };
+/** What root work leaves of every joint of root: 1 for all of it, 0 for nothing, and in between it is cut there. What grew from a cut root goes with it, also where it turned back in.
+ *  ballCut takes the ball off from the outside in, until `take` of the length of root in it is gone. pickCut takes off what was chosen. What does not fit the pot goes with both. */
+const ballCut = (R: Root[], pot: Pot, spin: number, take: number, edge = 0.9): number[] => {
+  const M = R.length, P = rootEnds(R), E = new Float32Array(M), left = Array<number>(M).fill(1); let long = 0; for (let j = 0; j < M; j++) { E[j] = potIn(pot, spin, P[j * 3], P[j * 3 + 2])[0]; long += R[j].len; }
+  const part = (j: number, lim: number) => { const e0 = R[j].p < 0 ? 0 : E[R[j].p]; return E[j] > lim ? clamp((lim - e0) / (E[j] - e0), 0.1, 1) : 1; }, stays = (lim: number) => { let l = 0; for (let j = 0; j < M; j++) { const p = R[j].p; left[j] = p >= 0 && (!left[p] || E[p] > lim) ? 0 : 1; if (left[j]) l += R[j].len * part(j, lim); } return l; };
+  let lim = 0.5; for (let k = 0, s = 0.25; k < 12; k++, s /= 2) lim += stays(lim) < (1 - take) * long ? s : -s; lim = Math.min(lim, edge); stays(lim);
+  return left.map((x, j) => (x && E[j] > lim ? Math.min(0.999, part(j, lim)) : x));
+};
+const pickCut = (R: Root[], pot: Pot, spin: number, cuts: [number, number][]): number[] => { const left = ballCut(R, pot, spin, 0, 0.97); for (const [j, u] of cuts) if (left[j]) left[j] = Math.min(left[j], clamp(u, 0.1, 0.98)); for (let j = 0; j < R.length; j++) { const p = R[j].p; if (p >= 0 && left[p] < 1) left[j] = 0; } return left; };
+/** The same for each kind of root work. What is combed is laid out first, and what then still comes near the wall is cut off, to leave room there for new root. */
+export const workRoots = (R: Root[], pot: Pot, spin: number, a: { roots: 'light' | 'normal' | 'radial' | 'chosen'; cuts?: [number, number][]; comb?: boolean }): number[] => {
+  const left = a.roots === 'chosen' ? pickCut(R, pot, spin, a.cuts ?? []) : ballCut(R, pot, spin, TAKE[a.roots]); if (a.roots !== 'radial' && !(a.roots === 'chosen' && a.comb)) return left;
+  const S = R.map((q, j) => ({ ...q, len: q.len * (left[j] || 1) })), D = laid(S, pot, spin, true), P = rootEnds(S.map((q, j) => ({ ...q, d: D[j] }))), E = R.map((_, j) => potIn(pot, spin, P[j * 3], P[j * 3 + 2])[0]);
+  for (let j = 0; j < R.length; j++) { const p = R[j].p, e0 = p < 0 ? 0 : E[p]; if (p >= 0 && (left[p] < 1)) left[j] = 0; else if (left[j] && E[j] > SPREADS) left[j] *= clamp((SPREADS - e0) / (E[j] - e0), 0.1, 0.999); } return left;
+};
+/** The share of the fine roots that goes with that. */
+export const rootLoss = (R: Root[], left: number[]): number => { let had = 0, has = 0; R.forEach((q, j) => { had += q.f; has += q.f * left[j]; }); return had > 0 ? 1 - has / had : 0; };
+/** How the roots that stay lie: where they are combed straight out from the trunk and level, and down along the wall from there on, and never deeper than the floor of the pot. */
+const laid = (R: Root[], pot: Pot, spin: number, comb: boolean): V3[] => {
+  const Q = new Float32Array(R.length * 3), floor = POT_SHAPES.find((x) => x.id === pot.shape)!.h * pot.size - 0.06; return R.map((q, j) => {
+    let d = q.d; const o = q.p * 3; if (comb) { const v = q.p < 0 ? q.d : norm([Q[o] + q.d[0] * q.len, 0, Q[o + 2] + q.d[2] * q.len + 1e-9]); d = norm([v[0], -0.04, v[2]]); const l = q.len + 1.5 * Math.sqrt(q.a / Math.PI); if (q.p >= 0 && potIn(pot, spin, Q[o] + d[0] * l, Q[o + 2] + d[2] * l)[0] > SPREADS) d = norm([d[0] * -0.12, -1, d[2] * -0.12]); d = fix3(d); }
+    // In a shallower pot what stood deeper is laid level on its floor.
+    const y = q.p < 0 ? 0 : Q[o + 1]; if (y + d[1] * q.len < -floor) { const s = comb && q.p >= 0 ? Math.sign(d[0] * Q[o] + d[2] * Q[o + 2]) || 1 : 1, v = clamp((-floor - y) / q.len, -1, 0), h = (s * Math.sqrt(1 - v * v)) / (Math.hypot(d[0], d[2]) || 1); d = fix3([d[0] * h, v, d[2] * h]); }
+    for (let c = 0; c < 3; c++) Q[j * 3 + c] = (q.p < 0 ? 0 : Q[o + c]) + d[c] * q.len; return d;
+  });
+};
 
 export class Tree {
   d: TreeData;
@@ -1091,11 +1122,7 @@ export class Tree {
   private ask: Float32Array = new Float32Array(0);
 
   /** Where every joint of root ends. A root begins at the foot of the trunk, in the middle. */
-  rootPos(): Float32Array {
-    const R = this.d.roots, P = new Float32Array(R.length * 3);
-    for (let j = 0; j < R.length; j++) { const q = R[j], o = q.p * 3; for (let c = 0; c < 3; c++) P[j * 3 + c] = (q.p < 0 ? 0 : P[o + c]) + q.d[c] * q.len; }
-    return P;
-  }
+  rootPos(): Float32Array { return rootEnds(this.d.roots); }
 
   /** How much of the hold of the tree lies under each strip at the foot of the trunk, against an even share: where the stout roots are. */
   private anchor(): Float32Array {
@@ -1234,30 +1261,17 @@ export class Tree {
     }
   }
 
-  /** Root pruning is a cut. The ball of roots is taken off from the outside in, until `take` of the length of root in it is gone, and what does not fit the pot goes too. The fine roots on it go with it.
+  /** Root pruning is a cut. What is left of every joint of root is in `left`, from ballCut() or pickCut(), and the fine roots on what goes, go with it.
    *  Combing lays what is left straight out from the trunk and level. Returns the share of the fine roots that was lost. */
-  private rootCut(take: number, comb: boolean): number {
-    const d = this.d, R = d.roots, M = R.length, P = this.rootPos(), E = new Float32Array(M), gone = new Uint8Array(M), map = new Int16Array(M).fill(-1), out: Root[] = [], top = new Int16Array(M), was = new Float32Array(M), is = new Float32Array(M), floor = POT_SHAPES.find((x) => x.id === d.pot.shape)!.h * d.pot.size - 0.06; let long = 0, had = 0, left = 0;
-    for (let j = 0; j < M; j++) { E[j] = potIn(d.pot, d.spin, P[j * 3], P[j * 3 + 2])[0]; long += R[j].len; had += R[j].f; top[j] = R[j].p < 0 ? j : top[R[j].p]; was[top[j]] += R[j].f; }
-    // How much of a root is left when everything beyond lim goes. What grew from a cut root goes with it, also where it turned back in.
-    const part = (j: number, lim: number) => { const e0 = R[j].p < 0 ? 0 : E[R[j].p]; return E[j] > lim ? clamp((lim - e0) / (E[j] - e0), 0.1, 1) : 1; }, stays = (lim: number) => { let l = 0; for (let j = 0; j < M; j++) { const p = R[j].p; gone[j] = p >= 0 && (gone[p] || E[p] > lim) ? 1 : 0; if (!gone[j]) l += R[j].len * part(j, lim); } return l; };
-    let lim = 0.5; for (let k = 0, s = 0.25; k < 12; k++, s /= 2) lim += stays(lim) < (1 - take) * long ? s : -s; lim = Math.min(lim, 0.9); stays(lim);
+  private rootCut(left: number[], comb: boolean): number {
+    const d = this.d, R = d.roots, M = R.length, map = new Int16Array(M).fill(-1), out: Root[] = [], top = new Int16Array(M), was = new Float32Array(M), is = new Float32Array(M), off = rootLoss(R, left);
     for (let j = 0; j < M; j++) {
-      const q = R[j], u = part(j, lim); if (gone[j]) continue;
-      if (E[j] > lim) { q.len = fix(q.len * u); q.f *= u; q.cut = 2; }
-      map[j] = out.length; out.push(q); left += q.f; is[top[j]] += q.f;
+      const q = R[j], u = left[j]; top[j] = q.p < 0 ? j : top[q.p]; was[top[j]] += q.f; if (!u) continue;
+      if (u < 1) { q.len = fix(q.len * u); q.f *= u; q.cut = 1; } map[j] = out.length; out.push(q); is[top[j]] += q.f;
     }
     for (let j = 0; j < M; j++) if (R[j].p < 0 && was[j] > 0) R[j].st *= is[j] / was[j];
-    const Q = new Float32Array(out.length * 3);
-    for (let j = 0; j < out.length; j++) {
-      const q = out[j]; if (q.p >= 0) q.p = map[q.p]; if (q.cut === 2) q.cut = 1; const o = q.p * 3;
-      if (comb) { const v = q.p < 0 ? q.d : norm([Q[o] + q.d[0] * q.len, 0, Q[o + 2] + q.d[2] * q.len + 1e-9]); q.d = fix3(norm([v[0], -0.04, v[2]])); }
-      // In a shallower pot what stood deeper is laid level on its floor.
-      const y = q.p < 0 ? 0 : Q[o + 1]; if (y + q.d[1] * q.len < -floor) q.d = fix3(norm([q.d[0], Math.min(0, (-floor - y) / q.len), q.d[2] + 1e-9]));
-      for (let c = 0; c < 3; c++) Q[j * 3 + c] = (q.p < 0 ? 0 : Q[o + c]) + q.d[c] * q.len;
-    }
-    d.roots = out;
-    return had > 0 ? 1 - left / had : 0;
+    for (const q of out) if (q.p >= 0) q.p = map[q.p]; laid(out, d.pot, d.spin, comb).forEach((v, j) => { out[j].d = v; });
+    d.roots = out; return off;
   }
 
   /** How well the foot of side shoot n holds on to living bark of the wood q it stands on, 0 to 1. Its collar reaches a little beyond its own width. Sap does not cross bare wood: with nothing alive at its foot a branch is as good as cut off. */
@@ -2219,10 +2233,10 @@ export class Tree {
         // The roots that are cut off take their store with them, and until new ones have grown the tree lifts less water. Before the buds open that costs little. In full leaf the pores close and the tree makes no sugar for weeks.
         if (a.tilt && Math.abs(a.tilt.a) > 1e-3) this.rotateSubtree(0, norm(a.tilt.axis), clamp(a.tilt.a, -0.6, 0.6));
         if (a.spin) { d.spin += a.spin; const on = (az: number) => (((az + a.spin!) % TAU) + TAU) % TAU; if (d.wall) d.wall = { ...d.wall, az: on(d.wall.az) }; if (d.holds) d.holds = d.holds.map((h) => ({ ...h, az: on(h.az) })); } // the wall stays where it stands, and so does a stake
-        const off = this.rootCut(TAKE[a.roots], a.roots === 'radial'); d.rootMass *= 1 - off; d.store *= 1 - off;
+        const comb = a.roots === 'chosen' ? !!a.comb : a.roots === 'radial', off = this.rootCut(workRoots(d.roots, d.pot, d.spin, a), comb); d.rootMass *= 1 - off; d.store *= 1 - off;
         // Dead roots come away with the old soil, and in the new soil there is air. Light work leaves the old ball around the trunk as it was.
-        d.soil = renews(d.soil, from, spin, d.pot, d.spin, KEEP[a.roots]); if (a.mix && a.mix !== 'plain') d.mix = a.mix; else delete d.mix;
-        d.rootWork = clamp(d.rootWork + { light: 0.02, normal: 0.08, radial: 0.2 }[a.roots]);
+        d.soil = renews(d.soil, from, spin, d.pot, d.spin, a.roots !== 'chosen' ? KEEP[a.roots] : comb ? 0 : KEEP.normal); if (a.mix && a.mix !== 'plain') d.mix = a.mix; else delete d.mix;
+        d.rootWork = clamp(d.rootWork + { light: 0.02, normal: 0.08, radial: 0.2, chosen: comb ? 0.15 : 0.05 }[a.roots]);
         if (rotten) return { ok: true, msg: 'The rotten roots came away with the old soil. What is left can breathe again. Water sparingly until it grows.' };
         return good ? { ok: true, msg: 'Repotted into fresh soil at the right moment.' } : { ok: true, warn: true, msg: 'Repotted out of season. Expect a slow recovery.' };
       }
