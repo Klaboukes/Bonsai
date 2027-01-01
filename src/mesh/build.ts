@@ -3,7 +3,7 @@ import { coil } from '../sim/coil.ts';
 import { clamp, cross, dot, hash, lerp, noise3, norm, perp, smooth, type V3 } from '../sim/math.ts';
 import { skinOf, trace, type Skin } from './body.ts';
 import { ALONG, dried, heartAt, heartOf, pale, shadeAt, splinters, stands, tearOf, tornBy, woodOf } from './face.ts';
-import { JIN, ALIVE, DEAD, KNOT, K, collarOf, phaseOf, STEPS_PER_YEAR, type Node, type Tree, type TreeData } from '../sim/tree.ts';
+import { JIN, ALIVE, DEAD, KNOT, K, collarOf, lifted, phaseOf, rootEnds, rootId, STEPS_PER_YEAR, type Node, type Tree, type TreeData } from '../sim/tree.ts';
 
 /** The tree as it stood a moment ago. A mesh built with it also says where every point was then, so the picture can grow from one into the other. */
 export interface Was { t: number; nodes: Node[]; d: TreeData }
@@ -24,6 +24,8 @@ export interface TreeMesh {
   /** ax ay az bx by bz radius flags, one row per node, for picking. */
   seg: Float32Array; parent: Int32Array; ids: Int32Array;
   box: [number, number, number, number, number, number];
+  /** How much higher every joint of root is drawn than the root runs where it is part of the sheet, and -1 where it is not. */
+  held?: Float32Array;
 }
 
 class Buf {
@@ -1096,13 +1098,26 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
       return out;
     };
     for (let i = 0; i < d.roots.length; i++) {
-      const l = d.roots[i]; if (l.p >= 0) continue; const bark = l.cam.length ? (2 * l.cam[0] + l.cam[1] + l.cam[2] + l.cam[6] + l.cam[7]) / 6 : 1; // How much of the bark lives on the side that shows.
+      const l = d.roots[i]; if (l.p >= 0 || (hide && tree.skin!.has(rootId(l)))) continue; const bark = l.cam.length ? (2 * l.cam[0] + l.cam[1] + l.cam[2] + l.cam[6] + l.cam[7]) / 6 : 1; // How much of the bark lives on the side that shows.
       const gone = smooth(0.7, 0.3, bark);
       const now = root(d.roots, i, r0, d.rootWork, t), then = from && dA.roots[i]?.p === -1 ? root(dA.roots, i, r0A, dA.rootWork, tA) : now;
+      // Two roots that run close together grow into one. Where the line of this one stays in the wood of the other as long as more than a little of its back stands out of the soil, the sheet has it already.
+      if (hide && now.every((q) => q.c[1] + q.r < 0.6 * q.rr - tree.low || (hide.off(q.c)?.h ?? 1) < 0)) continue;
       const rings: Ring[] = now.map((q, k) => ({ c: q.c, r: q.r, s: q.s, node: 0, nb: -1, nf: 0, age: q.age, young: 0, dead: gone, bite: 0, h: 1, c0: then[k].c, r0: then[k].r, s0: then[k].s, age0: then[k].age, young0: 0 }));
       if (hide) for (const [k, q] of rings.entries()) { const w = 1 + 0.5 * (1 - k / (rings.length - 1)) ** 2; q.r *= w; q.r0 *= w; }
       nebari.push(rings); sweep(rings, { base: false, end: 'bud', cutAge: 0, sealed: false, seed: l.seed % 977, thick: now[0].rr, dir: norm([l.d[0], 0, l.d[2]]) });
     }
+  }
+
+  // Side roots that were laid bare are too thin for the sheet. Each is drawn in one line with the stoutest that goes on from it, until it is under the soil.
+  if (tree.low) {
+    const R = d.roots, P = rootEnds(R), rad = (j: number) => Math.sqrt(R[j].a / Math.PI), held = (j: number) => !!hide && tree.skin!.has(rootId(R[j])), kid = R.map((_, j) => { let b = -1; R.forEach((c, i) => { if (c.p === j && !held(i) && (b < 0 || c.a > R[b].a)) b = i; }); return b; });
+    R.forEach((q, i) => {
+      if (q.p < 0 || held(i) || (!held(q.p) && kid[q.p] === i) || P[q.p * 3 + 1] < -tree.low) return; const line: number[] = []; for (let j = i; j >= 0; j = kid[j]) { line.push(j); if (P[j * 3 + 1] < -tree.low - rad(j) - 0.02) break; }
+      const at = (j: number): V3 => [P[j * 3], P[j * 3 + 1] + rad(j) * lifted(Math.hypot(P[j * 3], P[j * 3 + 2]), r0), P[j * 3 + 2]], pts = [at(q.p), ...line.map(at)], rr = [rad(i), ...line.map(rad)], rings: Ring[] = []; let s = 0, was: V3 | null = null;
+      for (let k = 0; k < pts.length - 1; k++) { const a = pts[Math.max(0, k - 1)], b = pts[k], c = pts[k + 1], e = pts[Math.min(pts.length - 1, k + 2)]; for (let u = k ? 1 : 0; u <= 4; u++) { const w = u / 4, p = [0, 1, 2].map((m) => b[m] + w * (0.5 * (c[m] - a[m]) + w * (a[m] - 2.5 * b[m] + 2 * c[m] - 0.5 * e[m] + w * (0.5 * (e[m] - a[m]) + 1.5 * (b[m] - c[m]))))) as V3; if (was) s += Math.hypot(p[0] - was[0], p[1] - was[1], p[2] - was[2]); was = p; const r = Math.max(0.004, lerp(rr[k], rr[k + 1], w)), m = line[k], gone = R[m].cam.length ? 1 - R[m].cam.reduce((x, y) => x + y, 0) / K : 0, age = clamp(t / 8) * smooth(0.006, 0.05, r); rings.push({ c: p, r, s, node: 0, nb: -1, nf: 0, age, young: 0, dead: gone, bite: 0, h: 1, c0: p, r0: r, s0: s, age0: age, young0: 0 }); } }
+      sweep(rings, { base: false, end: 'bud', cutAge: 0, sealed: false, seed: q.seed % 977, thick: rr[0], dir: q.d });
+    });
   }
 
   /** Leaves on wood that is past carrying any of its own come from its side buds, which open every year on a shoot too short to count as a joint. On a thin twig nobody sees more than the bud. On wood twice as thick it is drawn, or the stalks would stand on bare bark. */
@@ -1419,9 +1434,11 @@ export function buildMesh(tree: Tree, t: number, quality = 1, from?: Was): TreeM
     bark: { pos: pos.done(), nor: nor.done(), uv: uv.done(), data: data.done(), node: nodeB.done(), join: join.done(), rep: rep.done(), ...(fold.length ? { fold: spread(fold, foldAt * 4, (pos.n / 3) * 4) } : {}), index: new Uint32Array(index), skin: into.skin ?? index.length, ...(from ? { pos0: pos0.done(), was: was.done(), ...earlier() } : {}) },
     wire: { pos: wp.done(), nor: wn.done(), node: wi.done(), index: new Uint32Array(widx), ...(from ? { pos0: wp0.done() } : {}) },
     leaves: pair(leaf, leafA), flowers: pair(bloom, bloomA),
-    seg, parent, ids, box, ...(from ? { from: tA } : {}),
+    seg, parent, ids, box, ...(hide ? { held: heldRoots(tree) } : {}), ...(from ? { from: tA } : {}),
   };
 }
+/** See held in TreeMesh. */
+const heldRoots = (tree: Tree) => { const R = tree.d.roots, P = rootEnds(R), S = tree.skin!.see(tree), h = new Float32Array(R.length).fill(-1); R.forEach((q, j) => { const i = tree.skin!.has(rootId(q)) ? S.idx(rootId(q)) : -1; if (i >= 0) h[j] = Math.max(0, S.pos[i * 3 + 1] - P[j * 3 + 1]); }); return h; };
 /** Numbers that only the points of the sheet have, as one row for all points. */
 const spread = (a: number[], from: number, n: number) => { const b = new Float32Array(n); b.set(a, from); return b; };
 export const transferables = (m: TreeMesh): ArrayBuffer[] =>

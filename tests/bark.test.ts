@@ -48,10 +48,10 @@ describe('bark on a growing stem', () => {
     const t = grow('juniper', 10.3, 7), b = t.skin!, s = b.s, X = s.x, R: number[][] = [], D = new Float64Array(s.nv);
     for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0) continue; const r = R[v] = s.ring(v).map((h) => s.to(h)), m = [0, 0, 0], n = [0, 0, 0], at = (w: number, k: number) => X[w * 3 + k] - X[v * 3 + k]; r.forEach((w, i) => { const q = r[(i + 1) % r.length]; for (let k = 0; k < 3; k++) { m[k] += at(w, k) / r.length; const a = (k + 1) % 3, c = (k + 2) % 3; n[k] += at(w, a) * at(q, c) - at(w, c) * at(q, a); } }); D[v] = (m[0] * n[0] + m[1] * n[1] + m[2] * n[2]) / Math.hypot(n[0], n[1], n[2]) / s.sz[v]; }
     // The hollow a cell lies in, against those its neighbours lie in: nothing on a round stem, however thick.
-    let sum = 0, on = 0; for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0 || !s.st[v] || s.pin[v]) continue; const n = t.byId(b.limbs[s.jt[v]]!.id)!; if (n.order || n.area < 0.008) continue; sum += Math.abs(D[v] - R[v].reduce((q, w) => q + D[w], 0) / R[v].length); on++; } expect(on).toBeGreaterThan(300); expect(sum / on).toBeLessThan(0.08);
+    let sum = 0, on = 0; for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0 || !s.st[v] || s.pin[v]) continue; const n = t.byId(b.limbs[s.jt[v]]!.id); if (!n || n.order || n.area < 0.008) continue; sum += Math.abs(D[v] - R[v].reduce((q, w) => q + D[w], 0) / R[v].length); on++; } expect(on).toBeGreaterThan(300); expect(sum / on).toBeLessThan(0.08);
   }, 150_000);
   it('leaves nothing of a limb behind when the wood it stood on is cut', () => {
-    const t = grow('juniper', 9.3), ax = t.axis(0), done = [0.3, 0.4, 0.5, 0.6, 0.7].some((f) => t.apply({ k: 'prune', n: t.nodes[ax[(ax.length * f) | 0]].id }).ok); expect(done).toBe(true); const b = t.skin!; expect(b.s.faults()).toEqual([]); for (const l of b.limbs) if (l) { expect(t.byId(l.id)?.state).toBe(ALIVE); if (l.cap >= 0) expect(b.s.vh[l.cap]).toBeGreaterThanOrEqual(0); } t.advanceTo(10.3); expect(b.s.faults()).toEqual([]);
+    const t = grow('juniper', 9.3), ax = t.axis(0), done = [0.3, 0.4, 0.5, 0.6, 0.7].some((f) => t.apply({ k: 'prune', n: t.nodes[ax[(ax.length * f) | 0]].id }).ok); expect(done).toBe(true); const b = t.skin!; expect(b.s.faults()).toEqual([]); for (const l of b.limbs) if (l && l.id >= 0) { expect(t.byId(l.id)?.state).toBe(ALIVE); if (l.cap >= 0) expect(b.s.vh[l.cap]).toBeGreaterThanOrEqual(0); } t.advanceTo(10.3); expect(b.s.faults()).toEqual([]);
   }, 150_000);
 });
 
@@ -64,13 +64,14 @@ describe('the bark a cell carries', () => {
     gone.sort((x, y) => x - y); expect(gone.length).toBeGreaterThan(old.length * 0.8); expect(gone[gone.length >> 1]).toBeLessThan(0.03); expect(gone[Math.floor(gone.length * 0.9)]).toBeLessThan(0.08);
   }, 150_000);
   it('is drawn out most on the oldest wood, and changes nothing about growth', () => {
-    const t = grow('pine', 9.4), u = Tree.load(t.save()); u.keeper = true; const s = t.skin!.s, W = s.widths(), x = (first: boolean) => { const q: number[] = []; for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0 || !s.st[v] || s.pin[v]) continue; const n = t.byId(t.skin!.limbs[s.jt[v]]!.id)!; if (first ? n.order === 0 && s.x[v * 3 + 1] < 0.4 : n.order > 0 && n.birth > 4) q.push(Math.log(W[v] / s.bw[v])); } q.sort((a, b) => a - b); return q[q.length >> 1]; };
+    const t = grow('pine', 9.4), u = Tree.load(t.save()); u.keeper = true; const s = t.skin!.s, W = s.widths(), x = (first: boolean) => { const q: number[] = []; for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0 || !s.st[v] || s.pin[v]) continue; const n = t.byId(t.skin!.limbs[s.jt[v]]!.id); if (!n) continue; if (first ? n.order === 0 && s.x[v * 3 + 1] < 0.4 : n.order > 0 && n.birth > 4) q.push(Math.log(W[v] / s.bw[v])); } q.sort((a, b) => a - b); return q[q.length >> 1]; };
     expect(x(true)).toBeGreaterThan(x(false) + 0.5); const z = u.skin!.s; for (let v = 0; v < z.nv; v++) { z.ba[v] = (v % 97) / 97; z.bs[v] = v % 5; z.bb[v] = 1; z.bw[v] = 0.3; } t.advanceTo(10.3); u.advanceTo(10.3);
     expect(Buffer.compare(Buffer.from(t.save().n.buffer), Buffer.from(u.save().n.buffer))).toBe(0); expect(Buffer.compare(Buffer.from(s.x.slice(0, s.nv * 3).buffer), Buffer.from(u.skin!.s.x.slice(0, u.skin!.s.nv * 3).buffer))).toBe(0);
   }, 150_000);
   it('grows from one drawing into the next', () => {
     const t = grow('maple', 7.9), old = buildMesh(t, t.t).bark.pos, was = remember(t, t.t); t.advanceTo(8.15); const m = buildMesh(t, t.t, 1, was), P = m.bark.pos0!, R = m.bark.rep; let far = 0, n = 0;
-    for (let i = 0; i < R.length / 4; i += 17) { if (R[i * 4 + 1] >= 0) continue; let d = 1e9; for (let k = 0; k < old.length; k += 3) d = Math.min(d, (old[k] - P[i * 3]) ** 2 + (old[k + 1] - P[i * 3 + 1]) ** 2 + (old[k + 2] - P[i * 3 + 2]) ** 2); n++; far = Math.max(far, Math.sqrt(d)); }
+    // Roots come into the sheet each winter with a stretch that was not drawn before. That lies in the soil, where nobody sees it.
+    for (let i = 0; i < R.length / 4; i += 17) { if (R[i * 4 + 1] >= 0 || P[i * 3 + 1] < 0.03) continue; let d = 1e9; for (let k = 0; k < old.length; k += 3) d = Math.min(d, (old[k] - P[i * 3]) ** 2 + (old[k + 1] - P[i * 3 + 1]) ** 2 + (old[k + 2] - P[i * 3 + 2]) ** 2); n++; far = Math.max(far, Math.sqrt(d)); }
     expect(n).toBeGreaterThan(100); expect(far).toBeLessThan(0.05); expect(m.bark.was!.every(Number.isFinite) && P.every(Number.isFinite)).toBe(true);
   }, 150_000);
   /** A drawing of a tree that was drawn at this same moment: nothing in it may have been anything else a moment ago. */

@@ -142,7 +142,7 @@ export function tend(t: Tree) {
     const fat = ns.filter((id) => rad(t.idx(id)) >= 0.02); if (ns.length) { t.act({ k: 'clip', ns: ns.filter((id) => !fat.includes(id)) }); for (const id of fat) crop(id); }
   }
   // Laying the trunk over the rim can press a low side branch into the pot. It is taken off.
-  if (st === 'cascade' && yr >= 3 && at(0.14)) { const N = t.nodes, P = t.computePos(t.t), hangs = new Set(trunk()), into = N.map((q, i) => !hangs.has(i) && q.state === ALIVE && !!potOut(d.pot, P[i * 3], P[i * 3 + 1] - 0.03, P[i * 3 + 2])), ns = N.filter((q, i) => into[i] && !into[q.p]).map((q) => q.id); if (ns.length) t.act({ k: 'clip', ns }); }
+  if (st === 'cascade' && yr >= 3 && at(0.14)) { const N = t.nodes, P = t.computePos(t.t), hangs = new Set(trunk()), into = N.map((q, i) => !hangs.has(i) && q.state === ALIVE && !!potOut(d.pot, P[i * 3], P[i * 3 + 1] + t.low - 0.03, P[i * 3 + 2])), ns = N.filter((q, i) => into[i] && !into[q.p]).map((q) => q.id); if (ns.length) t.act({ k: 'clip', ns }); }
   // A cascade's tip turns up within the season, and is laid down again.
   if (st === 'cascade' && yr >= 2 && (at(0.77) || (yr < 9 && at(0.45)))) { const ch = trunk(); if (ch.length > 5) fall(ch); }
 
@@ -196,7 +196,7 @@ export function tend(t: Tree) {
       const i = t.idx(id); if (i <= 0) continue; const ch = stout(i); if (ch.length < 4) continue; const P = t.computePos(t.t), y = t.base[i * 3 + 1], f = y / base, up = y > fork, e = ch[Math.round((ch.length - 1) * 0.6)], v: V3 = [P[e * 3] - t.base[i * 3], 0, P[e * 3 + 2] - t.base[i * 3 + 2]], o = st === 'windswept' ? flat(add(flat(v), [side[0] * 1.6, 0, side[2] * 1.6])) : flat(v), a0 = Math.atan2(o[2], o[0]);
       const L = ch.reduce((s, c) => s + t.nodes[c].len, 0), p = hash(id, 72) * 6.28,
         // A bough is led down no further than its height over the soil allows, by how far it reaches.
-        rise = up ? lerp(0.8, 1.6, smooth(fork / H, 0.95, f)) : Math.max(lerp(sp.conifer ? -0.35 : -0.12, sp.conifer ? 0.25 : 0.45, smooth(0.3, 0.95, f)), st === 'cascade' ? -9 : (OVER - y) / L), way = (s: number): V3 => { const a = a0 + 0.3 * Math.sin(6.5 * s + p); return norm([Math.cos(a), rise + 0.1 * Math.sin(5 * s + 2 * p) + 0.3 * (s / L) ** 2, Math.sin(a)]); };
+        rise = up ? lerp(0.8, 1.6, smooth(fork / H, 0.95, f)) : Math.max(lerp(sp.conifer ? -0.35 : -0.12, sp.conifer ? 0.25 : 0.45, smooth(0.3, 0.95, f)), st === 'cascade' ? -9 : (OVER - t.low - y) / L), way = (s: number): V3 => { const a = a0 + 0.3 * Math.sin(6.5 * s + p); return norm([Math.cos(a), rise + 0.1 * Math.sin(5 * s + 2 * p) + 0.3 * (s / L) ** 2, Math.sin(a)]); };
       lay(ch, 1, ch.length, way);
       // The shoots along it, from its foot outward.
       let s = 0; for (const [k, c] of ch.entries()) { s += t.nodes[c].len; if (left <= 0) break; if (s < 0.12) continue; const w = way(s), x = norm(cross(w, [0, 1, 0]));
