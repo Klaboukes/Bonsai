@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ALIVE, Tree } from '../src/sim/tree.ts';
 import { pack, unpack } from '../src/sim/codec.ts';
 import type { SpeciesId } from '../src/sim/species.ts';
+import { fresh, kept, type Kind } from './kept.ts';
 import { turn } from '../src/sim/sheet.ts';
 import { buildMesh, remember } from '../src/mesh/build.ts';
 import { inOrder } from '../src/mesh/order.ts';
@@ -12,7 +13,7 @@ import { gearMaterial } from '../src/render/gear.ts';
 import { SPECIES } from '../src/sim/species.ts';
 import type { TreeBark } from '../src/render/bark.ts';
 
-const grow = (species: SpeciesId, t: number, seed = 42) => { const x = Tree.create({ species, style: 'informal', seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 } }); x.keeper = true; x.living = x.heeds = true; x.advanceTo(t); return x; };
+const kind = (species: SpeciesId, seed = 42): Kind => ({ species, style: 'informal', seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 }, sheet: true, keeper: true }), grow = (species: SpeciesId, t: number, seed = 42) => kept(kind(species, seed), t);
 const all = (t: Tree) => { const s = t.save(); return Buffer.concat([Buffer.from(s.n.buffer), Buffer.from(s.r.buffer), Buffer.from(s.skin!.s.f.buffer), Buffer.from(s.skin!.s.i.buffer), Buffer.from(JSON.stringify([s.d, s.skin!.limbs, s.skin!.faces]))]); };
 
 describe('the materials of a tree', () => {
@@ -27,7 +28,7 @@ describe('the materials of a tree', () => {
 
 describe('a saved sheet of bark', () => {
   it('comes back from a file as it was, and grows on the same', async () => {
-    const t = grow('elm', 7.6); for (const n of t.nodes.filter((q) => q.order === 1 && !q.main && t.skin!.has(q.id))) if (t.apply({ k: 'prune', n: n.id }).ok) break;
+    const t = fresh(kind('elm'), 7.6); for (const n of t.nodes.filter((q) => q.order === 1 && !q.main && t.skin!.has(q.id))) if (t.apply({ k: 'prune', n: n.id }).ok) break;
     const u = Tree.load(await unpack(await pack(t.save()))); u.keeper = true; expect(u.living && u.heeds).toBe(true); expect(Buffer.compare(all(t), all(u))).toBe(0); t.advanceTo(8.7); u.advanceTo(8.7); expect(Buffer.compare(all(t), all(u))).toBe(0);
   }, 150_000);
   it('of more points than two bytes can count comes back whole, and is still looked over', async () => {

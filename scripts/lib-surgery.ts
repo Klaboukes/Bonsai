@@ -1,5 +1,5 @@
 // Surgeries on a tree, each with what a real tree does after it. The same tree twice, one left alone and one operated on, both grown on, and the difference in numbers.
-// Used by scripts/surgery.ts and tests/surgery.test.ts. SIM picks another copy of src/sim. A number that no longer passes is news about the tree: do not move its limit to make it pass.
+// Used by scripts/surgery.ts and tests/lib-surgery.ts. SIM picks another copy of src/sim. A number that no longer passes is news about the tree: do not move its limit to make it pass.
 import type { Node, Tree as TreeT } from '../src/sim/tree.ts';
 import type { SpeciesId } from '../src/sim/species.ts';
 
