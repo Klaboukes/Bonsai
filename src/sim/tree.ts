@@ -256,7 +256,7 @@ export interface LogEntry { s: number; a: Action }
  *  ground: the roots, joint by joint: p their parents, seat the strip at the foot of the trunk each stands under, seg where each begins and ends and how thick it is (7 numbers), fine the fine roots on each, wet how full of water the soil around it is, 0 to 1. */
 export interface Scan {
   n: number; E: Float32Array; cam: Float32Array; aux: Float32Array; wood: Float32Array; up: Float32Array; leaf: Float32Array; src: Float32Array; made: Float32Array; pass: Float32Array; fill: Float32Array; go: Float32Array; bud: Float32Array; light: Float32Array; seat: Float32Array; from: Float32Array; wet: Float32Array; sat: Float32Array; gas: Float32Array;
-  active: number; turgor: number; /** how far the heat of these days holds the pores of its leaves shut, 0 to 1 */ parched: number; cyt: number; roots: number; rootMass: number; water: number;
+  active: number; turgor: number; dries: boolean; /** how far the heat of these days holds the pores of its leaves shut, 0 to 1 */ parched: number; cyt: number; roots: number; rootMass: number; water: number;
   ground: { p: Int16Array; seat: Float32Array; seg: Float32Array; fine: Float32Array; wet: Float32Array };
   /** What was put on and beside the tree, where i, a and b are places in this reading. packs: moss on the foot of joint i, with its roots as in ground. joins: x is how much of what joint a passes goes into b. eased: the share of the pull on each joint that ties take off it. hid: the share of the light on each joint that a wall takes. Both are empty where there is none. */
   packs: { i: number; moss: number; near: number; mass: number; seat: number[]; seg: Float32Array }[]; joins: { a: number; b: number; seat: number; on: number; x: number }[]; eased: Float32Array; hid: Float32Array;
@@ -569,9 +569,9 @@ export class Tree {
     // Food is used up: half of it by the roots, where they drink, and the rest goes by itself.
     { let tot = 0; for (const x of lift) tot += x; for (let c = 0; c < CELLS; c++) soil.food[c] = Math.max(0, soil.food[c] - (turn / 3.5) * (tot > 0 ? 0.5 + (0.5 * lift[c]) / (tot * partOf(c)) : 1)); }
     // The caretaker waters before the roots feel it, wherever they are, and before the meter warns, and rinses salt out well.
-    if (d.relaxed) { const salty = this.food > 1.1; if (this.water < 0.35 || this.moist < 0.28 || this.felt(this.moisture(), lies) < 0.98 || (sips && this.moist - this.noon < 0.25)) pours(soil, 0.85, salty ? 3 : 0); if (this.food < 0.2) feeds(soil, 0.65 - this.food); }
+    if (d.relaxed) { const salty = this.food > 1.1; if (this.water < 0.35 || this.moist < 0.28 || this.felt(this.moisture(), lies) < 0.98 || (sips && this.dries)) pours(soil, 0.85, salty ? 3 : 0); if (this.food < 0.2) feeds(soil, 0.65 - this.food); }
     // Roots breathe. In fresh, open soil water runs through and draws air in behind it, and it is hard to give too much. Old soil has broken down to mud: kept wet, the roots in it suffocate and rot. Rotten roots drink nothing, so the soil stays wet, and it goes on. Dry spells stop it. That goes place by place: the middle of an old ball dries last.
-    const years = DT / clamp(potVolume(d.pot) / 2.2, 0.55, 1.7), airless = this.airless(), noon = sips ? this.noon : 0; for (let c = 0; c < CELLS; c++) { soil.age[c] += years; soil.damp[c] += (smooth(0.6, 0.92, soil.w[c] - noon) - soil.damp[c]) * Math.min(1, turn / 0.8); const x = airless[c], y = clamp(soil.rot[c] + DT * (1.8 * x * (0.15 + soil.rot[c]) - 0.9 * (1 - x) * soil.rot[c])); soil.rot[c] = y < 1e-4 ? 0 : y; }
+    const years = DT / clamp(potVolume(d.pot) / 2.2, 0.55, 1.7), airless = this.airless(); for (let c = 0; c < CELLS; c++) { soil.age[c] += years; soil.damp[c] += (smooth(0.6, 0.92, soil.w[c]) - soil.damp[c]) * Math.min(1, turn / 0.8); const x = airless[c], y = clamp(soil.rot[c] + DT * (1.8 * x * (0.15 + soil.rot[c]) - 0.9 * (1 - x) * soil.rot[c])); soil.rot[c] = y < 1e-4 ? 0 : y; }
     // Fine roots die where they rot, where salt draws the water out of them, and where the soil is dry: that is slow while the tree rests. And they grow where none of that is so.
     const act = sp.tropical ? 0.6 : smooth(0.08, 0.16, ph) * smooth(0.97, 0.88, ph) * (1 - 0.8 * smooth(0.36, 0.46, ph) * smooth(0.74, 0.64, ph)), moist = this.moisture(), brine = this.brines(), dies = new Float32Array(CELLS), good = new Float32Array(CELLS);
     for (let c = 0; c < CELLS; c++) { dies[c] = 1 - (1 - DT * 3 * soil.rot[c]) * (1 - DT * PARCHED * brine[c]) * (1 - DT * PARCHED * (1 - moist[c]) * lerp(0.15, 1, sun)); good[c] = moist[c] * (1 - soil.rot[c]) * (1 - brine[c]); }
@@ -712,6 +712,8 @@ export class Tree {
   set water(x: number) { this.d.soil.w.fill(x); }
   /** The water where the fine roots are. That is what the player sees: a tall pot is dry at the top, where the roots drink, long before it is dry as a whole. */
   get moist() { return this.felt(this.d.soil.w); }
+  /** Whether the leaves go short before this day is over. A large crown in a small pot drinks much of it by noon, and then a reading that looks well in the morning is too low. */
+  get dries() { return this.moist - (this.units ? this.noon : 0) < 0.25; }
   get food() { return meanOf(this.d.soil.food); }
   set food(x: number) { this.d.soil.food.fill(x); }
   get damp() { return meanOf(this.d.soil.damp); }
@@ -2404,7 +2406,7 @@ export class Tree {
     const b = Tree.load(s); b.flush(sp.flushes.find((w) => w[0] > ph) ?? sp.flushes[0]);
     for (let j = N; j < b.nodes.length; j++) { let i = b.nodes[j].p; while (i >= N) i = b.nodes[i].p; bud[i] += b.nodes[j].len; }
     return { n: N, E: this.frames(), cam, aux, wood, up, leaf, src, made: pr.made, pass: pr.pass, fill, go, bud, light: Float32Array.from(this.nodes, (n) => n.q), seat: Float32Array.from(this.nodes, (n) => n.seat), from: Float32Array.from(this.nodes, (_, i) => this.born(i)), wet: Float32Array.from(a.nodes, (n) => n.wet), sat: a.wat.slice(0, N * K), gas: this.nodes.some((n) => n.gas > 0.2) ? Float32Array.from(this.nodes, (n) => (n.state === ALIVE ? n.gas : 0)) : new Float32Array(0),
-      ground: this.ground(), ...this.beside(), active, turgor: this.turgor, parched: this.units && active > 0 ? 1 - narrow(sp, aridity(Math.max(0, this.heat))) : 0, cyt: this.cytokinin(now), roots: clamp(d.store / ((d.body + SEED) * Math.max(d.rootMass, 0.05))), rootMass: d.rootMass, water: this.moist };
+      ground: this.ground(), ...this.beside(), active, turgor: this.turgor, parched: this.units && active > 0 ? 1 - narrow(sp, aridity(Math.max(0, this.heat))) : 0, cyt: this.cytokinin(now), roots: clamp(d.store / ((d.body + SEED) * Math.max(d.rootMass, 0.05))), rootMass: d.rootMass, water: this.moist, dries: this.dries };
   }
 
   /** What the ties take off every joint, as a share of what pulls at it without them. rest: the ties that stay on in the second. */

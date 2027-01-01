@@ -79,7 +79,7 @@ export function review(tree: Tree): Review {
   const w: Record<string, number> = { form: 1.5, trunk: 1.6, branches: 1.3, ramification: 1.2, nebari: 1, balance: 0.8, pot: 0.7, health: 1, deadwood: 0.5 };
   const overall = marks.reduce((s, m) => s + m.score * w[m.id], 0) / marks.reduce((s, m) => s + w[m.id], 0);
   const p = phaseOf(t), adv: string[] = [];
-  if (tree.moist < 0.3) adv.push('The soil is dry. Water first.');
+  if (tree.moist < 0.3 || tree.dries) adv.push('The soil is dry. Water first.');
   if (tree.food > 1.3) adv.push('There is more feed in the soil than the roots can use, and it lies there as salt. Water the tree through until it has run out, or give it new soil, and do not feed it.');
   if (tree.rot > 0.15) adv.push('The roots rot in soil that stays wet. Water less, and repot into fresh soil.');
   if (tree.omen && tree.omen !== 'heat') adv.push(`${{ frost: 'Frost', cold: 'Hard frost', snow: 'Wet snow', storm: 'A storm' }[tree.omen]} is on its way. Bring the tree under cover.`);
