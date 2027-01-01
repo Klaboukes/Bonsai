@@ -79,14 +79,14 @@ export function review(tree: Tree): Review {
   const w: Record<string, number> = { form: 1.5, trunk: 1.6, branches: 1.3, ramification: 1.2, nebari: 1, balance: 0.8, pot: 0.7, health: 1, deadwood: 0.5 };
   const overall = marks.reduce((s, m) => s + m.score * w[m.id], 0) / marks.reduce((s, m) => s + w[m.id], 0);
   const p = phaseOf(t), adv: string[] = [];
-  if (d.water < 0.3) adv.push('The soil is dry. Water first.');
-  if (d.food > 1.3) adv.push('There is more feed in the soil than the roots can use, and it lies there as salt. Water the tree through until it has run out, or give it new soil, and do not feed it.');
-  if (d.rot > 0.15) adv.push('The roots rot in soil that stays wet. Water less, and repot into fresh soil.');
+  if (tree.moist < 0.3) adv.push('The soil is dry. Water first.');
+  if (tree.food > 1.3) adv.push('There is more feed in the soil than the roots can use, and it lies there as salt. Water the tree through until it has run out, or give it new soil, and do not feed it.');
+  if (tree.rot > 0.15) adv.push('The roots rot in soil that stays wet. Water less, and repot into fresh soil.');
   if (tree.omen && tree.omen !== 'heat') adv.push(`${{ frost: 'Frost', cold: 'Hard frost', snow: 'Wet snow', storm: 'A storm' }[tree.omen]} is on its way. Bring the tree under cover.`);
   else if (d.shelter && !tree.omen && p > 0.37 && p < 0.86 && tree.weather().sun < 0.4) adv.push('The danger is past. Put the tree back in the open, for the light.');
   if (d.pest > 0.1) adv.push(`${tree.bug.name} are feeding on the leaves. Rinse them off, and look again in a few weeks.`);
   if (d.mould > 0.1) adv.push(`${sp.mould.name} is on the leaves. It needs still, damp air: ${d.shelter ? 'put the tree back in the open.' : 'thin the crown, so the wind can dry it.'}`);
-  if (d.food < 0.25) adv.push('Feed the tree. Growth is slowing.');
+  if (tree.food < 0.25) adv.push('Feed the tree. Growth is slowing.');
   for (const x of d.wires) if (x.bite > 0) { adv.push('Wire is cutting into the bark. Remove it now.'); break; } else if (x.set >= 1) { adv.push('A wired branch has set. The wire can come off.'); break; }
   if (d.packs.some((x) => x.moss && x.mass > 0.5)) adv.push('The moss is full of roots. The branch above it can be planted as a tree of its own.');
   if (d.joins.some((x) => x.on >= 1)) adv.push('A tied shoot has grown in. Cut its own foot, and it lives on the wood it was tied to.');

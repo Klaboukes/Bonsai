@@ -8,7 +8,7 @@ import { IconButton } from './parts.tsx';
 /** Looking inside the tree: which lens, what it shows, and what that means for the tree as it stands now. Sizes are told as the pot's are: ten centimetres to a unit. */
 const css = (c: number[]) => `rgb(${c.map((x) => Math.round(255 * Math.min(1, x) ** 0.4545)).join()})`;
 const LENSES: { id: LensId; name: string; what: string; key: [string, string][] }[] = [
-  { id: 'water', name: 'Water', what: 'Water rises through the young wood, from the roots to every leaf. The leaves pull it up as they breathe.', key: [['flow', 'Water on its way up'], ['leaf', 'Leaves drinking'], ['pot', 'Water in the soil']] },
+  { id: 'water', name: 'Water', what: 'Water rises through the young wood, from the roots to every leaf. The leaves pull it up as they breathe. A root is dim where the soil around it is dry.', key: [['flow', 'Water on its way up'], ['leaf', 'Leaves drinking'], ['pot', 'Water in the soil']] },
   { id: 'sugar', name: 'Sugar', what: 'Leaves make sugar from light. It runs down in the bark, feeds the wood it passes, and what is left is stored.', key: [['flow', 'Sugar on its way down'], ['leaf', 'Leaves, by what they make'], ['pot', 'What the roots have stored']] },
   { id: 'signal', name: 'Signals', what: 'Growing tips send a signal down the bark that keeps the buds below asleep. The roots send the opposite signal up.', key: [['flow', 'Signal from the tips'], ['mark', 'Buds that are let go'], ['pot', 'Signal from the roots']] },
   { id: 'growth', name: 'Growth', what: 'The wood thickens where sap passes it, most on the side it comes down. The points are buds that the next flush will open.', key: [['flow', 'Wood being laid'], ['mark', 'Shoots to come'], ['pot', 'Fine roots']] },

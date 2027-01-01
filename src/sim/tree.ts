@@ -2,6 +2,7 @@ import { Rng, add, clamp, cross, dot, frac, hash, len, lerp, mul, norm, perp, ro
 import { heatAt, weatherOf, type Weather } from './weather.ts';
 import { Body, type SavedBody } from './body.ts';
 import { tend } from './keeper.ts';
+import { CELLS, LAYERS, partOf, around, dries, feeds, freshSoil, frosts, meanOf, potIn, pours, renews, seeps, stale, type Soil } from './soil.ts';
 import { POT_SHAPES, SPECIES, STYLES, type PotShape, type Species, type SpeciesId, type StyleId } from './species.ts';
 
 /** The age at which a tree counts as grown. It sets the pace, whatever real duration the player picks for it, and nothing ends there: a tree grows on for as long as it lives. */
@@ -58,8 +59,14 @@ export const CHOKE = 0.8, GLUT = 1.8, PILE = 0.4;
 const BARE = [1, 0.5, 0], DRAIN = [0.8, 2];
 /** Fine roots. WITHER: the share of them that dies in a growing year when no sugar comes for them. PARCHED: the same in soil without water. */
 const WITHER = 1.6, PARCHED = 2;
-/** Feed. FEED: what one feed brings, where 1 is all that the soil can hold ready for the roots. What is beyond that lies in it as salt. BRINE: how much of that the roots begin to feel in moist soil, and how much keeps nearly all the water from them. FLUSH: the share that a can of water leaves. RINSE: the share of it that is left when soil that was kept moist has had the water of one filling run through it. */
-const FEED = 0.65, BRINE = [0.6, 3], RINSE = 0.5, FLUSH = 0.6;
+/** Feed. FEED: what one feed brings, where 1 is all that the soil can hold ready for the roots. What is beyond that lies in it as salt. BRINE: how much of that the roots begin to feel in moist soil, and how much keeps nearly all the water from them. Only water that runs on through the pot takes it away (soil.ts). */
+const FEED = 0.65, BRINE = [0.6, 3];
+/** KEEP: the share of the old ball that stays around the trunk, soil and all, when a tree is repotted. */
+const KEEP = { light: 0.2, normal: 0.05, radial: 0 };
+/** SPREAD: how far the fine roots on a joint of root go out into the soil beyond it. SEEK: how hard a root turns to soil that is damper and has air, and PROBE: how far off it feels that. */
+const SPREAD = 0.25, SEEK = 2, PROBE = 0.2;
+/** SHIFT: the share of the fine roots that have to stand in moist soil for the tree to get all its water. Those take up more when the others stand dry. */
+const SHIFT = 0.6;
 /** What cannot be done to a tree that is dead. Its pot, its place and its wires are another matter. */
 const LIVING = new Set(['water', 'feed', 'pinch', 'defoliate', 'thin', 'jin', 'shari', 'seal', 'wire', 'bend', 'tidy', 'wash', 'moss', 'tie', 'graft']);
 /** What lay behind the end of a tree: dry soil, salt, rot, roots that were gone for another reason, or stores that ran out. */
@@ -229,11 +236,11 @@ export interface LogEntry { s: number; a: Action }
  *  wet: the water that reaches the leaves of a joint, against what the roots as a whole lift: 1 unless the wood or the roots below it differ from the rest. sat: the same for what goes up under each strip.
  *  seat: the strip of its parent a side shoot stands on, -1 for wood that runs on. from: how far from the heart of its parent its wood begins.
  *  active: how far the season lets anything move, 0 in the rest. roots: how full the store of the roots is.
- *  ground: the roots, joint by joint: p their parents, seat the strip at the foot of the trunk each stands under, seg where each begins and ends and how thick it is (7 numbers), fine the fine roots on each. */
+ *  ground: the roots, joint by joint: p their parents, seat the strip at the foot of the trunk each stands under, seg where each begins and ends and how thick it is (7 numbers), fine the fine roots on each, wet how full of water the soil around it is, 0 to 1. */
 export interface Scan {
   n: number; E: Float32Array; cam: Float32Array; aux: Float32Array; wood: Float32Array; up: Float32Array; leaf: Float32Array; src: Float32Array; made: Float32Array; pass: Float32Array; fill: Float32Array; go: Float32Array; bud: Float32Array; light: Float32Array; seat: Float32Array; from: Float32Array; wet: Float32Array; sat: Float32Array;
   active: number; turgor: number; cyt: number; roots: number; rootMass: number; water: number;
-  ground: { p: Int16Array; seat: Float32Array; seg: Float32Array; fine: Float32Array };
+  ground: { p: Int16Array; seat: Float32Array; seg: Float32Array; fine: Float32Array; wet: Float32Array };
   /** What was put on and beside the tree, where i, a and b are places in this reading. packs: moss on the foot of joint i, with its roots as in ground. joins: x is how much of what joint a passes goes into b. eased: the share of the pull on each joint that ties take off it. hid: the share of the light on each joint that a wall takes. Both are empty where there is none. */
   packs: { i: number; moss: number; near: number; mass: number; seat: number[]; seg: Float32Array }[]; joins: { a: number; b: number; seat: number; on: number; x: number }[]; eased: Float32Array; hid: Float32Array;
 }
@@ -247,7 +254,8 @@ export interface TreeData {
   species: SpeciesId; style: StyleId; seed: number; start: number; durationMs: number; relaxed: boolean;
   aim: StyleId | ''; // what its grower is making of it, and what the review judges by. `style` is only how it was started.
   step: number; rng: number; nextId: number; nextWire: number;
-  water: number; food: number; rootAge: number; rootWork: number; leafiness: number;
+  soil: Soil;       // the water, food, air and age of the soil, place by place. Tree.water, food, damp, rot and rootAge read it as one pot
+  rootWork: number; leafiness: number;
   rootMass: number; // fine roots, as a share of what the crown needs: 1 until they are cut
   store: number;    // sugar stored in the roots
   body: number;     // what the living wood above the ground can hold
@@ -262,8 +270,6 @@ export interface TreeData {
   bug?: SpeciesId;  // the species whose pests they are, when they came over from another kind of tree. Left out for its own
   foe: number;      // the insects that eat them, against as many as it takes to hold them
   mould: number;    // how much of its foliage a fungus has, 0 to 1
-  damp: number;     // how wet the soil has stood of late, 0 to 1: water where roots need air
-  rot: number;      // how much of the roots is rotting, 0 to 1
   hurt: number;     // the step in which the weather last harmed it, 0 for none
   stays: number[];  // joints that are tied to something that does not give: a stake beside the trunk, or a line from a branch to the pot
   holds?: Hold[];   // where those are made fast, for the ones whose place was chosen. Left out when there are none
@@ -275,6 +281,9 @@ export interface TreeData {
   died?: { s: number; by: Death }; // the step in which the last of it died, and what lay behind that
 }
 
+/** Eight cells around each of three places. */
+const SPOTS = 24;
+interface Lies { P: Float32Array; pot: Pot; size: number; spin: number; at: Uint8Array; by: Float32Array }
 const potVolume = (p: Pot) => {
   const s = POT_SHAPES.find((x) => x.id === p.shape)!;
   return s.w * s.d * s.h * p.size ** 3;
@@ -290,13 +299,6 @@ export const potOut = (p: Pot, x: number, y: number, z: number): V3 | null => {
   // Just under the surface the way out is up. Deeper, it is through the wall.
   if (-y < (1 - e) * Math.min(a, b)) return [0, 1, 0];
   return box ? (Math.abs(x) / a > Math.abs(z) / b ? [Math.sign(x) || 1, 0, 0] : [0, 0, Math.sign(z) || 1]) : norm([x / (a * a), 0, z / (b * b) + 1e-9]);
-};
-/** Where a point under the soil lies in the pot, 0 in the middle and 1 at the wall, and which way the wall is. The tree may stand turned in its pot (spin). */
-const potIn = (p: Pot, spin: number, x: number, z: number): V3 => {
-  const s = POT_SHAPES.find((q) => q.id === p.shape)!, a = (s.w / 2) * p.size - 0.08, b = (s.d / 2) * p.size - 0.08, c = Math.cos(spin), si = Math.sin(spin), u = x * c + z * si, v = z * c - x * si;
-  const box = p.shape === 'rectangle' || p.shape === 'slab', e = box ? Math.max(Math.abs(u) / a, Math.abs(v) / b) : Math.hypot(u / a, v / b);
-  let nu = box ? (Math.abs(u) / a > Math.abs(v) / b ? Math.sign(u) || 1 : 0) : u / (a * a), nv = box ? (nu ? 0 : Math.sign(v) || 1) : v / (b * b); const l = Math.hypot(nu, nv) || 1; nu /= l; nv /= l;
-  return [e, nu * c - nv * si, nu * si + nv * c];
 };
 /** How far the rim of the pot is from its middle, in a level direction. */
 export const potRim = (p: Pot, v: V3) => { const s = POT_SHAPES.find((q) => q.id === p.shape)!, a = (s.w / 2) * p.size, b = (s.d / 2) * p.size, l = Math.hypot(v[0], v[2]) || 1, x = Math.abs(v[0]) / l, z = Math.abs(v[2]) / l; return p.shape === 'rectangle' || p.shape === 'slab' ? Math.min(a / Math.max(x, 1e-6), b / Math.max(z, 1e-6)) : 1 / Math.hypot(x / a, z / b); };
@@ -333,9 +335,9 @@ export class Tree {
     const d: TreeData = {
       v: 1, species: o.species, style: o.style ?? 'informal', aim: o.style ?? '', seed: o.seed, start: o.start === 'sapling' ? SAPLING_YEARS : 0,
       durationMs: o.durationMs, relaxed: o.relaxed, step: 0, rng: r.s, nextId: 1, nextWire: 1,
-      water: 0.9, food: 0.7, rootAge: 0, rootWork: 0.25, leafiness: 0, rootMass: 1, store: SEED, body: 0, reserve: 1,
+      soil: freshSoil(0.9, 0.7), rootWork: 0.25, leafiness: 0, rootMass: 1, store: SEED, body: 0, reserve: 1,
       pot: o.pot, ground: { moss: 0.55, stone: 0, gravel: 'akadama' }, roots, wires: [], joins: [], flower: Math.floor(r.next() * 3),
-      spin: 0, due: 0, shelter: 0, dark: 0, pest: 0, foe: 0, mould: 0, damp: 0, rot: 0, hurt: 0, hurtBy: 0, stays: [], packs: [], wall: null,
+      spin: 0, due: 0, shelter: 0, dark: 0, pest: 0, foe: 0, mould: 0, hurt: 0, hurtBy: 0, stays: [], packs: [], wall: null,
     };
     const t = new Tree(d, [], []); t.living = t.heeds = o.sheet ?? SHEET;
     t.nodes.push(t.make({ p: -1, d: norm([r.gauss() * 0.05, 1, r.gauss() * 0.05]), len: 0.075, birth: 0.05, ext: 0.12, order: 0, main: true, tip: true, lb: 0 }));
@@ -368,9 +370,9 @@ export class Tree {
   /** A grower's first five years: the keeper below has the tree, and takes its wire off when it hands the tree over. */
   private nursery() {
     const target = SAPLING_YEARS * STEPS_PER_YEAR; this.keeper = true;
-    while (this.d.step < target) { this.d.water = 0.9; this.d.food = 0.8; this.step(); }
+    while (this.d.step < target) { this.water = 0.9; this.food = 0.8; this.step(); }
     this.keeper = false; for (const w of this.d.wires.slice()) this.act({ k: 'unwire', w: w.id }); for (const id of this.d.stays.slice()) this.act({ k: 'tie', n: id, on: false });
-    this.d.water = 0.85; this.d.food = 0.7;
+    this.water = 0.85; this.food = 0.7;
   }
 
   /** Indices of the axis that continues from node i. */
@@ -457,7 +459,7 @@ export class Tree {
     this.wires();
     if (prev > ph) this.winter();
     if (this.keeper) tend(this);
-    if (!d.died && this.dead) d.died = { s: d.step, by: this.moist < 0.5 ? 'dry' : this.brine > 0.2 ? 'salt' : d.rot > 0.25 ? 'rot' : d.rootMass < 0.2 ? 'roots' : 'spent' };
+    if (!d.died && this.dead) d.died = { s: d.step, by: this.felt(this.moisture()) < 0.5 ? 'dry' : this.brine > 0.2 ? 'salt' : this.rot > 0.25 ? 'rot' : d.rootMass < 0.2 ? 'roots' : 'spent' };
     d.rng = this.rng.s;
     this.settle();
     if (this.living) (this.skin ??= Body.for(this))?.step(this);
@@ -466,6 +468,7 @@ export class Tree {
   /** Saved trees hold 32-bit numbers. Rounding the living tree the same way keeps a reopened tree identical to one left open. */
   private settle() {
     const f = Math.fround;
+    for (const a of Object.values(this.d.soil) as number[][]) for (let c = 0; c < CELLS; c++) a[c] = Math.round(a[c] * 1e5) / 1e5;
     for (const q of this.d.roots) { if (q.r.length) { let a = 0; for (let k = 0; k < K; k++) { const w = q.r[k] = fix(q.r[k]); a += w * w; } q.a = (a * Math.PI) / K; } for (let k = 0; k < q.cam.length; k++) q.cam[k] = fix(q.cam[k]); q.a = Math.round(q.a * 1e9) / 1e9; q.f = fix(q.f); q.st = fix(q.st); }
     for (const p of this.d.packs) { p.near = fix(p.near); p.mass = fix(p.mass); for (const q of p.roots) { q.a = Math.round(q.a * 1e9) / 1e9; q.f = fix(q.f); q.len = fix(q.len); } }
     let thin: [number, number][] | undefined;
@@ -509,22 +512,20 @@ export class Tree {
     const ph = phaseOf(this.t), sun = sp.tropical ? 0.8 : smooth(0.2, 0.32, ph) * smooth(0.86, 0.72, ph);
     // It loses water by its leaves, as far as their pores are open, and some straight from the soil. A small pot is dry sooner than a deep one.
     const drink = clamp(d.leafiness / 1100, 0.1, 1.25) * sun * lerp(0.4, 1, this.turgor) * (1 + 0.6 * this.heat);
-    d.water = Math.max(0, d.water - (DT / this.waterYears) * (0.5 + 0.75 * drink) * clamp(Math.sqrt(2.6 / potVolume(d.pot)), 0.75, 1.5));
-    // What the soil cannot hold goes with the water that runs through it, and stays in soil that is dry. The caretaker rinses it well.
-    if (d.food > 1) d.food = 1 + (d.food - 1) * RINSE ** ((DT / this.waterYears) * d.water * (d.relaxed ? 4 : 1)); else d.food = Math.max(0, d.food - DT / (this.waterYears * 3.5));
-    if (d.relaxed) { if (d.water < 0.35) d.water = 0.85; if (d.food < 0.2) d.food = 0.65; }
-    d.rootAge += DT / clamp(potVolume(d.pot) / 2.2, 0.55, 1.7);
-    // Roots breathe. In fresh, open soil water runs through and draws air in behind it, and it is hard to give too much. Old soil has broken down to mud: kept wet, the roots in it suffocate and rot. Rotten roots drink nothing, so the soil stays wet, and it goes on. Dry spells stop it.
-    d.damp += (smooth(0.6, 0.92, d.water) - d.damp) * Math.min(1, DT / (0.8 * this.waterYears));
-    const sour = this.guarded ? 0 : this.sour; d.rot = clamp(d.rot + DT * (1.5 * sour * (0.15 + d.rot) - 0.9 * (1 - sour) * d.rot)); if (d.rot < 1e-4) d.rot = 0;
-    if (d.rot > 0) d.rootMass *= 1 - DT * 2 * d.rot;
-    // Salt draws the water out of the fine roots, as dry soil does, and they die.
-    const brine = this.brine; if (brine > 0) d.rootMass *= 1 - DT * PARCHED * brine;
+    const soil = d.soil, turn = DT / this.waterYears, fast = turn * clamp(Math.sqrt(2.6 / potVolume(d.pot)), 0.75, 1.5), R = d.roots, lies = this.lies(), old = this.mud(), lift = new Float32Array(CELLS); { const { by } = this.draws(lies), o = this.offers(); for (let j = 0; j < R.length; j++) for (let e = j * SPOTS; e < (j + 1) * SPOTS; e++) lift[lies.at[e]] += R[j].f * lies.by[e] * o[lies.at[e]] * (by[j] > 0 ? 1 : 0); }
+    dries(soil, d.pot, fast * 0.5, fast * 0.75 * drink, lift); seeps(soil, d.pot, turn, old);
+    // Food is used up: half of it by the roots, where they drink, and the rest goes by itself.
+    { let tot = 0; for (const x of lift) tot += x; for (let c = 0; c < CELLS; c++) soil.food[c] = Math.max(0, soil.food[c] - (turn / 3.5) * (tot > 0 ? 0.5 + (0.5 * lift[c]) / (tot * partOf(c)) : 1)); }
+    // The caretaker waters before the roots feel it, wherever they are, and before the meter warns, and rinses salt out well.
+    if (d.relaxed) { const salty = this.food > 1.1; if (this.water < 0.35 || this.moist < 0.28 || this.felt(this.moisture(), lies) < 0.98) pours(soil, 0.85, salty ? 3 : 0); if (this.food < 0.2) feeds(soil, 0.65 - this.food); }
+    // Roots breathe. In fresh, open soil water runs through and draws air in behind it, and it is hard to give too much. Old soil has broken down to mud: kept wet, the roots in it suffocate and rot. Rotten roots drink nothing, so the soil stays wet, and it goes on. Dry spells stop it. That goes place by place: the middle of an old ball dries last.
+    const years = DT / clamp(potVolume(d.pot) / 2.2, 0.55, 1.7), airless = this.airless(); for (let c = 0; c < CELLS; c++) { soil.age[c] += years; soil.damp[c] += (smooth(0.6, 0.92, soil.w[c]) - soil.damp[c]) * Math.min(1, turn / 0.8); const x = airless[c], y = clamp(soil.rot[c] + DT * (1.8 * x * (0.15 + soil.rot[c]) - 0.9 * (1 - x) * soil.rot[c])); soil.rot[c] = y < 1e-4 ? 0 : y; }
+    // Fine roots die where they rot, where salt draws the water out of them, and where the soil is dry: that is slow while the tree rests. And they grow where none of that is so.
+    const act = sp.tropical ? 0.6 : smooth(0.08, 0.16, ph) * smooth(0.97, 0.88, ph) * (1 - 0.8 * smooth(0.36, 0.46, ph) * smooth(0.74, 0.64, ph)), moist = this.moisture(), brine = this.brines(), dies = new Float32Array(CELLS), good = new Float32Array(CELLS);
+    for (let c = 0; c < CELLS; c++) { dies[c] = 1 - (1 - DT * 3 * soil.rot[c]) * (1 - DT * PARCHED * brine[c]) * (1 - DT * PARCHED * (1 - moist[c]) * lerp(0.15, 1, sun)); good[c] = moist[c] * (1 - soil.rot[c]) * (1 - brine[c]); }
+    const had = this.roots(), fit = R.map((q, j) => { const f = q.f; q.f *= 1 - this.there(dies, lies, j); return f * this.there(good, lies, j); }), can0 = had > 0 ? fit.reduce((a, x) => a + x, 0) / had : this.felt(good, lies); if (had > 0) d.rootMass *= this.roots() / had; else d.rootMass *= 1 - this.felt(dies, lies);
     // Cut roots grow back on sugar from their store. Roots grow most before the buds open and again in autumn, and little in the heat of summer.
-    const act = sp.tropical ? 0.6 : smooth(0.08, 0.16, ph) * smooth(0.97, 0.88, ph) * (1 - 0.8 * smooth(0.36, 0.46, ph) * smooth(0.74, 0.64, ph));
-    // In dry soil the fine roots die, and none grow. That is slow while the tree rests.
-    const moist = this.moist; if (moist < 1) d.rootMass *= 1 - DT * PARCHED * (1 - moist) * lerp(0.15, 1, sun);
-    if (d.rootMass < 1 && act * moist > 0) { const g = Math.min(1 - d.rootMass, DT * 4 * act * moist * (1 - d.rot) * (1 - brine) * (1.15 - d.rootMass)), cost = g * 0.5 * (d.body + SEED), can = d.store * DT * 6, f = cost > can ? can / cost : 1; d.rootMass += g * f; d.store -= cost * f;
+    if (d.rootMass < 1 && act * can0 > 0) { const g = Math.min(1 - d.rootMass, DT * 4 * act * can0 * (1.15 - d.rootMass)), cost = g * 0.5 * (d.body + SEED), can = d.store * DT * 6, f = cost > can ? can / cost : 1; if (had > 0 && d.rootMass > 0) { const k = (g * f * this.roots()) / (d.rootMass * can0 * had); for (let j = 0; j < R.length; j++) R[j].f += k * fit[j]; } d.rootMass += g * f; d.store -= cost * f;
       // With nothing left below, new roots are made slowly from what the wood above still holds, as far as there is living bark for it to come down.
       if (f < 0.2) { let held = 0; const way = this.way(); this.nodes.forEach((n, i) => { if (way[i]) held += n.st; }); const more = Math.min(g * (0.2 - f), (held * 0.05) / (0.5 * (d.body + SEED))), x = held > 0 ? (more * 0.5 * (d.body + SEED)) / held : 0; if (x > 0) { this.nodes.forEach((n, i) => { if (way[i]) n.st *= 1 - x; }); d.rootMass += more; } } }
   }
@@ -538,10 +539,13 @@ export class Tree {
   get heat(): number { return heatAt(this.weather(), phaseOf(this.t)) * (this.d.shelter ? 0.3 : 1); }
   /** A nursery, or the caretaker, brings a tree in for the nights that would harm it and out again in the morning. */
   private get guarded() { return this.d.relaxed || this.t < this.d.start; }
-  /** The share of the fine roots a frost of this depth kills. The roots are the tenderest part of a tree. In the ground they would be safe, but a pot freezes through, a small one first. */
-  private chill(cold: number) { return this.sp.tropical ? 0 : 0.5 * smooth(this.sp.hardy, this.sp.hardy + 0.4, cold * clamp((2.4 / potVolume(this.d.pot)) ** 0.25, 0.85, 1.25)); }
-  /** How far the soil is short of air, 0 to 1. */
-  get sour(): number { return smooth(0.35, 0.12, 1 - this.d.damp * (0.45 + 0.55 * clamp(this.d.rootAge / (this.sp.repotYears * 1.6)))); }
+  /** The share of the fine roots a frost of this depth kills in each cell of the soil. The roots are the tenderest part of a tree. In the ground they would be safe, but a pot stands in the cold with its wall and its surface: those go first, the middle last, and a small pot freezes through. chill: the same for all roots together. */
+  private chills(cold: number): Float32Array { const { hardy, tropical } = this.sp, c = cold * clamp((2.4 / potVolume(this.d.pot)) ** 0.25, 0.85, 1.25); return tropical ? new Float32Array(CELLS) : Float32Array.from(frosts(this.d.pot), (x) => 0.5 * smooth(hardy, hardy + 0.4, c * x)); }
+  private chill(cold: number) { return this.felt(this.chills(cold)); }
+  /** How far each cell of the soil has broken down to mud, 0 to 1, and how far it is short of air for that. sour: the same for the whole pot. A caretaker sees to it that the roots have air. */
+  private mud(): Float32Array { const y = this.sp.repotYears * 1.6; return Float32Array.from(this.d.soil.age, (a) => clamp(a / y)); }
+  private airless(): Float32Array { return this.guarded ? new Float32Array(CELLS) : stale(this.d.soil, this.d.pot, this.mud()); }
+  get sour(): number { return meanOf(stale(this.d.soil, this.d.pot, this.mud())); }
   /** Nothing in the wood lives any more. */
   get dead(): boolean { return this.nodes.every((n) => n.state !== ALIVE); }
   /** What the weather is about to do to a tree that stands in the open. */
@@ -589,7 +593,7 @@ export class Tree {
   private weathers(prev: number, ph: number) {
     const d = this.d; if (d.shelter && this.working(ph) > 0) d.dark += DT; if (this.guarded || d.shelter) return;
     const w = this.weather(), past = (x: number) => prev < x && ph >= x; if (w.storm && past(w.storm)) this.snap(w.gale, true); if (this.sp.tropical) return;
-    if (past(COLD)) { const dead = this.chill(w.cold); if (dead > 0.04) { d.rootMass *= 1 - dead; d.store *= 1 - dead; d.hurt = d.step; d.hurtBy = 2; } }
+    if (past(COLD)) { const by = this.chills(w.cold), dead = this.felt(by); if (dead > 0.04) { const lies = this.lies(); d.roots.forEach((q, j) => { const x = this.there(by, lies, j); q.f *= 1 - x; }); d.rootMass *= 1 - dead; d.store *= 1 - dead; d.hurt = d.step; d.hurtBy = 2; } }
     if (w.late && past(w.late)) this.freeze(w.bite); if (w.snow && past(SNOW)) this.snap(w.snow, false);
   }
   /** A late frost, after the buds have opened. Leaves and shoots that have not hardened yet are lost, most of all those under the open sky. The wood behind them lives: its sleeping buds open some weeks later, on what is left in store. */
@@ -621,7 +625,7 @@ export class Tree {
     if (!(warm > 0)) { d.pest *= 1 - DT * 14; d.foe *= 1 - DT * 6; if (d.pest < 1e-4) { d.pest = 0; delete d.bug; } if (d.foe < 1e-4) d.foe = 0; return; }
     if (d.step % 4 === 0 && hash((d.seed % 100003) + d.step, 990) < 0.08) { if (d.pest < 0.005) delete d.bug; d.pest += 0.01; }
     if (!d.pest && !d.foe) return;
-    const suits = this.bug.dry ? 0.75 + 0.75 * this.heat : 0.6 + 0.5 * Math.min(1.6, d.food) - 0.35 * this.heat, p = d.pest;
+    const suits = this.bug.dry ? 0.75 + 0.75 * this.heat : 0.6 + 0.5 * Math.min(1.6, this.food) - 0.35 * this.heat, p = d.pest;
     d.pest = clamp(p + DT * warm * p * (16 * suits * (1.45 - 0.6 * d.reserve) * (1 - p) - 34 * d.foe));
     d.foe = clamp(d.foe + DT * warm * (d.foe * (45 * p - 3) + (d.shelter ? 0 : 2 * p)), 0, 2);
     // The caretaker rinses them off before they do much.
@@ -631,7 +635,7 @@ export class Tree {
   private fungi(ph: number) {
     const d = this.d, sp = this.sp; if (this.t < 1) return; const warm = sp.tropical ? 0.8 : smooth(0.24, 0.34, ph) * smooth(0.84, 0.72, ph);
     if (!(warm > 0)) { d.mould *= 1 - DT * (sp.evergreen ? 3 : 14); if (d.mould < 1e-4) d.mould = 0; return; }
-    const sun = clamp(this.weather().sun * 1.4, -1, 1), wet = sp.mould.takes * (0.32 - 0.45 * sun * (d.shelter ? 0.3 : 1) + (d.shelter ? 0.42 : 0) + 0.25 * smooth(700, 1900, d.leafiness)) + 0.1 * d.damp;
+    const sun = clamp(this.weather().sun * 1.4, -1, 1), wet = sp.mould.takes * (0.32 - 0.45 * sun * (d.shelter ? 0.3 : 1) + (d.shelter ? 0.42 : 0) + 0.25 * smooth(700, 1900, d.leafiness)) + 0.1 * this.damp;
     d.mould = clamp(d.mould + DT * warm * (0.02 * Math.max(0, wet) + 30 * (wet - 0.5) * d.mould * (0.75 - d.mould))); if (d.mould < 1e-5) d.mould = 0;
     // The caretaker picks off what is spotted, and sees to its air.
     if (this.guarded && d.mould > 0.15) d.mould *= 0.2;
@@ -642,23 +646,60 @@ export class Tree {
   /** What the pot gives its roots: room, and so water and food. */
   private get potCap() { return 0.62 + 0.38 * clamp(potVolume(this.d.pot) / 2.4, 0.3, 1.8); }
   /** What food does for leaves and wood. Soil holds it by its volume: roots in a small pot soon have all of it, also right after a feed. */
-  private get fare() { return 0.7 + 0.3 * Math.min(1, this.d.food) * clamp(potVolume(this.d.pot) / 2.405, 0.3, 1.8); }
+  private get fare() { return 0.7 + 0.3 * this.felt(this.d.soil.food.map((x) => Math.min(1, x))) * clamp(potVolume(this.d.pot) / 2.405, 0.3, 1.8); }
   /** More nitrogen than the soil should hold, 0 to 1. It does not make a tree stouter: it drives long, soft shoots, and few of the buds turn into flowers. */
-  private get lush() { return smooth(0, 0.5, this.d.food - 1); }
-  /** How far salt in the soil keeps its water from the roots, 0 to 1. As the soil dries, what is dissolved in it gets stronger. */
-  get brine() { const x = this.d.food - 1; return x > 0 ? smooth(BRINE[0], BRINE[1], x / lerp(0.4, 1, this.d.water)) : 0; }
+  private get lush() { return this.felt(this.d.soil.food.map((x) => smooth(0, 0.5, x - 1))); }
+
+  /* ---------- soil ---------- */
+
+  /** The soil as one pot: the mean of its cells. Set, it is the same all through: that is for a nursery, a test and a trial, and no hand can do it. */
+  get water() { return meanOf(this.d.soil.w); }
+  set water(x: number) { this.d.soil.w.fill(x); }
+  /** The water where the fine roots are. That is what the player sees: a tall pot is dry at the top, where the roots drink, long before it is dry as a whole. */
+  get moist() { return this.felt(this.d.soil.w); }
+  get food() { return meanOf(this.d.soil.food); }
+  set food(x: number) { this.d.soil.food.fill(x); }
+  get damp() { return meanOf(this.d.soil.damp); }
+  set damp(x: number) { this.d.soil.damp.fill(x); }
+  get rootAge() { return meanOf(this.d.soil.age); }
+  set rootAge(x: number) { this.d.soil.age.fill(x); }
+  /** How much of the roots is rotting, 0 to 1. */
+  get rot() { return this.felt(this.d.soil.rot); }
+  set rot(x: number) { this.d.soil.rot.fill(x); }
+  /** Which cells the fine roots on every joint of root drink from, and how much of them stands in each: around its end, out beyond it as far as they reach, and a layer below it: in a deep pot they hang deeper. None for a root that lies out in the air. */
+  lies(P = this.rootPos()): Lies {
+    // Roots move once a year. As long as they lie where they lay, so does this.
+    const d = this.d, was = this.bedded; if (was && was.pot === d.pot && was.size === d.pot.size && was.spin === d.spin && was.P.length === P.length && was.P.every((x, i) => x === P[i])) return was;
+    const M = d.roots.length, floor = (POT_SHAPES.find((x) => x.id === d.pot.shape)!.h * d.pot.size) / LAYERS, at = new Uint8Array(M * SPOTS), by = new Float32Array(M * SPOTS);
+    for (let j = 0; j < M; j++) { const x = P[j * 3], y = P[j * 3 + 1], z = P[j * 3 + 2], v = d.roots[j].d, l = SPREAD / (Math.hypot(v[0], v[2]) || 1), o = j * SPOTS; if (y > 0) continue; around(d.pot, d.spin, x, y, z, at, by, o, 1 / 3); around(d.pot, d.spin, x + v[0] * l, y, z + v[2] * l, at, by, o + 8, 1 / 3); around(d.pot, d.spin, x, y - floor, z, at, by, o + 16, 1 / 3); }
+    return (this.bedded = { P, pot: d.pot, size: d.pot.size, spin: d.spin, at, by });
+  }
+  private bedded: Lies | null = null;
+  /** What the soil is like around root j (x: a number for every cell), and around all fine roots together: the mean of the pot when there are none. */
+  private there(x: ArrayLike<number>, l: Lies, j: number): number { let s = 0; for (let e = j * SPOTS; e < (j + 1) * SPOTS; e++) s += x[l.at[e]] * l.by[e]; return s; }
+  private felt(x: ArrayLike<number>, l = this.lies()): number { const R = this.d.roots; let s = 0, w = 0; for (let j = 0; j < R.length; j++) for (let e = j * SPOTS; e < (j + 1) * SPOTS; e++) { const k = R[j].f * l.by[e]; s += k * x[l.at[e]]; w += k; } return w > 0 ? s / w : meanOf(x); }
+  /** All fine roots, in the measure the roots carry them in. */
+  private roots(): number { let s = 0; for (const q of this.d.roots) s += q.f; return s; }
+  /** What each cell still gives, 0 when it is dry and 1 when it is moist. */
+  private moisture(): Float32Array { return Float32Array.from(this.d.soil.w, (w) => smooth(0, 0.17, w)); }
+  private get soaked() { return meanOf(this.moisture()); }
+  /** How far salt keeps the water of each cell from the roots, 0 to 1. As the soil dries, what is dissolved in it gets stronger. brine: the same as the roots feel it. */
+  private brines(): Float32Array { const { w, food } = this.d.soil; return Float32Array.from(food, (x, c) => (x > 1 ? smooth(BRINE[0], BRINE[1], (x - 1) / lerp(0.4, 1, w[c])) : 0)); }
+  get brine() { return this.felt(this.brines()); }
   /** Old soil full of circling roots gives up less than fresh soil. */
-  private get soil() { return 1 - 0.3 * clamp((this.d.rootAge - this.sp.repotYears * 1.4) / (this.sp.repotYears * 1.6)); }
-  /** What the soil still gives, 0 when it is dry and 1 when it is moist. */
-  private get moist() { return smooth(0, 0.17, this.d.water); }
-  /** How much water the soil offers a root where it lies, 0 to 1. P, j: where the roots end (rootPos), and which of them. The pot is one body of soil, so it is the same all through it, and nothing for a root that lies out in the air: only this has to change once the soil has places. */
-  private offer(P: Float32Array, j: number): number { return P[j * 3 + 1] > 0 ? 0 : this.soil * this.moist * (1 - 0.9 * this.brine); }
+  private tired(): Float32Array { const y = this.sp.repotYears; return Float32Array.from(this.d.soil.age, (a) => 1 - 0.3 * clamp((a - y * 1.4) / (y * 1.6))); }
+  private get soil() { return this.felt(this.tired()); }
+  /** How welcome each cell is to a root, 0 to 1: damp, with air in it and without salt. */
+  private welcome(): Float32Array { const { w } = this.d.soil, a = this.airless(), b = this.brines(); return Float32Array.from(w, (x, c) => (0.35 + 0.65 * smooth(0.05, 0.4, x)) * (1 - 0.85 * a[c]) * (1 - 0.8 * b[c])); }
+  /** How much water each cell offers a root, 0 to 1. */
+  private offers(): Float32Array { const m = this.moisture(), b = this.brines(); return this.tired().map((x, c) => x * m[c] * (1 - 0.9 * b[c])); }
   /** The water every joint of root brings, by its own fine roots and the soil around it, as a share of what the crown needs. all: what gets into the trunk together. best: the most that the soil offers anywhere.
    *  What a root lifts rises in the sapwood under the strips above it. Where that has dried, its water is of no use to the tree (pass). */
-  private draws(): { by: Float32Array; pass: Float32Array; all: number; best: number } {
-    const R = this.d.roots, M = R.length, P = this.rootPos(), by = new Float32Array(M), pass = new Float32Array(M).fill(1), n0 = this.nodes[0]; let sum = 0, all = 0, best = 0; for (const q of R) sum += q.f; const u = sum > 0 ? this.d.rootMass / sum : 0;
+  private draws(lies = this.lies()): { by: Float32Array; pass: Float32Array; all: number; best: number } {
+    const R = this.d.roots, M = R.length, soil = this.offers(), by = new Float32Array(M), pass = new Float32Array(M).fill(1), n0 = this.nodes[0]; let sum = 0, all = 0, best = 0; for (const q of R) sum += q.f; const u = sum > 0 ? this.d.rootMass / sum : 0;
     if (!n0.whole) { const c = new Float32Array(K); this.carries(n0, c); for (let j = 0; j < M; j++) { const q = R[j]; if (q.p >= 0) { pass[j] = pass[q.p]; continue; } let on = 0, tot = 0; for (let s = 0; s < K; s++) { const x = over(q, s); on += x * c[s]; tot += x; } pass[j] = smooth(0, 0.35, on / tot); } }
-    for (let j = 0; j < M; j++) { const o = this.offer(P, j); best = Math.max(best, o); all += (by[j] = u * R[j].f * o) * pass[j]; }
+    const m = this.felt(this.moisture(), lies), more = m > 0 ? Math.min(1, m / SHIFT) / m : 1;
+    for (let j = 0; j < M; j++) { const o = this.there(soil, lies, j) * more; best = Math.max(best, o); all += (by[j] = u * R[j].f * o) * pass[j]; }
     return { by, pass, all, best };
   }
   /** How far the leaves can keep their pores open, 0 to 1: the water the roots can lift against what the leaves lose. With the pores shut a leaf makes no sugar.
@@ -668,7 +709,7 @@ export class Tree {
     return clamp(this.draws().all * Math.min(1.1, (LIFT * this.potCap) / (d.leafiness * sun * (1 + 0.16 * this.heat) + 1e-6)));
   }
 
-  get rootbound() { return clamp(this.d.rootAge / (this.sp.repotYears * 1.4)); }
+  get rootbound() { return clamp(this.rootAge / (this.sp.repotYears * 1.4)); }
 
   /** Which way the first strip of cambium of every joint faces. Wood carries its strips along as it grows and bends, without turning around its own heart. */
   frames(): Float32Array {
@@ -1002,7 +1043,7 @@ export class Tree {
   /** Bark can make roots anywhere, where it is kept wet and dark and sugar and auxin pile up in it: above a ring, or a wire that bites. Where the sap runs on past it, as in a low branch that lies on wet soil, that takes years and gives few.
    *  The roots are paid for from what the wood above them holds, they live on it, and what they lift goes up to the leaves above them (lift). Returns the sugar they took. gt: the growing time that passed. */
   private strike(gt: number, all: Float32Array, grown: Float32Array): number {
-    const wet = this.moist, t = this.t; let took = 0;
+    const wet = this.soaked, t = this.t; let took = 0;
     for (const p of this.d.packs) {
       const i = this.idx(p.n), n = this.nodes[i]; if (!n || n.state !== ALIVE) { p.mass *= Math.max(0, 1 - 4 * gt); continue; }
       const on = this.open(n, this.nodes[n.p]), hold = this.hold(n) + this.larder(n, t), held = IDLE + (1 - IDLE) * (1 - on) * smooth(0.3, 1.1, hold > 0 ? n.st / hold : 0);
@@ -1059,15 +1100,15 @@ export class Tree {
    *  to: for every root of the mains and every strip of the trunk, how much of what comes down that strip goes to it: K numbers each. got: what comes down to each of them now, as a share of all.
    *  pat: how the sap of a joint is shared out over its own strips. come: the same before it strays sideways: bark where none comes from above has nothing to live on. */
   private web(flow: Float32Array) {
-    const R = this.d.roots, M = R.length, P = this.rootPos(), top = new Int16Array(M), deep = new Uint8Array(M), kids = new Uint8Array(M), way = new Float32Array(M), cap = new Float32Array(M), sub = new Float32Array(M), to = new Float32Array(M * K), got = new Float32Array(M), pat = new Float32Array(M * K), come = new Float32Array(M * K), mains: number[] = [], live = new Float32Array(K), side = new Float32Array(M);
+    const R = this.d.roots, M = R.length, P = this.rootPos(), top = new Int16Array(M), deep = new Uint8Array(M), kids = new Uint8Array(M), way = new Float32Array(M), cap = new Float32Array(M), sub = new Float32Array(M), to = new Float32Array(M * K), got = new Float32Array(M), pat = new Float32Array(M * K), come = new Float32Array(M * K), mains: number[] = [], live = new Float32Array(K), side = new Float32Array(M), lies = this.lies(P), kind = this.welcome();
     for (let j = 0; j < M; j++) { const q = R[j]; if (q.p < 0) { top[j] = j; mains.push(j); } else { top[j] = top[q.p]; deep[j] = deep[q.p] + 1; kids[q.p]++; } }
     // Where more than one grow from one end, each takes the bark on the side it turns to.
     for (let j = 0; j < M; j++) { const q = R[j]; if (q.p >= 0 && kids[q.p] > 1) { const a = R[q.p].d; side[j] = clamp((a[2] * q.d[0] - a[0] * q.d[2]) * 1.6, -1, 1); } }
     const lean = (j: number, k: number) => 1 + 0.9 * side[j] * SIN[k];
     for (let j = 0; j < M; j++) {
       const q = R[j]; way[j] = lives(q) > 0 ? 1 : 0; if (q.p >= 0) { const c = R[q.p].cam; let on = 1; if (c.length) { let a = 0, b = 0; for (let k = 0; k < K; k++) { const x = lean(j, k); a += x * c[k]; b += x; } on = smooth(0.06, 0.25, a / b); } way[j] *= way[q.p] * on; }
-      // Fine roots stand all along the younger root, somewhat more of them on the ends. Only the stout old root by the trunk has few, and what lies out in the air has none.
-      cap[j] = way[j] && P[j * 3 + 1] <= 0 ? way[j] * (q.len * (kids[j] ? 1 : 1.3) * (0.3 + 0.7 * Math.max(smooth(0, 3, deep[j]), smooth(0.045, 0.012, Math.sqrt(q.a / Math.PI)))) + (q.cut ? BURST * Math.sqrt(q.a / Math.PI) : 0)) : 0;
+      // Fine roots stand all along the younger root, somewhat more of them on the ends. Only the stout old root by the trunk has few, and what lies out in the air has none. They stand the denser, the better the soil is there.
+      cap[j] = way[j] && P[j * 3 + 1] <= 0 ? way[j] * this.there(kind, lies, j) * (q.len * (kids[j] ? 1 : 1.3) * (0.3 + 0.7 * Math.max(smooth(0, 3, deep[j]), smooth(0.045, 0.012, Math.sqrt(q.a / Math.PI)))) + (q.cut ? BURST * Math.sqrt(q.a / Math.PI) : 0)) : 0;
     }
     for (let j = M - 1; j >= 0; j--) { sub[j] += cap[j]; if (R[j].p >= 0) sub[R[j].p] += sub[j]; }
     // What comes down a strip goes to the living roots under it, or where there is none to the nearest one.
@@ -1137,13 +1178,15 @@ export class Tree {
     return up;
   }
 
-  /** Roots lengthen once a year, each end by a joint: out from the trunk and a little down, along the wall where they meet it, and no further than the pot has room for. Now and then one forks, more often where it is short for the sap it gets, and a cut end always does, a stout one into a fan. */
+  /** Roots lengthen once a year, each end by a joint: out from the trunk and a little down, along the wall where they meet it, and no further than the pot has room for. They turn to where the soil is damp and has air, run further towards it, and stay short where it is dry, salt or sour. Now and then one forks, more often where it is short for the sap it gets, and a cut end always does, a stout one into a fan. */
   private delve() {
-    // Dead root rots away in the soil. Only the stout foot of one stays, as dead wood.
-    { const all = this.d.roots, map = new Int16Array(all.length).fill(-1), out: Root[] = []; all.forEach((q, j) => { if (q.p >= 0 && (map[q.p] < 0 || !lives(q))) return; map[j] = out.length; if (q.p >= 0) q.p = map[q.p]; out.push(q); }); this.d.roots = out; }
+    // Dead root rots away in the soil. Only the stout foot of one stays, as dead wood. A thin end in soil that has gone sour, salt or dry dies back, and leaves its room to roots elsewhere.
+    { const all = this.d.roots, map = new Int16Array(all.length).fill(-1), out: Root[] = [], ends = new Uint8Array(all.length).fill(1), kind = this.welcome(), lies = this.lies(), year = Math.floor(this.t + 0.5); for (const q of all) if (q.p >= 0) ends[q.p] = 0;
+      all.forEach((q, j) => { if (q.p >= 0 && (map[q.p] < 0 || !lives(q) || (ends[j] && q.a < ROUND && 2.5 * this.there(kind, lies, j) < hash(q.seed, year + 77)))) return; map[j] = out.length; if (q.p >= 0) q.p = map[q.p]; out.push(q); }); this.d.roots = out; }
     const R = this.d.roots, M = R.length, P = this.rootPos(), kids = new Uint8Array(M), deep = new Uint8Array(M), top = new Int16Array(M), d = this.d, yr = Math.floor(this.t + 0.5), sh = POT_SHAPES.find((x) => x.id === d.pot.shape)!, floor = sh.h * d.pot.size - 0.06;
     const L = new Float32Array(M); let mains = 0, long = 0;
     for (let j = 0; j < M; j++) { const q = R[j]; deep[j] = q.p < 0 ? 1 : deep[q.p] + 1; top[j] = q.p < 0 ? j : top[q.p]; L[top[j]] += q.len; long += q.len; if (q.p >= 0) kids[q.p]++; else mains++; }
+    const soil = this.d.soil.w, short = this.airless(), salt = this.brines(), draw = Float32Array.from(soil, (w, c) => w * (1 - 0.85 * short[c]) * (1 - 0.8 * salt[c])), cells = new Uint8Array(8), part = new Float32Array(8), lure = (x: number, y: number, z: number) => { around(d.pot, d.spin, x, y, z, cells, part, 0, 1); let s = 0; for (let i = 0; i < 8; i++) s += draw[cells[i]] * part[i]; return s; };
     // A root runs as far as it is fed: by what the tree has in store, and by the sap that comes down its own side of the trunk.
     const fed = (j: number) => (0.55 + 0.45 * d.reserve) * Math.sqrt(clamp(R[top[j]].got * mains, 0.3, 1.8));
     // And it forks the more, the more sap comes down to it for the length of root there is on it.
@@ -1153,11 +1196,13 @@ export class Tree {
       const q = R[j], cut = q.cut > 0; q.cut = 0; if (kids[j] || deep[j] >= 10 || !lives(q) || R.length >= ROOTCAP - 1) continue;
       const h = hash(q.seed, yr), more = forks(j), n = cut && q.a > Math.PI * STUB * STUB ? 4 : cut || h < more ? 2 : 1;
       for (let c = 0; c < n; c++) {
-        const side = c === 1 && !cut, ang = (cut ? (n > 2 ? 1.05 - 0.7 * c : c ? -0.4 : 0.4) : side ? (h < more / 2 ? -0.8 : 0.8) : 0) + (hash(q.seed + c, yr + 31) - 0.5) * 0.5, l = (0.05 + 0.045 * hash(q.seed + c, yr + 7)) * (0.6 + 0.5 * q.w) * (side ? 0.7 : 1) * fed(j);
-        let v = rot(norm([q.d[0], 0, q.d[2] + 1e-9]), [0, 1, 0], ang), x = P[j * 3] + v[0] * l, z = P[j * 3 + 2] + v[2] * l, w = potIn(d.pot, d.spin, x, z);
+        const side = c === 1 && !cut, ang = (cut ? (n > 2 ? 1.05 - 0.7 * c : c ? -0.4 : 0.4) : side ? (h < more / 2 ? -0.8 : 0.8) : 0) + (hash(q.seed + c, yr + 31) - 0.5) * 0.5, X = P[j * 3], Y = P[j * 3 + 1], Z = P[j * 3 + 2], here = lure(X, Y, Z);
+        let v = rot(norm([q.d[0], 0, q.d[2] + 1e-9]), [0, 1, 0], ang); const beside = (a: number) => { const u = rot(v, [0, 1, 0], a); return lure(X + u[0] * PROBE, Y, Z + u[2] * PROBE); };
+        v = rot(v, [0, 1, 0], clamp(SEEK * (beside(0.8) - beside(-0.8)), -0.6, 0.6)); const dip = clamp(SEEK * (lure(X, Y - (floor + 0.06) / LAYERS, Z) - here), -0.3, 1);
+        const l = (0.05 + 0.045 * hash(q.seed + c, yr + 7)) * (0.6 + 0.5 * q.w) * (side ? 0.7 : 1) * fed(j) * lerp(0.4, 1, smooth(0, 0.4, here)) * clamp(1.9 + 5 * (beside(0) - here), 0.6, 3); let x = P[j * 3] + v[0] * l, z = P[j * 3 + 2] + v[2] * l, w = potIn(d.pot, d.spin, x, z);
         // At the wall a root turns and runs along it.
         if (w[0] > 0.9) { const o = v[0] * w[1] + v[2] * w[2]; v = norm([v[0] - w[1] * (o + 0.15), 0, v[2] - w[2] * (o + 0.15) + 1e-9]); x = P[j * 3] + v[0] * l; z = P[j * 3 + 2] + v[2] * l; w = potIn(d.pot, d.spin, x, z); if (w[0] > 0.97) continue; }
-        const y = P[j * 3 + 1] - l * (side ? 0.4 : 0.04), dir = norm([v[0], y < -floor ? 0 : side ? -0.4 : -0.04, v[2]]);
+        const down = Math.max((w[0] > 0.8 ? 1.2 : side ? 0.5 : deep[j] < 3 ? 0.04 : 0.25) + dip, (Y + 0.02) / l), dir = norm([v[0], Y - l * down < -floor ? 0 : -down, v[2]]);
         R.push({ p: j, seat: q.seat, d: fix3(dir), len: fix(l), a: ROOT0, f: 0, w: fix(q.w * (side ? 0.6 : cut ? 0.8 : 1)), seed: Math.floor(hash(q.seed, yr * 2 + c + 1) * 1e6), cut: 0, st: 0, got: 0, r: [], cam: [] });
       }
     }
@@ -1166,7 +1211,7 @@ export class Tree {
   /** Root pruning is a cut. The ball of roots is taken off from the outside in, until `take` of the length of root in it is gone, and what does not fit the pot goes too. The fine roots on it go with it.
    *  Combing lays what is left straight out from the trunk and level. Returns the share of the fine roots that was lost. */
   private rootCut(take: number, comb: boolean): number {
-    const d = this.d, R = d.roots, M = R.length, P = this.rootPos(), E = new Float32Array(M), gone = new Uint8Array(M), map = new Int16Array(M).fill(-1), out: Root[] = [], top = new Int16Array(M), was = new Float32Array(M), is = new Float32Array(M); let long = 0, had = 0, left = 0;
+    const d = this.d, R = d.roots, M = R.length, P = this.rootPos(), E = new Float32Array(M), gone = new Uint8Array(M), map = new Int16Array(M).fill(-1), out: Root[] = [], top = new Int16Array(M), was = new Float32Array(M), is = new Float32Array(M), floor = POT_SHAPES.find((x) => x.id === d.pot.shape)!.h * d.pot.size - 0.06; let long = 0, had = 0, left = 0;
     for (let j = 0; j < M; j++) { E[j] = potIn(d.pot, d.spin, P[j * 3], P[j * 3 + 2])[0]; long += R[j].len; had += R[j].f; top[j] = R[j].p < 0 ? j : top[R[j].p]; was[top[j]] += R[j].f; }
     // How much of a root is left when everything beyond lim goes. What grew from a cut root goes with it, also where it turned back in.
     const part = (j: number, lim: number) => { const e0 = R[j].p < 0 ? 0 : E[R[j].p]; return E[j] > lim ? clamp((lim - e0) / (E[j] - e0), 0.1, 1) : 1; }, stays = (lim: number) => { let l = 0; for (let j = 0; j < M; j++) { const p = R[j].p; gone[j] = p >= 0 && (gone[p] || E[p] > lim) ? 1 : 0; if (!gone[j]) l += R[j].len * part(j, lim); } return l; };
@@ -1181,6 +1226,8 @@ export class Tree {
     for (let j = 0; j < out.length; j++) {
       const q = out[j]; if (q.p >= 0) q.p = map[q.p]; if (q.cut === 2) q.cut = 1; const o = q.p * 3;
       if (comb) { const v = q.p < 0 ? q.d : norm([Q[o] + q.d[0] * q.len, 0, Q[o + 2] + q.d[2] * q.len + 1e-9]); q.d = fix3(norm([v[0], -0.04, v[2]])); }
+      // In a shallower pot what stood deeper is laid level on its floor.
+      const y = q.p < 0 ? 0 : Q[o + 1]; if (y + q.d[1] * q.len < -floor) q.d = fix3(norm([q.d[0], Math.min(0, (-floor - y) / q.len), q.d[2] + 1e-9]));
       for (let c = 0; c < 3; c++) Q[j * 3 + c] = (q.p < 0 ? 0 : Q[o + c]) + q.d[c] * q.len;
     }
     d.roots = out;
@@ -1272,7 +1319,7 @@ export class Tree {
     if (this.wat.length < N * K) this.wat = new Float32Array(this.sap.length);
     const X = this.wat, cross = this.crossing();
     // Roots that stand higher up, in moss or where a branch lies on the soil, bring theirs in on the way.
-    const more = new Map<number, number>(), turned = new Float32Array(N), T = this.turgor; for (const p of this.d.packs) if (p.mass > 0) more.set(this.idx(p.n), (p.mass * this.moist) / Math.max(T, 0.12));
+    const more = new Map<number, number>(), turned = new Float32Array(N), T = this.turgor; for (const p of this.d.packs) if (p.mass > 0) more.set(this.idx(p.n), (p.mass * this.soaked) / Math.max(T, 0.12));
     for (let i = 0; i < N; i++) {
       const n = this.nodes[i], o = i * K, po = n.p * K;
       // What comes up to its foot, strip by strip.
@@ -1599,7 +1646,7 @@ export class Tree {
     // In summer that only holds when the whole crown has lost its leaves: what is pinched here and there gets its own share and no more.
     const whole = win === sp.flushes[0] && !loosed ? 1 : lost, spare = whole * Math.max(0, this.nodes[0].aux * PRESS - Qs[0]) * 0.6, few = 1 + 0.9 * whole * smooth(0.4, 0.05, (Qs[0] + fed) / cap), want = (Qs[0] + fed + spare) * (sp.conifer ? 1.95 : 2.35) * sp.vigour * few + 7 * smooth(0, 1, t);
     // On low stores a tree builds little. Not one that has lost most of its twigs and stands there as stout wood, after a drought: it wakes what sleeps in its bark, on whatever it has left.
-    const ask = Math.min(cap * (1 + 0.3 * this.lush), want * (1 + 0.5 * this.lush)) * (0.65 + 0.35 * Math.min(1, d.food)) * smooth(0, 0.22, d.water + 0.05) * lerp(LEAN, 1, Math.max(lost, smooth(2, 1, N / d.body), smooth(0.6, 0.92, d.reserve)));
+    const ask = Math.min(cap * (1 + 0.3 * this.lush), want * (1 + 0.5 * this.lush)) * (0.65 + 0.35 * this.felt(d.soil.food.map((x) => Math.min(1, x)))) * smooth(0, 0.22, this.felt(d.soil.w) + 0.05) * lerp(LEAN, 1, Math.max(lost, smooth(2, 1, N / d.body), smooth(0.6, 0.92, d.reserve)));
     const sweet = new Float32Array(N), least = clamp(3 / (ask + 1e-6)), force = (i: number) => Math.max(least, smooth(0.08, lerp(0.85, 0.4, lost), sweet[i])) * scale;
     // What a stripped joint still has to pay for its own new leaves is not there for its buds. Only when the whole crown is bare does all the wood stand in for it.
     const owes = (n: Node) => (t - n.defol < 0.16 ? LEAF * sp.cost * this.leaf(n, t) * (1 - this.out(n, t)) * (1 - lost) : 0);
@@ -1966,13 +2013,13 @@ export class Tree {
     switch (a.k) {
       case 'water': {
         // Water that runs through takes salt with it, also out of soil that is wet already.
-        if (d.food > 1.1) { const was = d.food; d.food = 1 + (was - 1) * FLUSH; d.water = 1; d.damp += (1 - d.damp) * 0.2; return { ok: true, msg: was > 1.4 ? d.food > 1.4 ? 'Watered through. Part of the salt ran out with it. Water again to take out more.' : 'Watered through. Most of the salt has run out with it.' : 'Watered until it ran from the drainage holes.' }; }
-        if (d.water > 0.9) return { ok: false, msg: 'The soil is still moist. Wait until the surface begins to dry.' };
-        const sour = !d.relaxed && this.sour > 0.3; d.water = 1; return sour ? { ok: true, warn: true, msg: 'Watered, but this old soil has hardly dried since the last time. Roots need air as well: let it dry further.' } : { ok: true, msg: 'Watered until it ran from the drainage holes.' };
+        const was = this.food, wet = Math.min(this.water, this.moist); if (was > 1.1) { pours(d.soil, 1, 1); d.soil.damp = d.soil.damp.map((x) => x + (1 - x) * 0.2); return { ok: true, msg: was > 1.4 ? this.food > 1.4 ? 'Watered through. Part of the salt ran out with it. Water again to take out more.' : 'Watered through. Most of the salt has run out with it.' : 'Watered until it ran from the drainage holes.' }; }
+        if (wet > 0.9) return { ok: false, msg: 'The soil is still moist. Wait until the surface begins to dry.' };
+        const sour = !d.relaxed && this.sour > 0.3; pours(d.soil, 1, 1); if (Math.min(this.water, this.moist) < 0.9) return { ok: true, msg: 'Watered until it ran from the drainage holes. Soil this dry lets much of it run past. It is wet at the top, and the rest follows: water again soon.' }; return sour ? { ok: true, warn: true, msg: 'Watered, but this old soil has hardly dried since the last time. Roots need air as well: let it dry further.' } : { ok: true, msg: 'Watered until it ran from the drainage holes.' };
       }
       case 'feed': {
-        const was = d.food; if (was > 2.9) return { ok: false, msg: 'The soil is full of salt. It can take no more.' };
-        d.food = clamp(was + FEED, 1, 3); if (d.food > 1.25) return { ok: true, warn: true, msg: 'There was still feed in the soil. What the roots cannot use stays behind as salt. It draws the water out of them, and they burn. Leave it now, and water it through.' };
+        const was = this.food; if (was > 2.9) return { ok: false, msg: 'The soil is full of salt. It can take no more.' };
+        feeds(d.soil, clamp(was + FEED, 1, 3) - was); if (this.food > 1.25) return { ok: true, warn: true, msg: 'There was still feed in the soil. What the roots cannot use stays behind as salt. It draws the water out of them, and they burn. Leave it now, and water it through.' };
         return season === 'winter' && !sp.tropical ? { ok: true, warn: true, msg: 'Fed. In winter the tree takes up very little.' } : { ok: true, msg: 'Organic feed placed on the soil.' };
       }
       case 'prune': {
@@ -2136,19 +2183,17 @@ export class Tree {
       }
       case 'seal': { const n = this.byId(a.n); if (!n || n.cut < 0) return { ok: false, msg: 'There is no open wound here.' }; if (n.sealed) return { ok: false, msg: 'This wound is already sealed.' }; n.sealed = true; return { ok: true, msg: 'Wound sealed. The callus will close faster.' }; }
       case 'repot': {
-        d.pot = a.pot;
-        d.rootAge = a.roots === 'light' ? d.rootAge * 0.35 : 0;
+        const from = d.pot, spin = d.spin, rotten = this.rot > 0.15; d.pot = a.pot;
         const p = phaseOf(this.t);
         const good = sp.tropical ? season !== 'winter' : p > 0.12 && p < 0.34;
         // The roots that are cut off take their store with them, and until new ones have grown the tree lifts less water. Before the buds open that costs little. In full leaf the pores close and the tree makes no sugar for weeks.
         if (a.tilt && Math.abs(a.tilt.a) > 1e-3) this.rotateSubtree(0, norm(a.tilt.axis), clamp(a.tilt.a, -0.6, 0.6));
         if (a.spin) { d.spin += a.spin; const on = (az: number) => (((az + a.spin!) % TAU) + TAU) % TAU; if (d.wall) d.wall = { ...d.wall, az: on(d.wall.az) }; if (d.holds) d.holds = d.holds.map((h) => ({ ...h, az: on(h.az) })); } // the wall stays where it stands, and so does a stake
         const off = this.rootCut(TAKE[a.roots], a.roots === 'radial'); d.rootMass *= 1 - off; d.store *= 1 - off;
-        // Dead roots come away with the old soil, and in the new soil there is air.
-        const rotten = d.rot > 0.15; d.rot *= { light: 0.5, normal: 0.2, radial: 0.08 }[a.roots]; d.damp = Math.min(d.damp, 0.3);
+        // Dead roots come away with the old soil, and in the new soil there is air. Light work leaves the old ball around the trunk as it was.
+        d.soil = renews(d.soil, from, spin, d.pot, d.spin, KEEP[a.roots]);
         d.rootWork = clamp(d.rootWork + { light: 0.02, normal: 0.08, radial: 0.2 }[a.roots]);
-        if (d.food > 1) d.food = 1 + (d.food - 1) * { light: 0.5, normal: 0.2, radial: 0.08 }[a.roots];
-        d.water = 1; if (rotten) return { ok: true, msg: 'The rotten roots came away with the old soil. What is left can breathe again. Water sparingly until it grows.' };
+        if (rotten) return { ok: true, msg: 'The rotten roots came away with the old soil. What is left can breathe again. Water sparingly until it grows.' };
         return good ? { ok: true, msg: 'Repotted into fresh soil at the right moment.' } : { ok: true, warn: true, msg: 'Repotted out of season. Expect a slow recovery.' };
       }
       case 'ground': d.ground = a.g; return { ok: true };
@@ -2241,7 +2286,7 @@ export class Tree {
     const b = Tree.load(s); b.flush(sp.flushes.find((w) => w[0] > ph) ?? sp.flushes[0]);
     for (let j = N; j < b.nodes.length; j++) { let i = b.nodes[j].p; while (i >= N) i = b.nodes[i].p; bud[i] += b.nodes[j].len; }
     return { n: N, E: this.frames(), cam, aux, wood, up, leaf, src, made: pr.made, pass: pr.pass, fill, go, bud, light: Float32Array.from(this.nodes, (n) => n.q), seat: Float32Array.from(this.nodes, (n) => n.seat), from: Float32Array.from(this.nodes, (_, i) => this.born(i)), wet: Float32Array.from(a.nodes, (n) => n.wet), sat: a.wat.slice(0, N * K),
-      ground: this.ground(), ...this.beside(), active, turgor: this.turgor, cyt: this.cytokinin(now), roots: clamp(d.store / ((d.body + SEED) * Math.max(d.rootMass, 0.05))), rootMass: d.rootMass, water: d.water };
+      ground: this.ground(), ...this.beside(), active, turgor: this.turgor, cyt: this.cytokinin(now), roots: clamp(d.store / ((d.body + SEED) * Math.max(d.rootMass, 0.05))), rootMass: d.rootMass, water: this.moist };
   }
 
   /** What the ties take off every joint, as a share of what pulls at it without them. rest: the ties that stay on in the second. */
@@ -2263,7 +2308,7 @@ export class Tree {
   private ground(): Scan['ground'] {
     const R = this.d.roots, P = this.rootPos(), seg = new Float32Array(R.length * 7);
     R.forEach((q, j) => { const o = q.p * 3; seg.set([q.p < 0 ? 0 : P[o], q.p < 0 ? 0 : P[o + 1], q.p < 0 ? 0 : P[o + 2], P[j * 3], P[j * 3 + 1], P[j * 3 + 2], Math.sqrt(q.a / Math.PI)], j * 7); });
-    return { p: Int16Array.from(R, (q) => q.p), seat: Float32Array.from(R, (q) => q.seat), seg, fine: Float32Array.from(R, (q) => q.f) };
+    const lies = this.lies(P); return { p: Int16Array.from(R, (q) => q.p), seat: Float32Array.from(R, (q) => q.seat), seg, fine: Float32Array.from(R, (q) => q.f), wet: Float32Array.from(R, (_, j) => this.there(this.d.soil.w, lies, j)) };
   }
 
   /** One joint as a cut through it would show it. */
@@ -2291,7 +2336,7 @@ export class Tree {
     const drop = n0.order; for (const n of out) { n.d = turn(n.d); n.p = n.p < 0 ? -1 : map[n.p]; n.order = Math.max(0, n.order - drop); }
     const f = out[0]; f.p = -1; f.seat = -1; f.at = 0; f.col = 0; f.main = true;
     const on = new Set(out.map((n) => n.id)), side = cross(up, e0), R = p0.roots.map((q) => { const a = (q.seat * TAU) / K; return { ...q, d: fix3(norm([e0[0] * Math.cos(a) + side[0] * Math.sin(a), -0.04, e0[2] * Math.cos(a) + side[2] * Math.sin(a)])) }; }); let body = 0; for (const n of out) if (n.state === ALIVE) body += this.hold(n);
-    const d: TreeData = { ...s.d, aim: '', rng: Math.floor(hash(this.d.seed % 1e6, id) * 4294967296), pot, spin: 0, rootAge: 0, rootWork: 0.1, rootMass: p0.mass, store: 0, body, leafiness: 0, holds: undefined, due: 0, damp: 0.3, rot: 0, hurt: 0, hurtBy: 0, water: 1, roots: R,
+    const d: TreeData = { ...s.d, aim: '', rng: Math.floor(hash(this.d.seed % 1e6, id) * 4294967296), pot, spin: 0, soil: freshSoil(1, Math.min(1, this.food), 0.3), rootWork: 0.1, rootMass: p0.mass, store: 0, body, leafiness: 0, holds: undefined, due: 0, hurt: 0, hurtBy: 0, roots: R,
       wires: s.d.wires.map((w) => ({ ...w, nodes: w.nodes.filter((x) => on.has(x)), bends: w.bends.filter((x) => on.has(x.n)).map((x) => ({ ...x, k: turn(x.k) })) })).filter((w) => w.nodes.length && on.has(w.root)), stays: [], packs: s.d.packs.filter((p) => p.n !== id && on.has(p.n)), joins: s.d.joins.filter((j) => on.has(j.a) && on.has(j.b)), wall: null, cutting: s.d.step };
     for (const n of out) if (n.wire >= 0 && !d.wires.some((w) => w.id === n.wire)) { n.wire = -1; n.grip = 0; }
     // The cut goes through the ring when there is one: bare wood under it would only die back.

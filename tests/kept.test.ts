@@ -29,7 +29,7 @@ describe('a kept tree', () => {
     // And it goes on the same, after the same deed.
     const deed = (t: TreeT) => { t.apply({ k: 'prune', n: t.nodes[t.axis(0)[6]].id }); t.advanceTo(10.8); return t; }; expect(differ(deed(fresh(o, 9.9)).save(), deed(kept(o, 9.9)).save())).toEqual([]);
   });
-  it('is a copy, so that nothing a test does to it comes back', () => { const o = kind('elm', true), a = kept(o, 6.3), was = a.save(); a.apply({ k: 'prune', n: a.nodes[a.axis(0)[3]].id }); a.d.water = 0; a.nodes[0].w.fill(0); a.skin!.s.x.fill(0); a.advanceTo(6.5); expect(differ(was, kept(o, 6.3).save())).toEqual([]); });
+  it('is a copy, so that nothing a test does to it comes back', () => { const o = kind('elm', true), a = kept(o, 6.3), was = a.save(); a.apply({ k: 'prune', n: a.nodes[a.axis(0)[3]].id }); a.water = 0; a.d.soil.age.fill(9); a.nodes[0].w.fill(0); a.skin!.s.x.fill(0); a.advanceTo(6.5); expect(differ(was, kept(o, 6.3).save())).toEqual([]); });
   it('goes by everything it was made with', () => { const n = files().length, o = kind('elm', false); kept(o, 5.5); const one = files().length; expect(one).toBe(n + 2); for (const more of [{ seed: 6 }, { relaxed: false }, { keeper: true }, { pot: { ...o.pot, size: 1.1 } }, { style: 'upright' }, { sheet: true }] as Partial<Kind>[]) { const m = files().length; kept({ ...o, ...more }, 5.5); expect(files().length, JSON.stringify(more)).toBeGreaterThan(m); } });
   it('is grown again when its file is spoiled, or is not what its name says', () => {
     const o = kind('maple', false), straight = fresh(o, 6.3).save(), mine = files().filter((f) => f.includes('maple') && f.endsWith(String(straight.d.step))); expect(mine.length).toBe(1);
