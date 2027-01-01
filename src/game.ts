@@ -40,6 +40,15 @@ export const gearMenu = signal<{ k: Grip['k']; id: number; x: number; y: number 
 export const shoot = signal<number | null>(null);
 /** The wood that is about to be tied, while its keeper points at where the tie is made fast. */
 export const knot = signal<number | null>(null);
+/** The side of the soil that was pointed at: to feel how wet it is there, and to water it. az: as the tree stands in its pot. */
+export const soilMenu = signal<{ az: number; x: number; y: number } | null>(null);
+/** While the tree stands out of its pot: the roots that are cut, each a joint and how far along it, and the one the pointer is on. */
+export const rooting = signal<{ cuts: [number, number][]; over: [number, number] | null } | null>(null);
+/** Cut a root there, or leave it on when it is one that was to go already. */
+function snipRoot(j: number, u: number) {
+  const r = rooting.value, R = data.value?.roots; if (!r || !R?.[j]) return; const line = new Set<number>(); for (let i = j; i >= 0; i = R[i].p) line.add(i); const at = r.cuts.find(([i, k]) => line.has(i) && (i !== j || k <= u + 0.25));
+  sound.snip(); rooting.value = { over: null, cuts: at ? r.cuts.filter((c) => c !== at) : [...r.cuts.filter(([i]) => { for (let k = i; k >= 0; k = R[k].p) if (k === j) return false; return true; }), [j, +Math.min(0.98, Math.max(0.1, u)).toFixed(2)]] };
+}
 /** How high and how wide the next screen is, against one that goes by the tree. */
 export const screenSize = signal({ high: 1, wide: 1 });
 /** A screen as the tree in sight would get it: a little higher than its crown. */
@@ -89,7 +98,7 @@ export function mountViewer(canvas: HTMLCanvasElement) {
 export function show(s: Snapshot, frame: boolean | 'jump' = false, growMs = 0) {
   if (!viewer) return;
   const d = s.data; if (s.scan) { inside.value = s.scan; viewer.scanned = s.scan; }
-  viewer.setTree(s.mesh, { species: d.species, pot: d.pot, ground: d.ground, seed: d.seed, flower: d.flower, water: s.vitals.water, phase: s.vitals.phase, spin: d.spin, trunkR: s.vitals.trunkR, gear: gearOf(d) }, growMs);
+  viewer.setTree(s.mesh, { species: d.species, pot: d.pot, ground: d.ground, seed: d.seed, flower: d.flower, soil: d.soil.w, phase: s.vitals.phase, spin: d.spin, trunkR: s.vitals.trunkR, gear: gearOf(d) }, growMs);
   if (frame) viewer.frame(frame !== 'jump');
 }
 export function setScene(s: SceneId, l: LightId) {
@@ -259,7 +268,7 @@ export async function saveActive(cloud = false): Promise<void> {
 }
 export async function closeTree() {
   clearTimeout(timer); stopLaying(); opened++; if (active.value && sim) { try { await saveActive(true); } catch (e) { console.error(e); } }
-  sim?.close(); sim = null; active.value = null; vitals.value = null; data.value = null; last = null; lens.value = null; inside.value = null; probe.value = null; viewer?.setScan(null, null); wireMenu.value = null; confirmCut.value = null; tool.value = 'look'; viewer?.endPhoto(); viewer?.mark(null);
+  sim?.close(); sim = null; active.value = null; vitals.value = null; data.value = null; last = null; lens.value = null; inside.value = null; probe.value = null; viewer?.setScan(null, null); wireMenu.value = null; soilMenu.value = null; confirmCut.value = null; tool.value = 'look'; viewer?.endPhoto(); viewer?.mark(null);
 }
 export function pauseActive(p: boolean) { const r = active.value; if (!r) return; const n = { ...r, anchor: { real: Date.now(), sim: simNow(r) }, paused: p }; active.value = n; replace(n); void saveActive(); }
 export function renameActive(name: string) { const r = active.value; if (!r) return; const n = { ...r, name: name.trim().slice(0, 40) || r.name }; active.value = n; replace(n); void saveActive(); }
@@ -270,7 +279,7 @@ export async function act(a: Action): Promise<boolean> {
   const s = sim; if (!s || !active.value) return false;
   const q = await s.ask({ k: 'act', a }); if (sim !== s) return false; accept(q.snap!); const r = q.result!;
   if (!r.ok) { if (r.msg) toast(r.msg, { warn: true }); return false; }
-  SOUND[a.k]?.(); if (a.k === 'bend' && r.warn) sound.crack(); if (a.k === 'water') viewer?.water();
+  SOUND[a.k]?.(); if (a.k === 'bend' && r.warn) sound.crack(); if (a.k === 'water') viewer?.water(a.az === undefined ? undefined : a.az - data.value!.spin);
   const u = UNDO[a.k]; const text = r.msg ?? u; if (text) toast(text, { warn: r.warn, undo: u !== undefined });
   void saveActive(); return true;
 }
@@ -518,8 +527,9 @@ function attachTools(v: Viewer) {
   /** On a touch screen the screen is shown first, and put there by a second step. Its size can still be changed in between. */
   const offer = (x: number, y: number) => { confirmCut.value = { x, y, go: () => { confirmCut.value = null; const w = screen(side!); wipe(); void act({ k: 'wall', wall: w }); } }; };
   const hover = (x: number, y: number) => {
+    if (rooting.value) { const h = v.root(x, y), was = rooting.value.over; c.style.cursor = h ? 'pointer' : ''; if (h?.j !== was?.[0] || (h && Math.abs(h.u - was![1]) > 0.1)) rooting.value = { ...rooting.value, over: h ? [h.j, h.u] : null }; return null; }
     aim = null; at = { x, y };
-    const t = tool.value; if (t === 'look' || !editable()) { if (!probe.value) v.mark(null); c.style.cursor = t === 'look' && lens.value && editable() && v.pick(x, y, 12) ? 'pointer' : ''; return null; }
+    const t = tool.value; if (t === 'look' || !editable()) { if (!probe.value) v.mark(null); c.style.cursor = t === 'look' && editable() && (lens.value ? v.pick(x, y, 12) : !vitals.value?.dead && !hold.value && earth(x, y) !== null) ? 'pointer' : ''; return null; }
     const takes = BRUSHED[t]; if (takes) { const ids = v.brush(x, y, BRUSH, (f) => !!(f & takes)); const m = new Uint8Array(mesh().ids.length); ids.forEach((i) => { m[i] = 3; }); brushSet?.forEach((i) => { m[i] = 3; }); v.mark(m); c.style.cursor = 'none'; return null; }
     if (t === 'wall') { place(screen(sideOf(x, y))); c.style.cursor = 'pointer'; return null; }
     if (t === 'graft') { const a = shoot.value === null ? -1 : mesh().ids.indexOf(shoot.value); if (shoot.value !== null && a < 0) shoot.value = null; own = a >= 0 ? above(a, 1) : null; }
@@ -533,6 +543,8 @@ function attachTools(v: Viewer) {
     aim = { id: h.id, x, y, az: t === 'shari' ? facing(h) : undefined }; if (cost && cost.id !== h.id) { cost = null; note.value = null; } paint(t, h.index, h.id); if (t === 'shari') void foresee();
     return h;
   };
+  /** The side of the soil that is pointed at, as the tree stands in its pot. Wood in front of it goes first. */
+  const earth = (x: number, y: number): number | null => { const g = v.ground(x, y); if (!g || !data.value) return null; const a = Math.atan2(g.z, g.x); return Math.hypot(g.x, g.z) < 0.95 * potRim(data.value.pot, [Math.cos(a), 0, Math.sin(a)]) && !v.pick(x, y, 6) ? a + data.value.spin : null; };
   const use = (x: number, y: number) => {
     if (tool.value === 'tie' && knot.value !== null) { const n = knot.value, to = fast(x, y); knot.value = null; wipe(); void act(tie(n, to)); return; }
     if (tool.value === 'wall') { const w = screen(sideOf(x, y)); wipe(); void act({ k: 'wall', wall: w }); return; }
@@ -545,7 +557,7 @@ function attachTools(v: Viewer) {
     wipe();
   };
   c.addEventListener('pointerdown', (e) => {
-    touch = e.pointerType === 'touch'; down = { x: e.clientX, y: e.clientY, moved: false }; wireMenu.value = null; gearMenu.value = null; if (confirmCut.value) { confirmCut.value = null; wipe(); } if (e.button !== 0 || !editable()) return; const t = tool.value;
+    touch = e.pointerType === 'touch'; down = { x: e.clientX, y: e.clientY, moved: false }; wireMenu.value = null; gearMenu.value = null; soilMenu.value = null; if (confirmCut.value) { confirmCut.value = null; wipe(); } if (e.button !== 0 || !editable()) return; const t = tool.value;
     const takes = BRUSHED[t]; if (takes) { v.controls.enabled = false; brushSet = new Set(); dragging = true; brushAt.value = { x: e.clientX, y: e.clientY }; v.brush(e.clientX, e.clientY, BRUSH, (f) => !!(f & takes)).forEach((i) => brushSet!.add(i)); hover(e.clientX, e.clientY); c.setPointerCapture(e.pointerId); }
     else if (t === 'wire') {
       const h = v.pick(e.clientX, e.clientY, touch ? 20 : 12, (i) => !!(flag(i) & 8)), front = v.pick(e.clientX, e.clientY, touch ? 20 : 9), w = h && wireOf(h.id); if (!h || !w || (front && front.dist < h.dist - 0.35)) return;
@@ -571,6 +583,8 @@ function attachTools(v: Viewer) {
     if (bend) { const B = bend; bend = null; dragging = false; c.style.cursor = ''; if (d?.moved && B.a > 0.02) void act({ k: 'bend', n: B.n, m: B.m, axis: B.axis.toArray(), a: B.a }); else use(e.clientX, e.clientY); return; }
     // Under a lens a click on the wood looks at that joint closely.
     if (d && !d.moved && e.button === 0 && editable() && tool.value === 'look' && lens.value) { void inspect(v.pick(e.clientX, e.clientY, touch ? 20 : 12)?.id ?? null); return; }
+    if (rooting.value) { if (d && !d.moved && e.button === 0) { const h = v.root(e.clientX, e.clientY, touch ? 20 : 9); if (h) snipRoot(h.j, h.u); } return; }
+    if (d && !d.moved && e.button === 0 && editable() && !hold.value && tool.value === 'look' && !vitals.value?.dead) { const az = earth(e.clientX, e.clientY); soilMenu.value = az === null ? null : { az: +az.toFixed(3), x: e.clientX, y: e.clientY }; return; }
     if (!d || d.moved || e.button !== 0 || !editable() || tool.value === 'look') return;
     { const t = tool.value; if ((t === 'moss' || t === 'tie' || t === 'graft') && shoot.value === null && knot.value === null) { const q = v.grip(e.clientX, e.clientY, t, touch ? 20 : 8); if (q) { hover(e.clientX, e.clientY); gearMenu.value = { k: q.k, id: q.id, x: e.clientX, y: e.clientY }; return; } } }
     // Fingers hide the branch, so a tap first shows what would be done and a second step confirms it. Bark can be taken off again and again at one place.
@@ -589,5 +603,5 @@ function attachTools(v: Viewer) {
   c.addEventListener('pointerleave', () => { if (!down) { at = null; brushAt.value = null; if (!confirmCut.value && !probe.value && !gearMenu.value) wipe(); } });
   shoot.subscribe(() => { if (v.mesh) wipe(); }); knot.subscribe(() => { if (v.mesh) wipe(); }); gearMenu.subscribe((m) => { if (!m && v.mesh && !confirmCut.value) wipe(); }); unshow = () => { knot.value = null; wipe(); };
   c.addEventListener('dblclick', (e) => { if (tool.value !== 'look') return; const h = v.pick(e.clientX, e.clientY, 14); if (h) v.focus(h.point); });
-  tool.subscribe(() => { probe.value = null; shoot.value = null; knot.value = null; side = null; gearMenu.value = null; if (v.mesh) wipe(); v.mark(null); brushAt.value = null; confirmCut.value = null; wireMenu.value = null; c.style.cursor = ''; });
+  tool.subscribe(() => { probe.value = null; shoot.value = null; knot.value = null; side = null; gearMenu.value = null; soilMenu.value = null; if (v.mesh) wipe(); v.mark(null); brushAt.value = null; confirmCut.value = null; wireMenu.value = null; c.style.cursor = ''; });
 }
