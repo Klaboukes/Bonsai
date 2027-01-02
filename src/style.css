@@ -181,6 +181,9 @@ dialog[open] { animation: rise .28s var(--ease); }
 .shaping strong { font-weight: 550; color: var(--alarm); }
 .inline { color: var(--alarm); text-decoration: underline; text-underline-offset: 3px; margin-left: 8px; }
 .first { display: flex; align-items: center; gap: 14px; max-width: min(560px, 100%); padding: 5px 7px 5px 18px; background: var(--panel); border-radius: 14px; box-shadow: 0 0 0 1px var(--line); font-size: 14px; }
+.time { display: flex; gap: 8px; }
+.time .plain { background: var(--panel); border-color: var(--line); }
+.time .btn.plain:hover:not(:disabled) { background: color-mix(in srgb, var(--paper) 12%, var(--panel)); }
 .first .btn { color: var(--paper); font-weight: 600; }
 .field-btn { display: flex; flex-direction: column; justify-content: center; height: 58px; padding: 0 20px; border-radius: 9px; text-align: left; white-space: nowrap; line-height: 1.35; transition: background .15s; }
 .field-btn[aria-expanded=true] { background: var(--tile); }
@@ -335,7 +338,6 @@ h2.apart { margin: 46px 0 20px; font-size: 25px; }
 .flat .toasts { bottom: 28px; }
 .toasts > div { display: flex; align-items: center; gap: 10px; min-height: 44px; background: var(--panel); padding: 4px 16px; border-radius: 14px; pointer-events: auto; animation: rise .25s var(--ease); }
 .toasts .warn { box-shadow: inset 0 0 0 1px var(--alarm); }
-.toasts .btn { color: var(--alarm); margin-right: -10px; }
 
 /* Looking inside */
 .inside, .probe { position: fixed; z-index: 4; top: 84px; display: grid; gap: 8px; padding: 8px 14px 12px; background: var(--panel); color: var(--paper); border-radius: 14px; box-shadow: var(--shade); backdrop-filter: blur(18px); animation: rise .2s var(--ease); font-size: 14px; line-height: 1.4; }

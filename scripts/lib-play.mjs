@@ -3,18 +3,10 @@ import { BASE } from './lib-browser.mjs';
 export async function choose(p, species, style) {
   await p.waitForSelector('.planting'); await p.click('.field-btn >> nth=0'); await p.click(`.species label:nth-of-type(${species})`); await p.click('.field-btn >> nth=1'); await p.click(`.styles label:nth-of-type(${style})`);
 }
-/** Plant a tree through the page and move its clock back, as if the player had been away. */
-export async function plant(p, { species = 1, style = 1, hours = 0, awayMin = 0, name } = {}) {
-  await p.goto(BASE + '/plant'); await choose(p, species, style);
-  await p.click('.field-btn >> nth=2'); await p.locator('.tempo input[type=range]').evaluate((e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }, hours);
-  if (name) { await p.click('.field-btn.dots'); await p.fill('.name-in', name); }
-  await p.click('.planting > .btn'); await p.waitForSelector('[role=toolbar]', { timeout: 20000 });
-  if (awayMin) {
-    const id = p.url().split('/').pop(); await p.goto(BASE + '/handbook'); await p.waitForTimeout(600);
-    await p.evaluate(async ([id, ms]) => { const G = window.bonsai; await G.loadTrees(); const { putTree } = await import('/src/store/local.ts'); const r = G.trees.value.find((t) => t.id === id); await putTree({ ...r, anchor: { ...r.anchor, real: r.anchor.real - ms } }); }, [id, awayMin * 6e4]);
-    await p.goto(BASE + '/tree/' + id); await p.waitForSelector('[role=toolbar]', { timeout: 20000 });
-  }
-  await p.waitForTimeout(1200);
+/** Plant a tree through the page. It stands still from then on. */
+export async function plant(p, { species = 1, style = 1, name } = {}) {
+  await p.goto(BASE + '/plant'); await choose(p, species, style); if (name) { await p.click('.field-btn.dots'); await p.fill('.name-in', name); }
+  await p.click('.planting > .btn'); await p.waitForSelector('[role=toolbar]', { timeout: 20000 }); await p.waitForTimeout(1200);
 }
 export const state = (p) => p.evaluate(async () => { const G = window.bonsai; const v = G.vitals.value; return { t: +v.t.toFixed(2), year: v.year, nodes: G.viewer.mesh.ids.length, wires: v.wires, undo: v.canUndo, water: +v.water.toFixed(2), reserve: +v.reserve.toFixed(2), rootAge: +v.rootAge.toFixed(2) }; });
 /** Screen position of a branch that suits the test: order by a score over segment flags and radius. */

@@ -18,8 +18,9 @@ export interface Snapshot { mesh: TreeMesh; vitals: Vitals; data: TreeData; scan
 export type Req =
   | { k: 'create'; o: CreateOpts; /** grown by a keeper who trains it toward its style, for a tree that is only shown */ keep?: boolean; /** hand over its first day as a waymark */ marks?: boolean }
   | { k: 'load'; s: SavedTree }
-  | { k: 'advance'; t: number; mesh: boolean; /** also say where everything was at the last drawing, so the picture can grow into this one */ grow?: boolean; /** hand over how the tree stands at each waymark it passes, and what it carries month by month */ marks?: boolean; /** what the trees beside it carry meanwhile, in the order of their steps */ press?: Press[] }
+  | { k: 'advance'; t: number; mesh: boolean; /** also say where everything was at the last drawing, so the picture can grow into this one */ grow?: boolean; /** hand over how the tree stands at each waymark it passes */ marks?: boolean; /** what the trees beside it carry meanwhile, in the order of their steps */ press?: Press[] }
   | { k: 'act'; a: Action }
+  /** take back what was done last. That can be done again and again, back to when time last moved */
   | { k: 'undo' }
   | { k: 'preview'; n: number; m: number; axis: V3; a: number }
   /** what an action would do, on a copy: whether it can be done, and with mesh the tree as it would stand. Drawing takes far longer than knowing */
@@ -28,7 +29,7 @@ export type Req =
   | { k: 'strip'; n: number; az: number }
   /** cut off what stands above rooted moss. The new tree comes back in saved, this one in snap */
   | { k: 'sever'; n: number; pot: TreeData['pot'] }
-  /** what was done last cannot be taken back any more */
+  /** what was done until now cannot be taken back any more */
   | { k: 'settle' }
   | { k: 'save' }
   | { k: 'review' }
@@ -38,6 +39,4 @@ export type Req =
   | { k: 'lapseOpen'; from: CreateOpts | SavedTree | Uint8Array<ArrayBuffer>; log: SavedTree['log']; marks?: boolean }
   /** the tree at time t, grown there, or with leap as it is known to have been. first: nothing was drawn before it that it could grow out of */
   | { k: 'lapse'; t: number; end: number; leap?: SavedTree | Uint8Array<ArrayBuffer>; first?: boolean; /** only grow, for the waymarks on the way: nothing is drawn */ blind?: boolean };
-export interface Res { snap?: Snapshot; result?: Result; saved?: SavedTree; review?: Review; scan?: Scan; slice?: Slice | null; lost?: number[]; /** a shoot that would be tied where its leaves get too little light to live on */ dark?: boolean; /** how much a tie would take off the wood below it, against a stake */ grasp?: number; /** waymarks passed, before and after they are packed */ posts?: Post[]; marks?: Mark[]; /** what the tree carried, at each month it passed */ air?: Aired[]; /** what came over from which neighbour */ came?: { of: string; pest: boolean; mould: boolean }[] }
-/** What a tree carried at time t of its own. */
-export interface Aired { t: number; pest: number; foe: number; mould: number; bug?: TreeData['bug'] }
+export interface Res { snap?: Snapshot; result?: Result; saved?: SavedTree; review?: Review; scan?: Scan; slice?: Slice | null; lost?: number[]; /** a shoot that would be tied where its leaves get too little light to live on */ dark?: boolean; /** how much a tie would take off the wood below it, against a stake */ grasp?: number; /** waymarks passed, before and after they are packed */ posts?: Post[]; marks?: Mark[]; /** what came over from which neighbour */ came?: { of: string; pest: boolean; mould: boolean }[] }
