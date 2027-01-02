@@ -1,0 +1,4 @@
+// The five tools, each by itself: node scripts/garden/tools.mjs <out-dir> <scale> <samples>
+import { lab, save } from './lib.mjs';
+const [out, sc, n] = process.argv.slice(2), [b, p] = await lab('sp=juniper&t=1', 200, 160, ['garden.js', 'tools.js']); await p.evaluate(() => { K.halt(); K.mats(); });
+for (const [k, cy] of [['water', -0.005], ['feed', 0], ['cut', 0.02], ['wire', 0.045], ['repot', 0.01]]) save(`${out}/tool-${k}.png`, await p.evaluate(([k, cy, sc, n]) => { const g = K.tool(k); g.scale.setScalar(K.U); return K.shoot({ groups: [g], clear: true, w: Math.round(200 * sc), h: Math.round(220 * sc), px: 0.001 / sc, cx: 0, cy, eye: cy + 0.25, dist: 1.2, lens: 0.001, n, season: 'spring', sunDir: [-0.6, 0.75, 0.7], sunE: 2.9, skyE: 1.3, fillE: 0.5, soft: 0.07, reach: 0.3, depth: 1, at: [0, 0, 0], expo: 1.3 }); }, [k, cy, +sc, +n])); await b.close();

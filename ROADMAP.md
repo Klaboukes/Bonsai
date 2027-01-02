@@ -11,27 +11,16 @@ Every step of the game and of the interface holds in both versions of the site, 
 
 | Steps | What they give |
 | --- | --- |
-| 1 | Before the first change |
 | 5 to 6 | Time |
 | 7 to 8 | A new tree |
 | 9 to 11 | A teacher who judges the work |
 | 12 to 14 | A notebook that fills by itself |
 | 15 to 17 | Trees with a past |
-| 18 to 26 | The garden |
+| 18 to 26, 56, 57 | The garden |
 | 27 to 44 | Growth, one step at a time |
 | 45 to 55 | Drawing |
 
 The game comes first, as settled with the owner in January 2027. The model is good enough to carry a game, and what is missing is that the work of the player counts. A player looks at the tree, chooses a thing or two to do, lets the season pass and sees what the tree made of it. It stays calm: no streaks, no daily rewards, no coins, no countdowns.
-
-## Before the first change
-
-The mockups decide what the screen becomes.
-
-### 1. Mockups of the whole screen, for the owner to choose from
-
-A few rough mockups, clearly different from each other. They show a tree in the garden, a tree in the muro, the way from one tree to the next, the button for time, a tree that needs something, and the bench for practice, on a wide screen and on a phone. They come before the other steps on time because the button for it sits on that screen too; for now it stands above the bar, with undo beside it (`Time` in `src/ui/tree.tsx`). One of them is the idea so far: one tree stands in front at a time, the garden with its glass muro lies behind it a little out of focus, and the player glides along the bench by a swipe or an arrow, or picks a tree in a row of four names. Nothing of the garden or the muro is built before the choice.
-
-**Done when** the owner has chosen, and steps 22 to 24 say what was chosen.
 
 ## Time
 
@@ -131,7 +120,11 @@ Such as nursery stock that has overgrown, or a tree that leans on one good side.
 
 ## The garden
 
-The garden has four places and is one group, as a grower has it: a few trees on one shelf, under the same weather, that share one clock. Two more places stand on a bench for practice. All of it follows the mockup that is chosen in step 1.
+The garden has four places and is one group, as a grower has it: a few trees on one shelf, under the same weather, that share one clock. Two more places stand on a bench for practice. The look was chosen by the owner from mockups in January 2027:
+
+- **One tree in front.** It stands on a plain wooden bench, a plank on two boards, with the tree and its pot in the middle of the screen and the bench below that. The player goes along the benches from one tree to the next. While time runs the view steps back to all four (step 56).
+- **A garden with a touch of Japan, and no more.** A lawn, a path of light gravel with low flowers along its edge, round shrubs, tall grass, a fence of plain boards, maples, one shaped pine, one small stone lantern, and hills in the mist. An earlier mockup had raked gravel, a stone slab under a carved bench, Japanese characters, a red seal and a cloth of tools. That was too much: do not bring those back.
+- **Few things on the screen, and quiet ones.** They are in step 57.
 
 ### 18. The weather of the place, not of the tree
 
@@ -157,27 +150,39 @@ Trees pass pests and mould to each other as they stand in the same season (`src/
 
 **Done when** a frost or a storm stops time once, pests go over between trees that stand in the same season, and time does not stop for a tree that is left to the caretaker.
 
+### 57. A quiet screen around the tree
+
+The bar of tools, the buttons and the line for time make way for five things: the name of the tree with its species and age, and below it a line only when the tree needs something; the word "Menu", which opens a plain sheet; the tools, put away behind one button and shown as loose tools with their names when it is pressed or the tree is; a small dark shape of each tree, with the roof of the muro beside them; and a thin ring that fills as the year goes by, with the button for time in it. Each of the trees has its shape in the row, the one in front is darkest, and one that needs something has a red dot. Pressing beside the tree puts everything away but the tree. The mockup showed five tools, and the game has more (`TOOLS` in `src/ui/tree.tsx`): to settle first is how they are grouped. The shapes and the roof wait for steps 23 and 24.
+
+**Done when** nothing else stands on the screen while a tree is only looked at, every tool and every page can still be reached, by touch and by keyboard, nothing lies over the tree or over another thing from 360 points wide up, and the tree with its pot stands in the middle of what is left free.
+
 ### 22. A garden behind the tree
 
-Behind a tree stands a soft green blur now. A garden takes its place, with the muro in it, painted once for each season and light as the background is now (`backdrop()` in `stage.ts`), a little out of focus so that the tree stays the subject. To find out first: whether a muro out of focus looks good behind a real tree, or has to be built as a simple shape in space. Needs step 1.
+Behind a tree stands a soft green blur now. The garden described above takes its place, with the muro in it, a little out of focus so that the tree stays the subject. The muro is a small house of plain timber with a pitched roof and glass all round, its two middle bays open. In spring a cherry and the shrubs are in flower, in autumn the maples turn, in winter snow lies. The mockup shows that a muro out of focus looks good behind a real tree. It did so with pictures rendered beforehand by our own code, one for each season and each of the four places, with many samples of light, and that is the way to begin: a garden drawn live would look simpler. Such a picture has one point of view, so the tree turns on its bench and the garden stays where it is. To find out first: how far the eye may go up, down and nearer before the picture no longer fits the tree, what moonlight and the other lights do with it (`mood()` in `stage.ts`), and how large the pictures are together; those of the mockup were some 6 MB with everything in them. The scripts that rendered them are in `scripts/garden/`.
 
 **Done when** the garden and the muro are seen behind the tree in every season and light, the tree still stands out from them, and a frame takes no longer than before by more than a tenth.
 
 ### 23. From one tree to the next
 
-The player gets from tree to tree without leaving the garden, in the way that was chosen in step 1. Dragging on the tree turns it, so a swipe has to begin elsewhere. The next tree may have to be made ready while the player looks at this one: measure how long it takes to come up. The game opens at the tree that was looked at last, and the page of cards goes. Needs steps 21 and 22.
+The player gets from tree to tree without leaving the garden, along the benches: by a swipe, by an arrow, or by pressing the shape of a tree in the row. The tree glides out and the next one in, and the garden behind them moves along more slowly and comes to the view from the next place. Dragging on the tree turns it, so a swipe has to begin elsewhere. The next tree may have to be made ready while the player looks at this one: measure how long it takes to come up. The game opens at the tree that was looked at last, and the page of cards goes. Needs steps 21, 22 and 57.
 
 **Done when** a player gets from any tree to any other without waiting at a blank screen, sees from every tree which other one needs something, and can do it all on a phone.
 
+### 56. Step back while time runs
+
+Close work keeps the large tree, and time gets a view of its own. When time runs, the view steps back from the tree in front until all four stand on their benches in the garden (and, once step 24 is there, those in the muro in its open bays), and the season passes over them and over the garden. The tree in front keeps its place in the picture while the garden opens around it. Everything else leaves the screen but the season, the year and the ring with the button that stops time. Pressing a tree walks up to it, and pressing anything else goes back to the one in front. Where time stops for a tree, the view walks up to that one. On an upright screen the four stand in two rows. This needs a picture of the garden from further back for every season, and four trees drawn small at once: to find out first is what that costs on a phone beside growing them (step 20), and whether a tree from afar is drawn live or from pictures of itself. Needs steps 20, 22 and 23.
+
+**Done when** all four trees are seen while time runs, on a wide screen and on a phone, each as it is in that week, the step back and the step forward run without a jump in the tree, and a player can go to any of them from there.
+
 ### 24. A muro for two trees
 
-Cover is a button now that any number of trees can be put behind (`shelter`). It becomes a place that is seen: a muro, the simple unheated shelter in which Japanese growers bring their trees through the winter, with room for two of the four. So autumn asks which trees need it most: a larch can stay out, an azalea or a maple in a small pot is at risk. It works through what the model has already and changes no growth: no frost, snow or storm gets in, a tree at rest hardly misses the light, and one that is left there in spring makes less sugar, gets fewer ladybirds and more mould. A late frost can bring a tree back in for a night. A tree in the muro has its glass and its posts behind it, as the alcove has its paper screens. The ficus spends its winter indoors by itself, as now, and takes no place. To settle with it: whether a tree that is left to the caretaker takes a place, since the caretaker keeps frost from it wherever it stands now. Needs step 23.
+Cover is a button now that any number of trees can be put behind (`shelter`). It becomes a place that is seen: a muro, the simple unheated shelter in which Japanese growers bring their trees through the winter, with room for two of the four. So autumn asks which trees need it most: a larch can stay out, an azalea or a maple in a small pot is at risk. It works through what the model has already and changes no growth: no frost, snow or storm gets in, a tree at rest hardly misses the light, and one that is left there in spring makes less sugar, gets fewer ladybirds and more mould. A late frost can bring a tree back in for a night. A tree in the muro stands on its own bench on a floor of flagstones, with the posts, the clear glass and low shelves with empty pots behind it, and the garden in its season outside. In the row of trees it stands under the roof, and pressing the roof carries the tree in front in or out. When frost is coming, the line under the name offers it. The ficus spends its winter indoors by itself, as now, and takes no place. To settle with it: whether a tree that is left to the caretaker takes a place, since the caretaker keeps frost from it wherever it stands now. Needs step 23.
 
 **Done when** the muro shows the trees that are in it, a tree can be carried in and out, a third one is refused with a word of why, and the game says so in spring when a tree should come out again.
 
 ### 25. A bench for practice
 
-Two places where every tree is by itself: its time is the player's to run and nothing is shared, so something can be tried on one tree while the best ones stand as they were. It can hold twins, two trees from one seed, which are the same tree until they are treated differently, so that a player sees what one cut does. It takes no copy of a tree from the garden, since that would be a look ahead. It is a place of its own with a plain background, without shared weather and without the showcase, and cover stays a button there. Needs step 23.
+Two places where every tree is by itself: its time is the player's to run and nothing is shared, so something can be tried on one tree while the best ones stand as they were. It can hold twins, two trees from one seed, which are the same tree until they are treated differently, so that a player sees what one cut does. It takes no copy of a tree from the garden, since that would be a look ahead. It is a place of its own with a plain background, a pale wall and a wooden floor, without shared weather and without the showcase, and cover stays a button there. Needs step 23.
 
 **Done when** a tree on the bench runs alone and gets nothing from the garden, and a pair of twins can be planted there and looked at side by side or one after the other.
 

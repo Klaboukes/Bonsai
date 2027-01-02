@@ -1,0 +1,8 @@
+// A nursery tree on its bench with nothing behind it, in the light of the garden and of the muro.
+// node scripts/garden/trees.mjs <out-dir> <scale> <samples> <maple|juniper|larch|azalea> [seasons] [garden,room]
+import { lab, save } from './lib.mjs';
+const [out, sc, n, id, ss = 'autumn,winter,spring,summer', kinds = 'garden,room'] = process.argv.slice(2), T = { maple: [22.62, 22.82, 23.09, 23.3], juniper: [23.62, 23.82, 24.09, 24.3], larch: [22.61, 22.82, 23.09, 23.3], azalea: [23.62, 23.82, 24.09, 24.27] }[id], all = ['autumn', 'winter', 'spring', 'summer'];
+const t0 = Date.now(); for (const s of ss.split(',')) { const [b, p] = await lab(`ex=${id}`, 1500, 1300);
+  await p.evaluate(async ([t]) => { tree.advanceTo(t); show(); await v.settled(); const y = v.table.group.position.y; v.controls.minDistance = 0; v.controls.maxDistance = 99; v.controls.target.set(0, y + 2, 0); v.camera.position.set(0, y + 2.2, 9); await new Promise((k) => setTimeout(k, 1500)); K.halt(); K.mats(); }, [T[all.indexOf(s)]]);
+  for (const kind of kinds.split(',')) { const r = await p.evaluate(async ([kind, s, sc, n]) => { const P = K.SPRITE, groups = []; window.tr ??= K.grab(false); if (kind !== 'garden') { v.u.uSnow.value = 0; v.pot.snow.value = 0; } const q = K.G(); K.SN.value = kind === 'garden' && s === 'winter' ? 1 : 0; K.station(q, 0); q.add(tr); q.scale.setScalar(K.U); groups.push(q); return K.shoot({ groups, clear: true, w: Math.round(P.w * sc), h: Math.round(P.h * sc), px: K.PX / sc, cx: 0, cy: P.cy, season: s, n, reach: 1.1, depth: 4, at: [0, 0.3, 0], ...K.LIGHT[kind] }); }, [kind, s, +sc, +n]); save(`${out}/${id}-${kind}-${s}.png`, r); } await b.close(); }
+console.log(id, ((Date.now() - t0) / 1000).toFixed(0), 's');
