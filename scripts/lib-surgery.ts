@@ -25,20 +25,20 @@ export const passes = (a: Ask, x: number) => x >= (a.min ?? -Infinity) && x <= (
 /* ---------- the trees ---------- */
 
 const POT = { shape: 'oval', glaze: 'tokoname', size: 1 } as const, S3: SpeciesId[] = ['elm', 'pine', 'juniper'], LEAFY: SpeciesId[] = ['elm', 'maple', 'azalea'];
-/** LIVING=1 operates on trees with a sheet of cells for their thick wood and LIVING=0 on ones without, HEED=0 on ones that take nothing back from it. Left out, they are as the game makes them. A copy of the sim without a sheet does not look at this. */
-const sheet = (t: TreeT, on = process.env.LIVING) => { if (!on) return; const x = t as unknown as { living: boolean; heeds: boolean }; x.living = on !== '0'; x.heeds = x.living && process.env.HEED !== '0'; };
+/** HEED=0 operates on trees whose joints take nothing back from the sheet of living bark. Left out, they are as the game makes them. */
+const heed = (t: TreeT) => { if (process.env.HEED === '0') t.heeds = false; };
 /** The moment in year y when the calendar stands at ph, 0 on 1 January. */
 const at = (y: number, ph: number) => y + ph - phaseOf(0);
 /** One species and seed. Every tree here is a sapling of five years from the nursery, left alone with its caretaker, so what was not operated on serves as the control of every surgery. */
 export class Lab {
-  species: SpeciesId; seed: number; /** as LIVING */ on: string | undefined; private kept = new Map<number, ReturnType<TreeT['save']>>();
-  constructor(species: SpeciesId, seed: number, on = process.env.LIVING) { this.species = species; this.seed = seed; this.on = on; }
+  species: SpeciesId; seed: number; private kept = new Map<number, ReturnType<TreeT['save']>>();
+  constructor(species: SpeciesId, seed: number) { this.species = species; this.seed = seed; }
   /** A copy of the untouched tree at time t, to cut in or to compare with. */
   tree(t: number): TreeT {
     const have = this.kept.get(t); if (have) return Tree.load(have);
     let from = -1; for (const x of this.kept.keys()) if (x < t && x > from) from = x;
-    const a = from >= 0 ? Tree.load(this.kept.get(from)!) : Tree.create({ species: this.species, style: 'informal', seed: this.seed, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { ...POT }, ...(this.on ? { sheet: this.on !== '0' } : {}) } as Parameters<typeof Tree.create>[0]);
-    sheet(a, this.on); a.advanceTo(t); this.kept.set(t, a.save()); return a;
+    const a = from >= 0 ? Tree.load(this.kept.get(from)!) : Tree.create({ species: this.species, style: 'informal', seed: this.seed, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { ...POT } });
+    heed(a); a.advanceTo(t); this.kept.set(t, a.save()); return a;
   }
 }
 
@@ -238,7 +238,7 @@ export const SURGERIES: Surgery[] = [
     real: 'Sap runs along the grain, so the lips at the sides of a wound are fed best and close in first, and a round wound becomes a spindle.',
     asks: [{ k: 'sides', says: 'has come in further from the sides than from the ends', min: 1.5, bad: 'it closed as fast from its ends' }],
     run: (lab) => {
-      if (!closing) return 'a knot has one number for how far it is closed (lip) and no sides or ends. Needs closing(t, id) from src/sim/body.ts: { done, sides, ends }'; const t = new Lab(lab.species, lab.seed, '1').tree(at(10, 0.2)); const l = limbs(t)[0]; if (!l) return NONE; doIt(t, { k: 'prune', n: l.id });
+      if (!closing) return 'a knot has one number for how far it is closed (lip) and no sides or ends. Needs closing(t, id) from src/sim/body.ts: { done, sides, ends }'; const t = lab.tree(at(10, 0.2)), l = limbs(t)[0]; if (!l) return NONE; doIt(t, { k: 'prune', n: l.id });
       for (let y = 0; y < 20 * 16; y++) { t.advanceTo(t.t + 1 / 16); const c = closing(t, l.id); if (!c) return 'the sheet does not know this wound'; if (c.done >= 0.4) return [per(c.sides, c.ends)]; } return [NaN];
     },
   },

@@ -4,8 +4,9 @@ import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { buildMesh } from '../src/mesh/build.ts';
 import { spoiled } from '../scripts/lib-stale.ts';
-import { HEROES, brought, fileOf, grown } from '../src/opening.ts';
+import { HEROES, brought, fileOf, grown, seedOf } from '../src/opening.ts';
 import { Tree } from '../src/sim/tree.ts';
+import { kept } from './kept.ts';
 
 const read = (h: (typeof HEROES)[number]) => { try { return new Uint8Array(readFileSync(new URL('../public' + fileOf(h), import.meta.url))); } catch { return new Uint8Array(0); } };
 
@@ -20,6 +21,10 @@ describe('the trees of the opening page', () => {
     const bad = await spoiled(read(juniper), read(maple)), why: Record<string, RegExp | undefined> = { cut: undefined, garbage: undefined, page: undefined, empty: undefined, species: /another tree/, seed: /another tree/, sheet: /no sheet/, form: /invalid: hurtBy/ };
     expect(Object.keys(bad).sort()).toEqual(Object.keys(why).sort()); for (const k in bad) await expect(grown(juniper, bad[k]), k).rejects.toThrow(why[k]); await expect(grown({ ...juniper, t: juniper.t - 1 }, read(juniper))).rejects.toThrow('another tree');
   }, 60_000);
+  // The one place where a tree without the sheet of living bark is still grown: regrown() in src/ui/pages.tsx.
+  it('can be grown in the browser without the sheet when they do not open', () => {
+    const t = kept({ ...seedOf(juniper), sheet: false, keeper: true }, juniper.t), m = buildMesh(t, juniper.t, 1); expect(t.skin).toBe(null); expect(t.save().skin).toBeUndefined(); expect(t.dead).toBe(false); expect(m.bark.index.length).toBeGreaterThan(1e5); expect(m.bark.pos.every(Number.isFinite)).toBe(true); expect(m.leaves.count).toBeGreaterThan(200);
+  }, 120_000);
   it('are given up when they are lost, or not there in time, from the start or halfway', async () => {
     const b = read(juniper), web = createServer((q, r) => { if (q.url === '/good') r.end(b); else if (q.url === '/lost') r.writeHead(404).end(); else if (q.url === '/half') { r.writeHead(200, { 'content-length': b.length }); r.write(b.subarray(0, 1000)); } }); await new Promise<void>((ok) => web.listen(0, '127.0.0.1', ok));
     try {

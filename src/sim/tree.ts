@@ -119,8 +119,6 @@ const lean = (full: number) => 0.4 + 0.6 * Math.min(1, full);
 /** What strains wood. GUST: the pull of a steady wind on a unit of leaf in the open, in the measure of weight. EASE: the strain at its surface at which wood is at ease. Cambium that is strained more lays more under the same sap, by the power BRACE, and never less than SLACK of it. Beyond TAUT times it hardly hears more: only by the logarithm of the strain, times DULL. So a pole that sways far too much for its foot still feels by how much. So wood grows until it is strained alike all over: a stem tapers, and is stoutest at its foot.
  *  FLARE: how much the strips over the roots are strained beyond the rest, where the whole pull on the tree goes over into them. NOTCH: how much the strips beside an open wound are, since the pull goes around it. RIM: how much those beside and over a hollow are, by how deep it goes: at the edge of a hole wood is pulled some three times as hard. */
 export const GUST = 8e-5, EASE = 20, BRACE = 1, TAUT = 4.5, DULL = 0.2, SLACK = 0.1, FLARE = 0.9, NOTCH = 0.8, RIM = 5;
-/** Whether a new tree grows its thick wood as a sheet of living bark (body.ts), or as strips around each joint alone. */
-export const SHEET: boolean = true;
 /** SATED: how soon a leaf has all the air it can use as its pores open, so that half shut it still makes more than half its sugar. */
 const SATED = 0.4;
 /** KNIT: how much new wood two stems that are pressed together have to lay between them, against the thickness of the thinner one, before their cambium has met and runs through. It takes more than one summer in any case. */
@@ -368,7 +366,7 @@ export class Tree {
   pos = new Float32Array(0);
   /** Where every joint begins, as computePos last found it: the end of its parent, or for a side shoot the place along its parent where it stands. */
   base = new Float32Array(0);
-  /** Whether the thick wood grows as a sheet of cells as well (body.ts), and that sheet, from when there is thick wood. */
+  /** Whether the thick wood grows as a sheet of cells as well (body.ts), as on every tree but the one the opening page falls back on, and that sheet, from when there is thick wood. */
   living = false;
   /** Whether the joints also take from that sheet where their wood lies, which bark lives and where the sap runs. */
   heeds = false;
@@ -380,7 +378,7 @@ export class Tree {
     this.d = d; this.nodes = nodes; this.log = log; this.rng = new Rng(0); this.rng.s = d.rng;
   }
 
-  static create(o: { species: SpeciesId; style?: StyleId; seed: number; start: 'seed' | 'sapling'; durationMs: number; relaxed: boolean; pot: Pot; /** whether its thick wood grows as a sheet of cells, that the joints take back from: SHEET if left out */ sheet?: boolean }): Tree {
+  static create(o: { species: SpeciesId; style?: StyleId; seed: number; start: 'seed' | 'sapling'; durationMs: number; relaxed: boolean; pot: Pot; /** false leaves out the sheet of living bark (body.ts): only for the opening page, when the tree it was given does not open and it has to grow one while the visitor waits */ sheet?: boolean }): Tree {
     const r = new Rng(o.seed);
     const n = 6 + Math.floor(r.next() * 4);
     const lobes: { az: number; w: number; len: number; seed: number }[] = [], roots: Root[] = [];
@@ -395,7 +393,7 @@ export class Tree {
       pot: o.pot, ground: { moss: 0.55, stone: 0, gravel: 'akadama' }, roots, wires: [], joins: [], flower: Math.floor(r.next() * 3),
       spin: 0, due: 0, shelter: 0, dark: 0, pest: 0, foe: 0, mould: 0, hurt: 0, hurtBy: 0, stays: [], packs: [], wall: null,
     };
-    const t = new Tree(d, [], []); t.living = t.heeds = o.sheet ?? SHEET;
+    const t = new Tree(d, [], []); t.living = t.heeds = o.sheet ?? true;
     t.nodes.push(t.make({ p: -1, d: norm([r.gauss() * 0.05, 1, r.gauss() * 0.05]), len: 0.075, birth: 0.05, ext: 0.12, order: 0, main: true, tip: true, lb: 0 }));
     // The first roots, around the foot: each under the side of the stem it will feed for as long as it lives.
     const E = t.frames(), all = lobes.reduce((s, l) => s + l.w, 0);

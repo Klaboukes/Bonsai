@@ -12,7 +12,7 @@ export default defineConfig(async ({ mode }) => {
     plugins: pages ? [{ name: 'pages', apply: 'build', writeBundle: ({ dir }) => { for (const p of ['garden', 'plant', 'handbook', '404']) copyFileSync(`${dir}/index.html`, `${dir}/${p}.html`); } }] : [],
     server: { port: 5173, strictPort: true, proxy: { '/api': process.env.API ?? 'http://localhost:8787' } },
     worker: { format: 'es' },
-    test: { setupFiles: ['tests/setup.ts'], globalSetup: ['tests/keep.ts'], sequence: { sequencer } },
+    test: { globalSetup: ['tests/keep.ts'], sequence: { sequencer } },
     build: { target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 1600, outDir: pages ? 'dist-pages' : 'dist' },
   };
 });

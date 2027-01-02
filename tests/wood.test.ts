@@ -3,7 +3,7 @@ import { ALIVE, DEAD, K, KNOT, phaseOf, Tree, type Node } from '../src/sim/tree.
 import type { SpeciesId, StyleId } from '../src/sim/species.ts';
 import { buildMesh } from '../src/mesh/build.ts';
 import { review } from '../src/sim/evaluate.ts';
-import { POT, grow, straight, strips, three, mid, branch } from './lib-sim.ts';
+import { POT, grow, straight, three, mid, branch } from './lib-sim.ts';
 import { kept as grown } from './kept.ts';
 
 // Trees keep more joints than they did, and a busy machine grows them slowly.
@@ -95,7 +95,7 @@ describe('line', () => {
   });
   it('rots the wood behind a wound that stays open, less under paste, and not through the trunk', () => {
     const big = (t: Tree) => t.nodes.filter((n) => n.order === 1 && !n.main && n.state === ALIVE && t.nodes[n.p].order === 0).sort((x, y) => y.area - x.area)[0];
-    const a = strips('maple', 10.1), b = strips('maple', 10.1), id = big(a).id; a.apply({ k: 'prune', n: id }); b.apply({ k: 'prune', n: id }); b.apply({ k: 'seal', n: id });
+    const a = grow('maple', 10.1), b = grow('maple', 10.1), id = big(a).id; a.apply({ k: 'prune', n: id }); b.apply({ k: 'prune', n: id }); b.apply({ k: 'seal', n: id });
     a.advanceTo(11); expect(a.byId(id)!.dry).toBe(0);
     // On a young trunk that grows fast such a wound is shut within three years, so it is read after two.
     a.advanceTo(12.2); b.advanceTo(12.2); const k = a.byId(id)!, r = Math.sqrt(k.area / Math.PI); expect(k.lip).toBeLessThan(1); expect(k.dry).toBeGreaterThan(r * 0.3); expect(k.dry).toBeLessThanOrEqual(r * 1.3 + 1e-6); expect(k.dry).toBeLessThan(a.nodes[k.p].w[Math.round(k.seat) % K]);
@@ -117,8 +117,12 @@ describe('line', () => {
     const form = (t: Tree) => review(t).marks.find((x) => x.id === 'form')!.score; for (const c of kept) c.advanceTo(15.3); expect(mid(kept.map(form))).toBeGreaterThan(0.7); expect(mid(three((seed) => form(mk(false, seed))))).toBeLessThan(0.3);
   }, 240_000);
   it('lays no wood under an open wound, so the trunk swells around it', () => {
-    // A branch, and not the shoot that has become the trunk. Of three the middle one counts: on one maple in nine the far side of the trunk lays no more than the side of the wound.
-    const got = three((seed) => { const t = strips('maple', 10.1, seed), b = t.nodes.filter((n) => n.order === 1 && !n.main && n.state === ALIVE && t.nodes[n.p].order === 0 && n.area < 0.6 * t.nodes[n.p].area).sort((x, y) => y.area - x.area)[0], p = t.nodes[b.p]; expect(t.apply({ k: 'prune', n: b.id }).ok).toBe(true);
-    const s = Math.round(t.byId(b.id)!.seat) % K, far = (s + K / 2) % K, w0 = p.w[s], f0 = p.w[far]; t.advanceTo(11); expect(t.byId(b.id)!.lip).toBeLessThan(1); return (p.w[s] - w0) / (p.w[far] - f0); }); expect(mid(got)).toBeLessThan(0.5);
+    // Asked of the cells of the sheet, in radii of the face and straight out of it: the bare ones on the face stay where they were cut, and the living bark around it comes up. Within a year of the cut, on maples 1, 2, 3, 5 and 42 the face moves by 0.03 at the most and the bark by 0.04 to 0.24. Of three the middle one counts.
+    const got = three((seed) => {
+      const t = grow('maple', 10.1, seed), b = t.nodes.filter((n) => n.order === 1 && !n.main && n.state === ALIVE && t.skin!.has(n.id) && t.nodes[n.p].order === 0 && n.area < 0.6 * t.nodes[n.p].area).sort((x, y) => y.area - x.area)[0]; expect(t.apply({ k: 'prune', n: b.id }).ok).toBe(true);
+      const half = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1], s = t.skin!.s, { c, n, r } = structuredClone(t.skin!.faces.get(b.id)!), high = () => { const bare: number[] = [], bark: number[] = []; for (let v = 0; v < s.nv; v++) { if (s.vh[v] < 0) continue; const d = [0, 1, 2].map((k) => s.x[v * 3 + k] - c[k]), h = d[0] * n[0] + d[1] * n[1] + d[2] * n[2], off = Math.sqrt(Math.max(0, d[0] ** 2 + d[1] ** 2 + d[2] ** 2 - h * h)); if (Math.abs(h) > r) continue; if (!s.st[v] && off < 0.6 * r) bare.push(h / r); else if (s.st[v] && off > r && off < 1.4 * r) bark.push(h / r); } return [half(bare), half(bark)]; };
+      const was = high(); t.advanceTo(11); expect(t.byId(b.id)!.lip).toBeLessThan(1); const now = high(); return { face: Math.abs(now[0] - was[0]), bark: now[1] - was[1] };
+    });
+    expect(mid(got.map((x) => x.face))).toBeLessThan(0.04); expect(mid(got.map((x) => x.bark))).toBeGreaterThan(0.05);
   });
 });

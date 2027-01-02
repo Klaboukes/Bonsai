@@ -29,7 +29,7 @@ describe('roots', () => {
     const back = three((seed) => { const x = grow('maple', 12.2, seed); x.apply({ k: 'repot', pot: { ...POT }, roots: 'radial' }); return [13.3, 14.3, 14.8].map((y) => { x.advanceTo(y); return x.d.rootMass; }); }); expect(mid(back.map((b) => b[0]))).toBeGreaterThan(0.6); expect(mid(back.map((b) => b[1]))).toBeGreaterThan(0.8); expect(mid(back.map((b) => b[2]))).toBeGreaterThan(0.97);
   });
   it('grows no crowd of fine roots at old cuts: light work on a tree that is repotted year after year takes a small share', () => {
-    const t = Tree.create({ species: 'larch', style: 'informal', seed: 42, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { ...POT }, sheet: false }); for (const y of [9, 10, 11, 12, 13, 14]) { t.advanceTo(y + 0.2); expect(t.d.roots.some((q) => q.cut)).toBe(false); t.apply({ k: 'repot', pot: { ...POT }, roots: 'light' }); }
+    const t = Tree.create({ species: 'larch', style: 'informal', seed: 42, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { ...POT } }); for (const y of [9, 10, 11, 12, 13, 14]) { t.advanceTo(y + 0.2); expect(t.d.roots.some((q) => q.cut)).toBe(false); t.apply({ k: 'repot', pot: { ...POT }, roots: 'light' }); }
     t.advanceTo(15.2); expect(t.d.roots.length).toBeGreaterThan(120); const m = t.d.rootMass; t.apply({ k: 'repot', pot: { ...POT }, roots: 'light' }); expect(1 - t.d.rootMass / m).toBeLessThan(0.24);
   });
   it('cuts what does not fit a smaller pot', () => { const t = grow('elm', 12.2); t.apply({ k: 'repot', pot: { shape: 'round', glaze: 'tokoname', size: 0.6 }, roots: 'light' }); const P = t.rootPos(); for (let j = 0; j < P.length; j += 3) expect(Math.hypot(P[j], P[j + 2])).toBeLessThan(0.57); });
@@ -64,8 +64,7 @@ describe('roots', () => {
   it('takes soil from the foot: what comes to lie in the air drinks nothing and grows on in the sheet, and the tree lives', async () => {
     const t = grow('maple', 10.2, 3), had = t.d.rootMass, held = () => t.d.roots.filter((q) => t.skin?.has(rootId(q))).length, n = held(), dry = () => { const P = t.rootPos(t.low); t.d.roots.forEach((q, j) => { if (P[j * 3 + 1] > 0) expect(q.f).toBeLessThan(1e-6); }); };
     expect(t.apply({ k: 'bare' }).ok).toBe(true); expect(t.low).toBeCloseTo(0.05); expect(t.d.rootMass).toBeLessThan(0.95 * had); expect(t.d.rootMass).toBeGreaterThan(0.6 * had); dry(); const thick = t.d.roots[0].a; t.advanceTo(11.6); dry();
-    // Without the sheet (LIVING=0) the roots are tubes, and only what the joints do can be asked.
-    if (t.skin) { expect(held()).toBeGreaterThan(n); expect(t.skin.s.faults()).toEqual([]); } expect(t.d.roots[0].a).toBeGreaterThan(1.05 * thick); expect(t.turgor).toBeGreaterThan(0.9 * grow('maple', 11.6, 3).turgor); expect(main(t).filter((q) => !q.cam.length || q.cam.some((c) => c > 0)).length).toBeGreaterThan(5);
+    expect(held()).toBeGreaterThan(n); expect(t.skin!.s.faults()).toEqual([]); expect(t.d.roots[0].a).toBeGreaterThan(1.05 * thick); expect(t.turgor).toBeGreaterThan(0.9 * grow('maple', 11.6, 3).turgor); expect(main(t).filter((q) => !q.cam.length || q.cam.some((c) => c > 0)).length).toBeGreaterThan(5);
     const u = Tree.load((await unpack(await pack(t.save()))) as Parameters<typeof Tree.load>[0]); expect(u.low).toBe(t.low); u.keeper = t.keeper; for (const x of [t, u]) x.advanceTo(11.9); same(u.save(), t.save());
     for (let k = 0; k < 2; k++) expect(t.apply({ k: 'bare' }).ok).toBe(true); expect(t.apply({ k: 'bare' }).ok).toBe(false); expect(t.low).toBeLessThan(LOWEST + 1e-3); const bad = t.save(); bad.d.low = 3; await expect(pack(bad).then(unpack)).rejects.toThrow();
   });

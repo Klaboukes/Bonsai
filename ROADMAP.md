@@ -11,7 +11,7 @@ Every step of the game and of the interface holds in both versions of the site, 
 
 | Steps | What they give |
 | --- | --- |
-| 1 to 3 | Before the first change |
+| 1 | Before the first change |
 | 4 to 6 | Time |
 | 7 to 8 | A new tree |
 | 9 to 11 | A teacher who judges the work |
@@ -25,25 +25,13 @@ The game comes first, as settled with the owner in January 2027. The model is go
 
 ## Before the first change
 
-The mockups decide what the screen becomes. The other two change no tree, and make every later change to `src/sim` cheaper to check, those of the game as well. They can be done beside the mockups.
+The mockups decide what the screen becomes.
 
 ### 1. Mockups of the whole screen, for the owner to choose from
 
 A few rough mockups, clearly different from each other. They show a tree in the garden, a tree in the muro, the way from one tree to the next, the button for time, a tree that needs something, and the bench for practice, on a wide screen and on a phone. They come before the steps on time because the button for it sits on that screen too. One of them is the idea so far: one tree stands in front at a time, the garden with its glass muro lies behind it a little out of focus, and the player glides along the bench by a swipe or an arrow, or picks a tree in a row of four names. Nothing of the garden or the muro is built before the choice.
 
 **Done when** the owner has chosen, and steps 22 to 24 say what was chosen.
-
-### 2. Take out water in shares
-
-Water can be a pressure or a share (`UNITS=0`), and every change has to hold in both. New trees have had water as pressure since January 2027. The last count that compared against shares was done in January 2027.
-
-**Done when** new trees grow as they did, by `save()`, and water in shares is gone from `src/sim` (`PARCH` and `tree.units` with it), from the tests and from `CLAUDE.md`.
-
-### 3. Stop checking trees without the sheet
-
-The same wood can grow with the sheet of living bark and without it (`LIVING=0`). The whole suite runs twice for it, and the tests without the sheet keep a list of their own of what is expected to fail. New trees have had the sheet since December 2026. Needs step 2.
-
-**Done when** new trees grow as they did, the suite is no longer run a second time without the sheet and that list is gone, and a tree without the sheet (`sheet: false`) is kept only as what the opening page falls back on, or not at all.
 
 ## Time
 
