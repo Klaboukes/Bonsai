@@ -4,6 +4,7 @@ import type { Review } from '../sim/evaluate.ts';
 import type { V3 } from '../sim/math.ts';
 import type { Press } from '../sim/drift.ts';
 import type { Mark, Post } from './marks.ts';
+import type { Halt } from './halts.ts';
 
 export interface CreateOpts { species: TreeData['species']; /** how a sapling was started, and its first aim. A seed has none. */ style?: TreeData['style']; seed: number; start: 'seed' | 'sapling'; durationMs: number; relaxed: boolean; pot: TreeData['pot']; /** false for a tree without the sheet of living bark: only what the opening page falls back on */ sheet?: boolean }
 export interface Vitals {
@@ -18,7 +19,7 @@ export interface Snapshot { mesh: TreeMesh; vitals: Vitals; data: TreeData; scan
 export type Req =
   | { k: 'create'; o: CreateOpts; /** grown by a keeper who trains it toward its style, for a tree that is only shown */ keep?: boolean; /** hand over its first day as a waymark */ marks?: boolean }
   | { k: 'load'; s: SavedTree }
-  | { k: 'advance'; t: number; mesh: boolean; /** also say where everything was at the last drawing, so the picture can grow into this one */ grow?: boolean; /** hand over how the tree stands at each waymark it passes */ marks?: boolean; /** what the trees beside it carry meanwhile, in the order of their steps */ press?: Press[] }
+  | { k: 'advance'; t: number; mesh: boolean; /** also say where everything was at the last drawing, so the picture can grow into this one */ grow?: boolean; /** hand over how the tree stands at each waymark it passes */ marks?: boolean; /** what the trees beside it carry meanwhile, in the order of their steps */ press?: Press[]; /** go no further than where time stops by itself */ heed?: boolean }
   | { k: 'act'; a: Action }
   /** take back what was done last. That can be done again and again, back to when time last moved */
   | { k: 'undo' }
@@ -39,4 +40,4 @@ export type Req =
   | { k: 'lapseOpen'; from: CreateOpts | SavedTree | Uint8Array<ArrayBuffer>; log: SavedTree['log']; marks?: boolean }
   /** the tree at time t, grown there, or with leap as it is known to have been. first: nothing was drawn before it that it could grow out of */
   | { k: 'lapse'; t: number; end: number; leap?: SavedTree | Uint8Array<ArrayBuffer>; first?: boolean; /** only grow, for the waymarks on the way: nothing is drawn */ blind?: boolean };
-export interface Res { snap?: Snapshot; result?: Result; saved?: SavedTree; review?: Review; scan?: Scan; slice?: Slice | null; lost?: number[]; /** a shoot that would be tied where its leaves get too little light to live on */ dark?: boolean; /** how much a tie would take off the wood below it, against a stake */ grasp?: number; /** waymarks passed, before and after they are packed */ posts?: Post[]; marks?: Mark[]; /** what came over from which neighbour */ came?: { of: string; pest: boolean; mould: boolean }[] }
+export interface Res { snap?: Snapshot; result?: Result; saved?: SavedTree; review?: Review; scan?: Scan; slice?: Slice | null; lost?: number[]; /** a shoot that would be tied where its leaves get too little light to live on */ dark?: boolean; /** how much a tie would take off the wood below it, against a stake */ grasp?: number; /** waymarks passed, before and after they are packed */ posts?: Post[]; marks?: Mark[]; /** why time stopped before it was as far as was asked, or just there */ halt?: Halt; /** what came over from which neighbour */ came?: { of: string; pest: boolean; mould: boolean }[] }

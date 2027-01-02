@@ -11,7 +11,7 @@ Every step of the game and of the interface holds in both versions of the site, 
 
 | Steps | What they give |
 | --- | --- |
-| 5 to 6 | Time |
+| 6 | Time |
 | 7 to 8 | A new tree |
 | 9 to 11 | A teacher who judges the work |
 | 12 to 14 | A notebook that fills by itself |
@@ -24,17 +24,11 @@ The game comes first, as settled with the owner in January 2027. The model is go
 
 ## Time
 
-A tree stands still until its player lets time run, and then a season passes in 48 seconds (`WEEK` in `src/game.ts`). What is done to it can be undone until time moves on. What is missing is that time stops by itself where there is something to do, and that years can pass faster.
-
-### 5. Time stops at every season, and before danger
-
-The season is the round of the game, since each has work of its own: repotting in early spring, pinching and decandling in early summer, needles in autumn, structure and wire in winter. It is not a game of strict turns: the player can stop time at any moment in between. Time stops by itself as a season begins, and before something the player can act on (`omen`: a late frost, a storm, pests, a pot that dries). "Skip to the next season" plays the season as it passes, and that has to be a pleasure to watch and no loading bar.
-
-**Done when** time stops at every season and before a frost, a storm or an outbreak with a word of what is coming, and a season can be skipped and is shown as it passes.
+A tree stands still until its player lets time run, and then a season passes in 48 seconds (`WEEK` in `src/game.ts`). What is done to it can be undone until time moves on. It stops by itself as a season begins and before something its player can act on, and a season can be skipped, in some seven seconds. What is missing is that years can pass faster.
 
 ### 6. Skip several years at once
 
-A tree of a hundred years would otherwise take four hundred stops. The caretaker has the tree for those years, and danger it keeps away does not stop time. Needs step 5.
+A tree of a hundred years would otherwise take four hundred stops. The caretaker has the tree for those years, and danger it keeps away does not stop time.
 
 **Done when** a player can choose a number of years, sees them pass, can stop them at any moment, and is told at the end what happened in them.
 
@@ -92,7 +86,7 @@ Written from the log of the tree: "You cut it in early spring, and it bled." Nee
 
 ### 14. A first year that is led by the hand
 
-A tool comes forward when the tree first asks for it, and none is locked. What a player has met on a tree of their own points to the piece of the handbook about it. Needs steps 5, 8 and 13.
+A tool comes forward when the tree first asks for it, and none is locked. What a player has met on a tree of their own points to the piece of the handbook about it. Needs steps 8 and 13.
 
 **Done when** a new player is brought through the first year of a young tree without opening the handbook, every tool can be reached from the start, and an entry in the notebook opens the piece it is about.
 
@@ -140,7 +134,7 @@ A tree of sixty years takes minutes to grow and its sheet tens of thousands of p
 
 ### 20. Four trees on one clock
 
-The garden holds up to ten trees (`MAX_TREES`) now, and only the one that is open goes on. It gets four places, and its trees go on together. Trees that are not on the screen are grown and not drawn, by several workers. Up to 16 years a season took 0.3 to 1.5 seconds for a tree, without drawing. A new tree arrives in the season the garden is in. With all places taken nothing new comes in, as now: no tree is planted, a file is not loaded, and a branch that has rooted in moss stays on its tree until there is a place for it. Needs steps 5 and 18. Step 19 says where time can be saved.
+The garden holds up to ten trees (`MAX_TREES`) now, and only the one that is open goes on. It gets four places, and its trees go on together. Trees that are not on the screen are grown and not drawn, by several workers. Up to 16 years a season took 0.3 to 1.5 seconds for a tree, without drawing. A new tree arrives in the season the garden is in. With all places taken nothing new comes in, as now: no tree is planted, a file is not loaded, and a branch that has rooted in moss stays on its tree until there is a place for it. Needs step 18. Step 19 says where time can be saved.
 
 **Done when** the four trees go on together, and a season skipped with all four places full takes no more than ten seconds.
 

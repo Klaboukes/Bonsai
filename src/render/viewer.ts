@@ -230,6 +230,8 @@ export class Viewer {
   private growth: { t0: number; ms: number } | null = null;
   /** Milliseconds until the tree has grown into the shape it was last given. */
   get growing(): number { return this.growth ? Math.max(0, this.growth.t0 + this.growth.ms - performance.now()) : 0; }
+  /** What is left of the growing takes no longer than this from now on. */
+  hurry(ms: number) { const g = this.growth, left = this.growing; if (!g || left <= ms) return; const now = performance.now(), k = (now - g.t0) / g.ms; g.ms = ms / (1 - k); g.t0 = now - k * g.ms; }
   /** Show a tree. With growMs, and a mesh that knows where it was, it grows into it over that time instead of jumping. */
   setTree(mesh: TreeMesh, look: TreeLook, growMs = 0) {
     const sp = SPECIES[look.species], lod = this.quality === 'low' ? 1 : 0, was = this.mesh;
