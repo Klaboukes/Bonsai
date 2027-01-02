@@ -6,6 +6,7 @@ import { Body } from '../sim/body.ts';
 import { SLICE, landing, type Press } from '../sim/drift.ts';
 import { pack, unpack } from '../sim/codec.ts';
 import { nextMark, prints, type Post } from './marks.ts';
+import { calls, haltAt, type Halt } from './halts.ts';
 import type { CreateOpts, Req, Res, Snapshot } from './protocol.ts';
 import type { SavedTree } from '../sim/tree.ts';
 
@@ -36,15 +37,16 @@ function snap(t: Tree, time: number, quality = 1, grow = false, keep = true): Sn
 
 /** The tree as it stands, for a waymark. Taken as it reaches the step, before anything is done to it in that step. */
 const post = (t: Tree, log: LogEntry[]): Post => { const saved = t.save(); saved.log = []; return { s: t.d.step, h: prints(log, [t.d.step])[0], saved }; };
-/** Grow on to step to, and on the way note the waymarks, and let in what comes over from its neighbours. */
-function live(t: Tree, to: number, marks: boolean, press: Press[]): Pick<Res, 'posts' | 'came'> {
-  const posts: Post[] = [], came: NonNullable<Res['came']> = [], end = Math.floor(to * STEPS_PER_YEAR + 1e-6), years = to - rooted(t); let i = 0; while (i < press.length && press[i].s <= t.d.step) i++;
-  while (t.d.step < end) {
-    const mark = marks ? nextMark(t.d.step, years) : Infinity, month = (Math.floor(t.d.step / SLICE) + 1) * SLICE, next = Math.min(end, mark, month); t.advanceTo(next / STEPS_PER_YEAR);
-    if (next === mark) posts.push(post(t, t.log)); if (next !== month) continue; const { pest, mould } = t.d;
-    for (; i < press.length && press[i].s <= next; i++) { const a = press[i].s === next && landing(t, press[i]); if (a && t.apply(a).ok) came.push({ of: press[i].of, pest: !!a.pest && pest < 0.04, mould: !!a.mould && mould < 0.04 }); }
+/** Grow on to step to, and on the way note the waymarks, and let in what comes over from its neighbours. With heed it ends where time stops by itself. */
+function live(t: Tree, to: number, marks: boolean, press: Press[], heed = false): Pick<Res, 'posts' | 'came' | 'halt'> {
+  let halt: Halt | null = null, was = heed ? calls(t) : []; const posts: Post[] = [], came: NonNullable<Res['came']> = [], end = Math.floor(to * STEPS_PER_YEAR + 1e-6), years = to - rooted(t); let i = 0; while (i < press.length && press[i].s <= t.d.step) i++;
+  while (t.d.step < end && !halt) {
+    const mark = marks ? nextMark(t.d.step, years) : Infinity, month = (Math.floor(t.d.step / SLICE) + 1) * SLICE, next = Math.min(end, mark, month, heed ? t.d.step + 1 : Infinity); t.advanceTo(next / STEPS_PER_YEAR);
+    if (next === mark) posts.push(post(t, t.log)); const { pest, mould } = t.d;
+    if (next === month) for (; i < press.length && press[i].s <= next; i++) { const a = press[i].s === next && landing(t, press[i]); if (a && t.apply(a).ok) came.push({ of: press[i].of, pest: !!a.pest && pest < 0.04, mould: !!a.mould && mould < 0.04 }); }
+    if (heed) { halt = haltAt(t, was); was = calls(t); }
   }
-  return { posts, came };
+  return { posts, came, ...(halt ? { halt } : {}) };
 }
 /** The year in which the life of a tree that can be shown begins. */
 const rooted = (t: Tree) => (t.d.cutting !== undefined ? t.d.cutting / STEPS_PER_YEAR : t.d.start);
@@ -55,7 +57,7 @@ export function handle(m: Req): Res {
     case 'create': tree = Tree.create(m.o); tree.keeper = !!m.keep; now = tree.t; still = null; return { snap: snap(tree, now), saved: tree.save(), ...(m.marks ? { posts: [post(tree, [])] } : {}) };
     case 'load': tree = Tree.load(m.s); now = tree.t; still = null; return {};
     case 'advance': {
-      const s = tree!.d.step; now = Math.max(now, m.t); const r = m.marks || m.press ? live(tree!, now, !!m.marks, m.press ?? []) : (tree!.advanceTo(now), {});
+      const s = tree!.d.step; now = Math.max(now, m.t); const r: Pick<Res, 'posts' | 'came' | 'halt'> = m.marks || m.press || m.heed ? live(tree!, now, !!m.marks, m.press ?? [], m.heed) : (tree!.advanceTo(now), {}); if (r.halt) now = tree!.t;
       if (tree!.d.step > s) still = null;
       return m.mesh ? { ...r, snap: snap(tree!, now, 1, !!m.grow && tree!.d.step - s < 96) } : r;
     }

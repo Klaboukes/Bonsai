@@ -181,6 +181,8 @@ dialog[open] { animation: rise .28s var(--ease); }
 .shaping strong { font-weight: 550; color: var(--alarm); }
 .inline { color: var(--alarm); text-decoration: underline; text-underline-offset: 3px; margin-left: 8px; }
 .first { display: flex; align-items: center; gap: 14px; max-width: min(560px, 100%); padding: 5px 7px 5px 18px; background: var(--panel); border-radius: 14px; box-shadow: 0 0 0 1px var(--line); font-size: 14px; }
+.why-still { max-width: min(560px, 100%); padding: 9px 18px; background: var(--panel); border-radius: 14px; box-shadow: 0 0 0 1px var(--line); text-align: center; text-wrap: balance; font-size: 14px; }
+.why-still strong { font-weight: 550; color: var(--alarm); }
 .time { display: flex; gap: 8px; }
 .time .plain { background: var(--panel); border-color: var(--line); }
 .time .btn.plain:hover:not(:disabled) { background: color-mix(in srgb, var(--paper) 12%, var(--panel)); }
@@ -390,7 +392,11 @@ h2.apart { margin: 46px 0 20px; font-size: 25px; }
   .about .sheet { width: min(324px, calc(100vw - 76px)); }
   .deck { left: 8px; right: 8px; bottom: max(10px, env(safe-area-inset-bottom)); }
   .shaping { width: 100%; }
-  .deck:has(.shaping) .first { display: none; }
+  .deck:has(.shaping, .why-still) .first { display: none; }
+  .time { max-width: 100%; }
+  .time .btn { padding: 0 13px; gap: 7px; font-size: 14px; }
+  /* With undo beside them there is no room for three icons and three names. */
+  .time:has(> :nth-child(3)) > :first-child span, .time:has(> :nth-child(3)) > :last-child svg { display: none; }
   .planting { flex-wrap: wrap; width: 100%; max-width: 480px; }
   .planting > .field-btn:not(.dots) { flex: 1 1 auto; padding: 0 12px; }
   .planting > .btn { flex: 1 1 30%; }

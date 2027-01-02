@@ -13,7 +13,7 @@ export const Link = ({ to, children, ...p }: { to: string; children: ComponentCh
   <a href={url(to)} {...p} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); go(to); }}>{children}</a>;
 
 export const SEASON_COLORS = ['#a9bccb', '#a8c169', '#5f9150', '#dd7a3a'];
-export const seasonIndex = (p: number) => (p < 0.17 || p > 0.92 ? 0 : p < 0.4 ? 1 : p < 0.7 ? 2 : 3);
+export const seasonIndex = (p: number) => (Math.floor(((p + 0.83 + 1e-6) % 1) * 4) + 1) % 4;
 
 /** A cut trunk: one ring for every year, the current year still open and coloured by its season. */
 export function Rings({ years, phase, size = 64, seed = 1 }: { years: number; phase: number; size?: number; seed?: number }) {
