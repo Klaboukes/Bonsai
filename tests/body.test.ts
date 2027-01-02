@@ -90,7 +90,7 @@ describe('the sheet of living bark', () => {
   const tell = (t: Tree) => (t.skin as unknown as { tell(t: Tree): void }).tell(t);
   it('counts the bark at a foot that has grown down past the joint it stands on', () => {
     // A stout limb covers the short joint under it, and its bark runs on into the joint below that. Every cell of that joint is given to the limb here, as it looks then.
-    // Of ten pines one to four have a limb that stands on enough cells to be read at this age: 7 has one with water as pressure and as shares.
+    // Of ten pines one to four have a limb that stands on enough cells to be read at this age: 7 has one.
     const t = grow('pine', 9.3, 7), i = limb(t), id = t.nodes[i].id, b = t.skin!, s = b.s, of = (id: number) => b.limbs.findIndex((l) => l?.id === id), up = of(t.nodes[t.nodes[i].p].id), own = of(id); tell(t); expect(b.foot.get(id)).toBeGreaterThan(0.95);
     for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.jt[v] === up) s.jt[v] = own; tell(t); expect(b.foot.get(id)).toBeGreaterThan(0.95);
   }, 120_000);

@@ -560,7 +560,7 @@ export const SURGERIES: Surgery[] = [
     asks: OLD, run: (lab) => old(lab, true),
   },
   {
-    name: 'drought', does: 'a pot without a drop of water in it for two weeks in high summer, three for a juniper (eight where water is reckoned in shares), then watered again', for: S3,
+    name: 'drought', does: 'a pot without a drop of water in it for two weeks in high summer, three for a juniper, then watered again', for: S3,
     real: 'The leaves shut their pores and make no sugar, the ring stays narrow, some twigs dry out, the stores are lower in autumn, and with water it recovers in a year or two.',
     asks: [
       { k: 'pores', says: 'shuts its pores', max: 0.6, bad: 'the leaves went on as before' },
@@ -570,7 +570,7 @@ export const SURGERIES: Surgery[] = [
       { k: 'back', says: 'lays a normal ring two years later', min: 0.9, bad: 'it had not recovered in two years' },
     ],
     run: (lab) => {
-      const T = at(10, 0.44), a = lab.tree(T), b = lab.tree(T), was = mark(a), id = a.nodes[0].id; let pores = NaN; for (let x = T; x < at(10, a.units ? (a.d.species === 'juniper' ? 0.52 : 0.5) : 0.6); x += 1 / 48) for (const t of [a, b]) { t.d.relaxed = false; t.water = t === a ? 0 : 0.9; t.food = 0.7; t.advanceTo(x); if (t === b) pores = per(a.turgor, b.turgor); }
+      const T = at(10, 0.44), a = lab.tree(T), b = lab.tree(T), was = mark(a), id = a.nodes[0].id; let pores = NaN; for (let x = T; x < at(10, a.d.species === 'juniper' ? 0.52 : 0.5); x += 1 / 48) for (const t of [a, b]) { t.d.relaxed = false; t.water = t === a ? 0 : 0.9; t.food = 0.7; t.advanceTo(x); if (t === b) pores = per(a.turgor, b.turgor); }
       const go = (x: number) => { for (const t of [a, b]) t.advanceTo(x); }; for (const t of [a, b]) { t.d.relaxed = true; t.water = 0.9; } const st = per(a.d.reserve, b.d.reserve); go(at(10, 0.92)); const ring = per(laid(a, was, id), laid(b, was, id)); go(at(11, 0.5)); const old = (t: TreeT) => t.nodes.filter((n) => was.has(n.id) && n.state === ALIVE).length, tw = per(old(a), old(b)); go(at(12, 0)); const a0 = a.nodes[0].area, b0 = b.nodes[0].area; go(at(12, 0.92));
       return [pores, ring, tw, st, per(a.nodes[0].area - a0, b.nodes[0].area - b0)];
     },
