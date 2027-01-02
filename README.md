@@ -2,7 +2,7 @@
 
 # Bonsai
 
-Grow a bonsai from a seed or a young sapling, over an hour or over a year. The tree keeps growing while you are away.
+Grow a bonsai from a seed or a young sapling, season by season. The tree stands still until you let time run.
 
 ## Run it
 

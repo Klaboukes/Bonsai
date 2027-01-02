@@ -6,12 +6,14 @@ import { Body } from '../sim/body.ts';
 import { SLICE, landing, type Press } from '../sim/drift.ts';
 import { pack, unpack } from '../sim/codec.ts';
 import { nextMark, prints, type Post } from './marks.ts';
-import type { Aired, CreateOpts, Req, Res, Snapshot } from './protocol.ts';
+import type { CreateOpts, Req, Res, Snapshot } from './protocol.ts';
 import type { SavedTree } from '../sim/tree.ts';
 
 let tree: Tree | null = null;
 let now = 0, detail = 1, scanning = false;
-let before: SavedTree | null = null;
+/** The tree as it stood when time last moved, from the first thing that is done to it after that. Everything since is in its log, so a step back is that tree with all of it done again but the last: as exact as a time-lapse, and one copy is enough however much was done. */
+let still: SavedTree | null = null;
+const undoable = () => !!still && tree!.log.length > still.log.length;
 let lapse: { tree: Tree; log: LogEntry[]; at: number; marks: boolean } | null = null;
 /** Each tree as it was last drawn, so the next drawing can grow out of it. */
 const drawn = new WeakMap<Tree, Was>();
@@ -27,22 +29,22 @@ function snap(t: Tree, time: number, quality = 1, grow = false, keep = true): Sn
     vitals: {
       t: time, phase: phaseOf(time), year: Math.floor(time) + 1, progress: t.progress, water: t.moist, dries: t.dries, food: t.food, reserve: t.d.reserve, turgor: t.turgor, rootbound: t.rootbound, rootAge: t.rootAge,
       tips: t.nodes.filter((n) => n.tip).length, nodes: t.nodes.length, trunkR: Math.sqrt(t.nodes[0].area / Math.PI), height: mesh.box[4],
-      wires: t.d.wires.map((w) => ({ id: w.id, set: w.set, bite: w.bite, root: w.root })), wounds, canUndo: !!before, dead: t.dead, shelter: !!t.d.shelter, omen: t.omen, pest: t.d.pest, mould: t.d.mould, rot: t.rot, sour: t.sour, hurt: t.d.hurt, hurtBy: t.d.hurtBy,
+      wires: t.d.wires.map((w) => ({ id: w.id, set: w.set, bite: w.bite, root: w.root })), wounds, canUndo: t === tree && undoable(), dead: t.dead, shelter: !!t.d.shelter, omen: t.omen, pest: t.d.pest, mould: t.d.mould, rot: t.rot, sour: t.sour, hurt: t.d.hurt, hurtBy: t.d.hurtBy,
     },
   };
 }
 
 /** The tree as it stands, for a waymark. Taken as it reaches the step, before anything is done to it in that step. */
 const post = (t: Tree, log: LogEntry[]): Post => { const saved = t.save(); saved.log = []; return { s: t.d.step, h: prints(log, [t.d.step])[0], saved }; };
-/** Grow on to step to, and on the way note the waymarks and what the tree carries, and let in what comes over from its neighbours. */
-function live(t: Tree, to: number, marks: boolean, press: Press[]): Pick<Res, 'posts' | 'air' | 'came'> {
-  const posts: Post[] = [], air: Aired[] = [], came: NonNullable<Res['came']> = [], end = Math.floor(to * STEPS_PER_YEAR + 1e-6), years = to - rooted(t); let i = 0; while (i < press.length && press[i].s <= t.d.step) i++;
+/** Grow on to step to, and on the way note the waymarks, and let in what comes over from its neighbours. */
+function live(t: Tree, to: number, marks: boolean, press: Press[]): Pick<Res, 'posts' | 'came'> {
+  const posts: Post[] = [], came: NonNullable<Res['came']> = [], end = Math.floor(to * STEPS_PER_YEAR + 1e-6), years = to - rooted(t); let i = 0; while (i < press.length && press[i].s <= t.d.step) i++;
   while (t.d.step < end) {
     const mark = marks ? nextMark(t.d.step, years) : Infinity, month = (Math.floor(t.d.step / SLICE) + 1) * SLICE, next = Math.min(end, mark, month); t.advanceTo(next / STEPS_PER_YEAR);
-    if (next === mark) posts.push(post(t, t.log)); if (next !== month) continue; const { pest, foe, mould, bug } = t.d; if (marks) air.push({ t: t.t, pest: t.dead ? 0 : pest, foe, mould: t.dead ? 0 : mould, ...(bug ? { bug } : {}) });
+    if (next === mark) posts.push(post(t, t.log)); if (next !== month) continue; const { pest, mould } = t.d;
     for (; i < press.length && press[i].s <= next; i++) { const a = press[i].s === next && landing(t, press[i]); if (a && t.apply(a).ok) came.push({ of: press[i].of, pest: !!a.pest && pest < 0.04, mould: !!a.mould && mould < 0.04 }); }
   }
-  return { posts, air, came };
+  return { posts, came };
 }
 /** The year in which the life of a tree that can be shown begins. */
 const rooted = (t: Tree) => (t.d.cutting !== undefined ? t.d.cutting / STEPS_PER_YEAR : t.d.start);
@@ -50,19 +52,19 @@ const begun = (x: CreateOpts | SavedTree) => ('d' in x ? Tree.load(x) : Tree.cre
 
 export function handle(m: Req): Res {
   switch (m.k) {
-    case 'create': tree = Tree.create(m.o); tree.keeper = !!m.keep; now = tree.t; before = null; return { snap: snap(tree, now), saved: tree.save(), ...(m.marks ? { posts: [post(tree, [])] } : {}) };
-    case 'load': tree = Tree.load(m.s); now = tree.t; before = null; return {};
+    case 'create': tree = Tree.create(m.o); tree.keeper = !!m.keep; now = tree.t; still = null; return { snap: snap(tree, now), saved: tree.save(), ...(m.marks ? { posts: [post(tree, [])] } : {}) };
+    case 'load': tree = Tree.load(m.s); now = tree.t; still = null; return {};
     case 'advance': {
       const s = tree!.d.step; now = Math.max(now, m.t); const r = m.marks || m.press ? live(tree!, now, !!m.marks, m.press ?? []) : (tree!.advanceTo(now), {});
-      if (tree!.d.step - s > 2) before = null;
+      if (tree!.d.step > s) still = null;
       return m.mesh ? { ...r, snap: snap(tree!, now, 1, !!m.grow && tree!.d.step - s < 96) } : r;
     }
     case 'act': {
       const old = tree!.save(); const result = tree!.apply(m.a);
-      if (result.ok) before = old; else tree = Tree.load(old);
+      if (result.ok) still ??= old; else tree = Tree.load(old);
       return { result, snap: snap(tree!, now) };
     }
-    case 'undo': if (before) { tree = Tree.load(before); before = null; } return { snap: snap(tree!, now) };
+    case 'undo': if (undoable()) { const done = tree!.log.slice(still!.log.length, -1); tree = Tree.load(still!); for (const e of done) tree.apply(e.a); } return { snap: snap(tree!, now) };
     case 'preview': {
       const keep = tree!.nodes.map((n) => n.d); const w = tree!.d.wires.map((x) => x.bends.length);
       const skin = tree!.skin; if (skin) tree!.skin = Body.load(skin.save());
@@ -75,9 +77,9 @@ export function handle(m: Req): Res {
     case 'strip': { const { lost, ...result } = tree!.bared(m.n, m.az); return { result, lost }; }
     case 'sever': {
       const old = tree!.save(), { tree: young, ...result } = tree!.sever(m.n, m.pot); if (!result.ok || !young) { tree = Tree.load(old); return { result, snap: snap(tree, now) }; }
-      before = old; return { result, snap: snap(tree!, now), saved: young.save() };
+      still ??= old; return { result, snap: snap(tree!, now), saved: young.save() };
     }
-    case 'settle': before = null; return {};
+    case 'settle': still = null; return {};
     case 'save': return { saved: tree!.save() };
     case 'review': return { review: review(tree!) };
     case 'scan': scanning = m.on; return m.on ? { scan: tree!.scan() } : {};

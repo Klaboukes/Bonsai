@@ -22,6 +22,6 @@ export function App() {
     {G.glFailed.value && !flat ? <div class="center-note"><h1>3D is switched off</h1><p>Bonsai needs WebGL. Turn on hardware acceleration in your browser settings, then reload.</p></div> : ready && (tree ? <TreePage key={tree} id={tree} /> : post ? <PostPage key={post} id={post} /> : p === '/garden' ? <GardenPage /> : ONLINE && p === '/showcase' ? <ShowcasePage /> : p === '/handbook' ? <Handbook /> : p === '/plant' ? <PlantPage /> : p === '/' ? <Landing /> : null)}
     {!known && <div class="center-note"><h1>Nothing grows here</h1><Link class="btn main" to="/"><span>Go to the start</span></Link></div>}
     {ONLINE && dlg === 'account' && <Account close={() => setDlg('')} />}{dlg === 'settings' && <SettingsPanel close={() => setDlg('')} />}
-    <div class="toasts" role="status">{G.toasts.value.map((t) => <div key={t.id} class={t.warn ? 'warn' : ''}><p>{t.text}</p>{t.undo && G.vitals.value?.canUndo && <Button kind="quiet" icon="undo" onClick={() => void G.undo()}>Undo</Button>}</div>)}</div>
+    <div class="toasts" role="status">{G.toasts.value.map((t) => <div key={t.id} class={t.warn ? 'warn' : ''}><p>{t.text}</p></div>)}</div>
   </div>;
 }

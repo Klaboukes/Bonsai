@@ -68,7 +68,7 @@ describe('the worker', () => {
     expect(handle({ k: 'sever', n: t.nodes[1].id, pot: { ...POT } })!.result!.ok).toBe(false); same(state(), was);
     const s = handle({ k: 'sever', n: id, pot: { ...POT, size: 0.6 } })!; expect(s.result!.ok).toBe(true); expect(s.saved!.d.cutting).toBe(was.d.step); expect(s.snap!.data.packs.length).toBe(0); handle({ k: 'undo' }); same(state(), was);
     handle({ k: 'sever', n: id, pot: { ...POT, size: 0.6 } }); handle({ k: 'settle' }); handle({ k: 'undo' }); const left = Tree.load(state()); expect(left.idx(id) < 0 || left.byId(id)!.state === KNOT).toBe(true);
-    const d = s.saved!.d, now = 1.8e12, r: TreeRecord = { id: 'branch-0001', name: 'Branch of Old Friend', owner: null, created: now, anchor: { real: now, sim: d.step / 48 }, paused: true, origin: { species: d.species, style: d.style, seed: d.seed, start: 'sapling', durationMs: d.durationMs, relaxed: d.relaxed, pot: { ...d.pot } }, saved: s.saved!, savedAt: now, thumb: null, thumbAt: 0, front: 0, rev: 0, dirty: true, scenery: 'garden', light: 'day', finishedSeen: false };
+    const d = s.saved!.d, now = 1.8e12, r: TreeRecord = { id: 'branch-0001', name: 'Branch of Old Friend', owner: null, created: now, origin: { species: d.species, style: d.style, seed: d.seed, start: 'sapling', durationMs: d.durationMs, relaxed: d.relaxed, pot: { ...d.pot } }, saved: s.saved!, savedAt: now, thumb: null, thumbAt: 0, front: 0, rev: 0, dirty: true, scenery: 'garden', light: 'day', finishedSeen: false };
     const back = await readTree(await writeTree(r), now); same(back.saved, r.saved); expect(back.saved.d.cutting).toBe(was.d.step); expect(back.origin).toEqual(r.origin); const y = Tree.load(back.saved); y.advanceTo(y.t + 1); expect(y.dead).toBe(false);
   });
 });

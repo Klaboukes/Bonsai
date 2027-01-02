@@ -12,7 +12,7 @@ Every step of the game and of the interface holds in both versions of the site, 
 | Steps | What they give |
 | --- | --- |
 | 1 | Before the first change |
-| 4 to 6 | Time |
+| 5 to 6 | Time |
 | 7 to 8 | A new tree |
 | 9 to 11 | A teacher who judges the work |
 | 12 to 14 | A notebook that fills by itself |
@@ -29,23 +29,17 @@ The mockups decide what the screen becomes.
 
 ### 1. Mockups of the whole screen, for the owner to choose from
 
-A few rough mockups, clearly different from each other. They show a tree in the garden, a tree in the muro, the way from one tree to the next, the button for time, a tree that needs something, and the bench for practice, on a wide screen and on a phone. They come before the steps on time because the button for it sits on that screen too. One of them is the idea so far: one tree stands in front at a time, the garden with its glass muro lies behind it a little out of focus, and the player glides along the bench by a swipe or an arrow, or picks a tree in a row of four names. Nothing of the garden or the muro is built before the choice.
+A few rough mockups, clearly different from each other. They show a tree in the garden, a tree in the muro, the way from one tree to the next, the button for time, a tree that needs something, and the bench for practice, on a wide screen and on a phone. They come before the other steps on time because the button for it sits on that screen too; for now it stands above the bar, with undo beside it (`Time` in `src/ui/tree.tsx`). One of them is the idea so far: one tree stands in front at a time, the garden with its glass muro lies behind it a little out of focus, and the player glides along the bench by a swipe or an arrow, or picks a tree in a row of four names. Nothing of the garden or the muro is built before the choice.
 
 **Done when** the owner has chosen, and steps 22 to 24 say what was chosen.
 
 ## Time
 
-The game of today runs on the real clock, and each tree at a pace of its own. These steps give time to the player.
-
-### 4. A tree stands still until the player lets time run
-
-Every tree runs on the real clock now, at the pace chosen when it was planted, also while the game is closed (`anchor`, `rateOf()` and `simNow()` in `src/game.ts`). At the pace a new tree gets, a season takes some 19 minutes, and at the fastest 47 seconds, so the answer to a cut comes long after it, or the weeks for repotting are gone in less than a minute. The player gets pause and play, nothing grows while the game is closed, and the choice of a pace at planting goes. The caretaker waters while time runs. An action can be undone until time moves on, and not after: a step back over a season would be a look ahead by another name. The simulation does not change.
-
-**Done when** a tree grows only while the player lets it, is the same after the game was closed for a week, and an action can be undone until time moves on and not after.
+A tree stands still until its player lets time run, and then a season passes in 48 seconds (`WEEK` in `src/game.ts`). What is done to it can be undone until time moves on. What is missing is that time stops by itself where there is something to do, and that years can pass faster.
 
 ### 5. Time stops at every season, and before danger
 
-The season is the round of the game, since each has work of its own: repotting in early spring, pinching and decandling in early summer, needles in autumn, structure and wire in winter. It is not a game of strict turns: the player can stop time at any moment in between. Time stops by itself as a season begins, and before something the player can act on (`omen`: a late frost, a storm, pests, a pot that dries). "Skip to the next season" plays the season as it passes, and that has to be a pleasure to watch and no loading bar. Needs step 4.
+The season is the round of the game, since each has work of its own: repotting in early spring, pinching and decandling in early summer, needles in autumn, structure and wire in winter. It is not a game of strict turns: the player can stop time at any moment in between. Time stops by itself as a season begins, and before something the player can act on (`omen`: a late frost, a storm, pests, a pot that dries). "Skip to the next season" plays the season as it passes, and that has to be a pleasure to watch and no loading bar.
 
 **Done when** time stops at every season and before a frost, a storm or an outbreak with a word of what is coming, and a season can be skipped and is shown as it passes.
 
@@ -153,13 +147,13 @@ A tree of sixty years takes minutes to grow and its sheet tens of thousands of p
 
 ### 20. Four trees on one clock
 
-The garden holds up to ten trees (`MAX_TREES`) now, each at a pace of its own. It gets four places, and its trees go on together. Trees that are not on the screen are grown and not drawn, by several workers. Up to 16 years a season took 0.3 to 1.5 seconds for a tree, without drawing. A new tree arrives in the season the garden is in. With all places taken nothing new comes in, as now: no tree is planted, a file is not loaded, and a branch that has rooted in moss stays on its tree until there is a place for it. Needs steps 5 and 18. Step 19 says where time can be saved.
+The garden holds up to ten trees (`MAX_TREES`) now, and only the one that is open goes on. It gets four places, and its trees go on together. Trees that are not on the screen are grown and not drawn, by several workers. Up to 16 years a season took 0.3 to 1.5 seconds for a tree, without drawing. A new tree arrives in the season the garden is in. With all places taken nothing new comes in, as now: no tree is planted, a file is not loaded, and a branch that has rooted in moss stays on its tree until there is a place for it. Needs steps 5 and 18. Step 19 says where time can be saved.
 
 **Done when** the four trees go on together, and a season skipped with all four places full takes no more than ten seconds.
 
 ### 21. What happens to the garden as a whole
 
-Trees pass pests and mould to each other by the clock of the garden and no longer by the real one (`src/sim/drift.ts`). Time stops for what is coming to any of them, and what is coming to several in one season is told together, or a full garden becomes a row of chores. A tree can be left to the caretaker, so that time does not stop for it; no tree of the player is left to the keeper. Needs step 20.
+Trees pass pests and mould to each other as they stand in the same season (`src/sim/drift.ts`); now a tree meets its neighbours as they were left (`pressOn()` in `src/game.ts`). Time stops for what is coming to any of them, and what is coming to several in one season is told together, or a full garden becomes a row of chores. A tree can be left to the caretaker, so that time does not stop for it; no tree of the player is left to the keeper. Needs step 20.
 
 **Done when** a frost or a storm stops time once, pests go over between trees that stand in the same season, and time does not stop for a tree that is left to the caretaker.
 

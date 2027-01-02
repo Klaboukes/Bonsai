@@ -6,13 +6,13 @@ import type { LensId } from './render/scan.ts';
 import { gearOf, spread, type Grip } from './render/gear.ts';
 import { Sim } from './worker/client.ts';
 import type { CreateOpts, Res, Snapshot, Vitals } from './worker/protocol.ts';
-import { ATRIM, GROWN_YEARS, SAPLING_YEARS, SLIM, hides, potRim, type Action, type SavedTree, type Scan, type Slice, type TreeData, type Wall } from './sim/tree.ts';
+import { ATRIM, GROWN_YEARS, SLIM, STEPS_PER_YEAR, hides, potRim, type Action, type SavedTree, type Scan, type Slice, type TreeData, type Wall } from './sim/tree.ts';
 import { pack, unpack } from './sim/codec.ts';
 import { EPITAPH, type Review } from './sim/evaluate.ts';
 import { allTrees, cramped, dropTree, full, keepMarks, loadSettings, marksOf, putTree, saveSettings, type Settings, type TreeRecord } from './store/local.ts';
 import { Reel, bare, lay, rootOf } from './lapse.ts';
 import { meanOf } from './sim/soil.ts';
-import { SLICE, nearness, threat, type Press } from './sim/drift.ts';
+import { SLICE, nearness, threat, type Air, type Press } from './sim/drift.ts';
 import { api, ApiError } from './store/api.ts';
 import { readTree, writeTree } from './store/treefile.ts';
 import { sound } from './audio/sound.ts';
@@ -65,13 +65,14 @@ export const hold = signal(false);
 export const lens = signal<LensId | null>(null);
 export const inside = signal<Scan | null>(null);
 export const probe = signal<{ i: number; slice: Slice } | null>(null);
-export interface Toast { id: number; text: string; warn: boolean; undo?: boolean }
+/** work: it says what was just done to the tree, and goes when that is undone or something else is done. */
+export interface Toast { id: number; text: string; warn: boolean; work?: boolean }
 export const toasts = signal<Toast[]>([]);
 let toastId = 0;
-export function toast(text: string, o: { warn?: boolean; undo?: boolean; ms?: number } = {}) {
-  const t = { id: ++toastId, text, warn: !!o.warn, undo: o.undo };
-  toasts.value = [...toasts.value.filter((x) => !(o.undo && x.undo) && x.text !== text), t].slice(-3);
-  setTimeout(() => { toasts.value = toasts.value.filter((x) => x.id !== t.id); }, o.ms ?? (o.undo ? 9000 : 5000));
+export function toast(text: string, o: { warn?: boolean; work?: boolean; ms?: number } = {}) {
+  const t = { id: ++toastId, text, warn: !!o.warn, work: o.work };
+  toasts.value = [...toasts.value.filter((x) => !(o.work && x.work) && x.text !== text), t].slice(-3);
+  setTimeout(() => { toasts.value = toasts.value.filter((x) => x.id !== t.id); }, o.ms ?? 5000);
 }
 const detailFor = () => { Sim.detail = settings.value.quality === 'low' ? 0.75 : 1; };
 export function setSettings(p: Partial<Settings>) {
@@ -108,21 +109,14 @@ export function setScene(s: SceneId, l: LightId) {
 
 /* ---------- time ---------- */
 
-export const DAY = 864e5;
-const rateOf = (r: TreeRecord) => (GROWN_YEARS - r.saved.d.start) / r.origin.durationMs;
-/** Time goes on for a grown tree. But one that nobody looks at rests: at most this many further years pass unseen, or it would be found dead of old droughts. */
-const REST = 3;
-export function simNow(r: TreeRecord, now = Date.now()): number {
-  if (r.paused) return r.anchor.sim;
-  const raw = r.anchor.sim + Math.max(0, now - r.anchor.real) * rateOf(r);
-  return Math.min(raw, Math.max(GROWN_YEARS, r.saved.d.step / 48) + REST);
-}
-export const remaining = (r: TreeRecord) => Math.max(0, (GROWN_YEARS - simNow(r)) / rateOf(r));
-export function span(ms: number): string {
-  const u: [number, string][] = [[365 * DAY, 'year'], [30.4 * DAY, 'month'], [7 * DAY, 'week'], [DAY, 'day'], [36e5, 'hour'], [6e4, 'minute']];
-  for (const [m, n] of u) if (ms >= m * 0.995) { const v = ms / m, r = v < 3 && n !== 'minute' ? Math.round(v * 2) / 2 : Math.round(v); return `${r === Math.floor(r) ? r : Math.floor(r) + '½'} ${n}${r === 1 ? '' : 's'}`; }
-  return `${Math.max(1, Math.round(ms / 1000))} seconds`;
-}
+/** How long a week of the tree, a step of its simulation, takes on the screen while time runs. A season is twelve of them, 48 seconds. */
+const WEEK = 4000;
+/** Whether the player lets time run for the tree that is open. It is not kept: a tree stands still when it is opened, and while the game is closed. */
+export const running = signal(false);
+/** How old a tree is, in years. */
+export const ageOf = (r: TreeRecord) => r.saved.d.step / STEPS_PER_YEAR;
+/** Let time run, or have it stand still. The week that is on its way is still shown to its end. */
+export function letRun(on: boolean) { if (on === running.value || (on && (!sim || busy.value || lapse.value || vitals.value?.dead))) return; running.value = on; if (!on) void saveActive(); else if (!going) pace(); }
 export function seasonName(p: number): string {
   const s: [number, string][] = [[0.06, 'Midwinter'], [0.17, 'Late winter'], [0.25, 'Early spring'], [0.36, 'Spring'], [0.44, 'Early summer'], [0.56, 'High summer'], [0.67, 'Late summer'], [0.75, 'Early autumn'], [0.84, 'Autumn'], [0.92, 'Late autumn'], [1.1, 'Early winter']];
   return s.find(([m]) => p < m)![1];
@@ -134,29 +128,25 @@ export function seasonName(p: number): string {
 const row = () => garden.value.filter((t) => !t.apart);
 /** The trees near this one, and how near. */
 const beside = (r: TreeRecord) => { const g = row(), i = g.findIndex((t) => t.id === r.id); return i < 0 ? [] : g.map((t, j) => ({ t, near: nearness(Math.abs(i - j)) })).filter((x) => x.near > 0 && x.t.id !== r.id); };
-/** What the trees beside this one carry in the months it grows through between two moments of its own time. Every tree has its own pace, so months are matched by the real time they fall in.
- *  Only one tree is grown at a time. What a neighbour carried is known up to when it was last looked at, and counts on for a while after. */
-function pressOn(r: TreeRecord, from: number, to: number): Press[] {
-  const near = beside(r).filter((x) => x.t.air?.length), out: Press[] = []; if (!near.length || r.paused) return out; const rate = rateOf(r);
-  for (let s = (Math.floor(from * 48 / SLICE) + 1) * SLICE; s <= to * 48; s += SLICE) { const real = r.anchor.real + (s / 48 - r.anchor.sim) / rate; for (const { t, near: k } of near) { const a = t.air!, last = a[a.length - 1], b = a.find((x) => real >= x.at && real <= x.till) ?? (real > last.till && real < last.till + 2 * (last.till - last.at) && !t.paused ? last : null); if (b) out.push({ s, of: t.id, species: t.origin.species, bug: b.bug, near: k, air: b }); } }
-  return out;
+/** What a tree carries as it stands, as its neighbours meet it. */
+const airOf = (d: TreeData): Air => ({ pest: d.died ? 0 : d.pest, foe: d.foe, mould: d.died ? 0 : d.mould, in: !!d.shelter });
+const pressOf = (id: string, d: TreeData, near: number, s = 0): Press => ({ s, of: id, species: d.species, bug: d.bug, near, air: airOf(d) });
+/** What the trees beside this one carry, at the end of each of its months. Only one tree is open at a time and the others stand still, so each month meets them as their player left them: one that has been rinsed passes nothing on from then on. */
+const pressOn = (r: TreeRecord, step: number): Press[] => (step % SLICE ? [] : beside(r).map(({ t, near }) => pressOf(t.id, t.saved.d, near, step)));
+/** Draw a tree as it stands. */
+const portray = (s: Sim): Promise<Res> => s.ask({ k: 'advance', t: 0, mesh: true });
+/** Grow the open tree by a week, with what comes over from its neighbours, and keep the waymarks it passes. */
+async function growOn(s: Sim, r: TreeRecord): Promise<Res> {
+  const step = Math.round(vitals.value!.t * STEPS_PER_YEAR) + 1, q = await s.ask({ k: 'advance', t: step / STEPS_PER_YEAR, mesh: true, grow: true, marks: true, press: pressOn(r, step) }), root = rootOf(r.saved);
+  if (q.marks?.length) void keepMarks(r.id, q.marks, root, (step - root) / STEPS_PER_YEAR); return q;
 }
-/** Grow a tree up to a moment of its time, with what comes over from its neighbours, and keep the waymarks and what it carried on the way. */
-async function growTo(s: Sim, r: TreeRecord, from: number, t: number, grow = false): Promise<Res> {
-  const q = await s.ask({ k: 'advance', t, mesh: true, grow, marks: true, press: pressOn(r, from, t) }), rate = rateOf(r), real = (x: number) => r.anchor.real + (x - r.anchor.sim) / rate, root = rootOf(r.saved);
-  if (q.marks?.length) void keepMarks(r.id, q.marks, root, t - root / 48);
-  if (q.air?.length) { const old = (r.air ?? []).filter((b) => b.at < real(q.air![0].t - SLICE / 48) + 1), add = q.air.filter((a, i) => i === q.air!.length - 1 || a.pest > 0.03 || a.mould > 0.03 || a.foe > 0.05).map(({ t: x, ...a }) => ({ ...a, at: real(x - SLICE / 48), till: real(x), in: !!q.snap!.data.shelter })); const air = [...old, ...add].slice(-120); for (const x of [r, active.value, trees.value.find((y) => y.id === r.id)]) if (x?.id === r.id) x.air = air; }
-  return q;
-}
-/** What a tree carries, as far as is known: from when it was last grown, and that can be later than when it was last saved. */
-function carried(t: TreeRecord) { const p = portraits.value[t.id]?.d, a = t.air?.at(-1), d = t.saved.d; return p && p.step >= d.step ? p : a && a.till > t.savedAt ? { ...d, ...a, bug: a.bug, shelter: +a.in } : d; }
 /** What stands beside a tree and could make it sick, worst first: a name, and what it carries. */
 export function risks(r: TreeRecord): { name: string; what: string; pest: boolean }[] {
-  const out: { name: string; what: string; pest: boolean; k: number }[] = []; for (const { t, near } of beside(r)) { const d = carried(t), x = threat({ s: 0, of: t.id, species: d.species, bug: d.bug, near, air: { pest: d.pest, foe: d.foe, mould: d.mould, in: !!d.shelter } }, r.origin.species); if (t.paused) continue; if (x.pest > 0.02) out.push({ name: t.name, what: SPECIES[d.bug ?? d.species].pest.name, pest: true, k: x.pest }); if (x.mould > 0.02) out.push({ name: t.name, what: SPECIES[d.species].mould.name, pest: false, k: x.mould }); }
+  const out: { name: string; what: string; pest: boolean; k: number }[] = []; for (const { t, near } of beside(r)) { const d = t.saved.d, x = threat(pressOf(t.id, d, near), r.origin.species); if (x.pest > 0.02) out.push({ name: t.name, what: SPECIES[d.bug ?? d.species].pest.name, pest: true, k: x.pest }); if (x.mould > 0.02) out.push({ name: t.name, what: SPECIES[d.species].mould.name, pest: false, k: x.mould }); }
   return out.sort((a, b) => b.k - a.k);
 }
 /** Which trees this one could make sick. */
-export const exposed = (r: TreeRecord, d: TreeData) => beside(r).filter(({ t, near }) => { const x = threat({ s: 0, of: r.id, species: d.species, bug: d.bug, near, air: { pest: d.pest, foe: d.foe, mould: d.mould, in: !!d.shelter } }, t.origin.species); return x.pest > 0.02 || x.mould > 0.02; }).map((x) => x.t.name);
+export const exposed = (r: TreeRecord, d: TreeData) => beside(r).filter(({ t, near }) => { const x = threat(pressOf(r.id, d, near), t.origin.species); return x.pest > 0.02 || x.mould > 0.02; }).map((x) => x.t.name);
 export function setApart(id: string, on: boolean) {
   const r = trees.value.find((t) => t.id === id); if (!r) return; const n = { ...(active.value?.id === id ? active.value : r), apart: on }; if (active.value?.id === id) active.value = n; replace(n); void store(n);
   if (active.value?.id === id) void saveActive(); else if (user.value) void push(id); toast(on ? `${r.name} stands apart now. Nothing passes between it and the others.` : `${r.name} is back in the row with the others.`);
@@ -171,7 +161,7 @@ function arrivals(came: Res['came'], d: TreeData) {
 
 /* ---------- the tree on the bench ---------- */
 
-let sim: Sim | null = null, last: Snapshot | null = null, timer = 0, lastSave = 0, lastSync = 0, opened = 0, paceRun = 0, drawn = 0, buildMs = 300;
+let sim: Sim | null = null, last: Snapshot | null = null, timer = 0, lastSave = 0, lastSync = 0, opened = 0, paceRun = 0, drawn = 0, buildMs = 300, going = false;
 const sleep = (ms: number) => new Promise<void>((f) => setTimeout(f, ms));
 let toldFull = 0;
 /** Store a tree. If that fails it lives on in this page, the copy stored before stays as it was, and the player hears of it, but not at every save. */
@@ -228,62 +218,63 @@ export async function openTree(id: string): Promise<boolean> {
   await closeTree(); const me = ++opened; busy.value = true; active.value = r; tool.value = 'look';
   sim = new Sim(); const s = sim; harmed = r.saved.d.hurt; warned = ''; told = new Set(); rotted = meanOf(r.saved.d.soil.rot) > 0.15; salted = meanOf(r.saved.d.soil.food) > 1.6; gone = !!r.saved.d.died; { const n = news(r.saved.d); rooted = n.roots; knit = n.knit; bands = r.saved.d.joins.filter((j) => j.held).map((j) => j.a); }
   try {
-    await s.ask({ k: 'load', s: r.saved }); const t = simNow(r);
-    if (!r.paused && t < r.anchor.sim + (Date.now() - r.anchor.real) * rateOf(r) - 0.02) { r.anchor = { real: Date.now(), sim: t }; }
-    const a = await growTo(s, r, r.saved.d.step / 48, t); if (me !== opened) return true;
+    await s.ask({ k: 'load', s: r.saved }); const a = await portray(s); if (me !== opened) return true;
     if (viewer) { viewer.scenery = r.scenery as SceneId; viewer.light = r.light as LightId; viewer.autoOrbit = 0; }
-    accept(a.snap!, 'jump', 0, false); arrivals(a.came, a.snap!.data); viewer?.start(); sound.ambient(r.scenery === 'garden' ? 'garden' : 'quiet');
+    accept(a.snap!, 'jump', 0, false); viewer?.start(); sound.ambient(r.scenery === 'garden' ? 'garden' : 'quiet');
   } catch (e) { console.error(e); toast('This tree could not be opened.', { warn: true }); busy.value = false; active.value = null; return false; }
-  busy.value = false; pace(); void layMarks(); return true;
+  busy.value = false; void layMarks(); return true;
 }
-/** Growth never jumps: each new drawing of the tree grows out of the last one, over the time until the next is due
- *  (2 seconds for an hour-long tree, a minute for a year-long one). The next is asked for early enough to be ready by then. */
+/** Growth never jumps: each new drawing of the tree is a week on and grows out of the last one, over the time a week takes. The next is asked for early enough to be ready by then.
+ *  Time goes by these drawings and not by a clock. So it never runs ahead of what is shown, goes slower where a drawing takes longer than a week, and stands still while the page is hidden or the player has the tree in hand. */
 function pace() {
-  clearTimeout(timer); const run = ++paceRun, r = active.value; if (!r || !sim) return;
-  const step = 1 / 48 / rateOf(r), wait = THREE.MathUtils.clamp(step * 0.7, 2000, 60000), left = viewer?.growing ?? 0;
+  clearTimeout(timer); const run = ++paceRun; if (!running.value || !sim) return; const left = viewer?.growing ?? 0;
   timer = window.setTimeout(async () => {
-    const a = active.value, s = sim; if (!a || !s || run !== paceRun) return;
-    if (!a.paused && !s.busy && !dragging && !bent && !potting && !document.hidden && !hold.value) {
-      try {
-        const t0 = performance.now(), seen = drawn, q = await growTo(s, a, vitals.value!.t, simNow(a), true); buildMs += (performance.now() - t0 - buildMs) * 0.5;
-        const rest = viewer?.growing ?? 0; if (rest > 0) await sleep(rest);
-        // Anything drawn in the meantime (a cut, an undo) is newer than this.
-        if (run === paceRun && sim === s && active.value?.id === a.id && !dragging && !bent && !hold.value && seen === drawn) { accept(q.snap!, false, wait, false); milestone(a); }
-        if (run === paceRun && sim === s) arrivals(q.came, q.snap!.data);
-      } catch (e) { console.error(e); }
-      if (Date.now() - lastSave > 25000) void saveActive();
-    }
-    if (run === paceRun) pace();
-  }, left > 0 ? Math.max(0, left - buildMs * 1.3 - 60) : wait);
+    const a = active.value, s = sim; if (!a || !s || run !== paceRun || !running.value) return;
+    if (s.busy || dragging || bent || potting || document.hidden || hold.value) { timer = window.setTimeout(() => { if (run === paceRun) pace(); }, 250); return; }
+    going = true;
+    try {
+      const t0 = performance.now(), seen = drawn, q = await growOn(s, a), mine = () => run === paceRun && sim === s && active.value?.id === a.id; buildMs += (performance.now() - t0 - buildMs) * 0.5;
+      const rest = viewer?.growing ?? 0; if (rest > 0) await sleep(rest); while (mine() && (dragging || bent || hold.value)) await sleep(100);
+      // Anything drawn in the meantime (a cut, an undo) is newer than this, and has this week in it. A week that had begun when time was stopped is shown too: the tree has lived it.
+      if (mine() && seen === drawn) { accept(q.snap!, false, WEEK, false); milestone(a); } if (mine()) arrivals(q.came, q.snap!.data);
+    } catch (e) { console.error(e); if (run === paceRun) { running.value = false; toast('Something went wrong, and time stands still. Open the tree again to go on.', { warn: true }); } } finally { if (run === paceRun) going = false; }
+    if (Date.now() - lastSave > 25000) void saveActive(); if (run === paceRun) pace();
+  }, Math.max(0, left - buildMs * 1.3 - 60));
 }
+/** Stop time at once. A week that was on its way is shown without growing into it. */
+async function halt() { const s = sim, due = going; letRun(false); paceRun++; going = false; if (due && s) { const q = await portray(s); if (sim === s) accept(q.snap!, false, 0, false); } }
 function milestone(r: TreeRecord) {
   if (vitals.value && vitals.value.progress >= 1 && !r.finishedSeen) { r.finishedSeen = true; sound.chime(); toast(`${r.name} has reached maturity. It goes on growing for as long as you care for it.`, { ms: 12000 }); void saveActive(); }
 }
 export async function saveActive(cloud = false): Promise<void> {
   const r = active.value, s = sim; if (!r || !s) return; lastSave = Date.now();
-  const q = await s.ask({ k: 'save' }); const v = vitals.value!, cur = active.value?.id === r.id ? active.value! : r;
-  const n: TreeRecord = { ...cur, saved: q.saved!, savedAt: Date.now(), dirty: true, anchor: { real: Date.now(), sim: cur.paused ? cur.anchor.sim : Math.max(v.t, simNow(cur)) } };
+  const q = await s.ask({ k: 'save' }), cur = active.value?.id === r.id ? active.value! : r;
+  const n: TreeRecord = { ...cur, saved: q.saved!, savedAt: Date.now(), dirty: true };
   if (active.value?.id === r.id) active.value = n; replace(n); await store(n);
   if (user.value && (cloud || Date.now() - lastSync > 60000)) { lastSync = Date.now(); void push(n.id); }
 }
-export async function closeTree() {
-  clearTimeout(timer); stopLaying(); opened++; if (active.value && sim) { try { await saveActive(true); } catch (e) { console.error(e); } }
+/** The tree that was left last, on its way to being stored: the garden reads it only after that. */
+let closing: Promise<void> = Promise.resolve();
+export const closeTree = (): Promise<void> => (closing = shut());
+async function shut() {
+  clearTimeout(timer); paceRun++; going = false; running.value = false; stopLaying(); opened++; if (active.value && sim) { try { await saveActive(true); } catch (e) { console.error(e); } }
   sim?.close(); sim = null; active.value = null; vitals.value = null; data.value = null; last = null; lens.value = null; inside.value = null; probe.value = null; viewer?.setScan(null, null); wireMenu.value = null; soilMenu.value = null; confirmCut.value = null; tool.value = 'look'; viewer?.endPhoto(); viewer?.mark(null);
 }
-export function pauseActive(p: boolean) { const r = active.value; if (!r) return; const n = { ...r, anchor: { real: Date.now(), sim: simNow(r) }, paused: p }; active.value = n; replace(n); void saveActive(); }
 export function renameActive(name: string) { const r = active.value; if (!r) return; const n = { ...r, name: name.trim().slice(0, 40) || r.name }; active.value = n; replace(n); void saveActive(); }
 
 const SOUND: Partial<Record<Action['k'], () => void>> = { water: sound.water, feed: sound.soil, bare: sound.soil, prune: sound.snip, pinch: sound.pinch, defoliate: sound.pinch, thin: sound.pinch, wire: sound.wire, unwire: sound.wire, jin: sound.strip, shari: sound.strip, repot: sound.soil, tidy: sound.snip, wash: sound.water, shelter: sound.soil, moss: sound.soil, tie: sound.wire, graft: sound.wire, wall: sound.soil };
-const UNDO: Partial<Record<Action['k'], string>> = { prune: 'Branch removed.', pinch: 'Shoots shortened.', defoliate: 'Leaves removed.', thin: 'Needles pulled. The youngest at each end stay.', jin: '', shari: 'Bark stripped.', bend: 'Bend set. Let the wire hold it.', wire: 'Wired. Now drag the branch to bend it.', repot: '', tidy: '', moss: '', tie: '', graft: '', wall: '' };
+/** Work on the tree, and what is said of it. Time stops for it: it can be undone until time moves on, and while that runs there would be a few seconds for it. */
+const WORK: Partial<Record<Action['k'], string>> = { prune: 'Branch removed.', pinch: 'Shoots shortened.', defoliate: 'Leaves removed.', thin: 'Needles pulled. The youngest at each end stay.', jin: '', shari: 'Bark stripped.', bend: 'Bend set. Let the wire hold it.', wire: 'Wired. Now drag the branch to bend it.', unwire: '', repot: '', bare: '', tidy: '', moss: '', tie: '', graft: '', wall: '' };
 export async function act(a: Action): Promise<boolean> {
   const s = sim; if (!s || !active.value) return false;
   const q = await s.ask({ k: 'act', a }); if (sim !== s) return false; accept(q.snap!); const r = q.result!;
   if (!r.ok) { if (r.msg) toast(r.msg, { warn: true }); return false; }
   SOUND[a.k]?.(); if (a.k === 'bend' && r.warn) sound.crack(); if (a.k === 'water') viewer?.water(a.az === undefined ? undefined : a.az - data.value!.spin);
-  const u = UNDO[a.k]; const text = r.msg ?? u; if (text) toast(text, { warn: r.warn, undo: u !== undefined });
+  const u = WORK[a.k], ran = running.value && u !== undefined, text = [r.msg ?? u, ran && 'Time stands still now.'].filter(Boolean).join(' '); if (ran) running.value = false; if (text) toast(text, { warn: r.warn, work: u !== undefined });
   void saveActive(); return true;
 }
-export async function undo() { if (!sim) return; const q = await sim.ask({ k: 'undo' }); accept(q.snap!); toasts.value = toasts.value.filter((t) => !t.undo); void saveActive(); }
+/** Take back what was done last, and again what was done before it, back to when time last moved. */
+export async function undo() { if (!sim) return; const q = await sim.ask({ k: 'undo' }); accept(q.snap!); toasts.value = toasts.value.filter((t) => !t.work); void saveActive(); }
 export async function askReview(): Promise<Review | null> { return sim ? (await sim.ask({ k: 'review' })).review! : null; }
 
 /* ---------- planting and the collection ---------- */
@@ -301,7 +292,7 @@ export async function plant(name: string, o: CreateOpts): Promise<string | null>
   if (garden.value.length >= MAX_TREES) { toast(`Your garden holds ${MAX_TREES} trees. Release one to plant another.`, { warn: true }); return null; }
   const s = new Sim(); const q = await s.ask({ k: 'create', o, marks: true }); s.close();
   const now = Date.now(), r: TreeRecord = {
-    id: crypto.randomUUID(), name, owner: user.value, created: now, anchor: { real: now, sim: o.start === 'sapling' ? SAPLING_YEARS : 0 }, paused: false, origin: o, saved: q.saved!, savedAt: now,
+    id: crypto.randomUUID(), name, owner: user.value, created: now, origin: o, saved: q.saved!, savedAt: now,
     thumb: null, thumbAt: 0, front: 0, rev: 0, dirty: true, scenery: 'garden', light: 'morning',
   };
   trees.value = [...trees.value, r]; await store(r); if (q.marks) void keepMarks(r.id, q.marks, rootOf(r.saved), 0); if (user.value) void push(r.id); return r.id;
@@ -317,11 +308,11 @@ async function cutOff(s: Sim, r: TreeRecord, n: number): Promise<string | null> 
   const q = await s.ask({ k: 'sever', n, pot: { ...r.saved.d.pot, shape: r.saved.d.pot.shape === 'cascade' ? 'round' : r.saved.d.pot.shape, size: +Math.min(0.9, Math.max(0.5, 0.35 + 0.25 * far)).toFixed(2) } }); if (sim !== s) return null;
   if (!q.result!.ok || !q.saved) { accept(q.snap!); if (q.result!.msg) toast(q.result!.msg, { warn: true }); return null; }
   const d = q.saved.d, now = Date.now(), young: TreeRecord = {
-    id: crypto.randomUUID(), name: `Branch of ${r.name}`.slice(0, 40), owner: user.value, created: now, anchor: { real: now, sim: Math.max(d.step / 48, simNow(r)) }, paused: r.paused, origin: { species: d.species, style: d.start ? d.style : undefined, seed: d.seed, start: d.start ? 'sapling' : 'seed', durationMs: d.durationMs, relaxed: d.relaxed, pot: d.pot },
+    id: crypto.randomUUID(), name: `Branch of ${r.name}`.slice(0, 40), owner: user.value, created: now, origin: { species: d.species, style: d.start ? d.style : undefined, seed: d.seed, start: d.start ? 'sapling' : 'seed', durationMs: d.durationMs, relaxed: d.relaxed, pot: d.pot },
     saved: q.saved, savedAt: now, thumb: null, thumbAt: 0, front: 0, rev: 0, dirty: true, scenery: r.scenery, light: r.light, finishedSeen: d.step / 48 >= GROWN_YEARS,
   };
   try { await putTree(young); } catch (e) { console.error(e); await undo(); toast('The new tree could not be stored in this browser, so the branch stays where it is.', { warn: true }); return null; }
-  trees.value = [...trees.value, young]; sound.snip(); await s.ask({ k: 'settle' }); accept(q.snap!); toasts.value = toasts.value.filter((t) => !t.undo); await saveActive(); if (user.value) void push(young.id);
+  trees.value = [...trees.value, young]; sound.snip(); await s.ask({ k: 'settle' }); accept(q.snap!); toasts.value = toasts.value.filter((t) => !t.work); await saveActive(); if (user.value) void push(young.id);
   toast(`${young.name} stands in your garden, on its own roots.`, { ms: 9000 }); return young.id;
 }
 export async function release(id: string) {
@@ -348,18 +339,18 @@ export async function addFiles(files: File[]): Promise<void> {
   }
 }
 
-/** Bring every tree in the garden up to date and photograph it. */
+/** Read every tree in the garden as it stands, and photograph those that have changed. */
 export const portraits = signal<Record<string, { v: Vitals; d: TreeData }>>({});
 let shooting = 0;
 export async function refreshPortraits() {
-  const run = ++shooting; await loadTrees(); if (!viewer) return; const s = new Sim(); viewer.stop();
+  const run = ++shooting; await loadTrees(); await closing; if (!viewer || run !== shooting) return; const s = new Sim(); viewer.stop();
   try {
     for (const r of garden.value) {
       if (run !== shooting || active.value) break;
       try { await s.ask({ k: 'load', s: r.saved }); } catch (e) { console.error(e); continue; } // the others still get theirs
-      const q = await growTo(s, r, r.saved.d.step / 48, simNow(r)); if (run !== shooting || active.value) break;
+      const q = await portray(s); if (run !== shooting || active.value) break;
       portraits.value = { ...portraits.value, [r.id]: { v: q.snap!.vitals, d: q.snap!.data } };
-      if (r.thumb && Date.now() - r.thumbAt < 60000) continue;
+      if (r.thumb && r.thumbAt > r.savedAt) continue;
       viewer.scenery = r.scenery as SceneId; viewer.light = r.light as LightId; show(q.snap!); await viewer.settled(); if (run !== shooting || active.value) break; const cam = viewer.camera, asp = cam.aspect; cam.aspect = 0.8; viewer.frame(false, 0.92); cam.updateMatrixWorld();
       const thumb = await viewer.still(480, 600, 14); cam.aspect = asp; cam.updateProjectionMatrix();
       const cur = trees.value.find((t) => t.id === r.id); if (!cur) continue; const n = { ...cur, thumb, thumbAt: Date.now() }; replace(n); await putTree(n).catch(console.error);
@@ -370,7 +361,7 @@ export const stopPortraits = () => { shooting++; };
 
 /* ---------- account ---------- */
 
-const metaOf = (r: TreeRecord) => ({ name: r.name, species: r.origin.species, created: r.created, anchor: r.anchor, paused: r.paused, origin: r.origin, scenery: r.scenery, light: r.light, savedAt: r.savedAt, apart: r.apart });
+const metaOf = (r: TreeRecord) => ({ name: r.name, species: r.origin.species, created: r.created, origin: r.origin, scenery: r.scenery, light: r.light, savedAt: r.savedAt, apart: r.apart });
 const pushing = new Set<string>();
 async function push(id: string): Promise<void> {
   if (pushing.has(id)) return; pushing.add(id);
@@ -411,7 +402,7 @@ export async function leave() { await closeTree(); if (user.value) for (const t 
 
 export async function packActive(): Promise<Uint8Array<ArrayBuffer>> { await saveActive(); return pack(active.value!.saved); }
 
-document.addEventListener('visibilitychange', () => { if (document.hidden) void saveActive(true); else if (active.value) pace(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) void saveActive(true); });
 window.addEventListener('pagehide', () => { void saveActive(); });
 
 /* ---------- time-lapse ---------- */
@@ -431,7 +422,7 @@ async function layMarks() {
   try { await lay({ ...life, hand, rest, keep: (m) => void keepMarks(id, m, root, end - root / 48) }); } catch (e) { console.error(e); } hand.close(); if (layer === hand) layer = null;
 }
 export async function playLapse(seconds = 26, record = false): Promise<Blob | null> {
-  const r = active.value; if (!r || !viewer) return null; await look(null); await saveActive(); const now = active.value, v = vitals.value, run = ++lapseRun; if (!now || !v) return null; clearTimeout(timer); stopLaying(); const saved = now.saved, root = rootOf(saved), end = v.t;
+  const r = active.value; if (!r || !viewer) return null; await look(null); await halt(); await saveActive(); const now = active.value, v = vitals.value, run = ++lapseRun; if (!now || !v) return null; stopLaying(); const saved = now.saved, root = rootOf(saved), end = v.t;
   reel?.close(); lapse.value = { t: root / 48, playing: true, from: root / 48, end, data: null, ready: end }; tool.value = 'look'; const marks = await marksOf(r.id); if (run !== lapseRun) return null;
   const film = reel = new Reel({ origin: r.origin, saved, marks, end, seconds, crew: Array.from({ length: HANDS }, () => new Sim()), keep: (m) => void keepMarks(r.id, m, root, end - root / 48) });
   lapse.value = { ...lapse.value, ready: film.ready }; const tick = setInterval(() => { if (run === lapseRun && lapse.value && lapse.value.ready !== film.ready) lapse.value = { ...lapse.value, ready: film.ready }; }, 400);
@@ -448,7 +439,7 @@ export async function playLapse(seconds = 26, record = false): Promise<Blob | nu
   let blob: Blob | null = null; if (rec) { await new Promise((f) => setTimeout(f, 900)); blob = await new Promise<Blob>((ok) => { rec!.onstop = () => ok(new Blob(chunks, { type: rec!.mimeType })); rec!.stop(); }); }
   return run === lapseRun ? blob : null;
 }
-export function closeLapse() { lapseRun++; reel?.close(); reel = null; lapse.value = null; if (last) show(last, true); pace(); void layMarks(); }
+export function closeLapse() { lapseRun++; reel?.close(); reel = null; lapse.value = null; if (last) show(last, true); void layMarks(); }
 
 /* ---------- hands on the tree ---------- */
 

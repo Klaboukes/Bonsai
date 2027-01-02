@@ -24,5 +24,5 @@ export function SettingsPanel({ close }: { close: () => void }) {
     <Toggle label="Sound" note="Garden air, birds and tools" value={s.sound} set={(sound) => G.setSettings({ sound })} />
     <Toggle label="Breeze" note="Leaves move in the garden" value={s.wind} set={(wind) => G.setSettings({ wind })} />
     <Toggle label="First steps" note="Short hints beside the tree" value={s.hints} set={(hints) => G.setSettings({ hints })} />
-    {!matchMedia('(pointer: coarse)').matches && <p class="fine">Keys: 1 to 9 choose a tool, I look inside, W water, E feed, U undo, F whole tree, Esc put the tool down.</p>}</div></Dialog>;
+    {!matchMedia('(pointer: coarse)').matches && <p class="fine">Keys: 1 to 9 choose a tool, I look inside, T let time run or stop it, W water, E feed, U undo, F whole tree, Esc put the tool down.</p>}</div></Dialog>;
 }

@@ -56,7 +56,7 @@ The year has 48 steps. In each one (`step()` in `tree.ts`):
 7. If the tree has a gardener, it does its work (see below).
 8. The sheet takes its step: it follows the auxin from cell to cell and moves its surface out where wood was laid.
 
-The same seed and the same actions always give the same tree. That is how the time-lapse can replay a life from its log. A branch that was planted as a tree of its own has no seed: it keeps how it stood on that day, and its life is replayed from there.
+In the game a tree grows only while its player lets time run. The same seed and the same actions always give the same tree. That is how the time-lapse can replay a life from its log. A branch that was planted as a tree of its own has no seed: it keeps how it stood on that day, and its life is replayed from there.
 
 ## Why the techniques work
 
