@@ -1,0 +1,7 @@
+// Every picture of the mockup at full quality, three at a time: node scripts/garden/all.mjs <out-dir> [share]. Some ten minutes on a laptop with its own graphics card; a share of 0.2 makes them small and rough in half of that, to see that all is there.
+// Then python scripts/garden/grade.py <out-dir> <site-dir> brings them to colour and writes them as webp.
+import { spawn } from 'node:child_process'; import { mkdirSync } from 'node:fs'; import { join } from 'node:path';
+const [out, share = 1] = process.argv.slice(2); if (!out) throw new Error('Where to?'); mkdirSync(out, { recursive: true });
+const S = ['autumn', 'winter', 'spring', 'summer'], view = (sc, n, what) => ['views.mjs', out, sc, n, what], jobs = [...['maple', 'juniper', 'larch', 'azalea'].map((t) => ['trees.mjs', out, 1.6, 120, t]), ...S.map((s) => view(1.15, 120, `garden-${s}`)), ...S.map((s) => view(1, 140, `far-${s}`)), ...S.map((s) => view(0.9, 120, `tall-${s}`)), ...S.map((s) => view(1.15, 120, `room-${s}`)), view(1.15, 120, 'still'), view(1, 150, 'shade'), view(1, 150, 'bare'), ['tools.mjs', out, 2, 90]];
+let bad = 0; const run = ([f, ...a]) => new Promise((k) => spawn(process.execPath, [join(import.meta.dirname, f), a[0], String(a[1] * share), String(Math.max(8, Math.round(a[2] * share))), ...a.slice(3)], { stdio: 'inherit' }).on('exit', (c) => { if (c) { bad++; console.log('FAILED', f, ...a); } k(); }));
+await Promise.all([0, 1, 2].map(async () => { for (let j; (j = jobs.shift()); ) await run(j); })); process.exitCode = bad ? 1 : 0;
