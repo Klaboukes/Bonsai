@@ -5,7 +5,7 @@ import { SLICE, landing, nearness, type Air } from '../src/sim/drift.ts';
 import { phaseOf } from '../src/sim/tree.ts';
 import type { SpeciesId } from '../src/sim/species.ts';
 const [kinds = 'elm,elm,elm', years = '10', seeds = '3,42,77'] = process.argv.slice(2), K = kinds.split(',') as SpeciesId[], E = process.env, gap = Number(E.GAP ?? 1), Y = Number(years), FROM = 7;
-const make = (k: SpeciesId, seed: number, care: boolean) => { const t = Tree.create({ species: k, style: 'informal', seed, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 }, sheet: false }); t.advanceTo(FROM); t.d.relaxed = care; return t; };
+const make = (k: SpeciesId, seed: number, care: boolean) => { const t = Tree.create({ species: k, style: 'informal', seed, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 } }); t.advanceTo(FROM); t.d.relaxed = care; return t; };
 /** For every tree and summer: the most of its leaves that pests and mould had, and in which week of the year pests first had a tenth. */
 interface Year { pest: number; mould: number; week: number; foe: number }
 function live(seed: number, joined: boolean): { years: Year[][]; came: number[][]; end: number[] } {

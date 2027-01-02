@@ -1,6 +1,6 @@
 // node scripts/surgery.ts [name...]   Operates on trees and says whether they answer as real ones do. Without names it does all of them, `list` names them.
 // One line per surgery and species: PASS when every seed that could be asked passes every question, with the median over the seeds, what was asked for, and how many seeds passed. FAIL also says what the tree did instead. CANNOT says what the sim lacks.
-// SIM=file:///C:/path/src/sim operates on another copy of the sim, LIVING=1 with a sheet of cells for thick wood and LIVING=0 without, and HEED=0 with a sheet that the joints take nothing from. SEEDS=3,42,77 and SPECIES=elm,pine choose the trees, JOBS how many run side by side. JSON=1 prints the raw numbers.
+// SIM=file:///C:/path/src/sim operates on another copy of the sim, HEED=0 on trees with a sheet that the joints take nothing from. SEEDS=3,42,77 and SPECIES=elm,pine choose the trees, JOBS how many run side by side. JSON=1 prints the raw numbers.
 // FAR=name,name lets other computers take part of the work, see scripts/far.ts. What one of them cannot do is done by the rest.
 // What came out is kept for each species and seed, by the content of the sim and of the surgeries (scripts/lib-kept.ts), so a run of the same code only does what nobody did before. KEPT=0 does it all again.
 import { spawn } from 'node:child_process';

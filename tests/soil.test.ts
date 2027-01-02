@@ -15,7 +15,7 @@ const stand = (t: Tree, on: (c: number) => boolean) => { const l = t.lies(), R =
 /** core: the soil under the trunk. heart: the inside of the ball, away from the surface and the wall. */
 const core = (c: number) => ringOf(c) === 0, heart = (c: number) => ringOf(c) < RINGS - 1 && layerOf(c) > 0, rim = (c: number) => ringOf(c) === RINGS - 1, layer = (l: number) => (c: number) => layerOf(c) === l;
 /** The share of the water they could lift that the fine roots get, whatever the age of the soil. */
-const gives = (t: Tree) => { const x = t as unknown as { draws(): { all: number }; soil: number }; return x.draws().all / t.d.rootMass / x.soil; };
+const gives = (t: Tree) => { const x = t as unknown as { drinks(): { all: number }; soil: number }; return x.drinks().all / t.d.rootMass / x.soil; };
 const live = (t: Tree, to: number, each: () => void) => { while (t.t < to) { each(); t.advanceTo(t.t + 1.01 / 48); } };
 
 describe('soil with places in it', () => {
@@ -69,10 +69,10 @@ describe('soil with places in it', () => {
     expect(mid(got)).toBeGreaterThan(1.5);
   });
   it('shows the player the water that the roots feel: the leaves go short at about the same reading in every shape of pot, and after the warning', () => {
-    // The warning comes at 0.25, less what the leaves will drink by noon where water is reckoned as pressure. Under cover, so that no frost takes roots in between.
+    // The warning comes at 0.25, less what the leaves will drink by noon. Under cover, so that no frost takes roots in between.
     const short: number[] = []; for (const shape of ['oval', 'slab', 'round', 'cascade'] as const) {
       const got = three((seed) => {
-        const t = grow('elm', 9.3, seed, shape), ebb = () => (t.units ? (t as unknown as { noon: number }).noon : 0); t.d.relaxed = false; t.d.shelter = 1; t.water = 1; expect(t.moist).toBeCloseTo(1, 6); let last = 1, at = 1, warn = 99; while (gives(t) > 0.9) { last = t.moist; t.advanceTo(t.t + 1.01 / 48); at = t.moist; if (t.dries) warn = Math.min(warn, t.t); expect(at).toBeLessThanOrEqual(last + 1e-3); }
+        const t = grow('elm', 9.3, seed, shape), ebb = () => (t as unknown as { noon: number }).noon; t.d.relaxed = false; t.d.shelter = 1; t.water = 1; expect(t.moist).toBeCloseTo(1, 6); let last = 1, at = 1, warn = 99; while (gives(t) > 0.9) { last = t.moist; t.advanceTo(t.t + 1.01 / 48); at = t.moist; if (t.dries) warn = Math.min(warn, t.t); expect(at).toBeLessThanOrEqual(last + 1e-3); }
         const noon = ebb(); t.water = 0; const none = gives(t); t.water = 0.35; t.apply({ k: 'water' }); return { at: (last + at) / 2, low: (last + at) / 2 - noon, warned: t.t - warn, none, can: t.moist, back: gives(t) };
       });
       short.push(mid(got.map((x) => x.at))); expect(mid(got.map((x) => x.low)), shape).toBeLessThan(0.23); expect(mid(got.map((x) => x.warned)), shape).toBeGreaterThan(0.03); expect(mid(got.map((x) => x.none))).toBe(0); expect(mid(got.map((x) => x.can))).toBeGreaterThan(0.95); expect(mid(got.map((x) => x.back))).toBeGreaterThan(0.95);

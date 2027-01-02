@@ -6,7 +6,7 @@ import { buildMesh } from '../src/mesh/build.ts';
 import { look } from '../scripts/body.ts';
 import { fresh, kept, type Kind } from './kept.ts';
 
-const kind = (species: SpeciesId, seed = 42, sheet = true, keeper = true): Kind => ({ species, style: 'informal', seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 }, sheet, keeper }), grow = (species: SpeciesId, t: number, seed = 42, living = true, keeper = true) => kept(kind(species, seed, living, keeper), t);
+const kind = (species: SpeciesId, seed = 42, keeper = true): Kind => ({ species, style: 'informal', seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 }, keeper }), grow = (species: SpeciesId, t: number, seed = 42, keeper = true) => kept(kind(species, seed, keeper), t);
 const volume = (b: Body) => { const s = b.s, X = s.x; let v = 0; for (let h = 0; h < s.nf * 3; h += 3) { const i = s.org[h] * 3, j = s.org[h + 1] * 3, k = s.org[h + 2] * 3; if (i < 0) continue; v += (X[i] * (X[j + 1] * X[k + 2] - X[j + 2] * X[k + 1]) + X[i + 1] * (X[j + 2] * X[k] - X[j] * X[k + 2]) + X[i + 2] * (X[j] * X[k + 1] - X[j + 1] * X[k])) / 6; } return v; };
 const longest = (b: Body) => { const s = b.s, X = s.x; let m = 0; for (let h = 0; h < s.nf * 3; h++) if (s.org[h] >= 0) { const i = s.org[h] * 3, j = s.to(h) * 3; m = Math.max(m, Math.hypot(X[i] - X[j], X[i + 1] - X[j + 1], X[i + 2] - X[j + 2])); } return m; };
 /** The thickest side branch on the trunk that the sheet has taken in. */
@@ -65,12 +65,11 @@ describe('the sheet of living bark', () => {
     const t = grow('elm', 7.5), was = t.skin!.save(), m = buildMesh(t, 7.5, 1); for (const a of [m.bark.pos, m.bark.nor, m.bark.uv, m.bark.data, m.bark.join, m.bark.rep]) expect(a.every(Number.isFinite)).toBe(true); const n = m.bark.pos.length / 3; expect(m.bark.index.every((i) => i < n)).toBe(true);
     expect(Buffer.compare(Buffer.from(was.s.f.buffer), Buffer.from(t.skin!.save().s.f.buffer))).toBe(0);
   }, 120_000);
-  it('can begin on a tree that stood without one', () => { const t = grow('elm', 9, 42, false); t.living = true; t.advanceTo(10.1); const b = t.skin!; expect(b.s.faults()).toEqual([]); expect(Math.abs(b.down / b.made - 1)).toBeLessThan(0.02); expect(b.limbs.filter((l) => l).length).toBeGreaterThan(35); }, 120_000);
   it('leaves a healthy tree that heeds it in balance, and tells it how far a wound has closed', () => {
-    /* without a gardener: one other choice of it takes off a third of the tree */ const t = grow('elm', 9.4, 42, true, false), u = grow('elm', 9.4, 42, false, false), wet = t.nodes.filter((n) => n.state === ALIVE && n.tip).map((n) => n.wet).sort((a, b) => a - b), wood = (x: Tree) => x.nodes.reduce((m, n) => m + n.area * n.len, 0);
-    expect(wet[wet.length >> 1]).toBeGreaterThan(0.99); expect(wood(t) / wood(u)).toBeGreaterThan(0.9); expect(wood(t) / wood(u)).toBeLessThan(1.1);
+    /* without a gardener: one other choice of it takes off a third of the tree */ const t = grow('elm', 9.4, 42, false), wet = t.nodes.filter((n) => n.state === ALIVE && n.tip).map((n) => n.wet).sort((a, b) => a - b);
+    expect(wet[wet.length >> 1]).toBeGreaterThan(0.99);
     // On some trees the thickest branch is the top, and a cut right under the top hardly closes. So of three the middle one counts.
-    const lips = [t, ...[1, 2].map((q) => grow('elm', 9.4, q, true, false))].map((x) => { const id = x.nodes[limb(x)].id; expect(x.apply({ k: 'prune', n: id }).ok).toBe(true); const b = x.skin!, open = b.bareness(id); x.advanceTo(12.4); const n = x.byId(id)!, now = b.bareness(id); if (now > 0) expect(n.lip).toBeLessThan(1); return { lip: n.lip, left: now / open }; });
+    const lips = [t, ...[1, 2].map((q) => grow('elm', 9.4, q, false))].map((x) => { const id = x.nodes[limb(x)].id; expect(x.apply({ k: 'prune', n: id }).ok).toBe(true); const b = x.skin!, open = b.bareness(id); x.advanceTo(12.4); const n = x.byId(id)!, now = b.bareness(id); if (now > 0) expect(n.lip).toBeLessThan(1); return { lip: n.lip, left: now / open }; });
     expect(lips.map((x) => x.lip).sort((a, b) => a - b)[1]).toBeGreaterThan(0.1); expect(lips.map((x) => x.left).sort((a, b) => a - b)[1]).toBeLessThan(0.95);
   }, 240_000);
   it('does not grow through itself where stems stand close', () => { const t = grow('elm', 7.2); for (let y = 7.4; y < 9.3; y += 0.3) { t.advanceTo(y); expect(look(t, t.skin!, true).hits).toBe(0); } }, 240_000);
@@ -90,7 +89,7 @@ describe('the sheet of living bark', () => {
   const tell = (t: Tree) => (t.skin as unknown as { tell(t: Tree): void }).tell(t);
   it('counts the bark at a foot that has grown down past the joint it stands on', () => {
     // A stout limb covers the short joint under it, and its bark runs on into the joint below that. Every cell of that joint is given to the limb here, as it looks then.
-    // Of ten pines one to four have a limb that stands on enough cells to be read at this age: 7 has one with water as pressure and as shares.
+    // Of ten pines one to four have a limb that stands on enough cells to be read at this age: 7 has one.
     const t = grow('pine', 9.3, 7), i = limb(t), id = t.nodes[i].id, b = t.skin!, s = b.s, of = (id: number) => b.limbs.findIndex((l) => l?.id === id), up = of(t.nodes[t.nodes[i].p].id), own = of(id); tell(t); expect(b.foot.get(id)).toBeGreaterThan(0.95);
     for (let v = 0; v < s.nv; v++) if (s.vh[v] >= 0 && s.jt[v] === up) s.jt[v] = own; tell(t); expect(b.foot.get(id)).toBeGreaterThan(0.95);
   }, 120_000);
@@ -125,5 +124,5 @@ describe('the sheet of living bark', () => {
     ax.forEach((i, k) => { for (let s = 0; s < 8; s++) flow[i * 8 + s] = s === 4 || s === 5 ? 0 : s < 2 && k % 2 !== s ? 0 : 1; }); for (let k = 0; k < 40; k++) T.veins(flow, 0.05);
     for (const i of ax) { const c = N[i].cam; expect([...c]).toEqual([1, 1, 1, 1, 0, 0, 1, 1]); }
   }, 120_000);
-  it('is there only when asked for', () => { const t = grow('elm', 6, 42, false); expect(t.skin).toBe(null); expect(t.save().skin).toBeUndefined(); const u = Tree.create({ ...t.d, start: 'seed', sheet: true }); expect(u.living && u.heeds).toBe(true); /* and otherwise as the game has it, but for LIVING=0, see setup.ts */ expect(Tree.create({ ...t.d, start: 'seed' }).living).toBe(process.env.LIVING !== '0'); });
+  it('is there unless a tree is made without it', () => { const t = Tree.create(kind('elm')), u = Tree.create({ ...kind('elm'), sheet: false }); expect(t.living && t.heeds).toBe(true); expect(u.living || u.heeds).toBe(false); });
 });

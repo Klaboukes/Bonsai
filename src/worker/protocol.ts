@@ -5,7 +5,7 @@ import type { V3 } from '../sim/math.ts';
 import type { Press } from '../sim/drift.ts';
 import type { Mark, Post } from './marks.ts';
 
-export interface CreateOpts { species: TreeData['species']; /** how a sapling was started, and its first aim. A seed has none. */ style?: TreeData['style']; seed: number; start: 'seed' | 'sapling'; durationMs: number; relaxed: boolean; pot: TreeData['pot']; /** whether its thick wood grows as a sheet of cells; left out, as SHEET says */ sheet?: boolean }
+export interface CreateOpts { species: TreeData['species']; /** how a sapling was started, and its first aim. A seed has none. */ style?: TreeData['style']; seed: number; start: 'seed' | 'sapling'; durationMs: number; relaxed: boolean; pot: TreeData['pot']; /** false for a tree without the sheet of living bark: only what the opening page falls back on */ sheet?: boolean }
 export interface Vitals {
   t: number; phase: number; year: number; progress: number; water: number; /** whether the leaves go short of it before the day is over */ dries: boolean; food: number; reserve: number; turgor: number; rootbound: number; rootAge: number;
   tips: number; nodes: number; trunkR: number; height: number; wires: { id: number; set: number; bite: number; root: number }[]; wounds: number; canUndo: boolean; dead: boolean;

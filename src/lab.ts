@@ -16,7 +16,7 @@ const ex = q.get('ex');
 const packed = q.get('kept'), one = packed ? await unpackWith(new Uint8Array(await (await fetch(packed)).arrayBuffer())) : null, close = one ? { tree: Tree.load(one.saved), deeds: one.extra as unknown as Deeds } : q.get('close') ? closeTree(g('close', '') as SpeciesId) : null;
 let tree = close ? close.tree : ex ? Tree.load(await unpack(new Uint8Array(await (await fetch(`/server/examples/${ex}.bonsai`)).arrayBuffer()))) : Tree.create({ species: g('sp', 'juniper') as 'juniper', style: g('style', 'informal') as 'informal', seed: +g('seed', '42'), start: g('start', 'seed') as 'seed', durationMs: 36e5, relaxed: g('alone', '') !== '1', pot: { shape: g('pot', 'oval') as 'oval', glaze: g('glaze', 'tokoname'), size: +g('size', '1') } });
 tree.keeper = g('keep', '') === '1';
-// body=2 grows the thick wood as a sheet of cells and draws that, body=1 has the joints take nothing from it, body=0 goes without. Left out, the tree is as the game makes it.
+// body=2 grows the thick wood as a sheet of cells and draws that, body=1 has the joints take nothing from it, body=0 goes without, as what the opening page falls back on. Left out, the tree is as the game makes it.
 if (g('body', '')) { tree.living = g('body', '') !== '0'; tree.heeds = g('body', '') === '2'; if (!tree.living) tree.skin = null; }
 // alone=1 grows a tree without its caretaker: frost and pests reach it, and it has to be watered with acts. pest=0.6 puts that many pests on its leaves, mould=0.6 a fungus.
 // grow=0.3 also builds where everything was 0.3 years earlier; g=0..1 shows a fixed moment between the two, loop=4 plays it every 4 seconds.

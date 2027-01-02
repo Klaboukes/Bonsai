@@ -6,7 +6,7 @@ import type { SpeciesId } from '../src/sim/species.ts';
 import type { Node } from '../src/sim/tree.ts';
 const [species, seed, hand = 'kept', years = '8,23,40'] = process.argv.slice(2), env = process.env, { ALIVE, K, Tree } = await import((env.SIM ?? new URL('../src/sim', import.meta.url).href) + '/tree.ts') as typeof import('../src/sim/tree.ts');
 const f = (x: number | undefined, k = 2) => (x === undefined || x !== x ? '-' : x.toFixed(k)), at = (a: number[], p: number) => a.sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))], mm = (n: Node) => 200 * Math.sqrt(n.area / Math.PI), NEED = 5e-6, CLASSES = [0, 2, 3, 8, 20, 1e9], t0 = performance.now();
-const t = Tree.create({ species: species as SpeciesId, style: 'informal', seed: +seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: hand === 'ground' ? 2 : 1 }, ...(env.LIVING === '0' ? { sheet: false } : {}) }); t.keeper = hand === 'kept';
+const t = Tree.create({ species: species as SpeciesId, style: 'informal', seed: +seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: hand === 'ground' ? 2 : 1 } }); t.keeper = hand === 'kept';
 const on = (y: number) => { if (hand === 'ground') while (t.t + 1 < y) { t.advanceTo(t.t + 1); t.rootAge = 0; } t.advanceTo(y); };
 const sap = (n: Node) => { const deep = Math.min(1, t.sp.sapwood / Math.sqrt(n.area / Math.PI)); return (t.sapwood?.(n) ?? n.area * deep * (2 - deep)) * (n.cam.reduce((a, b) => a + b, 0) / K); };
 for (const y of years.split(',').map(Number)) {

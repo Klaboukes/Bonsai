@@ -13,7 +13,7 @@ import { gearMaterial } from '../src/render/gear.ts';
 import { SPECIES } from '../src/sim/species.ts';
 import type { TreeBark } from '../src/render/bark.ts';
 
-const kind = (species: SpeciesId, seed = 42): Kind => ({ species, style: 'informal', seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 }, sheet: true, keeper: true }), grow = (species: SpeciesId, t: number, seed = 42) => kept(kind(species, seed), t);
+const kind = (species: SpeciesId, seed = 42): Kind => ({ species, style: 'informal', seed, start: 'seed', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 }, keeper: true }), grow = (species: SpeciesId, t: number, seed = 42) => kept(kind(species, seed), t);
 const all = (t: Tree) => { const s = t.save(); return Buffer.concat([Buffer.from(s.n.buffer), Buffer.from(s.r.buffer), Buffer.from(s.skin!.s.f.buffer), Buffer.from(s.skin!.s.i.buffer), Buffer.from(JSON.stringify([s.d, s.skin!.limbs, s.skin!.faces]))]); };
 
 describe('the materials of a tree', () => {

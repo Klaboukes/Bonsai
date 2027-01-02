@@ -4,7 +4,7 @@ import type { SpeciesId } from '../src/sim/species.ts';
 import { kept } from './kept.ts';
 
 // Does the tree answer a surgery as a real tree does? One species and one seed each. `node scripts/surgery.ts` asks three of both, and says in numbers what the tree did instead.
-// A single tree can miss an answer by chance: its leader is a twig, or the branch that is cut held the whole crown. A test that is red for that tells nothing. So each surgery has its own seed, by a rule and not by taste: the first of these on which all its answers are right, with the sheet of living bark and without (LIVING=0).
+// A single tree can miss an answer by chance: its leader is a twig, or the branch that is cut held the whole crown. A test that is red for that tells nothing. So each surgery has its own seed, by a rule and not by taste: the first of these on which all its answers are right. Until January 2027 they had to be right without the sheet of living bark as well, so some are not the first.
 // When growth changes on purpose and a test here turns red, ask that row of all ten before anything else: SEEDS=42,3,77,2,4,6,7,13,29,11 SPECIES=elm node scripts/surgery.ts <name>. If as many pass as before, take the next seed by the same rule. If fewer do, the change broke something.
 const SEEDS = [42, 3, 77, 2, 4, 6, 7, 13, 29, 11];
 const ON: Record<string, [species: SpeciesId, seed: number]> = {
@@ -15,8 +15,8 @@ const ON: Record<string, [species: SpeciesId, seed: number]> = {
   'air-layer': ['elm', 42], stake: ['elm', 2], 'long-life': ['elm', 42], 'long-repotted': ['elm', 42], drought: ['elm', 4], 'never-watered': ['elm', 42],
   'hard-cut': ['elm', 42], underfeed: ['elm', 42], overfeed: ['elm', 42], 'rich-feed': ['azalea', 42], 'pot-size': ['elm', 42],
 };
-/** What the tree cannot do yet: rows of which half of the ten seeds or more fail, with the sheet. Each is asked of the first seed that fails and is expected to. When the sim learns it, its test turns red: count the ten again, and take the line out if most pass. */
-const OPEN: [name: string, species: SpeciesId, seed: number, why: string][] = process.env.LIVING === '0' ? [] : [
+/** What the tree cannot do yet: rows of which half of the ten seeds or more fail. Each is asked of the first seed that fails and is expected to. When the sim learns it, its test turns red: count the ten again, and take the line out if most pass. */
+const OPEN: [name: string, species: SpeciesId, seed: number, why: string][] = [
   ['wound-vigour', 'elm', 42, '4 of 9 pass. A starved elm closes a wound 1.14 times as slowly, where 1.2 is asked'],
   ['wound-vigour', 'juniper', 42, '2 of 9 pass. A starved juniper closes a wound 1.05 times as slowly, where 1.2 is asked: it is hardly hurt or it dies, and nothing lies in between'],
   ['wound-sides', 'elm', 42, '2 of 9 pass. The face closes 1.18 times as fast from its sides as from its ends, where 1.5 is asked'],
@@ -32,7 +32,7 @@ const OPEN: [name: string, species: SpeciesId, seed: number, why: string][] = pr
 ];
 
 /** The untouched trees are those of the other tests, and are kept with them. */
-class Kept extends Lab { override tree(t: number) { return process.env.SIM || process.env.HEED ? super.tree(t) : kept({ species: this.species, style: 'informal', seed: this.seed, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 }, ...(this.on ? { sheet: this.on !== '0' } : {}) }, t); } }
+class Kept extends Lab { override tree(t: number) { return process.env.SIM || process.env.HEED ? super.tree(t) : kept({ species: this.species, style: 'informal', seed: this.seed, start: 'sapling', durationMs: 36e5, relaxed: true, pot: { shape: 'oval', glaze: 'tokoname', size: 1 } }, t); } }
 const labs = new Map<string, Lab>(), lab = (id: SpeciesId, seed: number) => { const k = id + seed, l = labs.get(k) ?? new Kept(id, seed); labs.set(k, l); return l; }, wrong = (a: (typeof SURGERIES)[0]['asks'][0], v: number) => `${a.k} is ${v}, asked for ${a.min ?? ''}..${a.max ?? ''}: ${a.bad}`;
 /** They take long, so they are divided over some files of about as long each, tests/surgery-*.test.ts. What stands in none of these goes to `rest`, with all that the tree cannot do yet. */
 const PARTS = {
@@ -53,7 +53,7 @@ export function operate(part: Part) {
   }
   if (part !== 'rest') return;
   it('asks every surgery of one tree', () => { expect(Object.keys(ON).sort()).toEqual(SURGERIES.map((s) => s.name).sort()); expect([...Object.values(ON).map((x) => x[1]), ...OPEN.map((x) => x[2])].every((x) => SEEDS.includes(x))).toBe(true); });
-  // Without the sheet the list can be empty, and a group without a test counts as a failure.
+  // A group without a test counts as a failure, so none is made when the list is empty.
   if (OPEN.length) describe('what the tree cannot do yet', () => {
     for (const [name, id, seed, why] of OPEN) { const s = SURGERIES.find((q) => q.name === name)!; let x: number[] | string = 'it did not run';
       describe(`${name} on ${id} ${seed}`, () => { beforeAll(() => { x = s.run(lab(id, seed)); }, 900_000); it('can be done', () => { expect(typeof x, String(x)).toBe('object'); }); it.fails(`answers as a real tree does (not yet: ${why})`, () => { s.asks.forEach((a, i) => { const v = (x as number[])[i]; expect(passes(a, v), wrong(a, v)).toBe(true); }); }); }); }
